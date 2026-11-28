@@ -24,10 +24,19 @@ name: CI
 # start cold — pnpm store, DuckDB extensions, and turbo alike — and pay the
 # download.
 
+# Coverage is measured once a week, and on demand, rather than on every push to
+# develop. It needs every suite in one run (see `coverage` in vitest.config.ts),
+# which took 3-5.5 minutes on the larger runner against the 2-3 the split takes,
+# and there are close to 200 pushes a month. The figure moves slowly, and
+# nothing gates on it. Such a run is otherwise an ordinary develop run.
+
 on:
   pull_request:
   push:
     branches: [develop]
+  schedule:
+    - cron: '43 3 * * 0' # weekly, Sunday 03:43 UTC
+  workflow_dispatch:
 
 # A superseded push to a pull request cancels the run it obsoleted, so the
 # newest head is never queued behind a result nobody will read. develop pushes
@@ -66,6 +75,7 @@ permissions:
 # `prune-turbo-cache` action reads to decide what a develop push saves.
 env:
   TURBO_RUN_SUMMARY: true
+  COVERAGE_RUN: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
 jobs:
   # The name the branch ruleset requires, and nothing else: the two jobs below
@@ -328,11 +338,10 @@ jobs:
             for (const e of ['httpfs', 'aws', 'sqlite', 'ducklake']) await conn.run('INSTALL ' + e)
           "
 
-      # Not on develop: `integration` runs these suites there, in its coverage
-      # run (a push to develop always runs it, whatever changed). The build
+      # Not in a coverage run: `integration` runs these suites there. The build
       # above still runs, for the turbo entry pull requests restore.
       - name: Test (unit only)
-        if: steps.changes.outputs.code == 'true' && github.ref != 'refs/heads/develop'
+        if: steps.changes.outputs.code == 'true' && env.COVERAGE_RUN != 'true'
         run: pnpm test:unit
 
       # See `lint-typecheck` for why saving is limited to develop, and why the
@@ -439,7 +448,7 @@ jobs:
       # and never reads it directly, so setting it here said nothing. The
       # credentials have to stay in step with the service container above.
       - name: Test (integration)
-        if: steps.changes.outputs.code == 'true' && github.ref != 'refs/heads/develop'
+        if: steps.changes.outputs.code == 'true' && env.COVERAGE_RUN != 'true'
         env:
           POSTGRES_HOST: localhost
           POSTGRES_PORT: 5432
@@ -448,24 +457,24 @@ jobs:
           POSTGRES_PASSWORD: kukan
         run: pnpm test:integration
 
-      # On develop, every suite runs here, with coverage: the figure needs one
+      # In a coverage run, every suite runs here: the figure needs one
       # unfiltered run (see `coverage` in vitest.config.ts), and this is the job
       # with the database. `unit` skips its own run then, so each suite runs
-      # once. Pull requests keep the split and its time. So the unit suites
+      # once. Every other run keeps the split and its time. So the unit suites
       # also need what `unit` prepares.
       - name: Build what the unit suites import
-        if: steps.changes.outputs.code == 'true' && github.ref == 'refs/heads/develop'
+        if: steps.changes.outputs.code == 'true' && env.COVERAGE_RUN == 'true'
         run: pnpm build --filter='!@kukan/web' --filter='!@kukan/site'
 
       - name: Cache DuckDB extensions
-        if: steps.changes.outputs.code == 'true' && github.ref == 'refs/heads/develop'
+        if: steps.changes.outputs.code == 'true' && env.COVERAGE_RUN == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.duckdb/extensions
           key: duckdb-ext-${{ runner.os }}-${{ hashFiles('packages/lake/package.json') }}-httpfs-aws-sqlite-ducklake
 
       - name: Warm DuckDB extensions
-        if: steps.changes.outputs.code == 'true' && github.ref == 'refs/heads/develop'
+        if: steps.changes.outputs.code == 'true' && env.COVERAGE_RUN == 'true'
         working-directory: packages/lake
         run: |
           node --input-type=module -e "
@@ -476,7 +485,7 @@ jobs:
 
       - name: Test (every suite, with coverage)
         id: coverage
-        if: steps.changes.outputs.code == 'true' && github.ref == 'refs/heads/develop'
+        if: steps.changes.outputs.code == 'true' && env.COVERAGE_RUN == 'true'
         env:
           POSTGRES_HOST: localhost
           POSTGRES_PORT: 5432

@@ -73,7 +73,8 @@ will follow the same when they are accepted:
 
 A pull request that adds or changes functionality adds or updates its
 tests in the same pull request. CI runs every suite on every pull request
-that changes code, and measures coverage on the development branch.
+that changes code, and measures coverage once a week on the development
+branch.
 
 - Unit tests: Vitest (`*.test.ts`); integration tests against a real
   PostgreSQL: Vitest (`*.integration.test.ts`); end-to-end tests:
@@ -85,7 +86,7 @@ that changes code, and measures coverage on the development branch.
 
 機能を足したり変えたりするプルリクエストは、同じプルリクエストでテストを
 足すか直します。CI はコードを変えるすべてのプルリクエストで全テストを走らせ、
-開発ブランチではカバレッジも取ります。
+開発ブランチでは週に 1 回カバレッジも取ります。
 
 - ユニットテストは Vitest（`*.test.ts`）、実際の PostgreSQL に対する統合テストは
   Vitest（`*.integration.test.ts`）、E2E テストは Playwright（`*.e2e.ts`）。
