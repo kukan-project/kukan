@@ -3,7 +3,9 @@
 **/dist
 **/.env
 **/.env.*
-!**/.env.example
+# Root only: CDK hashes the build context with these patterns, and a negation
+# under `**` stops it skipping any excluded directory, node_modules included
+!.env.example
 .git
 .github
 .vscode
