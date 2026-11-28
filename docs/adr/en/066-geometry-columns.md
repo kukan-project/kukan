@@ -1,0 +1,231 @@
+# ADR-066: Keep GeoJSON shapes as a table column (GEOMETRY)
+
+## Status
+
+**Proposed** — 2026-10-11
+
+Revised for DuckDB 2.0 (conversion by the core's functions; GeometryCollection enters the table) — 2026-11-29
+
+When a GeoJSON FeatureCollection is read as a table (ADR-063 §Decision 10), each feature's shape is kept in
+the table as a **`geometry` column**. Its type is DuckDB's core `GEOMETRY` (WKB inside), and the preview
+Parquet is written with GeoParquet metadata. Points, lines, polygons and their collections all go into the
+same column.
+
+DuckDB's spatial extension is not used. In DuckDB 2.0 the `GEOMETRY` type, GeoParquet reading and writing,
+and conversion to and from GeoJSON (`ST_GeomFromGeoJSON`, `ST_AsGeoJSON`) are all in the core, so every
+DuckDB in play — worker, API and browser — builds shapes and turns them back into GeoJSON without spatial.
+
+The Data API, MCP and OData return shapes as GeoJSON geometries. The table preview shows a shape as an icon
+that opens a small map. The Point columns `geometry_lon` and `geometry_lat` stay.
+
+This ADR amends ADR-063 §Decision 10 ("line and polygon coordinates are not put in the table").
+
+## Context
+
+### 1. Where things stand
+
+Under ADR-063 §Decision 10 a GeoJSON FeatureCollection became a table whose rows are the features'
+`properties`. Of the shapes, only Point coordinates are kept, as `geometry_lon` and `geometry_lat`; lines and
+polygons leave only the list of shape kinds (`ResourceSchema.geometryTypes`). Lines and polygons were kept
+out for two reasons:
+
+- the column types, OData, the field list and the profile know scalars only
+- coordinates are most of a file's bytes, and would overflow the preview pages, read a row group at a time,
+  and OData's pages
+
+As a result, line and polygon features cannot be located through the Data API or OData. The only way to see
+them on a map is the map preview, which reads the whole original GeoJSON.
+
+### 2. What changed — core GEOMETRY in DuckDB
+
+The plan was to bundle the spatial extension (81MB) into the images, convert with `ST_GeomFromGeoJSON` and
+write GeoParquet. DuckDB 1.5 brought the `GEOMETRY` type and GeoParquet into the core, and 2.0 added GeoJSON
+conversion both ways. With `@duckdb/node-api` 2.0.1 (worker, API, layer 2) and DuckDB-WASM in the browser
+(2.0.1 inside), the following was checked without spatial:
+
+| Capability                                                                                                   | How it was checked            |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| `ST_GeomFromGeoJSON`, `ST_AsGeoJSON` (all seven kinds, 3D coordinates, a polygon with a hole, empty shapes)  | core only, and in DuckDB-WASM |
+| `COPY … (FORMAT parquet)` writes GeoParquet `geo` metadata (WKB, shape kinds, bbox, version 1.0.0) by itself | `parquet_kv_metadata`         |
+| A column read back has the type `GEOMETRY('OGC:CRS84')` (GeoParquet's default reference system)              | `typeof`                      |
+| `ST_AsText`, `ST_AsWKB`, `ST_GeomFromWKB`, bbox overlap (`&&`, `ST_Intersects_Extent`)                       | `duckdb_functions()`          |
+| Loading into DuckLake (layer 2), reading back, `IS DISTINCT FROM`                                            | a local DuckLake              |
+
+The core lacks `ST_X`, `ST_Y` and the spatial functions that work on the shapes themselves (`ST_Intersects`,
+`ST_Contains`, `ST_Distance`, `ST_DWithin`, `ST_Area`, `ST_Centroid` and so on).
+
+On speed: 25,000 polygons (about a million points, a 30MB GeoJSON) became shapes in 0.22s on one thread, and
+went back to GeoJSON in 0.06s. Within the one-object JSON cap (32MB, ADR-063 §Decision 10), reading the file
+costs more.
+
+The browser's hyparquet (the first page in ADR-048) reads GeoParquet metadata and returns a shape column as
+GeoJSON objects.
+
+### 3. How BI tools receive shapes
+
+The public documentation of BI tools that read tables over OData was checked (2026-11-29). None says it
+reads OData's spatial types (`Edm.Geography` and so on) in a form its maps can use.
+
+- **Power BI and Excel (Power Query)**: the OData connector's documentation says nothing about spatial types.
+  There is a function that reads WKT (`Geography.FromWellKnownText`, returning a record of `Kind`,
+  `Longitude` and `Latitude`), and none that reads GeoJSON. The standard map visuals draw from numeric
+  latitude and longitude columns or place names
+- **Tableau**: OData is extract-only and is not on the list of sources whose shapes Tableau reads directly.
+  The functions that make shapes are `MAKEPOINT`, from numeric latitude and longitude, and `PARSE_WKT`, from
+  WKT text. GeoJSON is read only as a file
+
+## Options considered
+
+### A) Bundle the spatial extension
+
+The worker and web images each grow by about 81MB (`LOAD` takes 35ms, +25MB resident). Spatial search
+(`ST_Within` and so on) could be added as is later. Conversion and writing back to GeoJSON are in the core,
+so it is not needed now.
+
+### B) Write the conversion by hand
+
+Assemble WKT from the GeoJSON coordinates in SQL (the 1.5-era plan: about 15 lines, matching spatial's WKB in
+all eight cases), or own WKB assembly and GeoJSON output in TypeScript (with hyparquet's `wkbToGeojson`).
+With the same functions in the core, there is no reason to own one.
+
+### C) Core GEOMETRY with the core's GeoJSON conversion — adopted
+
+Pass a feature's `geometry` as JSON to `ST_GeomFromGeoJSON`, and return shapes through `ST_AsGeoJSON`. No
+conversion code of our own.
+
+### D) Keep coordinates as JSON text in one column
+
+No new type, but no GeoParquet, no bbox, and no way to narrow by location through the Data API. It leads
+nowhere toward spatial search.
+
+## Decision (proposed)
+
+### 1. Add a `geometry` column
+
+A FeatureCollection's table gains a `geometry` column (DuckDB `GEOMETRY`), converted from each feature's
+`geometry` by `ST_GeomFromGeoJSON`. Points, lines, polygons and their collections all go into it.
+
+- The column is named `geometry`. A `properties` column of the same name is told apart by suffix, as the
+  existing rule does (ADR-063 §Decision 10)
+- A feature whose geometry is `null`, or cannot be converted, gets NULL rather than stopping the table.
+  `ST_GeomFromGeoJSON` throws on a JSON `null` and on a malformed shape alike
+  (`{"type":"Point","coordinates":[1]}`, an unknown `type`, a missing `type`), so the conversion is wrapped
+  in `TRY(…)`
+- **GeometryCollection goes in too.** The core's conversion, hyparquet, the map (Leaflet) and OData's
+  `Edm.GeographyCollection` all handle it
+- **Point's `geometry_lon` and `geometry_lat` stay.** Display alone would not need them — the core has no
+  `ST_X` or `ST_Y`, but `(ST_AsGeoJSON(geometry)->>'$.coordinates[0]')::DOUBLE` extracts the value, and
+  sorting or filtering 100,000 points that way took about 20ms. They stay for reasons outside display: BI
+  maps and `MAKEPOINT` take numeric latitude and longitude columns (Context §3), and OData's `$filter` can
+  only name columns that exist. In Data API SQL, `geometry_lat BETWEEN …` is far easier to write, and a
+  numeric column carries range statistics. The two columns have been public since v0.34.0, so removing them
+  would be a breaking change. For points the information overlaps; the numeric columns serve filtering and
+  BI, the `geometry` column the shape itself. If usage shows they are not needed, removal is decided again
+  later
+- **The coordinate reference system is GeoJSON's (RFC 7946, longitude and latitude in CRS84), and the column
+  carries none.** GeoParquet reads an absent reference system as CRS84, and the column comes back as
+  `GEOMETRY('OGC:CRS84')`. Layer 2's DuckLake drops one if set, and anything other than CRS84 makes the
+  GeoParquet write fail. The old spec's `crs` member (plane rectangular systems and the like) stays unread,
+  as today
+
+### 2. Add `geometry` to the column types
+
+`ResourceColumnType` gains `geometry` (appended, so existing schemas still read). `semanticType` maps DuckDB's
+`GEOMETRY` to it.
+
+- **No statistics.** The null count is kept; the distinct count is not
+- **Not in the profile or the index.** The role stays `measure` (basis `typed`) and never becomes a value list
+  or a sentence. Coordinates are no search clue (ADR-063 §Decision 1)
+- **Not selectable as a primary key.** `canIdentifyRows` refuses `geometry` as well as `float`. A shape is no
+  name for a row, and several features at one place are normal
+- **Not part of settled types (Versioning ii-c).** `geometry` is not offered as a type to settle on, and a
+  `geometry` column cannot be settled to another type
+
+### 3. Size
+
+Coordinates still dominate a file. But a shape column arises only from a FeatureCollection, which sits under
+the one-object cap (32MB), so the column is never larger than the original GeoJSON.
+
+- **Preview row groups stay at 4,096 rows.** The shapes in one row group are fewer bytes than the original
+  file the map preview already reads whole
+- **OData's page budget is unchanged.** A row's size is estimated as the original file's size over its row
+  count (ADR-055), which already includes the coordinates
+
+### 4. The Data API, MCP and OData return GeoJSON geometries
+
+Shapes pass through `ST_AsGeoJSON` inside DuckDB and come out as GeoJSON geometries
+(`{"type":"Polygon","coordinates":…}`). Node never decodes WKB.
+
+`ST_AsGeoJSON` returns DuckDB's `JSON` type, and `@duckdb/node-api`'s JSON conversion
+(`JsonDuckDBValueConverter`, used by today's `rowObjectsJson`) hands it back as JSON text in a string. Where
+the value goes out as an object (the Data API, OData), node `JSON.parse`s the wrapped `GEOMETRY` columns'
+values before putting them in the response.
+
+- **Data API (`query_resource`, ADR-032)**: the user writes the SQL, so result columns of type `GEOMETRY`
+  are wrapped by an outer `SELECT * REPLACE (ST_AsGeoJSON(…) AS …)`, parsed as above, and the row value is a
+  GeoJSON object. Today the WKB comes out as an escaped string (`\x01\x01…`)
+- **MCP**: each table cell carries GeoJSON text. `get_resource_schema` shows the type as `geometry`
+- **OData (ADR-055)**: the type is `Edm.Geography` and the value is GeoJSON per the OData JSON format (§7.1).
+  The server builds the SQL, so it selects the shape column through `ST_AsGeoJSON`. No BI tool's
+  documentation says how it handles `Edm.Geography` (Context §3), so a test feed is loaded into Power BI,
+  Excel and Tableau to find out. If they do not read it, fall back to `Edm.String` carrying **WKT** (the
+  core's `ST_AsText`). WKT serves better than GeoJSON text: Power Query's `Geography.FromWellKnownText` and
+  Tableau's `PARSE_WKT` turn it back into a shape
+
+### 5. Narrowing by location
+
+- **Area overlap can be written with the core alone.** Data API SQL can pick features whose bounding box
+  overlaps a rectangle with `geometry && 'POLYGON (…)'::GEOMETRY` or `ST_Intersects_Extent`. It compares
+  bounding boxes and does not check that the shape itself reaches the area. It does not skip row groups
+  either (little cost under the 32MB cap)
+- **Point ranges are filtered on `geometry_lon` and `geometry_lat`.** OData's `$filter` works on those two
+  columns
+- Tests on the shapes themselves (intersection, containment) and distance are out of scope (§8). OData's
+  `geo.intersects` and `geo.distance` are not handled
+
+### 6. Layer 2
+
+Shapes are loaded into DuckLake as `GEOMETRY`. Key-based tracking (ADR-043 ii-b) picks up a changed shape
+through `IS DISTINCT FROM`. The diff view shows a shape cell as a short summary, such as its kind and point
+count, never the full coordinates.
+
+### 7. Preview
+
+- **A table cell shows the shape kind's icon and opens a small map** (the existing Leaflet, the same part as
+  the map in ADR-063 §Decision 10) with that row's shape. hyparquet delivers a GeoJSON object; reads through
+  DuckDB-WASM pass the column through `ST_AsGeoJSON` in SQL to match
+- **The shape column is left out of sorting, column filters and keyword search.** Filters today cast every
+  column to VARCHAR, which would compare WKB as a string
+- The field list shows the type as "shape"
+
+### 8. Follow-ups
+
+- **Spatial search** (`ST_Intersects`, `ST_Within`, `ST_Distance` and so on — tests on the shapes themselves
+  and distance): bundle spatial when it is needed, installed at image build time for closed networks (as
+  `httpfs` and `ducklake` are today). The shape column carries over
+- **Shapefiles** (ADR-052), when read as tables, go into the same `geometry` column. Shapes in a system other
+  than CRS84, such as a plane rectangular one, would be transformed to longitude and latitude first (which
+  needs spatial)
+- **Latitude and longitude columns in CSV and Excel**: a table whose columns are confirmed as latitude and
+  longitude through the vocabulary (ADR-073) can gain the same `geometry` column in its preview Parquet. The
+  original columns stay, and the shape column stays out of layer 2. Which columns count as latitude and
+  longitude is decided on ADR-073's side
+- **Reading attributes without coordinates**, and FeatureCollections over 32MB (ADR-063 §Decision 10), are
+  handled separately
+
+## Consequences
+
+- Line and polygon features can be fetched with their location through the Data API, MCP and OData, and seen
+  on a map from the preview's attribute table
+- The images do not grow and there is no conversion code to own; whether to add spatial can wait until
+  spatial search is needed
+- There are eight column types. The per-type tables (OData Edm, web type labels) are exhaustive under the
+  type checker, so a missed mapping fails to compile
+- Conversion follows DuckDB's core functions. When DuckDB is upgraded, tests pin the round trip (GeoJSON →
+  `GEOMETRY` → GeoJSON)
+- There is no going back to DuckDB 1.5 (its core has no GeoJSON conversion). The move to DuckDB 2.0 is done
+
+## Related
+
+- ADR-032 (MCP data query), ADR-043 (layer 2), ADR-048 (table preview), ADR-052 (shapefiles), ADR-055
+  (OData), ADR-059 (worker child process), ADR-063 (table profile, §Decision 10)

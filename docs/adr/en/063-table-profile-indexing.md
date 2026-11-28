@@ -14,6 +14,8 @@ JSON and GeoJSON ride the same mechanism, as tables of records (§Decision 10) �
 Overriding roles by hand (§Decision 5) is implemented, for text columns only, applied the way a reprocess
 is — 2026-11-21
 
+Keeping line and polygon shapes in the table too, as a `geometry` column, is proposed in ADR-066 (amending §Decision 10) — 2026-11-29
+
 The text index for CSV/TSV moves from chunks of the file's contents to a **table profile**. The profile
 consists of the column names, the values of name and categorical columns, the ranges of numeric and date
 columns, the row and column counts, and the text of free-text columns (with context from the same row).
@@ -272,6 +274,8 @@ exception for being JSON.
   geometry types (`ResourceSchema.geometryTypes`); the count is the row count. Parquet itself holds
   arrays and nesting, but the column schema's six types, OData, the fields list and the profile know only
   scalars. A bbox or a representative point for lines and polygons comes later
+  (**to be amended by ADR-066, proposed**: point, line and polygon shapes are kept in a `geometry` column of DuckDB's core
+  `GEOMETRY`; the two Point columns stay)
 - **A JSON that is one object has a cap of its own** (`MAX_JSON_OBJECT_SIZE`, 32MB). A FeatureCollection,
   or records under a key, is read whole by DuckDB before the array inside is taken out; a top-level array
   is read an element at a time, so the CSV's 100MB serves. Measured: a 26MB FeatureCollection of 13,000
