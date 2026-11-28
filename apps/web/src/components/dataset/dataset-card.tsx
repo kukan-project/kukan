@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Building2, Calendar, FileText, FolderOpen, Search, Sparkles, Tag } from 'lucide-react'
 import { Badge, Card, CardContent, CardHeader, CardTitle } from '@kukan/ui'
-import { FormatBadge } from '@/components/format-badge'
+import { FormatBadge, TableBadge } from '@/components/format-badge'
 import { FormatBadges } from '@/components/format-badges'
 import { CompactDate } from '@/components/date-time'
 import { LinkPendingIndicator } from '@/components/link-pending-indicator'
@@ -203,6 +203,7 @@ export function DatasetCard({ pkg }: { pkg: DatasetCardItem }) {
                             />
                             <LinkPendingIndicator />
                             {r.format && <FormatBadge format={r.format} className="shrink-0" />}
+                            {r.hasTable && <TableBadge className="shrink-0" />}
                             {row.others > 0 && (
                               <span className="shrink-0 text-xs text-muted-foreground">
                                 {t(atLeast ? 'matchedOthersAtLeast' : 'matchedOthers', {

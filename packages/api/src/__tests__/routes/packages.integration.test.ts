@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { createTestApp, mockSearch, mockQueue, rankingSearch } from '../test-helpers/test-app'
-import { PIPELINE_JOB_TYPE, problemTypeUri } from '@kukan/shared'
+import { PIPELINE_JOB_TYPE, problemTypeUri, type ResourceSchema } from '@kukan/shared'
 import {
   getTestDb,
   cleanDatabase,
@@ -12,7 +12,7 @@ import {
 } from '../test-helpers/test-db'
 import { PostgresSearchAdapter } from '@kukan/search-adapter'
 import { ServiceUnavailableError } from '@kukan/shared'
-import { packageGroup, resourcePipeline, systemSetting } from '@kukan/db'
+import { packageGroup, resourcePipeline, resourceVersion, systemSetting } from '@kukan/db'
 import { holdDocSyncLock, packageDueAt } from '../test-helpers/doc-sync'
 import { pagedField, rankedId } from '../test-helpers/paging'
 
@@ -257,6 +257,40 @@ describe('Packages API Routes', () => {
       expect(body.items[0].matchedResources).toHaveLength(1)
       expect(body.items[0].matchedResources[0].name).toBe('quarterly-report.csv')
       expect(body.items[0].matchedResources[0].format).toBe('CSV')
+    })
+
+    it('should mark the matched resources whose latest version was read as a table', async () => {
+      const pkgRes = await createPackage({ name: 'table-mark-pkg', title: 'Some Dataset' })
+      const pkg = await pkgRes.json()
+      const table = await (await createResource(pkg.id, { name: 'ledger-a.xlsx' })).json()
+      const workbook = await (await createResource(pkg.id, { name: 'ledger-b.xlsx' })).json()
+      const columns = [{ name: 'a', type: 'string' as const, nullable: false, nullCount: 0 }]
+      const version = (resourceId: string, n: number, schema?: ResourceSchema) => ({
+        resourceId,
+        version: n,
+        storageKey: `k/${resourceId}/${n}`,
+        hash: `sha256:${resourceId}/${n}`,
+        origin: 'upload' as const,
+        schema,
+      })
+      await db.insert(resourceVersion).values([
+        version(table.id, 1),
+        version(table.id, 2, { rowCount: 1, columns }),
+        // Read as a table once, but not at the version served now
+        version(workbook.id, 1, { rowCount: 1, columns }),
+        version(workbook.id, 2, { rowCount: 0, columns: [] }),
+      ])
+
+      const res = await app.request('/api/v1/packages?q=ledger')
+      const body = await res.json()
+
+      const byName = Object.fromEntries(
+        body.items[0].matchedResources.map((r: { name: string; hasTable?: boolean }) => [
+          r.name,
+          r.hasTable,
+        ])
+      )
+      expect(byName).toEqual({ 'ledger-a.xlsx': true, 'ledger-b.xlsx': undefined })
     })
 
     it('should not include matchedResources when q is absent', async () => {

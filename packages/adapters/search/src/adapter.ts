@@ -45,6 +45,10 @@ export interface MatchedResource {
   similarity?: number
   /** Content chunk document ID for lazy highlight loading (passed to POST /highlights) */
   _contentDocId?: string
+  /** Whether the latest version was read as a table (ADR-057 decision 9). Not
+   *  in the index: the service adds it from the database, as a reprocess
+   *  changes it without touching the resource's document */
+  hasTable?: boolean
 }
 
 export interface MatchedResourcesCount {

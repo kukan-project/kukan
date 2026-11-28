@@ -306,9 +306,15 @@ export class PackageService {
     }[params.sortBy ?? 'updated']
     const dir = params.sortOrder === 'asc' ? asc : desc
     // Ends on the id, as the search adapters do (SearchQuery.sortBy)
-    const rows = hasSearchResults
-      ? await baseQuery
-      : await baseQuery.orderBy(dir(sortCol), dir(packageTable.id)).limit(limit).offset(offset)
+    // The matched resources are known before the packages are, so both read at once
+    const [rows, tableIds] = await Promise.all([
+      hasSearchResults
+        ? baseQuery
+        : baseQuery.orderBy(dir(sortCol), dir(packageTable.id)).limit(limit).offset(offset),
+      this.tableResourceIds(
+        Object.values(params.searchMatchedResources ?? {}).flatMap((mrs) => mrs.map((mr) => mr.id))
+      ),
+    ])
 
     if (hasSearchResults) {
       // Preserve SearchAdapter score order
@@ -320,7 +326,9 @@ export class PackageService {
         .map(({ total: _, ...row }) => ({
           ...row,
           ...(params.searchMatchedResources?.[row.id] && {
-            matchedResources: params.searchMatchedResources[row.id],
+            matchedResources: params.searchMatchedResources[row.id].map((mr) =>
+              tableIds.has(mr.id) ? { ...mr, hasTable: true } : mr
+            ),
             matchedResourcesCount: params.searchMatchedResourcesCount?.[row.id],
           }),
           ...(params.searchHighlights?.[row.id] && params.searchHighlights[row.id]),
@@ -569,6 +577,17 @@ export class PackageService {
       .where(and(inArray(packageTable.id, ids), eq(packageTable.state, 'active'), visibility))
     const rowById = new Map(rows.map((r) => [r.id, r]))
     return this.withDetails(ids.flatMap((id) => rowById.get(id) ?? []))
+  }
+
+  /** Which of `ids` were read as a table at their latest version */
+  private async tableResourceIds(ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set()
+    const versionAgg = latestLiveVersionAgg(this.db)
+    const rows = await this.db
+      .select({ id: versionAgg.resourceId })
+      .from(versionAgg)
+      .where(and(inArray(versionAgg.resourceId, ids), eq(versionAgg.hasTable, true)))
+    return new Set(rows.map((r) => r.id))
   }
 
   /** Resources, tags, groups and the owner organization of each of `pkgs`,
