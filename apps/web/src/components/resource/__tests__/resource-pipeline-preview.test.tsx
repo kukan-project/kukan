@@ -175,7 +175,7 @@ describe('ResourcePipelinePreview', () => {
     expect(screen.getByText('the settings')).not.toBeVisible()
   })
 
-  it('says a workbook was read as a table, and links its settings from the original', () => {
+  it('links a workbook read as a table to its settings from the original', () => {
     setSchemaFetch({
       queryable: true,
       schema: {
@@ -195,7 +195,6 @@ describe('ResourcePipelinePreview', () => {
         belowTable={<p>the settings</p>}
       />
     )
-    expect(screen.getByText('Table: 2 columns × 1,234 rows')).toBeInTheDocument()
     expect(screen.getByTestId('resource-preview')).toHaveAttribute('data-view', 'original')
     expect(screen.getByText('the settings')).not.toBeVisible()
 
@@ -207,11 +206,6 @@ describe('ResourcePipelinePreview', () => {
     expect(
       screen.queryByRole('button', { name: 'Switch to the table view to open the table settings' })
     ).not.toBeInTheDocument()
-  })
-
-  it('shows no table size where the file was not read as a table', () => {
-    render(<ResourcePipelinePreview resourceId="r1" format="DOCX" />)
-    expect(screen.queryByText(/^Table:/)).not.toBeInTheDocument()
   })
 
   it('asks a document that is not a workbook for no schema', () => {

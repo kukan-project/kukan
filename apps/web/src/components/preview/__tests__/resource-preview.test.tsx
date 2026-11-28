@@ -124,6 +124,23 @@ describe('ResourcePreview', () => {
       render(<ResourcePreview resourceId="r1" format="TSV" />)
       expect(screen.getByTestId('data-explorer')).toBeInTheDocument()
     })
+
+    it('gives the table’s size beside its view badges', () => {
+      const schema = {
+        columns: [
+          { name: 'a', type: 'string' as const, nullable: false, nullCount: 0 },
+          { name: 'b', type: 'integer' as const, nullable: false, nullCount: 0 },
+        ],
+        rowCount: 1234,
+      }
+      render(<ResourcePreview resourceId="r1" format="CSV" schema={schema} />)
+      expect(screen.getByText('Table: 2 columns × 1,234 rows')).toBeInTheDocument()
+    })
+
+    it('gives no size where the schema holds no columns', () => {
+      render(<ResourcePreview resourceId="r1" format="CSV" schema={schemaWith()} />)
+      expect(screen.queryByText(/^Table:/)).not.toBeInTheDocument()
+    })
   })
 
   describe('Text format preview', () => {

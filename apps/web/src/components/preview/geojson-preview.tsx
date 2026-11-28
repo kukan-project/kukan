@@ -8,7 +8,7 @@ import type { ResourceSchema } from '@kukan/shared'
 import { clientFetch } from '@/lib/client-api'
 import { DataExplorer } from '@/components/data-explorer/data-explorer'
 import { highlightJson } from './json-preview'
-import { SourceToggle, type PreviewView } from './resource-preview'
+import { SourceToggle, TableSize, type PreviewView } from './resource-preview'
 
 const GeoJsonMap = dynamic(() => import('./geojson-map'), {
   ssr: false,
@@ -103,7 +103,12 @@ export function GeoJsonPreview({
 
   return (
     <div className="flex flex-col gap-2">
-      <SourceToggle sources={sources} value={source} onChange={setSource} />
+      <SourceToggle
+        sources={sources}
+        value={source}
+        onChange={setSource}
+        aside={<TableSize schema={schema} />}
+      />
       {source === 'map' && (file ?? <GeoJsonMap data={geoJson!} />)}
       {source === 'table' && (
         <DataExplorer

@@ -4,7 +4,6 @@ import { useState, useCallback, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Settings2 } from 'lucide-react'
 import {
-  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -119,8 +118,7 @@ export function ResourcePipelinePreview({
     officePreviewViewer,
   }
   const [view, setView] = usePreviewView(opening)
-  const columns = schemaData?.schema?.columns.length ?? 0
-  const tableSize = columns > 0 ? { columns, rows: schemaData?.schema?.rowCount ?? 0 } : undefined
+  const hasColumns = (schemaData?.schema?.columns.length ?? 0) > 0
 
   const handleSettled = useCallback(() => {
     setPreviewKey((k) => k + 1)
@@ -133,20 +131,13 @@ export function ResourcePipelinePreview({
 
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-baseline gap-3">
-          <h4 className="text-xl font-semibold">{t('preview')}</h4>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h4 className="text-xl font-semibold whitespace-nowrap">{t('preview')}</h4>
           {generatedAt && (
             <span className="text-xs text-muted-foreground">
               {t('previewGeneratedAt', { date: generatedAt })}
             </span>
-          )}
-          {/* That the file was read as a table, whichever view is shown: for a
-              workbook or a JSON it is not what the format says (ADR-057 decision 9) */}
-          {tableSize && (
-            <Badge variant="secondary" className="font-normal">
-              {t('previewTableSize', tableSize)}
-            </Badge>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -199,7 +190,7 @@ export function ResourcePipelinePreview({
         onViewChange={setView}
         primaryKey={keyShown !== undefined ? keyShown : schemaData?.primaryKey}
       />
-      {belowTable !== undefined && view !== undefined && view !== 'table' && tableSize && (
+      {belowTable !== undefined && view !== undefined && view !== 'table' && hasColumns && (
         // The settings sit under the table view; said here so they are not missed
         <Button variant="link" size="sm" className="mt-2 px-0" onClick={() => setView('table')}>
           {t('previewOpenTableSettings')}

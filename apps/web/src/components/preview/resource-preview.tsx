@@ -394,11 +394,13 @@ function KeptViews<K extends string>({
   value,
   initial,
   onChange,
+  aside,
 }: {
   views: { key: K; label: string; node: ReactNode }[]
   value?: K
   initial?: K
   onChange?: (key: K) => void
+  aside?: ReactNode
 }) {
   const [own, setOwn] = useState<K>(() => value ?? initial ?? views[0]!.key)
   const source = value ?? own
@@ -412,7 +414,7 @@ function KeptViews<K extends string>({
 
   return (
     <div className="flex flex-col gap-2">
-      <SourceToggle sources={views} value={source} onChange={show} />
+      <SourceToggle sources={views} value={source} onChange={show} aside={aside} />
       {views.map(
         (view) =>
           shown.has(view.key) && (
@@ -425,28 +427,49 @@ function KeptViews<K extends string>({
   )
 }
 
+/**
+ * That the file was read as a table, whichever view is shown: for a workbook
+ * or a JSON it is not what the format says (ADR-057 decision 9).
+ */
+export function TableSize({ schema }: { schema?: ResourceSchema | null }) {
+  const t = useTranslations('resource')
+  const columns = schema?.columns.length ?? 0
+  if (columns === 0) return null
+  return (
+    <Badge variant="secondary" className="font-normal">
+      {t('previewTableSize', { columns, rows: schema?.rowCount ?? 0 })}
+    </Badge>
+  )
+}
+
 /** The row of badges a preview switches its views with. */
 export function SourceToggle<K extends string>({
   sources,
   value,
   onChange,
+  aside,
 }: {
   sources: { key: K; label: string }[]
   value: K
   onChange: (key: K) => void
+  /** Pushed to the row's right end: something said of the resource whichever view is shown */
+  aside?: ReactNode
 }) {
   return (
-    <div className="flex gap-2">
-      {sources.map((s) => (
-        <Badge
-          key={s.key}
-          variant={value === s.key ? 'default' : 'outline'}
-          className="cursor-pointer"
-          onClick={() => onChange(s.key)}
-        >
-          {s.label}
-        </Badge>
-      ))}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex gap-2">
+        {sources.map((s) => (
+          <Badge
+            key={s.key}
+            variant={value === s.key ? 'default' : 'outline'}
+            className="cursor-pointer"
+            onClick={() => onChange(s.key)}
+          >
+            {s.label}
+          </Badge>
+        ))}
+      </div>
+      {aside}
     </div>
   )
 }
@@ -560,6 +583,7 @@ function TablePreview({
       value={view}
       initial="table"
       onChange={onViewChange}
+      aside={<TableSize schema={schema} />}
       views={[
         ...(original
           ? [
