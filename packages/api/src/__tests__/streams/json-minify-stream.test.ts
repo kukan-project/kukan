@@ -92,3 +92,16 @@ describe('JsonMinifyStream', () => {
     expect(await minify(input)).toBe('{"名前":"東京タワー"}')
   })
 })
+
+describe('JsonMinifyStream chunking', () => {
+  it('pushes one chunk per chunk it reads, however many spaces it strips', async () => {
+    const minifier = new JsonMinifyStream()
+    const pushes: Buffer[] = []
+    minifier.on('data', (chunk: Buffer) => pushes.push(chunk))
+    const done = new Promise((resolve) => minifier.on('end', resolve))
+    minifier.end(Buffer.from('[ [ 140.7, 41.8 ], [ 140.8, 41.9 ] ]'))
+    await done
+    expect(pushes).toHaveLength(1)
+    expect(pushes[0].toString()).toBe('[[140.7,41.8],[140.8,41.9]]')
+  })
+})
