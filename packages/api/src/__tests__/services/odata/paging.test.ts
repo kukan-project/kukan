@@ -28,7 +28,6 @@ const model = (
   syntheticKey,
   keyFallback: null,
   columns: columns(names),
-  unserved: [],
   properties: names,
   rowCount,
 })

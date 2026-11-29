@@ -16,8 +16,8 @@ DuckDB's spatial extension is not used. In DuckDB 2.0 the `GEOMETRY` type, GeoPa
 and conversion to and from GeoJSON (`ST_GeomFromGeoJSON`, `ST_AsGeoJSON`) are all in the core, so every
 DuckDB in play — worker, API and browser — builds shapes and turns them back into GeoJSON without spatial.
 
-The Data API, MCP and OData return shapes as GeoJSON geometries. The table preview shows a shape as an icon
-that opens a small map. The Point columns `geometry_lon` and `geometry_lat` stay.
+The Data API and MCP return shapes as GeoJSON geometries, and OData as WKT text. The table preview shows a
+shape as an icon that opens a small map. The Point columns `geometry_lon` and `geometry_lat` stay.
 
 This ADR amends ADR-063 §Decision 10 ("line and polygon coordinates are not put in the table").
 
@@ -112,8 +112,8 @@ A FeatureCollection's table gains a `geometry` column (DuckDB `GEOMETRY`), conve
   `ST_GeomFromGeoJSON` throws on a JSON `null` and on a malformed shape alike
   (`{"type":"Point","coordinates":[1]}`, an unknown `type`, a missing `type`), so the conversion is wrapped
   in `TRY(…)`
-- **GeometryCollection goes in too.** The core's conversion, hyparquet, the map (Leaflet) and OData's
-  `Edm.GeographyCollection` all handle it
+- **GeometryCollection goes in too.** The core's conversion, hyparquet, the map (Leaflet) and WKT all
+  handle it
 - **Point's `geometry_lon` and `geometry_lat` stay.** Display alone would not need them — the core has no
   `ST_X` or `ST_Y`, but `(ST_AsGeoJSON(geometry)->>'$.coordinates[0]')::DOUBLE` extracts the value, and
   sorting or filtering 100,000 points that way took about 20ms. They stay for reasons outside display: BI
@@ -154,10 +154,10 @@ the one-object cap (32MB), so the column is never larger than the original GeoJS
 - **OData's page budget is unchanged.** A row's size is estimated as the original file's size over its row
   count (ADR-055), which already includes the coordinates
 
-### 4. The Data API, MCP and OData return GeoJSON geometries
+### 4. The Data API and MCP return GeoJSON geometries, and OData WKT
 
 Shapes pass through `ST_AsGeoJSON` inside DuckDB and come out as GeoJSON geometries
-(`{"type":"Polygon","coordinates":…}`). Node never decodes WKB.
+(`{"type":"Polygon","coordinates":…}`); OData alone takes WKT, below. Node never decodes WKB.
 
 `ST_AsGeoJSON` returns DuckDB's `JSON` type, and `@duckdb/node-api`'s JSON conversion
 (`JsonDuckDBValueConverter`, used by today's `rowObjectsJson`) hands it back as JSON text in a string. Where
@@ -168,12 +168,26 @@ values before putting them in the response.
   are wrapped by an outer `SELECT * REPLACE (ST_AsGeoJSON(…) AS …)`, parsed as above, and the row value is a
   GeoJSON object. Today the WKB comes out as an escaped string (`\x01\x01…`)
 - **MCP**: each table cell carries GeoJSON text. `get_resource_schema` shows the type as `geometry`
-- **OData (ADR-055)**: the type is `Edm.Geography` and the value is GeoJSON per the OData JSON format (§7.1).
-  The server builds the SQL, so it selects the shape column through `ST_AsGeoJSON`. No BI tool's
-  documentation says how it handles `Edm.Geography` (Context §3), so a test feed is loaded into Power BI,
-  Excel and Tableau to find out. If they do not read it, fall back to `Edm.String` carrying **WKT** (the
-  core's `ST_AsText`). WKT serves better than GeoJSON text: Power Query's `Geography.FromWellKnownText` and
-  Tableau's `PARSE_WKT` turn it back into a shape
+- **OData (ADR-055)**: the type is `Edm.String` and the value is **WKT** (the core's `ST_AsText`,
+  `LINESTRING (…)`). The server builds the SQL, so it selects the shape column through `ST_AsText`. No BI
+  tool's documentation says how it handles `Edm.Geography` (Context §3), so a test feed serving
+  `Edm.Geography` (GeoJSON per the OData JSON format, §7.1) was loaded into Excel, Power BI Desktop and
+  Tableau (2026-11-29)
+  - The Power Query of Excel and Power BI reads `Edm.Geography` and makes it WKT text (typed as text) of the
+    form `SRID=4326;POINT (…)`
+  - Tableau read the rows, but every value of the `Edm.Geography` column came out NULL. As WKT in an
+    `Edm.String` the values arrived, and a line of nearly 90,000 characters was not cut. A calculated field
+    of `PARSE_WKT` turned them back into shapes, and the lines drew on a map (Tableau Public)
+  - Since Power Query turns `Edm.Geography` into WKT anyway, WKT in an `Edm.String` costs Excel and Power BI
+    nothing. A client reading OData directly no longer learns from the type that it is a shape, but this is
+    the form whose values reach all three tools. Power Query's `Geography.FromWellKnownText` and Tableau's
+    `PARSE_WKT` turn WKT back into a shape
+- **Excel and Power BI cut text at about 32,767 characters.** Excel cuts long text at that limit when it
+  loads it into a worksheet, and Power BI when it loads it into the model. A line of 2,325 points (about
+  90,000 characters of WKT) was cut at 32,765 in Excel and 32,766 in Power BI, leaving WKT that does not turn
+  back into a shape (Tableau does not cut it). A coordinate pair is about 38 characters, so lines and
+  polygons past roughly 850 points are affected. The choice of type cannot avoid it. Where such shapes are
+  needed, the original GeoJSON is read into a mapping tool
 
 ### 5. Narrowing by location
 

@@ -470,15 +470,16 @@ export class OdataService {
 }
 
 /**
- * A page's select list: every column of the file but those the feed leaves
- * out, so their column chunks are never read — a polygon's bytes would fill
- * the page's memory for nothing. Matched by name rather than listed, so a
- * column the schema names and the file lacks is no error, as with `*`. Where
- * nothing is left — a table of shapes alone — a constant keeps the rows, which
- * the synthetic key is all a feed of them serves.
+ * A page's select list: every column of the file, a shape as its WKT, which
+ * DuckDB writes for it rather than this process reading WKB (ADR-066 §決定 4).
+ * Matched by name rather than listed, so the columns keep their own names and
+ * the rows are read by them (`columnPositions`).
  */
-export function pageColumns(model: Pick<EdmModel, 'columns' | 'unserved'>): string {
-  if (model.unserved.length === 0) return '*'
-  if (model.columns.length === 0) return 'NULL AS "_"'
-  return `COLUMNS(lambda c: c NOT IN (${model.unserved.map(sqlLiteral).join(', ')}))`
+export function pageColumns(model: Pick<EdmModel, 'columns'>): string {
+  const shapes = model.columns.filter((c) => c.type === 'geometry').map((c) => sqlLiteral(c.name))
+  if (shapes.length === 0) return '*'
+  const asGeoJson = `ST_AsText(COLUMNS(lambda c: c IN (${shapes.join(', ')})))`
+  // A table of shapes alone: the other half would select no column, an error
+  if (shapes.length === model.columns.length) return asGeoJson
+  return `COLUMNS(lambda c: c NOT IN (${shapes.join(', ')})), ${asGeoJson}`
 }

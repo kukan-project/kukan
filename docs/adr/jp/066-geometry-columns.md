@@ -15,8 +15,8 @@ DuckDB の spatial 拡張は使わない。DuckDB 2.0 では、`GEOMETRY` 型、
 相互変換（`ST_GeomFromGeoJSON`・`ST_AsGeoJSON`）が本体にあり、worker・API・ブラウザのどの DuckDB も
 spatial なしで図形を作り、GeoJSON に戻せる。
 
-データ API・MCP・OData は図形を GeoJSON の geometry で返す。表のプレビューでは図形をアイコンで示し、
-押すと小さな地図で見せる。Point の `geometry_lon`・`geometry_lat` 列は残す。
+データ API・MCP は図形を GeoJSON の geometry で、OData は WKT の文字列で返す。表のプレビューでは図形を
+アイコンで示し、押すと小さな地図で見せる。Point の `geometry_lon`・`geometry_lat` 列は残す。
 
 本 ADR は ADR-063 §決定 10（「線と面の座標は表に入れない」）を改める。
 
@@ -104,8 +104,7 @@ FeatureCollection の表に `geometry` 列（DuckDB の `GEOMETRY`）を足す�
 - 図形が `null` の地物と、変換できない図形の地物は NULL にし、表の取り込みは止めない。
   `ST_GeomFromGeoJSON` は JSON の `null` にも、壊れた図形（`{"type":"Point","coordinates":[1]}`、未知の
   `type`、`type` の無いもの）にも例外を投げるので、変換を `TRY(…)` で包む
-- **GeometryCollection も入れる。** 本体の変換・hyparquet・地図（Leaflet）・OData の
-  `Edm.GeographyCollection` のどれも扱える
+- **GeometryCollection も入れる。** 本体の変換・hyparquet・地図（Leaflet）・WKT のどれも扱える
 - **Point の `geometry_lon`・`geometry_lat` は残す。** 表示のためだけなら要らない — 本体に `ST_X`・`ST_Y`
   は無いが、`(ST_AsGeoJSON(geometry)->>'$.coordinates[0]')::DOUBLE` で取り出せ、10 万点の並べ替えも
   絞り込みも 20ms 台だった。残すのは表示の外の理由による。BI ツールの地図と `MAKEPOINT` は緯度・経度の
@@ -142,10 +141,10 @@ FeatureCollection の表に `geometry` 列（DuckDB の `GEOMETRY`）を足す�
 - **OData のページの予算はそのまま。** 1 行の大きさは元ファイルのサイズを行数で割って見積もっている
   （ADR-055）ので、座標の分は既に入っている
 
-### 4. データ API・MCP・OData は GeoJSON の geometry で返す
+### 4. データ API・MCP は GeoJSON の geometry で、OData は WKT で返す
 
 DuckDB の中で `ST_AsGeoJSON` を通し、GeoJSON の geometry（`{"type":"Polygon","coordinates":…}`）にして
-返す。node 側で WKB を読み解かない。
+返す（OData だけは WKT、下記）。node 側で WKB を読み解かない。
 
 `ST_AsGeoJSON` の戻り値は DuckDB の `JSON` 型で、`@duckdb/node-api` の JSON への変換（今の
 `rowObjectsJson` が使う `JsonDuckDBValueConverter`）は、それを JSON のテキストのまま文字列で返す。
@@ -156,11 +155,24 @@ DuckDB の中で `ST_AsGeoJSON` を通し、GeoJSON の geometry（`{"type":"Pol
   ものを、外側の `SELECT * REPLACE (ST_AsGeoJSON(…) AS …)` で GeoJSON にし、上のとおり parse して、行の
   値として GeoJSON のオブジェクトを返す。今は WKB をエスケープした文字列（`\x01\x01…`）になっている
 - **MCP**: 表の各セルには GeoJSON のテキストを入れる。`get_resource_schema` は型を `geometry` と示す
-- **OData（ADR-055）**: 型は `Edm.Geography`、値は OData JSON 形式（§7.1）の GeoJSON とする。SQL は
-  サーバーが組むので、図形の列を `ST_AsGeoJSON` で選ぶ。どの BI ツールの文書も `Edm.Geography` の扱いを
-  書いていない（コンテキスト §3）ので、Power BI・Excel・Tableau に試しのフィードを読ませて確かめる。
-  読めなければ `Edm.String` の **WKT**（本体の `ST_AsText`）に落とす。GeoJSON のテキストより、Power Query
-  の `Geography.FromWellKnownText` と Tableau の `PARSE_WKT` で図形に戻せる WKT のほうが使える
+- **OData（ADR-055）**: 型は `Edm.String`、値は **WKT**（本体の `ST_AsText`、`LINESTRING (…)`）とする。
+  SQL はサーバーが組むので、図形の列を `ST_AsText` で選ぶ。どの BI ツールの文書も `Edm.Geography` の扱いを
+  書いていない（コンテキスト §3）ので、`Edm.Geography`（値は OData JSON 形式 §7.1 の GeoJSON）の試しの
+  フィードを Excel・Power BI Desktop・Tableau に読ませて確かめた（2026-11-29）
+  - Excel と Power BI の Power Query は `Edm.Geography` を読み、`SRID=4326;POINT (…)` の形の WKT の
+    文字列（型はテキスト）にした
+  - Tableau は行を読んだが、`Edm.Geography` の列の値はすべて NULL になった。`Edm.String` の WKT にすると
+    値が入り、9 万字近い線も切られなかった。計算フィールドの `PARSE_WKT` で図形に戻り、線を地図に描けた
+    （Tableau Public）
+  - Power Query が `Edm.Geography` を WKT にするので、`Edm.String` の WKT にしても Excel・Power BI で
+    得るものは変わらない。OData を直接読むクライアントには図形であることが型で伝わらなくなるが、3 つの
+    ツールのどれでも値が届く形を選ぶ。WKT は Power Query の `Geography.FromWellKnownText` と Tableau の
+    `PARSE_WKT` で図形に戻せる
+- **Excel と Power BI では 32,767 文字ほどで切られる。** Excel はワークシートに、Power BI はモデルに
+  読み込むときに、長い文字列をこの上限で切る。2,325 点の線（WKT で約 9 万字）は Excel で 32,765 字、
+  Power BI で 32,766 字に切られ、図形に戻せない WKT になった（Tableau は切らない）。座標 1 組がおよそ
+  38 字なので、850 点ほどを超える線・面がこれに当たる。型の選び方では避けられない。そうした図形が要る
+  ときは、元の GeoJSON を地図のツールで読む
 
 ### 5. 位置での絞り込み
 

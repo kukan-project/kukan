@@ -209,20 +209,22 @@ describe('buildModel with a designated primary key', () => {
 })
 
 describe('a shape column (ADR-066)', () => {
-  it('is no property of the feed until BI tools are tried on one', () => {
+  it('is a string property, carrying the WKT the page selects', () => {
     const schema: ResourceSchema = {
       columns: [
         { name: 'id', type: 'string', nullable: false, nullCount: 0 },
         { name: 'geometry', type: 'geometry', nullable: true, nullCount: 1 },
-        { name: 'name', type: 'string', nullable: true, nullCount: 0 },
       ],
       rowCount: 3,
     }
     const model = buildModel(schema)
-    expect(model.columns.map((c) => c.name)).toEqual(['id', 'name'])
-    expect(model.properties).toEqual(['id', 'name'])
-    expect(model.unserved).toEqual(['geometry'])
-    expect(buildMetadataXml(model)).not.toContain('geometry')
+    expect(model.properties).toEqual(['id', 'geometry'])
+    expect(buildMetadataXml(model)).toContain(
+      '<Property Name="geometry" Type="Edm.String" Nullable="true"/>'
+    )
+    expect(toEdmValue('LINESTRING (140.7 41.8, 140.8 41.9)', 'geometry')).toBe(
+      'LINESTRING (140.7 41.8, 140.8 41.9)'
+    )
   })
 })
 
