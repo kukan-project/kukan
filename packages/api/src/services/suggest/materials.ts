@@ -27,6 +27,7 @@ import {
   bufferToUtf8,
   stripTrailingReplacementChar,
 } from '@kukan/shared/encoding-node'
+import { sqlIdentifier } from '@kukan/lake'
 import { QueryService } from '../query/query-service'
 import { readDocumentTextHead } from '../document-text'
 import { documentTextOf, parseResourceSchema } from '../pipeline/pipeline-service'
@@ -151,7 +152,9 @@ export async function loadMaterial(
       // suggestion degrades the whole resource to its metadata, and the
       // pipeline step fails its job, which has the queue retry the same package
       // for ever.
-      const sampleRows = await readSampleRows(resource.id, deps, reader).catch((err) => {
+      const schema = parseResourceSchema(artifacts.pipelineMetadata)
+      const shapes = schema?.columns.filter((c) => c.type === 'geometry').map((c) => c.name)
+      const sampleRows = await readSampleRows(resource.id, deps, reader, shapes).catch((err) => {
         deps.log.warn(
           { component: 'material', resourceId: resource.id, err },
           'sample rows unavailable; using the schema alone'
@@ -160,7 +163,7 @@ export async function loadMaterial(
       })
       return {
         ...EMPTY_MATERIAL,
-        schema: parseResourceSchema(artifacts.pipelineMetadata),
+        schema,
         sampleRows,
       }
     }
@@ -196,14 +199,23 @@ export async function readDocumentHead(
     : readDocumentTextHead(deps.storage, text.key, SUGGEST_TEXT_HEAD_BYTES)
 }
 
-/** First rows of the preview Parquet via the sandboxed query path (ADR-032) */
+/**
+ * First rows of the preview Parquet via the sandboxed query path (ADR-032).
+ *
+ * @param shapes - shape columns, not read: one polygon can be megabytes of
+ *   coordinates, which would spend the result's byte cap before the prompt
+ *   drops them (ADR-066)
+ */
 export async function readSampleRows(
   resourceId: string,
   deps: MaterialDeps,
-  reader?: MaterialReader
+  reader?: MaterialReader,
+  shapes: string[] = []
 ): Promise<Record<string, unknown>[]> {
   const service = new QueryService(deps.db, deps.storage, deps.log)
-  const sql = `SELECT * FROM data LIMIT ${SUGGEST_SAMPLE_ROWS}`
+  const columns =
+    shapes.length > 0 ? `* EXCLUDE (${shapes.map((name) => sqlIdentifier(name)).join(', ')})` : '*'
+  const sql = `SELECT ${columns} FROM data LIMIT ${SUGGEST_SAMPLE_ROWS}`
   const result =
     reader === PIPELINE_READER
       ? await service.queryForPipeline(resourceId, sql)

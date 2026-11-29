@@ -1,6 +1,6 @@
 'use client'
 
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -13,11 +13,27 @@ import {
   TableRow,
 } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
-import type { DiffRow, NoTableReason, VersionDiffView } from '@kukan/shared'
+import {
+  isShapeSummary,
+  type DiffRow,
+  type NoTableReason,
+  type VersionDiffView,
+} from '@kukan/shared'
+import { ShapeCell } from '@/components/data-explorer/shape-cell'
 import { useFetch } from '@/hooks/use-fetch'
 
-/** How a cell reads, with `null` distinguished from an empty string. */
-const cell = (value: unknown) => (value === null || value === undefined ? '—' : String(value))
+/**
+ * How a cell reads, with `null` distinguished from an empty string, and a shape
+ * by its summary — the diff never carries its coordinates (ADR-066 §決定 6).
+ */
+const cell = (value: unknown): ReactNode =>
+  value === null || value === undefined ? (
+    '—'
+  ) : isShapeSummary(value) ? (
+    <ShapeCell summary={value} />
+  ) : (
+    String(value)
+  )
 
 /**
  * Compact preview of a few rows from one side of the diff.

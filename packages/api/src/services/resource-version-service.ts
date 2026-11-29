@@ -39,6 +39,7 @@ import {
   keyColumnsOf,
   primaryKeyOf,
   canOverrideRole,
+  canSettle,
   roleOverridesOf,
   sameKeyColumns,
   sameColumnValues,
@@ -2674,12 +2675,19 @@ export class ResourceVersionService {
     if (!asked) return null
     const anew = Object.entries(asked).filter(([name, type]) => stored?.[name] !== type)
     if (anew.length === 0) return asked
-    const columns = new Set((await this.liveSchemaOrNull(resourceId))?.columns.map((c) => c.name))
+    const live = (await this.liveSchemaOrNull(resourceId))?.columns ?? []
+    const columns = new Set(live.map((c) => c.name))
     const refused = anew.filter(([name]) => !columns.has(name)).map(([name]) => name)
     if (refused.length > 0) {
       throw new ValidationError(
         `Only columns of the current version can be settled: ${refused.join(', ')}`
       )
+    }
+    // A shape reads as nothing else (ADR-066 §決定 2)
+    const fixed = new Set(live.filter((c) => !canSettle(c.type)).map((c) => c.name))
+    const unsettleable = anew.filter(([name]) => fixed.has(name)).map(([name]) => name)
+    if (unsettleable.length > 0) {
+      throw new ValidationError(`These columns cannot be settled: ${unsettleable.join(', ')}`)
     }
     return asked
   }

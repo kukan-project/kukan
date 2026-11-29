@@ -38,6 +38,7 @@ export * from './update-runs-pipeline'
 
 // Version API response shapes (ADR-043), read by the server and the dashboard
 export * from './version-views'
+export * from './shape-summary'
 
 // Settled column layer (primary key today, settled types in ii-c)
 export * from './column-settings'

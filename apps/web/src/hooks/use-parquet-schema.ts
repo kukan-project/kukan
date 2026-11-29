@@ -4,7 +4,7 @@ import { tablePreviewUrl } from '@/lib/paths'
 
 /** Semantic field type, decoupled from the Parquet physical/logical type. */
 export type FieldType =
-  'string' | 'integer' | 'number' | 'decimal' | 'boolean' | 'date' | 'datetime'
+  'string' | 'integer' | 'number' | 'decimal' | 'boolean' | 'date' | 'datetime' | 'geometry'
 
 export interface ParquetField {
   name: string
@@ -44,6 +44,10 @@ function mapFieldType(el: SchemaElement): FieldType {
   const conv = el.converted_type
   // Before the physical type: DuckDB writes a DECIMAL as integers or bytes
   if (conv === 'DECIMAL' || el.logical_type?.type === 'DECIMAL') return 'decimal'
+  // A GeoJSON feature's shape (ADR-066), WKB bytes underneath
+  if (el.logical_type?.type === 'GEOMETRY' || el.logical_type?.type === 'GEOGRAPHY') {
+    return 'geometry'
+  }
   if (conv === 'DATE') return 'date'
   if (conv === 'TIMESTAMP_MILLIS' || conv === 'TIMESTAMP_MICROS') return 'datetime'
   if (conv === 'UTF8' || conv === 'JSON' || conv === 'BSON' || conv === 'ENUM') return 'string'

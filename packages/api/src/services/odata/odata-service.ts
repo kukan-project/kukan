@@ -415,7 +415,8 @@ export class OdataService {
       const limit = opts.limit === null ? bound : Math.min(opts.limit, bound)
 
       const result = await conn.stream(
-        `SELECT * FROM read_parquet(${sqlLiteral(location)}) LIMIT ${limit} OFFSET ${opts.skip}`
+        `SELECT ${pageColumns(feed.model)} FROM read_parquet(${sqlLiteral(location)}) ` +
+          `LIMIT ${limit} OFFSET ${opts.skip}`
       )
       const columns = result.deduplicatedColumnNames()
 
@@ -466,4 +467,18 @@ export class OdataService {
       throw refusalIfTooWide(err) ?? err
     }
   }
+}
+
+/**
+ * A page's select list: every column of the file but those the feed leaves
+ * out, so their column chunks are never read — a polygon's bytes would fill
+ * the page's memory for nothing. Matched by name rather than listed, so a
+ * column the schema names and the file lacks is no error, as with `*`. Where
+ * nothing is left — a table of shapes alone — a constant keeps the rows, which
+ * the synthetic key is all a feed of them serves.
+ */
+export function pageColumns(model: Pick<EdmModel, 'columns' | 'unserved'>): string {
+  if (model.unserved.length === 0) return '*'
+  if (model.columns.length === 0) return 'NULL AS "_"'
+  return `COLUMNS(lambda c: c NOT IN (${model.unserved.map(sqlLiteral).join(', ')}))`
 }

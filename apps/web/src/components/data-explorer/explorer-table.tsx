@@ -14,6 +14,7 @@ import {
 } from '@/lib/table-cells'
 import { columnTypeKey } from '@/lib/format-utils'
 import { ColumnFilter } from './column-filter'
+import { ShapeText } from './shape-cell'
 import { cellKey } from './cell-marks'
 import type { ColumnFilter as ColumnFilterType, SortState } from '@/hooks/use-duckdb'
 
@@ -49,6 +50,19 @@ export function ExplorerTable({
   const t = useTranslations('resource')
   /** Each column's type by name, under its heading: what a value reads as */
   const types = new Map((schemaColumns ?? []).map((c) => [c.name, c.type]))
+  /** A shape is neither sorted nor filtered: its value is WKB, not text (ADR-066 §決定 7) */
+  const isShape = (col: string) => types.get(col) === 'geometry'
+  /** A column's name over its type */
+  const heading = (col: string) => (
+    <span className={`flex flex-col leading-tight ${isNumeric(col) ? 'items-end' : 'items-start'}`}>
+      <span className="font-medium">{col}</span>
+      {types.get(col) && (
+        <span className="text-muted-foreground text-xs font-normal">
+          {t(columnTypeKey(types.get(col)!))}
+        </span>
+      )}
+    </span>
+  )
   const { isNumeric, maxFractions } = numericLayout(
     columns,
     schemaColumns,
@@ -94,28 +108,25 @@ export function ExplorerTable({
                 }`}
               >
                 <div className={`flex items-center gap-1${isNumeric(col) ? ' justify-end' : ''}`}>
-                  <button
-                    className="flex items-center gap-1 hover:text-foreground"
-                    onClick={() => handleSort(col)}
-                  >
-                    <span
-                      className={`flex flex-col leading-tight ${isNumeric(col) ? 'items-end' : 'items-start'}`}
-                    >
-                      <span className="font-medium">{col}</span>
-                      {types.get(col) && (
-                        <span className="text-muted-foreground text-xs font-normal">
-                          {t(columnTypeKey(types.get(col)!))}
-                        </span>
-                      )}
-                    </span>
-                    {getSortIcon(col)}
-                  </button>
-                  <ColumnFilter
-                    column={col}
-                    activeFilter={filters.find((f) => f.column === col)}
-                    onApply={onFilterApply}
-                    onClear={() => onFilterClear(col)}
-                  />
+                  {isShape(col) ? (
+                    heading(col)
+                  ) : (
+                    <>
+                      <button
+                        className="flex items-center gap-1 hover:text-foreground"
+                        onClick={() => handleSort(col)}
+                      >
+                        {heading(col)}
+                        {getSortIcon(col)}
+                      </button>
+                      <ColumnFilter
+                        column={col}
+                        activeFilter={filters.find((f) => f.column === col)}
+                        onApply={onFilterApply}
+                        onClear={() => onFilterClear(col)}
+                      />
+                    </>
+                  )}
                 </div>
               </TableHead>
             ))}
@@ -141,6 +152,8 @@ export function ExplorerTable({
                   >
                     {row[col] === null ? (
                       <NullValue label={t('nullValue')} hint={t('nullValueHint')} />
+                    ) : isShape(col) ? (
+                      <ShapeText text={row[col]} />
                     ) : (
                       decimalAligned(row[col], maxFractions.get(col) ?? 0)
                     )}

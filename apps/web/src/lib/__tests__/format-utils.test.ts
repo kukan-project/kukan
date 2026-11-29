@@ -41,6 +41,11 @@ describe('formatBytes', () => {
 })
 
 describe('formatCell', () => {
+  it("keeps a shape as its GeoJSON text, not '[object Object]' (ADR-066)", () => {
+    const shape = { type: 'Point', coordinates: [139.75, 35.65] }
+    expect(formatCell(shape, 'geometry')).toBe('{"type":"Point","coordinates":[139.75,35.65]}')
+  })
+
   it('renders a DATE as a plain date, not a JS Date toString', () => {
     // What a DATE column comes back as: midnight UTC. Showing a time of day
     // would invent precision the column does not have.

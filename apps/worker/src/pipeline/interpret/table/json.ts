@@ -11,12 +11,13 @@
  * column schema, the profile.
  *
  * A feature's `id` becomes a column `id` where any feature has one — its
- * natural key, outside `properties`. A Point's coordinates become two columns,
- * `geometry_lon` and `geometry_lat`:
- * a place is something a query filters on. A line's or a polygon's stay out —
- * they are most of the file's bytes, and a preview page or a feed page sized by
- * row group cannot carry them — and what is kept of them is which kinds of
- * shape the file holds (`ResourceSchema.geometryTypes`).
+ * natural key, outside `properties`. Its shape, whatever the kind, becomes a
+ * column `geometry` of DuckDB's own `GEOMETRY`, which the Parquet carries as
+ * GeoParquet (ADR-066). A Point's coordinates also become two columns,
+ * `geometry_lon` and `geometry_lat`: numbers are what a BI tool's map and an
+ * OData `$filter` read a place by, and no function in DuckDB's core reads them
+ * back out of a shape. Which kinds of shape the file holds is kept too
+ * (`ResourceSchema.geometryTypes`).
  *
  * A file in none of those shapes — a configuration object, a document of
  * nested sections, an array of strings — is `not-records`, and the content
@@ -194,7 +195,9 @@ export async function interpretJson(
     // The reader's text of a number is what a DOUBLE holds of it, all digits
     // of an integer kept; a JSON number promises no more than that
     const settledTypes = reading?.types ?? {}
-    const settledLeaves = found.leaves.filter((l) => Object.hasOwn(settledTypes, l.name))
+    const settledLeaves = found.leaves.filter(
+      (l) => !l.shape && Object.hasOwn(settledTypes, l.name)
+    )
     const inferred = await inferredTypes(conn, settledLeaves)
 
     // Integers past what a DOUBLE holds, which the reader typed as one: read
@@ -375,6 +378,17 @@ const POINT_LEAVES: Leaf[] = [
   { name: 'geometry_lat', sql: 'geometry_lat' },
 ]
 
+/** A feature's shape, as a column of the table. */
+const SHAPE_LEAF: Leaf = { name: 'geometry', sql: 'geometry_shape', shape: true }
+
+/**
+ * A feature's shape as DuckDB's `GEOMETRY`, from the reader's struct written back
+ * as JSON. A `null` shape, and one the conversion refuses — coordinates too few,
+ * a `type` it does not know, none at all — are no shape, and the feature's other
+ * columns still load: the conversion throws on each of them, JSON `null` too.
+ */
+const shapeSql = (geometry: string) => `TRY(ST_GeomFromGeoJSON(to_json(${geometry})))`
+
 /**
  * A top-level array: the reader made a row of each element, so the row itself
  * is the record.
@@ -476,7 +490,8 @@ async function featureCollectionRecords(
 
   const feature = structFields(features.duckType.slice(0, -2)) ?? []
   if (!feature.some((f) => f.name === 'properties')) return null
-  const geometry = structFields(feature.find((f) => f.name === 'geometry')?.type ?? '') ?? []
+  const geometryField = feature.find((f) => f.name === 'geometry')
+  const geometry = structFields(geometryField?.type ?? '') ?? []
   const geometryType = geometry.find((f) => f.name === 'type')
   // As text whatever the reader typed it: a `type` that is not always a
   // string comes back as JSON, quotes and all
@@ -495,6 +510,9 @@ async function featureCollectionRecords(
       (idSql ? `, ${idSql} AS feature_id` : '') +
       (geometryType ? `, ${typeExpr} AS geometry_type` : '') +
       (point ? `, ${point.lon} AS geometry_lon, ${point.lat} AS geometry_lat` : '') +
+      // Whenever features have the member, whatever the reader typed it: a
+      // version whose shapes are all null keeps the column a later one fills
+      (geometryField ? `, ${shapeSql('f.geometry')} AS geometry_shape` : '') +
       ` FROM (SELECT unnest(features) AS f FROM src)`
   )
   const geometryTypes = geometryType ? await distinctGeometryTypes(conn, typeExpr) : undefined
@@ -508,6 +526,7 @@ async function featureCollectionRecords(
         ? [{ name: 'id', sql: 'feature_id', source: { path: ['features', 'id'], type: id.type } }]
         : []),
       ...(pointColumns ? POINT_LEAVES : []),
+      ...(geometryField ? [SHAPE_LEAF] : []),
     ],
   }
 }
@@ -643,6 +662,8 @@ interface Leaf {
   sql: string
   /** Where the value sits in `src`, from its column down, and how the reader typed it. */
   source?: { path: string[]; type: string }
+  /** A feature's shape: no text to settle, and read as built (ADR-066 §決定 2). */
+  shape?: true
 }
 
 /**

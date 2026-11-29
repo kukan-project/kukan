@@ -10,4 +10,9 @@ describe('toMarkdownTable', () => {
   it('escapes the column names too', () => {
     expect(toMarkdownTable(['a|b'], []).split('\n')[0]).toBe('| a\\|b |')
   })
+
+  it('writes a shape as its GeoJSON text (ADR-066)', () => {
+    const table = toMarkdownTable(['g'], [{ g: { type: 'Point', coordinates: [1, 2] } }])
+    expect(table.split('\n')[2]).toBe('| {"type":"Point","coordinates":[1,2]} |')
+  })
 })

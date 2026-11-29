@@ -11,6 +11,7 @@ import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api'
 import { buildDiffQuery, buildKeyedDiffQuery, splitDiffRows, splitKeyedDiffRows } from '../diff'
 import type { LakeColumn } from '../columns'
 import type { LakeRow } from '../connection'
+import { rowObjectsJson } from '../json-rows'
 
 const COLUMNS: LakeColumn[] = [
   { name: 'id', type: 'INTEGER' },
@@ -329,5 +330,99 @@ describe('buildKeyedDiffQuery', () => {
     expect(diff).toMatchObject({ changedRows: 1 })
     if (diff.schemaChanged || !diff.keyed) throw new Error('expected a keyed diff')
     expect(diff.sampleChangedBefore[0]).toEqual({ moved: 'a' })
+  })
+})
+
+describe('a shape in the sample (ADR-066)', () => {
+  const columns: LakeColumn[] = [
+    { name: 'id', type: 'INTEGER' },
+    { name: 'geometry', type: 'GEOMETRY' },
+  ]
+  const side = (rows: [number, string | null][]) =>
+    `(${rows
+      .map(
+        ([id, shape]) =>
+          `SELECT ${id} AS id, ${shape === null ? 'NULL::GEOMETRY' : `ST_GeomFromGeoJSON('${shape}')`} AS geometry`
+      )
+      .join(' UNION ALL ')})`
+
+  it('goes out as its kind and counts, a point with its position, never the coordinates', async () => {
+    const polygon = (size: number) =>
+      JSON.stringify({
+        type: 'Polygon',
+        coordinates: [
+          [
+            [0, 0],
+            [size, 0],
+            [size, size],
+            [0, 0],
+          ],
+        ],
+      })
+    const multi = JSON.stringify({
+      type: 'MultiLineString',
+      coordinates: [
+        [
+          [0, 0],
+          [1, 1],
+        ],
+        [
+          [2, 2],
+          [3, 3],
+          [4, 4],
+        ],
+      ],
+    })
+    const { sql, markers } = buildKeyedDiffQuery(
+      side([
+        [1, '{"type":"Point","coordinates":[139.75,35.65]}'],
+        [2, polygon(1)],
+        [3, null],
+      ]),
+      side([
+        [1, '{"type":"Point","coordinates":[139.76,35.65]}'],
+        [2, polygon(2)],
+        [3, multi],
+      ]),
+      columns,
+      ['id']
+    )
+    const rows = await rowObjectsJson(await connection.runAndReadAll(sql))
+    const result = splitKeyedDiffRows(rows as LakeRow[], markers)
+    if (result.schemaChanged || !result.keyed) throw new Error('expected a keyed diff')
+
+    const byId = (list: LakeRow[], after: LakeRow[]) =>
+      Object.fromEntries(list.map((row, i) => [after[i].id, row.geometry]))
+    expect(byId(result.sampleChangedAfter, result.sampleChangedAfter)).toEqual({
+      1: { type: 'Point', points: 1, parts: null, coordinates: [139.76, 35.65] },
+      2: { type: 'Polygon', points: 4, parts: null, coordinates: null },
+      3: { type: 'MultiLineString', points: 5, parts: 2, coordinates: null },
+    })
+    expect(byId(result.sampleChangedBefore, result.sampleChangedAfter)).toEqual({
+      1: { type: 'Point', points: 1, parts: null, coordinates: [139.75, 35.65] },
+      2: { type: 'Polygon', points: 4, parts: null, coordinates: null },
+      3: null,
+    })
+  })
+
+  it('groups on the shape itself in the keyless comparison', async () => {
+    const point = '{"type":"Point","coordinates":[1,2]}'
+    const { sql, net, total } = buildDiffQuery(
+      side([
+        [1, point],
+        [2, point],
+      ]),
+      side([
+        [1, point],
+        [2, '{"type":"Point","coordinates":[1,3]}'],
+      ]),
+      columns
+    )
+    const rows = await rowObjectsJson(await connection.runAndReadAll(sql))
+    expect(splitDiffRows(rows as LakeRow[], net, total)).toMatchObject({
+      addedRows: 1,
+      removedRows: 1,
+      sampleAdded: [{ id: 2, geometry: { type: 'Point', coordinates: [1, 3] } }],
+    })
   })
 })

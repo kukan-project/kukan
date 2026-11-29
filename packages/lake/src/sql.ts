@@ -1,5 +1,13 @@
 /** SQL literal/identifier helpers for the server-composed DuckLake statements. */
 
+/**
+ * Whether a DuckDB type name is a shape (ADR-066): `GEOMETRY`, or
+ * `GEOMETRY('OGC:CRS84')` once read back from GeoParquet.
+ */
+export function isGeometryType(duckType: string): boolean {
+  return /^GEOMETRY\b/i.test(duckType)
+}
+
 /** Escape a value for a single-quoted SQL literal. */
 export function sqlLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`

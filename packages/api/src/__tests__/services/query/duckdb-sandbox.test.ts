@@ -98,6 +98,66 @@ describe('runSandboxedQuery', () => {
     expect(res.rows[0]).toEqual({ a: 0, 'a:1': 'name0' })
   })
 
+  it('returns a shape as its GeoJSON, however the statement ends (ADR-066)', async () => {
+    const shapes = await writeParquet(
+      `SELECT * FROM (VALUES
+         (1, ST_GeomFromGeoJSON('{"type":"Point","coordinates":[139.75,35.65]}')),
+         (2, ST_GeomFromGeoJSON('{"type":"LineString","coordinates":[[0,0],[1,1]]}')),
+         (3, NULL::GEOMETRY)
+       ) t(id, geometry)`
+    )
+    try {
+      const res = await runSandboxedQuery(
+        shapes,
+        `SELECT id, geometry AS g FROM data ORDER BY id DESC; -- a comment after the end`,
+        LIMITS
+      )
+      expect(res.columns).toEqual(['id', 'g'])
+      expect(res.rows).toEqual([
+        { id: 3, g: null },
+        {
+          id: 2,
+          g: {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+            ],
+          },
+        },
+        { id: 1, g: { type: 'Point', coordinates: [139.75, 35.65] } },
+      ])
+      // A name the result repeats names each of its columns, as it would unwrapped
+      const twice = await runSandboxedQuery(
+        shapes,
+        `SELECT a.geometry, b.geometry FROM data a, data b WHERE a.id = 1 AND b.id = 2`,
+        LIMITS
+      )
+      expect(twice.columns).toEqual(['geometry', 'geometry:1'])
+      expect(twice.rows).toEqual([
+        {
+          geometry: { type: 'Point', coordinates: [139.75, 35.65] },
+          'geometry:1': {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+            ],
+          },
+        },
+      ])
+      // The shapes stay shapes inside the statement: a bounding-box test reads them
+      const near = await runSandboxedQuery(
+        shapes,
+        `SELECT id FROM data WHERE geometry && 'POLYGON ((139 35, 140 35, 140 36, 139 35))'::GEOMETRY`,
+        LIMITS
+      )
+      expect(near.rows).toEqual([{ id: 1 }])
+    } finally {
+      await unlink(shapes).catch(() => {})
+    }
+  })
+
   it('truncates results beyond maxRows', async () => {
     const res = await runSandboxedQuery(fixture, 'SELECT * FROM data', LIMITS)
     expect(res.truncated).toBe(true)

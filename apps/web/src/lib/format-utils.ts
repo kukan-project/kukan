@@ -45,6 +45,9 @@ export function formatCell(value: unknown, type?: FieldType | ResourceColumnType
     // that knows the type does not come through here.
     return iso.endsWith('T00:00:00.000Z') ? day : moment
   }
+  // A shape, as the Parquet reader hands it back: kept as its GeoJSON text,
+  // which the table summarizes (ADR-066)
+  if (type === 'geometry' && typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
 
@@ -71,6 +74,7 @@ const COLUMN_TYPE_KEY: Record<FieldType | ResourceColumnType, string> = {
   datetime: 'fieldTypeDatetime',
   timestamp: 'fieldTypeDatetime',
   decimal: 'fieldTypeDecimal',
+  geometry: 'fieldTypeGeometry',
 }
 
 /** @see COLUMN_TYPE_KEY */

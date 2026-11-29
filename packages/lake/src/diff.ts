@@ -16,7 +16,7 @@ import type { LakeColumn } from './columns'
 import { describeColumns, sameColumns } from './columns'
 import type { LakeRow, LakeSession } from './connection'
 import { keyMatchSql, valuesDifferSql } from './keyed-load'
-import { sqlIdentifier } from './sql'
+import { isGeometryType, sqlIdentifier } from './sql'
 import { lakeTableAt as at, lakeTableRef } from './table'
 
 /** Rows shown from each side; enough to recognize the change, not to browse it. */
@@ -31,8 +31,31 @@ const SAMPLE_LIMIT = 5
 const SAMPLE_CELL_CHARS = 512
 
 /**
+ * A shape as the diff shows it (`ShapeSummary`, ADR-066 §決定 6): its kind and
+ * how many positions and parts it holds, a point's position too — counted here,
+ * so a polygon's thousands of coordinates never cross into JavaScript. A
+ * position is an innermost GeoJSON array that starts with a number.
+ */
+function shapeSummarySql(value: string): string {
+  // Serialized once and bound to `j` by the lambda: each field reads the same text
+  const kind = `(j ->> '$.type')`
+  const summary =
+    `struct_pack(` +
+    `type := ${kind}, ` +
+    `points := len(regexp_extract_all(j::VARCHAR, '\\[-?[0-9][^\\[\\]]*\\]')), ` +
+    `parts := CASE WHEN ${kind} LIKE 'Multi%' THEN json_array_length(j, '$.coordinates') ` +
+    `WHEN ${kind} = 'GeometryCollection' THEN json_array_length(j, '$.geometries') END, ` +
+    `coordinates := CASE WHEN ${kind} = 'Point' THEN json_extract(j, '$.coordinates')::DOUBLE[] END)`
+  return (
+    `CASE WHEN ${value} IS NULL THEN NULL ` +
+    `ELSE list_transform([ST_AsGeoJSON(${value})], lambda j: ${summary})[1] END`
+  )
+}
+
+/**
  * Projection that trims wide cells. Only VARCHAR is unbounded — ADR-029 infers
- * integer/float/boolean/string, and the first three are fixed width.
+ * integer/float/boolean/string, and the first three are fixed width. A shape is
+ * unbounded too, and goes out as its summary.
  */
 function sampleProjection(
   columns: LakeColumn[],
@@ -43,6 +66,7 @@ function sampleProjection(
     .map(({ name, type }) => {
       const id = alias(name)
       const value = read(name)
+      if (isGeometryType(type)) return `${shapeSummarySql(value)} AS ${id}`
       if (type !== 'VARCHAR') return `${value} AS ${id}`
       return (
         `CASE WHEN length(${value}) > ${SAMPLE_CELL_CHARS} ` +

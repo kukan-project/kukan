@@ -24,7 +24,7 @@ export { openDuckdb, sealDuckdb } from './duckdb'
 export { removeStaleTempDirs, spillDirPrefix } from './spill'
 export type { DuckdbHandle } from './duckdb'
 export { lakeTableName, lakeTableExists, currentSnapshotId } from './table'
-export { sqlLiteral, sqlIdentifier } from './sql'
+export { isGeometryType, sqlLiteral, sqlIdentifier } from './sql'
 export {
   NO_VALUE_MARK,
   isExponent,

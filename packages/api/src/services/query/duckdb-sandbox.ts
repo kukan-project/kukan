@@ -19,9 +19,10 @@ import {
   openDuckdb,
   rowObjectsJson,
   sealDuckdb,
+  sqlIdentifier,
   sqlLiteral,
 } from '@kukan/lake'
-import type { DuckDBConnection, DuckDBPreparedStatement } from '@duckdb/node-api'
+import type { DuckDBConnection, DuckDBPreparedStatement, Json } from '@duckdb/node-api'
 import { assertReadOnlySql, READ_ONLY_MESSAGE, SINGLE_STATEMENT_MESSAGE } from './sql-guard'
 import { WEB_DUCKDB_MAX_SPILL_BYTES } from '../../config'
 
@@ -178,6 +179,47 @@ async function assertSelectNodesOnly(conn: DuckDBConnection, userSql: string): P
   }
 }
 
+/** The statement's result columns, and which of them hold a shape (`GEOMETRY`). */
+async function resultColumns(
+  prepared: DuckDBPreparedStatement
+): Promise<{ name: string; shape: boolean }[]> {
+  const { DuckDBTypeId } = await import('@duckdb/node-api')
+  return Array.from({ length: prepared.columnCount }, (_, i) => ({
+    name: prepared.columnName(i),
+    shape: prepared.columnTypeId(i) === DuckDBTypeId.GEOMETRY,
+  }))
+}
+
+/**
+ * The query with each shape column turned into GeoJSON, in DuckDB rather than
+ * by reading WKB here (ADR-066 §決定 4). Wrapped around the statement as DuckDB
+ * prints it back from its own parse — no trailing `;` or comment to close the
+ * parenthesis over, which the text as sent may have. The columns are taken by
+ * position and given their names back, so a name the result repeats still
+ * names each of its columns, as it would unwrapped.
+ *
+ * A shape inside a list or a struct is left as it is: only a column's own type
+ * is looked at.
+ */
+async function asGeoJson(
+  conn: DuckDBConnection,
+  userSql: string,
+  columns: { name: string; shape: boolean }[]
+): Promise<string> {
+  const reader = await conn.runAndReadAll(
+    'SELECT json_deserialize_sql(json_serialize_sql($1::VARCHAR))',
+    [userSql]
+  )
+  const statement = String(reader.getRows()[0]?.[0] ?? '')
+  const aliases = columns.map((_, i) => `c${i}`)
+  const select = columns.map(({ name, shape }, i) =>
+    shape
+      ? `ST_AsGeoJSON(${aliases[i]}) AS ${sqlIdentifier(name)}`
+      : `${aliases[i]} AS ${sqlIdentifier(name)}`
+  )
+  return `SELECT ${select.join(', ')} FROM (${statement}) AS q(${aliases.join(', ')})`
+}
+
 export async function runSandboxedQuery(
   location: string,
   userSql: string,
@@ -195,6 +237,8 @@ export async function runSandboxedQuery(
   let timer: NodeJS.Timeout | undefined
   let timedOut = false
   let prepared: DuckDBPreparedStatement | undefined
+  /** By position, whether a result column holds a shape, sent as GeoJSON (ADR-066 §決定 4) */
+  let shaped: boolean[] = []
 
   try {
     // The timeout also covers materialization: a huge or pathological Parquet must not
@@ -233,6 +277,13 @@ export async function runSandboxedQuery(
         throw new ValidationError(pivot ? PIVOT_IN_LIST_MESSAGE : READ_ONLY_MESSAGE)
       }
       await assertSelectNodesOnly(conn, userSql)
+      const described = await resultColumns(prepared)
+      if (described.some((c) => c.shape)) {
+        shaped = described.map((c) => c.shape)
+        const wrapped = await asGeoJson(conn, userSql, described)
+        prepared.destroySync()
+        prepared = await conn.prepare(wrapped)
+      }
       // Read one past the cap so truncation is detectable without scanning everything.
       reader = await prepared.runAndReadUntil(limits.maxRows + 1)
     } catch (err) {
@@ -248,6 +299,14 @@ export async function runSandboxedQuery(
     // raw names would repeat duplicates and point consumers at missing keys.
     const columns = reader.deduplicatedColumnNames()
     const all = await rowObjectsJson(reader).catch(rethrowTooLarge)
+    // `ST_AsGeoJSON` returns DuckDB's JSON, which the conversion leaves as its text
+    const shapeKeys = columns.filter((_, i) => shaped[i])
+    for (const row of all) {
+      for (const key of shapeKeys) {
+        const value = row[key]
+        if (typeof value === 'string') row[key] = JSON.parse(value) as Json
+      }
+    }
     let truncated = all.length > limits.maxRows
     let rows = truncated ? all.slice(0, limits.maxRows) : all
 

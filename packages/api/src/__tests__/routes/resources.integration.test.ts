@@ -3316,6 +3316,20 @@ describe('PUT /api/v1/resources/:id/column-settings', () => {
     expect(await storedSettings(resource.id)).toEqual({})
   })
 
+  it('settles no shape, and nothing as a shape (ADR-066)', async () => {
+    const resource = await withColumns('types-shape-pkg', ['id', 'geometry'], {
+      types: { id: 'string', geometry: 'geometry' },
+    })
+
+    expect(
+      (await setSettings(resource.id, { primaryKey: null, types: { geometry: 'string' } })).status
+    ).toBe(400)
+    expect(
+      (await setSettings(resource.id, { primaryKey: null, types: { id: 'geometry' } })).status
+    ).toBe(400)
+    expect(await storedSettings(resource.id)).toEqual({})
+  })
+
   it('keeps a settled type sent back as it stood, though its column has gone', async () => {
     // What the next version reports as missing (§8.3); dropping it would hide that
     const resource = await withColumns('types-kept-pkg', ['id'])

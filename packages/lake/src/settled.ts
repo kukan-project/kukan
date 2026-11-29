@@ -134,6 +134,9 @@ export async function settledExpression(
     case 'date':
     case 'timestamp':
       return dateExpression(rel, col, spec, previous, fixed)
+    case 'geometry':
+      // Never settled (`parseSettledType` refuses it); left as read if it were
+      return { expr: null, note: {} }
   }
 }
 

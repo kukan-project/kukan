@@ -105,7 +105,7 @@ describe('interpretJson', () => {
     ])
   })
 
-  it('reads a FeatureCollection by its properties, keeping the shapes out and their kinds', async () => {
+  it('reads a FeatureCollection by its properties, its shapes as one column and their kinds', async () => {
     const features = [
       {
         type: 'Feature',
@@ -139,6 +139,7 @@ describe('interpretJson', () => {
       '所在地',
       'geometry_lon',
       'geometry_lat',
+      'geometry',
     ])
     expect(schema.geometryTypes).toEqual(['Point', 'Polygon'])
     // The Point's place is two numbers; the Polygon's row has none
@@ -148,6 +149,13 @@ describe('interpretJson', () => {
       stats: { min: 139.75, max: 139.75 },
     })
     expect(schema.columns[3]).toMatchObject({ type: 'float', stats: { min: 35.65, max: 35.65 } })
+    // Every shape, counted for missing values and nothing else: no key, no bounds
+    expect(schema.columns[4]).toEqual({
+      name: 'geometry',
+      type: 'geometry',
+      nullable: false,
+      nullCount: 0,
+    })
     // No coordinate reaches the index
     const texts = profileLines(profilePath!).map((l) => l.text)
     expect(texts).toContain('区役所')
@@ -161,7 +169,12 @@ describe('interpretJson', () => {
       geometry: { type: 'Point', coordinates: [lon, 35.6 + i] },
     }))
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
-    expect(schema.columns.map((c) => c.name)).toEqual(['id', 'geometry_lon', 'geometry_lat'])
+    expect(schema.columns.map((c) => c.name)).toEqual([
+      'id',
+      'geometry_lon',
+      'geometry_lat',
+      'geometry',
+    ])
     expect(schema.columns[1]).toMatchObject({ nullCount: 0, stats: { min: 139.7, max: 139.8 } })
     expect(schema.columns[2]).toMatchObject({ nullCount: 0, stats: { min: 35.6, max: 36.6 } })
   })
@@ -174,7 +187,7 @@ describe('interpretJson', () => {
       geometry: null,
     }))
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
-    expect(schema.columns.map((c) => c.name)).toEqual(['id', 'name', 'id_2'])
+    expect(schema.columns.map((c) => c.name)).toEqual(['id', 'name', 'id_2', 'geometry'])
     // Every feature has one, all different: a key candidate
     expect(schema.columns[2]).toMatchObject({ type: 'integer', unique: true })
   })
@@ -182,10 +195,20 @@ describe('interpretJson', () => {
   it('makes no id column where no feature has one', async () => {
     const features = [{ type: 'Feature', properties: { name: 'a' }, geometry: null }]
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
-    expect(schema.columns.map((c) => c.name)).toEqual(['name'])
+    expect(schema.columns.map((c) => c.name)).toEqual(['name', 'geometry'])
   })
 
-  it('gives a FeatureCollection of lines no place columns', async () => {
+  it('keeps the shape column where every shape is null, for a later version to fill', async () => {
+    const features = [
+      { type: 'Feature', properties: { name: 'a' }, geometry: null },
+      { type: 'Feature', properties: { name: 'b' }, geometry: null },
+    ]
+    const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
+    expect(schema.columns.map((c) => c.name)).toEqual(['name', 'geometry'])
+    expect(schema.columns[1]).toMatchObject({ type: 'geometry', nullCount: 2 })
+  })
+
+  it('gives a FeatureCollection of lines their shapes and no place columns', async () => {
     const features = [
       {
         type: 'Feature',
@@ -200,8 +223,75 @@ describe('interpretJson', () => {
       },
     ]
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
-    expect(schema.columns.map((c) => c.name)).toEqual(['name'])
+    expect(schema.columns.map((c) => c.name)).toEqual(['name', 'geometry'])
     expect(schema.geometryTypes).toEqual(['LineString'])
+  })
+
+  it('writes the shapes as GeoParquet that reads back as the GeoJSON it came from', async () => {
+    const shapes = [
+      { type: 'Point', coordinates: [139.75, 35.65] },
+      {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [139.74, 35.65],
+            [139.75, 35.65],
+            [139.75, 35.66],
+            [139.74, 35.65],
+          ],
+        ],
+      },
+      { type: 'GeometryCollection', geometries: [{ type: 'Point', coordinates: [1, 2, 3] }] },
+      null,
+      // Too few coordinates: refused by the conversion
+      { type: 'Point', coordinates: [1] },
+    ]
+    const features = shapes.map((geometry, i) => ({
+      type: 'Feature',
+      properties: { n: i, geometry: `property ${i}` },
+      geometry,
+    }))
+    const { schema, parquetPath } = await interpret(
+      JSON.stringify({ type: 'FeatureCollection', features })
+    )
+    // A property of the same name keeps it; the shape takes a suffix
+    expect(schema.columns.map((c) => c.name)).toEqual([
+      'n',
+      'geometry',
+      'geometry_lon',
+      'geometry_lat',
+      'geometry_2',
+    ])
+    expect(schema.columns[4]).toMatchObject({ type: 'geometry', nullCount: 2 })
+
+    const instance = await DuckDBInstance.create(':memory:')
+    const conn = await instance.connect()
+    try {
+      const [meta] = (
+        await conn.runAndReadAll(
+          `SELECT decode(value) AS geo FROM parquet_kv_metadata('${parquetPath}') WHERE decode(key) = 'geo'`
+        )
+      ).getRowObjectsJson() as { geo: string }[]
+      expect(JSON.parse(meta.geo)).toMatchObject({
+        primary_column: 'geometry_2',
+        columns: { geometry_2: { encoding: 'WKB' } },
+      })
+      const rows = (
+        await conn.runAndReadAll(
+          `SELECT ST_AsGeoJSON(geometry_2)::VARCHAR AS g FROM '${parquetPath}' ORDER BY n`
+        )
+      ).getRowObjectsJson() as { g: string | null }[]
+      expect(rows.map((r) => (r.g === null ? null : JSON.parse(r.g)))).toEqual([
+        shapes[0],
+        shapes[1],
+        shapes[2],
+        null,
+        null,
+      ])
+    } finally {
+      conn.closeSync()
+      instance.closeSync()
+    }
   })
 
   it('refuses a FeatureCollection whose features carry no properties', async () => {
@@ -252,8 +342,15 @@ describe('interpretJson', () => {
     ]
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
     expect(schema.geometryTypes).toEqual(['1', 'Point'])
-    expect(schema.columns.map((c) => c.name)).toEqual(['id', 'geometry_lon', 'geometry_lat'])
+    expect(schema.columns.map((c) => c.name)).toEqual([
+      'id',
+      'geometry_lon',
+      'geometry_lat',
+      'geometry',
+    ])
     expect(schema.columns[1]).toMatchObject({ nullCount: 1 })
+    // A shape the conversion refuses is no shape, and its row still loads
+    expect(schema.columns[3]).toMatchObject({ nullCount: 1 })
   })
 
   it('keeps every field of a record that has a key named like the table it is read into', async () => {
@@ -362,6 +459,7 @@ describe('interpretJson', () => {
     expect(features.schema.columns.map((c) => [c.name, c.type, c.distinctCount])).toEqual([
       ['p', 'string', 2],
       ['id', 'string', 2],
+      ['geometry', 'geometry', undefined],
     ])
   })
 

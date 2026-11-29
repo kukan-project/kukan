@@ -16,11 +16,14 @@ interface QueryToolsContext {
   clientIp?: string
 }
 
-/** Render query results as a Markdown table (cells escaped for `\`, `|` and newlines). */
+/**
+ * Render query results as a Markdown table (cells escaped for `\`, `|` and newlines).
+ * A shape arrives as a GeoJSON object and goes in as its JSON text (ADR-066).
+ */
 export function toMarkdownTable(columns: string[], rows: Record<string, unknown>[]): string {
   if (columns.length === 0) return '(no columns)'
   const esc = (v: unknown) =>
-    String(v ?? '')
+    (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''))
       // The backslash first, or a value's own `\` would undo the `|` escape
       .replace(/\\/g, '\\\\')
       .replace(/\|/g, '\\|')

@@ -155,6 +155,30 @@ describe('loadMaterial, tabular', () => {
 
     expect(material.sampleRows).toEqual([{ pref: '青森県' }])
   })
+
+  it('reads the rows without their shapes (ADR-066)', async () => {
+    query.mockResolvedValue({ rows: [{ pref: '青森県' }] })
+    const shaped = {
+      columns: [
+        ...schema.columns,
+        { name: 'geometry', type: 'geometry', nullable: false, nullCount: 0 },
+      ],
+      rowCount: 3,
+    }
+
+    await loadMaterial(
+      'tabular',
+      { id: 'r', format: 'GeoJSON' },
+      { ...settled, pipelineMetadata: { schema: shaped } },
+      deps
+    )
+
+    expect(query).toHaveBeenCalledWith(
+      'r',
+      'SELECT * EXCLUDE ("geometry") FROM data LIMIT 5',
+      undefined
+    )
+  })
 })
 
 describe('loadMaterial, document', () => {

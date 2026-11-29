@@ -130,6 +130,11 @@ describe('readTypeOf', () => {
     expect(readTypeOf(column, { d: 'float' })).toBe('float')
   })
 
+  it('reads a shape as one, though a type stays settled under its name', () => {
+    const shape = { name: 'geometry', type: 'geometry' as const, nullable: true, nullCount: 0 }
+    expect(readTypeOf(shape, { geometry: 'string' })).toBe('geometry')
+  })
+
   it('reads a column by its settled type, or with none by inference', () => {
     expect(readTypeOf({ ...column, dateFormatUndecided: undefined }, { d: 'integer' })).toBe(
       'integer'

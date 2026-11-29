@@ -114,7 +114,7 @@ export function propertyNamesOf(columns: readonly { name: string }[]): string[] 
  * as UTC (see {@link toEdmValue}). Declaring it `Edm.String` instead would cost
  * every client its date axis, which is the point of connecting a BI tool.
  */
-const EDM_TYPE: Record<ResourceColumnType, string> = {
+const EDM_TYPE: Record<ResourceColumnType, string | null> = {
   integer: 'Edm.Int64',
   float: 'Edm.Double',
   boolean: 'Edm.Boolean',
@@ -122,6 +122,15 @@ const EDM_TYPE: Record<ResourceColumnType, string> = {
   date: 'Edm.Date',
   timestamp: 'Edm.DateTimeOffset',
   decimal: 'Edm.Decimal',
+  // Not served yet: whether BI tools read `Edm.Geography`, or need WKT in an
+  // `Edm.String`, is to be tried on them first (ADR-066 §決定 4). A property
+  // added later breaks no client; one retyped would
+  geometry: null,
+}
+
+/** Whether a column of this type is a property of the feed. */
+function isServed(column: ResourceColumn): boolean {
+  return EDM_TYPE[column.type] !== null
 }
 
 /** The model a resource's feed is served from — names resolved, types mapped. */
@@ -136,6 +145,8 @@ export interface EdmModel {
   /** Why the key had to be invented; null where it was not (reported to the page). */
   keyFallback: OdataKeyFallback | null
   columns: ResourceColumn[]
+  /** The table's columns the feed leaves out, by name — left unread too. */
+  unserved: string[]
   /** The property each of `columns` is served under ({@link propertyNamesOf}). */
   properties: string[]
   rowCount: number
@@ -251,14 +262,16 @@ export function buildModel(
   verifiedKey: string[] | null = null
 ): EdmModel {
   const keyFallback = designatedKey(schema, primaryKey, verifiedKey)
-  const properties = propertyNamesOf(schema.columns)
+  const columns = schema.columns.filter(isServed)
+  const properties = propertyNamesOf(columns)
   const syntheticKey = keyFallback ? pickKeyName(properties) : null
-  const propertyOf = (name: string) => properties[schema.columns.findIndex((c) => c.name === name)]
+  const propertyOf = (name: string) => properties[columns.findIndex((c) => c.name === name)]
   return {
     keyNames: syntheticKey ? [syntheticKey] : primaryKey!.map(propertyOf),
     syntheticKey,
     keyFallback,
-    columns: schema.columns,
+    columns,
+    unserved: schema.columns.filter((c) => !isServed(c)).map((c) => c.name),
     properties,
     rowCount: schema.rowCount,
   }

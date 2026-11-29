@@ -21,6 +21,7 @@ import {
   type SettledRelation,
 } from '@kukan/lake'
 import {
+  canSettle,
   parseSettledType,
   settledTypesOf,
   type ResourceColumn,
@@ -29,7 +30,7 @@ import {
   type SettledTypeSpec,
 } from '@kukan/shared'
 import { freeRowid } from './table-profile'
-import { describe, type Column } from './write-table'
+import { describe, semanticType, type Column } from './write-table'
 
 /** What the previous version decided about a settled column. */
 export type PreviousRead = SettledRead
@@ -148,7 +149,11 @@ export async function settleColumns(
   const missing = Object.keys(types)
     .filter((name) => !names.includes(name))
     .sort()
-  const specs = settledSpecs(types, names)
+  // A column of a type nothing settles from is left as read, whatever a setting names
+  const specs = settledSpecs(
+    types,
+    columns.filter((c) => canSettle(semanticType(c.duckType))).map((c) => c.name)
+  )
   const notes = new Map<string, SettledNote>()
   if (specs.size === 0) return { columns, notes, missing }
 

@@ -46,13 +46,14 @@ import type {
 } from '@kukan/shared'
 import {
   canIdentifyRows,
+  canSettle,
   columnCandidates,
   canOverrideRole,
   ISO_8601_TIMESTAMP,
   OVERRIDABLE_COLUMN_ROLES,
   parseSettledType,
   readTypeOf,
-  RESOURCE_COLUMN_TYPES,
+  SETTLEABLE_COLUMN_TYPES,
   SETTLED_DATE_FORMATS,
   SETTLED_TIMESTAMP_FORMATS,
   sameKeyColumns,
@@ -285,6 +286,10 @@ export function TableSettings({
         (columns ?? []).filter((c) => !canIdentifyRows(readTypeOf(c, typeDraft))).map((c) => c.name)
       ),
     [columns, typeDraft]
+  )
+  /** The types among them, each with its own reason on screen */
+  const unkeyableTypes = new Set(
+    (columns ?? []).filter((c) => unkeyable.has(c.name)).map((c) => readTypeOf(c, typeDraft))
   )
   /**
    * A selection the server will not take (400), rather than one it takes and
@@ -680,8 +685,11 @@ export function TableSettings({
         "nobody counted". */}
       {noCounts && <p className="text-warning-tint-foreground text-xs">{t('noCounts')}</p>}
       {/* Why some columns cannot be picked, only where the table has one */}
-      {unkeyable.size > 0 && (
+      {unkeyableTypes.has('float') && (
         <p className="text-muted-foreground text-xs">{t('floatNotKeyable')}</p>
+      )}
+      {unkeyableTypes.has('geometry') && (
+        <p className="text-muted-foreground text-xs">{t('shapeNotKeyable')}</p>
       )}
 
       {/* Both notes above are "the derivatives are behind", and one run repairs
@@ -1300,6 +1308,8 @@ function TypeChoice({
   const inferred = column ? (column.inferredType ?? column.type) : null
   const dated = spec?.type === 'date' || spec?.type === 'timestamp'
   const formats = spec?.type === 'timestamp' ? SETTLED_TIMESTAMP_FORMATS : SETTLED_DATE_FORMATS
+  // A shape is read as nothing else, nor anything as a shape (ADR-066 §決定 2)
+  if (inferred && !canSettle(inferred)) return <span>{tr(columnTypeKey(inferred))}</span>
   return (
     <span className="flex flex-col gap-1">
       <Select
@@ -1319,7 +1329,7 @@ function TypeChoice({
           </SelectItem>
           {/* A column the version lacks can only have its type lifted: a new
               one needs a column to read (the apply refuses it) */}
-          {(column ? RESOURCE_COLUMN_TYPES : spec ? [spec.type] : []).map((option) => (
+          {(column ? SETTLEABLE_COLUMN_TYPES : spec ? [spec.type] : []).map((option) => (
             <SelectItem key={option} value={option}>
               {tr(columnTypeKey(option))}
             </SelectItem>

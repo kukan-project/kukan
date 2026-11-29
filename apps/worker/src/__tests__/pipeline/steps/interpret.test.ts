@@ -628,7 +628,7 @@ describe('executeInterpret', () => {
     expect(ctx.putObject).not.toHaveBeenCalled()
   })
 
-  it('reads a GeoJSON FeatureCollection as a table of its properties, the shapes left out', async () => {
+  it('reads a GeoJSON FeatureCollection as a table of its properties and its shapes', async () => {
     mockStorageDownload(
       JSON.stringify({
         type: 'FeatureCollection',
@@ -665,6 +665,7 @@ describe('executeInterpret', () => {
           expect.objectContaining({ name: 'ward' }),
           expect.objectContaining({ name: 'geometry_lon', type: 'float' }),
           expect.objectContaining({ name: 'geometry_lat', type: 'float' }),
+          expect.objectContaining({ name: 'geometry', type: 'geometry' }),
         ],
         geometryTypes: ['Point'],
       },

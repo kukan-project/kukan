@@ -6,6 +6,7 @@ import {
   parquetFileName,
   buildWhereClause,
   buildQuery,
+  selectList,
 } from '../duckdb-sql'
 
 describe('escapeSQL', () => {
@@ -208,5 +209,38 @@ describe('buildQuery', () => {
     })
     expect(dataSQL).toContain('WHERE')
     expect(countSQL).toContain('WHERE')
+  })
+})
+
+describe('a shape column (ADR-066)', () => {
+  const fileName = 'preview_r.parquet'
+  const columns = ['name', 'geometry']
+  const shapes = ['geometry']
+
+  it('reads it as its GeoJSON text', () => {
+    const { dataSQL } = buildQuery(fileName, columns, { page: 0, pageSize: 100 }, shapes)
+    expect(dataSQL).toContain('SELECT * REPLACE (ST_AsGeoJSON("geometry") AS "geometry") FROM')
+  })
+
+  it('leaves it out of the filters, the keyword search and the sort', () => {
+    const { dataSQL } = buildQuery(
+      fileName,
+      columns,
+      {
+        filters: [{ column: 'geometry', operator: 'contains', value: 'Point' }],
+        searchKeyword: '港区',
+        sort: { column: 'geometry', direction: 'ASC' },
+        page: 0,
+        pageSize: 100,
+      },
+      shapes
+    )
+    expect(dataSQL).toContain(`CAST("name" AS VARCHAR) ILIKE '%港区%'`)
+    expect(dataSQL).not.toContain('CAST("geometry"')
+    expect(dataSQL).not.toContain('ORDER BY')
+  })
+
+  it('reads every column as it is where there is none', () => {
+    expect(selectList()).toBe('*')
   })
 })

@@ -208,6 +208,24 @@ describe('buildModel with a designated primary key', () => {
   })
 })
 
+describe('a shape column (ADR-066)', () => {
+  it('is no property of the feed until BI tools are tried on one', () => {
+    const schema: ResourceSchema = {
+      columns: [
+        { name: 'id', type: 'string', nullable: false, nullCount: 0 },
+        { name: 'geometry', type: 'geometry', nullable: true, nullCount: 1 },
+        { name: 'name', type: 'string', nullable: true, nullCount: 0 },
+      ],
+      rowCount: 3,
+    }
+    const model = buildModel(schema)
+    expect(model.columns.map((c) => c.name)).toEqual(['id', 'name'])
+    expect(model.properties).toEqual(['id', 'name'])
+    expect(model.unserved).toEqual(['geometry'])
+    expect(buildMetadataXml(model)).not.toContain('geometry')
+  })
+})
+
 describe('buildMetadataXml', () => {
   it('declares the synthetic key and one property per column', () => {
     const schema: ResourceSchema = {

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import type { AsyncDuckDB, AsyncDuckDBConnection, DuckDBBundles } from '@duckdb/duckdb-wasm'
 import { clientFetch } from '@/lib/client-api'
-import { parquetFileName, buildQuery, type DuckDBQueryParams } from '@/lib/duckdb-sql'
+import { parquetFileName, buildQuery, selectList, type DuckDBQueryParams } from '@/lib/duckdb-sql'
 import { formatCell } from '@/lib/format-utils'
 import { tablePreviewUrl } from '@/lib/paths'
 import type { DisplayRow } from '@/lib/table-cells'
@@ -160,6 +160,7 @@ export function useDuckDB({ resourceId, enabled }: UseDuckDBOptions): UseDuckDBR
   const [queryLoading, setQueryLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [columns, setColumns] = useState<string[]>([])
+  const [shapes, setShapes] = useState<string[]>([])
   const [totalRows, setTotalRows] = useState(0)
   const [filteredRows, setFilteredRows] = useState(0)
   const [rows, setRows] = useState<DisplayRow[]>([])
@@ -240,16 +241,26 @@ export function useDuckDB({ resourceId, enabled }: UseDuckDBOptions): UseDuckDBR
         }
         connRef.current = conn
 
-        const [dataResult, countResult] = await Promise.all([
-          conn.query(`SELECT * FROM '${fileName}' LIMIT 100`),
+        // Shapes by their type in the file, which the version's schema may not
+        // have been read with (ADR-066); the first page reads them as GeoJSON
+        const [described, countResult] = await Promise.all([
+          conn.query(`DESCRIBE SELECT * FROM '${fileName}'`),
           conn.query(`SELECT COUNT(*) AS cnt FROM '${fileName}'`),
         ])
+        const shapeColumns = described
+          .toArray()
+          .filter((r: { column_type: string }) => /^GEOMETRY\b/i.test(String(r.column_type)))
+          .map((r: { column_name: string }) => String(r.column_name))
+        const dataResult = await conn.query(
+          `SELECT ${selectList(shapeColumns)} FROM '${fileName}' LIMIT 100`
+        )
         if (cancelled) return
 
         const cols = dataResult.schema.fields.map((f) => f.name)
         const total = Number(countResult.toArray()[0].cnt)
 
         setColumns(cols)
+        setShapes(shapeColumns)
         setTotalRows(total)
         setFilteredRows(total)
         setRows(arrowToStringRows(dataResult, cols))
@@ -295,7 +306,7 @@ export function useDuckDB({ resourceId, enabled }: UseDuckDBOptions): UseDuckDBR
         setQueryLoading(true)
         setError(null)
         const conn = connRef.current
-        const { dataSQL, countSQL } = buildQuery(fileNameRef.current, columns, params)
+        const { dataSQL, countSQL } = buildQuery(fileNameRef.current, columns, params, shapes)
 
         const [dataResult, countResult] = await Promise.all([
           conn.query(dataSQL),
@@ -316,7 +327,7 @@ export function useDuckDB({ resourceId, enabled }: UseDuckDBOptions): UseDuckDBR
         }
       }
     },
-    [columns]
+    [columns, shapes]
   )
 
   return {

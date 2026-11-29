@@ -37,13 +37,30 @@ export function quoteColumn(name: string): string {
   return `"${name.replace(/"/g, '""')}"`
 }
 
+/**
+ * What `SELECT` reads the file with: every column, a shape as its GeoJSON text
+ * (ADR-066) — what the hyparquet reader hands back as an object, and what the
+ * table summarizes either way. Its WKB would arrive as bytes.
+ */
+export function selectList(shapes: string[] = []): string {
+  if (shapes.length === 0) return '*'
+  const replaced = shapes.map((c) => `ST_AsGeoJSON(${quoteColumn(c)}) AS ${quoteColumn(c)}`)
+  return `* REPLACE (${replaced.join(', ')})`
+}
+
+/**
+ * @param shapes - columns holding a shape, left out of the filters and the
+ *   keyword search: cast to text, a shape is its WKB bytes.
+ */
 export function buildWhereClause(
   columns: string[],
   filters?: ColumnFilter[],
-  searchKeyword?: string
+  searchKeyword?: string,
+  shapes: string[] = []
 ): string {
   const conditions: string[] = []
-  const columnSet = new Set(columns)
+  const shapeSet = new Set(shapes)
+  const columnSet = new Set(columns.filter((c) => !shapeSet.has(c)))
 
   if (filters) {
     for (const f of filters) {
@@ -78,7 +95,7 @@ export function buildWhereClause(
 
   if (searchKeyword) {
     const escaped = escapeLike(searchKeyword)
-    const colConditions = columns.map(
+    const colConditions = [...columnSet].map(
       (c) => `CAST(${quoteColumn(c)} AS VARCHAR) ILIKE '%${escaped}%' ESCAPE '${LIKE_ESCAPE_CHAR}'`
     )
     conditions.push(`(${colConditions.join(' OR ')})`)
@@ -90,16 +107,19 @@ export function buildWhereClause(
 export function buildQuery(
   fileName: string,
   columns: string[],
-  params: DuckDBQueryParams
+  params: DuckDBQueryParams,
+  shapes: string[] = []
 ): { dataSQL: string; countSQL: string } {
-  const where = buildWhereClause(columns, params.filters, params.searchKeyword)
+  const where = buildWhereClause(columns, params.filters, params.searchKeyword, shapes)
+  const { sort } = params
+  // A shape has no order (its WKB would sort as bytes)
   const orderBy =
-    params.sort && new Set(columns).has(params.sort.column)
-      ? `ORDER BY ${quoteColumn(params.sort.column)} ${params.sort.direction === 'DESC' ? 'DESC' : 'ASC'}`
+    sort && columns.includes(sort.column) && !shapes.includes(sort.column)
+      ? `ORDER BY ${quoteColumn(sort.column)} ${sort.direction === 'DESC' ? 'DESC' : 'ASC'}`
       : ''
   const offset = params.page * params.pageSize
 
-  const dataSQL = `SELECT * FROM '${fileName}' ${where} ${orderBy} LIMIT ${params.pageSize} OFFSET ${offset}`
+  const dataSQL = `SELECT ${selectList(shapes)} FROM '${fileName}' ${where} ${orderBy} LIMIT ${params.pageSize} OFFSET ${offset}`
   const countSQL = `SELECT COUNT(*) AS cnt FROM '${fileName}' ${where}`
 
   return { dataSQL, countSQL }

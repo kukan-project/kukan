@@ -47,8 +47,10 @@ export type ContentType = 'tabular' | 'text' | 'manifest' | 'document'
  * (ADR-046): the hand-written inference deliberately left dates as strings
  * because the format was ambiguous, which is a judgement the sniffer makes for
  * us. `decimal` arrived with settled types (Versioning ii-c §8.1): inference
- * never produces it, only a person settling a column does. Appending to the set
- * keeps schemas written before then valid.
+ * never produces it, only a person settling a column does. `geometry` arrived
+ * with a GeoJSON feature's shape (ADR-066): DuckDB's `GEOMETRY`, which nothing
+ * settles to or from. Appending to the set keeps schemas written before then
+ * valid.
  */
 export const RESOURCE_COLUMN_TYPES = [
   'integer',
@@ -58,8 +60,21 @@ export const RESOURCE_COLUMN_TYPES = [
   'date',
   'timestamp',
   'decimal',
+  'geometry',
 ] as const
 export type ResourceColumnType = (typeof RESOURCE_COLUMN_TYPES)[number]
+
+/**
+ * Whether a column can be settled on this type, and a column of it settled on
+ * another: every type but a shape, which is read as nothing else and nothing
+ * as it (ADR-066 §決定 2).
+ */
+export function canSettle(type: ResourceColumnType): boolean {
+  return type !== 'geometry'
+}
+
+/** The types a column can be settled on, in the order a choice offers them. */
+export const SETTLEABLE_COLUMN_TYPES = RESOURCE_COLUMN_TYPES.filter(canSettle)
 
 /**
  * The date formats a settled `date` column is read with, tried in this order
@@ -98,7 +113,7 @@ export interface SettledTypeSpec {
 export function parseSettledType(value: string): SettledTypeSpec | null {
   const [type, ...rest] = value.split(':')
   const format = rest.length > 0 ? rest.join(':') : undefined
-  if (!(RESOURCE_COLUMN_TYPES as readonly string[]).includes(type)) return null
+  if (!(SETTLEABLE_COLUMN_TYPES as readonly string[]).includes(type)) return null
   if (format === undefined) return { type: type as ResourceColumnType }
   const formats: readonly string[] =
     type === 'date' ? SETTLED_DATE_FORMATS : type === 'timestamp' ? SETTLED_TIMESTAMP_FORMATS : []
@@ -873,7 +888,8 @@ export type KeyCheckFault = KeyFault | 'key-float'
  * Settled types (ii-c, spec §6.5) are where that gets an answer.
  */
 export function canIdentifyRows(type: ResourceColumnType): boolean {
-  return type !== 'float'
+  // A shape names no row either: several features at one place are normal (ADR-066)
+  return type !== 'float' && type !== 'geometry'
 }
 
 /**

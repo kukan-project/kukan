@@ -8,7 +8,7 @@
  */
 
 import type { DuckDBConnection } from '@duckdb/node-api'
-import { readRowGroupRows, sqlIdentifier, sqlLiteral } from '@kukan/lake'
+import { isGeometryType, readRowGroupRows, sqlIdentifier, sqlLiteral } from '@kukan/lake'
 import { PARQUET_PREVIEW_ROW_GROUP_ROWS } from '@kukan/shared'
 import type {
   ColumnStats,
@@ -71,6 +71,7 @@ export function semanticType(duckType: string): ResourceColumnType {
   if (t === 'BOOLEAN') return 'boolean'
   if (t === 'DATE') return 'date'
   if (t.startsWith('TIMESTAMP')) return 'timestamp'
+  if (isGeometryType(t)) return 'geometry'
   return 'string'
 }
 
@@ -163,10 +164,12 @@ async function describeColumns(
     (i) => {
       const c = columns[i]
       const col = sqlIdentifier(c.name)
-      const numeric = ['integer', 'float', 'decimal'].includes(semanticType(c.duckType))
+      const type = semanticType(c.duckType)
+      const numeric = ['integer', 'float', 'decimal'].includes(type)
       return [
         `count(*) FILTER (WHERE ${col} IS NULL) AS c${i}_null`,
-        `count(DISTINCT ${col}) AS c${i}_distinct`,
+        // A shape is no value to tell rows apart by, nor a key (ADR-066 §決定 2)
+        ...(type === 'geometry' ? [] : [`count(DISTINCT ${col}) AS c${i}_distinct`]),
         ...(numeric
           ? [`min(${col})::VARCHAR AS c${i}_min`, `max(${col})::VARCHAR AS c${i}_max`]
           : []),
@@ -177,6 +180,7 @@ async function describeColumns(
   return columns.map((c, i) => {
     const type = semanticType(c.duckType)
     const nullCount = Number(row[`c${i}_null`])
+    if (type === 'geometry') return { name: c.name, type, nullable: nullCount > 0, nullCount }
     const distinctCount = Number(row[`c${i}_distinct`])
     const min = row[`c${i}_min`]
     const max = row[`c${i}_max`]
