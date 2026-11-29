@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** — 2026-10-11
+**Accepted** — 2026-11-29 (proposed 2026-10-11), implemented
 
 Revised for DuckDB 2.0 (conversion by the core's functions; GeometryCollection enters the table; how a table
 cell shows a shape decided) — 2026-11-29
