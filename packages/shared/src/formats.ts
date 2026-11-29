@@ -370,7 +370,12 @@ export const MAX_CONTENT_CHUNK_SIZE = 64 * 1024
 export const TEXT_PREVIEW_LIMIT_MB = 1
 /** Bytes the text preview returns; longer files are cut off with a notice */
 export const TEXT_PREVIEW_LIMIT = TEXT_PREVIEW_LIMIT_MB * 1024 * 1024
-export const JSON_PREVIEW_LIMIT_MB = 10
+/**
+ * The worker's own bound on a JSON file it reads whole (`MAX_JSON_OBJECT_SIZE`),
+ * so a file whose table was made is one whose map is drawn too. Measured, a
+ * 44 MB GeoJSON drew in 4 s at 0.5 GB of browser memory
+ */
+export const JSON_PREVIEW_LIMIT_MB = 32
 /** Largest JSON / GeoJSON the preview (and so the map) will load */
 export const JSON_PREVIEW_LIMIT = JSON_PREVIEW_LIMIT_MB * 1024 * 1024
 export const OFFICE_PREVIEW_LIMIT_MB = 10

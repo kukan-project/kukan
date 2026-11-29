@@ -5,9 +5,8 @@ import dynamic from 'next/dynamic'
 import { Card, CardContent, Skeleton } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
 import type { ResourceSchema } from '@kukan/shared'
-import { clientFetch } from '@/lib/client-api'
 import { DataExplorer } from '@/components/data-explorer/data-explorer'
-import { highlightJson } from './json-preview'
+import { JsonText, fetchJson, highlightJson, indentJsonHead } from './json-preview'
 import { SourceToggle, TableSize, type PreviewView } from './resource-preview'
 
 const GeoJsonMap = dynamic(() => import('./geojson-map'), {
@@ -47,6 +46,8 @@ export function GeoJsonPreview({
   }
   const hasTable = (schema?.columns.length ?? 0) > 0
   const [geoJson, setGeoJson] = useState<GeoJSON.GeoJsonObject | null>(null)
+  // The original's head, taken while the text is in hand so the text itself is not kept
+  const [head, setHead] = useState<{ text: string; truncated: boolean } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<'generic' | 'too-large' | null>(null)
 
@@ -54,14 +55,16 @@ export function GeoJsonPreview({
     let cancelled = false
     async function load() {
       try {
-        const res = await clientFetch(`/api/v1/resources/${encodeURIComponent(resourceId)}/json`)
+        const res = await fetchJson(resourceId)
         if (!res.ok) {
           if (!cancelled) setError(res.status === 413 ? 'too-large' : 'generic')
           return
         }
-        const parsed = await res.json()
+        const text = await res.text()
+        const parsed = JSON.parse(text) as GeoJSON.GeoJsonObject
         if (!cancelled) {
-          setGeoJson(parsed as GeoJSON.GeoJsonObject)
+          setGeoJson(parsed)
+          setHead(indentJsonHead(text))
         }
       } catch {
         if (!cancelled) setError('generic')
@@ -76,9 +79,8 @@ export function GeoJsonPreview({
   }, [resourceId])
 
   const jsonNodes = useMemo(
-    () =>
-      source === 'original' && geoJson ? highlightJson(JSON.stringify(geoJson, null, 2)) : null,
-    [source, geoJson]
+    () => (source === 'original' && head ? highlightJson(head.text) : null),
+    [source, head]
   )
 
   // The table is read from the Parquet, so it stands where the file is too
@@ -119,11 +121,7 @@ export function GeoJsonPreview({
       )}
       {source === 'original' && file}
       {source === 'original' && jsonNodes && (
-        <div className="overflow-hidden rounded-lg border">
-          <div data-slot="preview-scroll" className="max-h-[600px] overflow-auto bg-muted/20 p-4">
-            <pre className="whitespace-pre text-xs leading-relaxed">{jsonNodes}</pre>
-          </div>
-        </div>
+        <JsonText nodes={jsonNodes} truncated={head!.truncated} />
       )}
     </div>
   )

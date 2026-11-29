@@ -627,6 +627,8 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 | Excel の中間 CSV                      | 100 MB     | `packages/shared/src/formats.ts`                          |
 | JSON（1 オブジェクト）                | 32 MB      | `apps/worker/src/config.ts`                               |
 | JSON（入れ子の深さ）                  | 64 段      | `apps/worker/src/config.ts`                               |
+| JSON・GeoJSON のプレビュー（地図）    | 32 MB      | `packages/shared/src/formats.ts`                          |
+| JSON の原本の表示（整形して見せる分） | 1 MB       | `packages/shared/src/formats.ts`                          |
 | XLSX の読み直し（展開後）             | 4 MB       | `apps/worker/src/config.ts`                               |
 | XLSX の読み直し（XML 要素）           | 20 万個    | `apps/worker/src/config.ts`                               |
 | HTML の索引（1 行の長さ）             | 1 MB 相当  | `apps/worker/src/pipeline/steps/index-content.ts`         |

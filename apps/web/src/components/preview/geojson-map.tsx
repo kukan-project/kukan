@@ -1,31 +1,24 @@
 'use client'
 
 import { useRef, useEffect } from 'react'
-import type { StaticImageData } from 'next/image'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-
-// Leaflet guesses its marker image paths from the stylesheet, which bundling
-// breaks. Served from our own origin rather than a CDN, so a closed network
-// still shows the markers and no viewer's address goes to a third party.
-// Turbopack hands an image from node_modules over as the bare URL string, not
-// the StaticImageData the type declares, so `.src` alone would be undefined.
-function assetUrl(image: StaticImageData | string): string {
-  return typeof image === 'string' ? image : image.src
-}
-delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: assetUrl(markerIcon2x),
-  iconUrl: assetUrl(markerIcon),
-  shadowUrl: assetUrl(markerShadow),
-})
 
 /** Default center: Japan */
 const DEFAULT_CENTER: L.LatLngExpression = [36.0, 138.0]
 const DEFAULT_ZOOM = 5
+/**
+ * A point as a filled dot with a darker rim of its own colour: it stands out
+ * from the tiles' lines where Leaflet's default — a thin ring — does not, and
+ * dense points still read as the colour rather than a white blot of rims
+ */
+const POINT_STYLE: L.CircleMarkerOptions = {
+  radius: 6,
+  color: '#1e3a8a',
+  weight: 1,
+  fillColor: '#2563eb',
+  fillOpacity: 0.85,
+}
 /** The closest a fit to the shapes zooms in */
 const FIT_MAX_ZOOM = 16
 
@@ -78,7 +71,10 @@ export default function GeoJsonMap({ data, height = 500, baseMapChoice = true }:
       mapRef.current = null
     }
 
-    const map = L.map(containerRef.current)
+    // One canvas, and a point as a circle drawn on it rather than a marker: a
+    // marker is two images in the page, and 20,000 points took 68 s to show
+    // against 2 s drawn (measured, as was 280 s against 3 s for 80,000)
+    const map = L.map(containerRef.current, { preferCanvas: true })
     mapRef.current = map
 
     // Tile layers
@@ -99,7 +95,10 @@ export default function GeoJsonMap({ data, height = 500, baseMapChoice = true }:
     }
 
     // GeoJSON layer
-    const geoJsonLayer = L.geoJSON(data, { onEachFeature }).addTo(map)
+    const geoJsonLayer = L.geoJSON(data, {
+      onEachFeature,
+      pointToLayer: (_f, latlng) => L.circleMarker(latlng, POINT_STYLE),
+    }).addTo(map)
 
     // Fit bounds or fall back to default center. A lone point has bounds of no
     // size, which would zoom in as far as the tiles go: a few streets around it

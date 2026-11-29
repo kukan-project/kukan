@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { JsonPreview, highlightJson } from '../json-preview'
+import { JsonPreview, highlightJson, indentJsonHead } from '../json-preview'
 
 vi.mock('@/lib/client-api', () => ({
   clientFetch: vi.fn(),
@@ -50,7 +50,9 @@ describe('JsonPreview', () => {
     const { container } = render(<JsonPreview resourceId="r/1" />)
 
     expect(await screen.findByText('"a"')).toBeInTheDocument()
-    expect(mockClientFetch).toHaveBeenCalledWith('/api/v1/resources/r%2F1/json')
+    expect(mockClientFetch).toHaveBeenCalledWith('/api/v1/resources/r%2F1/json', {
+      cache: 'no-store',
+    })
     expect(container.querySelector('pre')!.textContent).toBe(JSON.stringify({ a: [1, 2] }, null, 2))
   })
 
@@ -70,5 +72,37 @@ describe('JsonPreview', () => {
     arrange()
     render(<JsonPreview resourceId="r1" />)
     expect(await screen.findByText('Failed to load preview')).toBeInTheDocument()
+  })
+})
+
+describe('indentJsonHead', () => {
+  const samples: unknown[] = [
+    { a: [1, 2], b: { c: 'x, y: {z}', d: [] }, e: {}, f: null, g: true },
+    [{ s: 'quote " and \\ backslash' }, -1.5e-7, 'é 日本'],
+    {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [139.7, 35.6] },
+          properties: {},
+        },
+      ],
+    },
+    [],
+    'plain',
+  ]
+
+  it.each(samples)('indents a minified text as JSON.stringify does: %j', (value) => {
+    const head = indentJsonHead(JSON.stringify(value))
+    expect(head).toEqual({ text: JSON.stringify(value, null, 2), truncated: false })
+  })
+
+  it('stops at the limit, and says it did', () => {
+    const value = { rows: Array.from({ length: 1000 }, (_, i) => ({ i })) }
+    const full = JSON.stringify(value, null, 2)
+    const head = indentJsonHead(JSON.stringify(value), 500)
+    expect(head.truncated).toBe(true)
+    expect(head.text).toBe(full.slice(0, 500))
   })
 })
