@@ -223,6 +223,8 @@ async function interpretJsonVersion<T>(
     }
   }
 
+  // `.json`, never `.geojson`: DuckDB's read_json takes that extension for
+  // GeoJSON and hands back its own columns, past the FeatureCollection reading
   const jsonPath = await streamToTempFile(await ctx.storage.download(source.storageKey), 'json')
   try {
     // Settled before DuckDB sees it: nesting this deep is what crashes the
