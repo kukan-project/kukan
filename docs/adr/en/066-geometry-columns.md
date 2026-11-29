@@ -4,7 +4,8 @@
 
 **Proposed** — 2026-10-11
 
-Revised for DuckDB 2.0 (conversion by the core's functions; GeometryCollection enters the table) — 2026-11-29
+Revised for DuckDB 2.0 (conversion by the core's functions; GeometryCollection enters the table; how a table
+cell shows a shape decided) — 2026-11-29
 
 When a GeoJSON FeatureCollection is read as a table (ADR-063 §Decision 10), each feature's shape is kept in
 the table as a **`geometry` column**. Its type is DuckDB's core `GEOMETRY` (WKB inside), and the preview
@@ -136,6 +137,8 @@ A FeatureCollection's table gains a `geometry` column (DuckDB `GEOMETRY`), conve
 - **No statistics.** The null count is kept; the distinct count is not
 - **Not in the profile or the index.** The role stays `measure` (basis `typed`) and never becomes a value list
   or a sentence. Coordinates are no search clue (ADR-063 §Decision 1)
+- **Not in the sample rows given to the AI summary (ADR-053) either.** One polygon can hold thousands of
+  points, and the coordinates would fill the prompt
 - **Not selectable as a primary key.** `canIdentifyRows` refuses `geometry` as well as `float`. A shape is no
   name for a row, and several features at one place are normal
 - **Not part of settled types (Versioning ii-c).** `geometry` is not offered as a type to settle on, and a
@@ -186,16 +189,34 @@ values before putting them in the response.
 ### 6. Layer 2
 
 Shapes are loaded into DuckLake as `GEOMETRY`. Key-based tracking (ADR-043 ii-b) picks up a changed shape
-through `IS DISTINCT FROM`. The diff view shows a shape cell as a short summary, such as its kind and point
-count, never the full coordinates.
+through `IS DISTINCT FROM`. The diff view shows a shape cell as the same short summary as the preview (§7),
+such as "polygon (318 points) → polygon (320 points)", never the full coordinates.
+
+An existing resource, once reprocessed, has the `geometry` column in its preview and in its version's schema.
+A version already in layer 2 is not loaded again, so its contents in DuckLake keep no `geometry` column. The
+next version whose content changes is therefore diffed against it as a change of columns (`geometry` added),
+with no row diff, as layer 2 treats versions whose columns do not line up (ADR-043). Key-based tracking
+carries on from the version after that. Diffs between earlier versions read as before, and a layer 2 rebuild
+(ADR-067) puts the `geometry` column in every version. A column added is no change of type, so it does not
+come up in the review after loading (Versioning ii-c) either. It happens once and a rebuild evens it out, so
+nothing is added to read loaded versions again
 
 ### 7. Preview
 
-- **A table cell shows the shape kind's icon and opens a small map** (the existing Leaflet, the same part as
-  the map in ADR-063 §Decision 10) with that row's shape. hyparquet delivers a GeoJSON object; reads through
-  DuckDB-WASM pass the column through `ST_AsGeoJSON` in SQL to match
+- **A table cell shows the shape kind's icon, the kind and a short summary.** The summary is the coordinates
+  for a point (`135.53, 34.69`), the number of points for a line or polygon ("line (42 points)", "polygon
+  (318 points)"), and the number of shapes for a Multi- type or a GeometryCollection ("multiple polygons
+  (3)"). The cell never shows all the coordinates. A point's coordinates repeat `geometry_lon` and
+  `geometry_lat`, but are shown so that points read the same way as lines and polygons. A row with no shape
+  shows "(no value)", as other columns do
+- **Clicking the cell opens a small map in a popover** (the existing Leaflet, the same part as the map in
+  ADR-063 §Decision 10), drawing that row's shape and zooming to it. hyparquet delivers a GeoJSON object, so
+  the browser counts the summary; reads through DuckDB-WASM pass the column through `ST_AsGeoJSON` in SQL to
+  match
+- **It is not linked to the map preview.** Highlighting the feature in the map preview when a row is clicked
+  was considered, but the table and the map are separate views, and a popover is enough to start with
 - **The shape column is left out of sorting, column filters and keyword search.** Filters today cast every
-  column to VARCHAR, which would compare WKB as a string
+  column to VARCHAR, which would compare WKB as a string. The header shows no sort button either
 - The field list shows the type as "shape"
 
 ### 8. Follow-ups
