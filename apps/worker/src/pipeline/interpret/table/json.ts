@@ -382,12 +382,28 @@ const POINT_LEAVES: Leaf[] = [
 const SHAPE_LEAF: Leaf = { name: 'geometry', sql: 'geometry_shape', shape: true }
 
 /**
+ * A number written as text, with what JSON would not take of it held apart:
+ * the space around it, a plus, and leading zeros (`" +035.6"`). The sign and
+ * the rest are kept, which is that number as JSON spells it.
+ */
+const NUMBER_TEXT = String.raw`"\s*\+?(-?)0*([0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)\s*"`
+
+/**
  * A feature's shape as DuckDB's `GEOMETRY`, from the reader's struct written back
  * as JSON. A `null` shape, and one the conversion refuses — coordinates too few,
  * a `type` it does not know, none at all — are no shape, and the feature's other
  * columns still load: the conversion throws on each of them, JSON `null` too.
+ *
+ * Coordinates written as text (`["139.75", "35.65"]`), common in published
+ * files though GeoJSON wants numbers, are read again unquoted where the first
+ * reading fails. Inside a geometry the one other text is its `type`, which no
+ * number spells; a file that is right pays for the second reading not at all.
  */
-const shapeSql = (geometry: string) => `TRY(ST_GeomFromGeoJSON(to_json(${geometry})))`
+const shapeSql = (geometry: string) => {
+  const json = `to_json(${geometry})`
+  const unquoted = `regexp_replace(${json}::VARCHAR, '${NUMBER_TEXT}', '\\1\\2', 'g')`
+  return `COALESCE(TRY(ST_GeomFromGeoJSON(${json})), TRY(ST_GeomFromGeoJSON(${unquoted})))`
+}
 
 /**
  * A top-level array: the reader made a row of each element, so the row itself
@@ -533,7 +549,8 @@ async function featureCollectionRecords(
 
 /**
  * How to read a Point's longitude and latitude out of `coordinates`, from the
- * type the reader gave it: a list of numbers where every feature is a Point;
+ * type the reader gave it: a list of numbers, or of text, where every feature
+ * is a Point;
  * a list of JSON where the shapes are mixed (a Point's element is a number, a
  * line's a list), so each row says whether it is one. Null where no feature
  * can be a Point — every coordinate a list of lists.
@@ -547,8 +564,17 @@ function pointCoordinates(
   if (/^(DOUBLE|BIGINT|INTEGER|HUGEINT)\[\]$/.test(type)) {
     return { lon: at(1), lat: at(2), certain: true }
   }
+  // Every coordinate written as text, as the shape is read too: a point's
+  // still, the one kind whose positions are no deeper. Text that spells no
+  // number is no place, not a file that fails to load
+  if (type === 'VARCHAR[]') {
+    const text = (i: number) => `TRY_CAST(f.geometry.coordinates[${i}] AS DOUBLE)`
+    return { lon: text(1), lat: text(2), certain: true }
+  }
   if (type === 'JSON[]') {
-    const point = (i: number) => `CASE WHEN ${typeExpr} = 'Point' THEN ${at(i)} END`
+    // A number, or text that may spell none: the load goes on either way
+    const point = (i: number) =>
+      `CASE WHEN ${typeExpr} = 'Point' THEN TRY_CAST(f.geometry.coordinates[${i}] AS DOUBLE) END`
     return { lon: point(1), lat: point(2), certain: false }
   }
   return null

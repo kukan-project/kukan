@@ -294,6 +294,92 @@ describe('interpretJson', () => {
     }
   })
 
+  it('reads a shape whose coordinates are written as text, as published files often do', async () => {
+    const shapes = [
+      { type: 'Point', coordinates: ['139.75163', '35.658203', 0] },
+      {
+        type: 'LineString',
+        coordinates: [
+          ['1e2', '-3.5'],
+          ['101', '-3'],
+        ],
+      },
+      // Padded as a fixed-width export writes it
+      { type: 'Point', coordinates: [' +0139.7 ', '035.60', '-00.5'] },
+    ]
+    const features = shapes.map((geometry, i) => ({
+      type: 'Feature',
+      properties: { n: i },
+      geometry,
+    }))
+    const { schema, parquetPath } = await interpret(
+      JSON.stringify({ type: 'FeatureCollection', features })
+    )
+    expect(schema.columns.find((c) => c.name === 'geometry')).toMatchObject({ nullCount: 0 })
+
+    const instance = await DuckDBInstance.create(':memory:')
+    const conn = await instance.connect()
+    try {
+      const rows = (
+        await conn.runAndReadAll(
+          `SELECT ST_AsGeoJSON(geometry)::VARCHAR AS g FROM '${parquetPath}' ORDER BY n`
+        )
+      ).getRowObjectsJson() as { g: string }[]
+      expect(rows.map((r) => JSON.parse(r.g))).toEqual([
+        { type: 'Point', coordinates: [139.75163, 35.658203, 0] },
+        {
+          type: 'LineString',
+          coordinates: [
+            [100, -3.5],
+            [101, -3],
+          ],
+        },
+        { type: 'Point', coordinates: [139.7, 35.6, -0.5] },
+      ])
+    } finally {
+      conn.closeSync()
+      instance.closeSync()
+    }
+  })
+
+  it('gives points whose coordinates are all text their place columns too', async () => {
+    const features = [
+      ['139.75163', '35.658203'],
+      ['139.7', 'not a number'],
+    ].map((coordinates, i) => ({
+      type: 'Feature',
+      properties: { n: i },
+      geometry: { type: 'Point', coordinates },
+    }))
+    const { schema, parquetPath } = await interpret(
+      JSON.stringify({ type: 'FeatureCollection', features })
+    )
+    expect(schema.columns.map((c) => c.name)).toEqual([
+      'n',
+      'geometry_lon',
+      'geometry_lat',
+      'geometry',
+    ])
+
+    const instance = await DuckDBInstance.create(':memory:')
+    const conn = await instance.connect()
+    try {
+      const rows = (
+        await conn.runAndReadAll(
+          `SELECT geometry_lon::DOUBLE AS lon, geometry_lat::DOUBLE AS lat FROM '${parquetPath}' ORDER BY n`
+        )
+      ).getRowObjectsJson()
+      // Text that spells no number is no place, and the file still loads
+      expect(rows).toEqual([
+        { lon: 139.75163, lat: 35.658203 },
+        { lon: 139.7, lat: null },
+      ])
+    } finally {
+      conn.closeSync()
+      instance.closeSync()
+    }
+  })
+
   it('refuses a FeatureCollection whose features carry no properties', async () => {
     const { reason } = await interpret(
       JSON.stringify({
