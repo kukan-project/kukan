@@ -830,6 +830,8 @@
     "shapeMultiPolygon": "複数の面（{parts} 個）",
     "shapeGeometryCollection": "図形の集まり（{parts} 個）",
     "shapeOther": "{type}（{points} 点）",
+    "shapeShowMap": "地図で見る",
+    "shapeReshaped": "（形が変わった）",
     "fieldRole": "役割",
     "fieldVocabulary": "語彙",
     "fieldRoles": {

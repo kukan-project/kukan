@@ -118,6 +118,74 @@ describe('VersionDiffPanel', () => {
     )
   })
 
+  it('strikes a shape through as any value, and says when one changed past its summary', async () => {
+    const polygon = (points: number) => ({
+      type: 'Polygon',
+      points,
+      parts: null,
+      coordinates: null,
+    })
+    mockDiff({
+      available: true,
+      from: 1,
+      to: 2,
+      keyed: true,
+      addedRows: 0,
+      removedRows: 0,
+      changedRows: 2,
+      schemaChanged: false,
+      sampleAdded: [],
+      sampleRemoved: [],
+      sampleChangedAfter: [
+        { id: 1, geometry: polygon(320) },
+        { id: 2, geometry: polygon(5) },
+      ],
+      sampleChangedBefore: [{ geometry: polygon(318) }, { geometry: polygon(5) }],
+    })
+
+    render(<VersionDiffPanel resourceId="r1" version={2} />)
+
+    // The line-through on the text itself: an ancestor's stops at the shape's box
+    await waitFor(() =>
+      expect(screen.getByText('Polygon (318 points)')).toHaveClass('line-through')
+    )
+    expect(screen.getByText('Polygon (320 points)')).not.toHaveClass('line-through')
+    // Points moved, their count held: one summary and what happened, not an arrow between twins
+    expect(screen.getAllByText('Polygon (5 points)')).toHaveLength(1)
+    expect(screen.getByText('(reshaped)')).toBeInTheDocument()
+  })
+
+  it('says a shape changed past what its cell shows, a part count or a rounded point', async () => {
+    mockDiff({
+      available: true,
+      from: 1,
+      to: 2,
+      keyed: true,
+      addedRows: 0,
+      removedRows: 0,
+      changedRows: 2,
+      schemaChanged: false,
+      sampleAdded: [],
+      sampleRemoved: [],
+      sampleChangedAfter: [
+        { id: 1, geometry: { type: 'MultiPolygon', points: 40, parts: 3, coordinates: null } },
+        {
+          id: 2,
+          geometry: { type: 'Point', points: 1, parts: null, coordinates: [139.7000001, 35.6] },
+        },
+      ],
+      sampleChangedBefore: [
+        { geometry: { type: 'MultiPolygon', points: 38, parts: 3, coordinates: null } },
+        { geometry: { type: 'Point', points: 1, parts: null, coordinates: [139.7000002, 35.6] } },
+      ],
+    })
+
+    render(<VersionDiffPanel resourceId="r1" version={2} />)
+
+    await waitFor(() => expect(screen.getAllByText('(reshaped)')).toHaveLength(2))
+    expect(screen.getAllByText('Multiple polygons (3)')).toHaveLength(1)
+  })
+
   it('reads a value that became null as a change, not as an absent column', async () => {
     // The older side carries only the columns that moved, so "not there" means
     // a column shown once — a key, or one that held still. A null it really

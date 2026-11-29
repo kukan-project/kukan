@@ -19,21 +19,29 @@ import {
   type NoTableReason,
   type VersionDiffView,
 } from '@kukan/shared'
-import { ShapeCell } from '@/components/data-explorer/shape-cell'
+import { ShapeCell, shownOf } from '@/components/data-explorer/shape-cell'
 import { useFetch } from '@/hooks/use-fetch'
 
 /**
  * How a cell reads, with `null` distinguished from an empty string, and a shape
  * by its summary — the diff never carries its coordinates (ADR-066 §決定 6).
  */
-const cell = (value: unknown): ReactNode =>
+const cell = (value: unknown, shapeClass?: string): ReactNode =>
   value === null || value === undefined ? (
     '—'
   ) : isShapeSummary(value) ? (
-    <ShapeCell summary={value} />
+    <ShapeCell summary={value} className={shapeClass} />
   ) : (
     String(value)
   )
+
+/**
+ * Whether two cells read alike: a shape whose points moved and kept what its
+ * cell shows reads the same on both sides, and the arrow between them would
+ * say nothing changed.
+ */
+const sameShape = (was: unknown, now: unknown): boolean =>
+  isShapeSummary(was) && isShapeSummary(now) && shownOf(was) === shownOf(now)
 
 /**
  * Compact preview of a few rows from one side of the diff.
@@ -52,6 +60,7 @@ function SampleRows({
   before?: DiffRow[]
   label: string
 }) {
+  const t = useTranslations('resource')
   if (rows.length === 0) return null
   const columns = Object.keys(rows[0])
   return (
@@ -84,13 +93,24 @@ function SampleRows({
                   const moved = before?.[i] !== undefined && col in before[i]
                   return (
                     <TableCell key={col} className="py-1">
-                      {moved && (
+                      {moved && sameShape(was, row[col]) ? (
                         <>
-                          <span className="text-muted-foreground line-through">{cell(was)}</span>
-                          <span className="text-muted-foreground mx-1">→</span>
+                          {cell(row[col])}
+                          <span className="text-muted-foreground ml-1">{t('shapeReshaped')}</span>
+                        </>
+                      ) : (
+                        <>
+                          {moved && (
+                            <>
+                              <span className="text-muted-foreground line-through">
+                                {cell(was, 'line-through')}
+                              </span>
+                              <span className="text-muted-foreground mx-1">→</span>
+                            </>
+                          )}
+                          {cell(row[col])}
                         </>
                       )}
-                      {cell(row[col])}
                     </TableCell>
                   )
                 })}

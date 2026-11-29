@@ -830,6 +830,8 @@
     "shapeMultiPolygon": "Multiple polygons ({parts})",
     "shapeGeometryCollection": "Collection of shapes ({parts})",
     "shapeOther": "{type} ({points} points)",
+    "shapeShowMap": "Show on a map",
+    "shapeReshaped": "(reshaped)",
     "fieldRole": "Role",
     "fieldVocabulary": "Vocabulary",
     "fieldRoles": {

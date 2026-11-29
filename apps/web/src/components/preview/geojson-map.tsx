@@ -26,6 +26,8 @@ L.Icon.Default.mergeOptions({
 /** Default center: Japan */
 const DEFAULT_CENTER: L.LatLngExpression = [36.0, 138.0]
 const DEFAULT_ZOOM = 5
+/** The closest a fit to the shapes zooms in */
+const FIT_MAX_ZOOM = 16
 
 function escapeHtml(str: string): string {
   return str.replace(
@@ -55,7 +57,15 @@ function onEachFeature(feature: GeoJSON.Feature, layer: L.Layer) {
   }
 }
 
-export default function GeoJsonMap({ data }: { data: GeoJSON.GeoJsonObject }) {
+interface GeoJsonMapProps {
+  data: GeoJSON.GeoJsonObject
+  /** In pixels: the preview's map, or a cell's small one (ADR-066 §決定 7) */
+  height?: number
+  /** The choice of base map, which a small map has no room for */
+  baseMapChoice?: boolean
+}
+
+export default function GeoJsonMap({ data, height = 500, baseMapChoice = true }: GeoJsonMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
 
@@ -82,17 +92,21 @@ export default function GeoJsonMap({ data }: { data: GeoJSON.GeoJsonObject }) {
     })
 
     osm.addTo(map)
-    L.control
-      .layers({ OpenStreetMap: osm, 国土地理院: gsi }, undefined, { position: 'topright' })
-      .addTo(map)
+    if (baseMapChoice) {
+      L.control
+        .layers({ OpenStreetMap: osm, 国土地理院: gsi }, undefined, { position: 'topright' })
+        .addTo(map)
+    }
 
     // GeoJSON layer
     const geoJsonLayer = L.geoJSON(data, { onEachFeature }).addTo(map)
 
-    // Fit bounds or fall back to default center
+    // Fit bounds or fall back to default center. A lone point has bounds of no
+    // size, which would zoom in as far as the tiles go: a few streets around it
+    // say where it is
     const bounds = geoJsonLayer.getBounds()
     if (bounds.isValid()) {
-      map.fitBounds(bounds)
+      map.fitBounds(bounds, { maxZoom: FIT_MAX_ZOOM })
     } else {
       map.setView(DEFAULT_CENTER, DEFAULT_ZOOM)
     }
@@ -101,13 +115,13 @@ export default function GeoJsonMap({ data }: { data: GeoJSON.GeoJsonObject }) {
       map.remove()
       mapRef.current = null
     }
-  }, [data])
+  }, [data, baseMapChoice])
 
   return (
     <div
       ref={containerRef}
       className="relative z-0 overflow-hidden rounded-lg border"
-      style={{ height: 500 }}
+      style={{ height }}
     />
   )
 }
