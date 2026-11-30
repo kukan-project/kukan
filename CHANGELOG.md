@@ -6,6 +6,32 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.51.1] - 2026-12-01
+
+This release changes only the project website (kukan.dev); KUKAN itself is the same as 0.51.0.
+
+**Improvements**
+
+- The website's landing page now opens with a diagram of KUKAN as one data platform under people, AI agents, BI tools, your own systems and CKAN tools, each reached through its own interface (web UI, MCP, OData, REST API and SQL, CKAN-compatible API). The header stays in view and holds the documentation, live demo, GitHub and release notes, and the page's icons, wording and spacing were reworked (#1374).
+- The landing page footer keeps the space between "licensed under" and "AGPL-3.0" (#1373).
+
+**Upgrade Notes** (for system administrators)
+
+- **Nothing to do.** Sites running 0.51.0 need no update.
+
+---
+
+このリリースで変わるのは公式サイト（kukan.dev）だけで、KUKAN 本体は 0.51.0 と同じです。
+
+**改善**
+
+- 公式サイト（kukan.dev）のトップページを、KUKAN を人・AI エージェント・BI ツール・業務システム・CKAN のツールの土台として示す図から始まる形にしました。それぞれがつながる窓口（Web 画面、MCP、OData、REST API と SQL、CKAN 互換 API）も図に示しています。ヘッダーは画面の上に残るようにし、ドキュメント・デモサイト・GitHub・リリースノートへのリンクを置きました。アイコン・文言・余白も見直しています（#1374）。
+- トップページのフッターで、「licensed under」と「AGPL-3.0」の間の空白が落ちていたのを直しました（#1373）。
+
+**更新時の注意**（システム管理者向け）
+
+- **対応は不要です。** 0.51.0 で動いているサイトは更新しなくて構いません。
+
 ## [0.51.0] - 2026-11-30
 
 **Highlights**
