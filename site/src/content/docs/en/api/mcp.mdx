@@ -189,7 +189,7 @@ result as a Markdown table. The data is exposed as a table named `data`. Use
 | `sql`     | string | Yes      | A single SELECT/WITH statement over the `data` table |
 
 Runs in a throwaway in-memory DuckDB instance with external access disabled and row/byte/time
-limits. Double-quote column names that contain non-ASCII characters. See the REST
+limits. Double-quote column names that contain non-ASCII characters. Shape columns are returned as GeoJSON. See the REST
 `/resources/{id}/query` endpoint for limits and error details.
 
 ### get_document_outline

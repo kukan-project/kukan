@@ -336,7 +336,7 @@ PDF・Word・PowerPoint・Excel・一太郎・Markdown のリソースは、パ�
 `["header-blank", "title-or-footer"]`）、ほかの形式は 1 つ（例: `["too-large"]`）です。表になったリソースや、
 編集できない利用者への応答には、この項目自体がありません。
 `primaryKey` はリソースに確定された主キーの列名リスト（複合キーは指定順)で、未設定なら `null` です。
-`type` は `integer` / `float` / `boolean` / `string` / `date` / `timestamp`。`stats` は数値列のみで、
+`type` は `integer` / `float` / `boolean` / `string` / `date` / `timestamp` / `decimal` / `geometry`。`geometry` は GeoJSON の Feature の図形の列です（列名は `geometry`。properties に同じ名前があれば `geometry_2`）。`stats` は数値列のみで、
 整数の min/max は値の大きさによらず常に十進文字列、小数の min/max は数値です（範囲が 2^53 を超えても桁を
 失わないように、型を列の `type` だけで決めています。`/query` の行の値は、2^53 未満の整数が数値になる点が違います）。
 `columnRoles` は `schema` の列と同じ位置に並ぶ各列の役割（`measure` / `numeric-text` / `identifier` /
@@ -400,6 +400,7 @@ curl -X POST https://your-kukan-site/api/v1/resources/{id}/query \
 - `PIVOT` には、列にする値を `IN (…)` で明示してください（`PIVOT data ON col IN ('a', 'b') USING sum(v)`）。省くと DuckDB がクエリの前に型を作る文を足すため、2 文目として拒否されます。
 - 使い捨ての in-memory DuckDB 上で実行され、ファイル・URL・拡張ロード等の外部アクセスは全面的に禁止されます。
 - 整数は数値で返します。ただし、倍精度の浮動小数点数で正確に表せない値（絶対値が 2^53 以上）は、その値だけ文字列で返します。同じ列に数値と文字列が混ざりうるので、受け取る側は両方を扱えるようにしてください。DECIMAL は精度を保つため文字列、日付・時刻も文字列です。
+- 図形（DuckDB の `GEOMETRY`。GeoJSON の `geometry` 列や、SQL で作った図形）は、GeoJSON のオブジェクト（`{"type": "Point", "coordinates": [139.75, 35.65]}`）で返します。spatial 拡張は読み込んでいないので、SQL で使える図形の機能は、外接矩形の重なり（`geometry && 'POLYGON (…)'::GEOMETRY`、`ST_Intersects_Extent`）と変換（`ST_AsText`・`ST_GeomFromWKB` など）に限られます。`ST_Intersects`・`ST_Contains`・`ST_Distance`・`ST_Area`・`ST_X` などは `400` になります。点の範囲は `geometry_lon`・`geometry_lat` の列で絞れます。
 
 制限とエラー:
 
@@ -450,6 +451,7 @@ curl 'https://your-kukan-site/odata/v1/resources/{id}/Rows?$top=2'
   `_` を前に付け、空になれば `Column`、128 文字で切ります。ほかの列と同じ名前になるときは列の順に
   `_2`・`_3` を付けます（見出しのままのプロパティ名が優先）。元の見出しは `$metadata` の
   `Core.Description` 注釈に入り、対応は `/schema` の `odataRenamed` でも確認できます
+- **図形の列**は、WKT（`POINT (139.75 35.65)`・`LINESTRING (…)` など）を入れた `Edm.String` で配信します。Tableau では `PARSE_WKT` で図形に戻し、地図に描けます。Excel と Power BI（Power Query）は長い文字列を約 32,767 字で切るため、点がおよそ 850 を超える線・面はそこでは図形に戻せません
 - 同じ名前の列が複数あるリソースは `501` を返します。理由は `/schema` の `odataRefusal` で確認できます
 - `$metadata` は**毎回再検証**されます（`public, no-cache`）。列の宣言が古いまま新しい行と
   組み合わされるのを防ぐためです
@@ -541,7 +543,7 @@ curl 'https://your-kukan-site/odata/v1/resources/{id}/Rows?$top=2'
   含まれません。見本のセルは表示用に切り詰められるため、両者を比べても変わったかどうかは判定できません。
   列が変更前の側にあるかどうかが答えです）。主キーが指定されていない・両端で違う場合は `false` で、
   **1 行の書き換えは追加 1 行 + 削除 1 行として現れます**（行を同定できないため）
-- 見本の値は `POST /resources/{id}/query` と同じ規則で返します（整数は数値、絶対値が 2^53 以上の値だけ文字列）
+- 見本の値は `POST /resources/{id}/query` と同じ規則で返します（整数は数値、絶対値が 2^53 以上の値だけ文字列）。ただし図形は座標でなく要約 `{"type": "Polygon", "points": 47, "parts": null, "coordinates": null}` で返します（`parts` は Multi 系と GeometryCollection の部分の数、`coordinates` は Point の座標だけ）
 - 列構成が変わった版どうしは `{"schemaChanged": true, "schemaDiff": {"added": [], "removed": [], "retyped": []}}`
   を返し、行差分は行いません
 - 差分を出せない場合は

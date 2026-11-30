@@ -354,7 +354,7 @@ condition it missed (for example `["header-blank", "title-or-footer"]`), for oth
 `["too-large"]`). It is absent for a table, and from every answer to a user who cannot edit. `primaryKey` lists the column names of the
 resource's settled primary key (composite keys in their chosen order), or is
 `null` when none is set. `type` is one of `integer` / `float` / `boolean` / `string` /
-`date` / `timestamp`; `stats` is present only for numeric columns, and integer min/max are
+`date` / `timestamp` / `decimal` / `geometry` (`geometry` is a GeoJSON feature's shape, in a column named `geometry`, or `geometry_2` where the properties already have that name); `stats` is present only for numeric columns, and integer min/max are
 always decimal strings, whatever their size, while float min/max are numbers (the type follows the
 column's `type` alone, so a range past 2^53 keeps its digits; rows from `/query` differ, with integers
 below 2^53 as numbers). `columnRoles` is each column's role (`measure` / `numeric-text` / `identifier` /
@@ -422,6 +422,7 @@ Query rules:
 - `PIVOT` needs an explicit `IN (…)` list of the values to pivot on (`PIVOT data ON col IN ('a', 'b') USING sum(v)`). Without one, DuckDB adds a statement that creates a type ahead of the query, and it is refused as a second statement.
 - Runs in a throwaway in-memory DuckDB instance; all external access (files, URLs, extension loading) is disabled.
 - Integers are numbers, except a value a double cannot hold exactly (absolute value 2^53 or more), which alone is a string. A column can mix the two, so handle both. DECIMAL is a string to keep its precision, as are dates and times.
+- A shape (DuckDB's `GEOMETRY`: a GeoJSON's `geometry` column, or one the SQL makes) is a GeoJSON object (`{"type": "Point", "coordinates": [139.75, 35.65]}`). The spatial extension is not loaded, so the SQL can use only bounding-box overlap (`geometry && 'POLYGON (…)'::GEOMETRY`, `ST_Intersects_Extent`) and conversions (`ST_AsText`, `ST_GeomFromWKB` and so on). `ST_Intersects`, `ST_Contains`, `ST_Distance`, `ST_Area`, `ST_X` and the like answer `400`. Filter points by range on the `geometry_lon` and `geometry_lat` columns.
 
 Limits and errors:
 
@@ -475,6 +476,7 @@ curl 'https://your-kukan-site/odata/v1/resources/{id}/Rows?$top=2'
   nothing is left, cut at 128 characters. A name another column already has gets `_2`, `_3` and so
   on, in column order (a heading served as it is keeps its name). The heading goes in a
   `Core.Description` annotation in `$metadata`, and `/schema`'s `odataRenamed` lists the pairs
+- **A shape column** is served as `Edm.String` holding WKT (`POINT (139.75 35.65)`, `LINESTRING (…)` and so on). In Tableau, `PARSE_WKT` turns it back into a shape to draw on a map. Excel and Power BI (Power Query) cut long text at about 32,767 characters, so a line or polygon of more than about 850 points cannot be turned back into a shape there
 - A resource with two columns of one name answers `501`; `/schema`'s `odataRefusal` says which
 - `$metadata` **revalidates on every request** (`public, no-cache`), so a stale declaration of the
   columns is never paired with rows read under a newer one
@@ -570,7 +572,7 @@ callers behind signed-in ones.
   each end, it is `false` and **editing one row appears as one addition plus one removal** —
   nothing identifies the row as the same one
 - Sample values follow the same rule as `POST /resources/{id}/query` (integers are numbers; only a value of
-  absolute value 2^53 or more is a string)
+  absolute value 2^53 or more is a string), except that a shape is given as a summary instead of its coordinates: `{"type": "Polygon", "points": 47, "parts": null, "coordinates": null}` (`parts` counts the shapes of a Multi- kind or a GeometryCollection, and `coordinates` is a Point's alone)
 - Versions whose columns differ return
   `{"schemaChanged": true, "schemaDiff": {"added": [], "removed": [], "retyped": []}}` and no row
   comparison is attempted

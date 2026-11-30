@@ -73,13 +73,15 @@ The resource page provides format-specific previews:
 | JSON                                       | Original (JSON view) + table view (where its records read as a table; otherwise the original alone)                                 |
 | XML / TXT / HTML                           | Text view                                                                                                                           |
 | Markdown                                   | Formatted (headings, tables, links) + source + extracted text; its text is searched under its headings                              |
-| GeoJSON                                    | Original (JSON view) + map view + attribute table (opens on the map)                                                                |
+| GeoJSON                                    | Original (JSON view) + map view + table of attributes and shapes (opens on the map)                                                 |
 | PDF                                        | PDF viewer + extracted text                                                                                                         |
 | Excel                                      | Original (by default, drawn in the browser) + table view (for a [plain table](/en/data-admin-guide/#excel-tables)) + extracted text |
 | Word / PowerPoint                          | Original (by default, drawn in the browser) + extracted text                                                                        |
 | Ichitaro (JTD / JTT)                       | Original (drawn in the browser, a sheet at a time) + extracted text                                                                 |
 | PNG / JPEG / GIF / WebP / SVG / BMP / TIFF | Image viewer                                                                                                                        |
 | ZIP                                        | File list                                                                                                                           |
+
+In a GeoJSON's table view, each row's shape is shown by its kind and a summary ("Point 139.75, 35.65", "Polygon (47 points)"), and clicking the cell opens that shape alone on a small map. The map and the JSON view take files up to 32 MB (the original view of a large file shows its first 1 MB).
 
 The original is the leftmost tab, with the format in brackets (for example "Original (CSV)"). A resource that reads as a table opens on the table view, a GeoJSON on its map, and an Excel file on its original. The list of field names and types (the field list) is shown with the table view. In a dataset's list of resources, a resource that reads as a table has a table icon at its right edge ("Table" on hover).
 
@@ -160,6 +162,9 @@ download and load.
   tool (`Population (people)` becomes `Population_people`). The button lists which column became which
 - **Designating a primary key later changes the columns served** (`RowId` appears or disappears). A BI
   tool already connected may keep showing the old ones through a refresh — rebuild the query there
+- A GeoJSON's **shape column** arrives as WKT text (`POINT (139.75 35.65)` and so on). In Tableau, a
+  calculated field `PARSE_WKT([geometry])` draws it on a map. Excel and Power BI cut long text at about
+  32,767 characters, so a line or polygon with many points (more than about 850) is cut short there
 
 Some tables cannot be served this way — two columns with one heading, for instance. The
 button is then dimmed, and pressing it says why.

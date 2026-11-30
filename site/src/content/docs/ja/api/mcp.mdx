@@ -180,7 +180,7 @@ first 100 of 1200 rows` など）と、**どの版を説明しているか**が�
 | `sql`      | string | Yes  | 単一の SELECT/WITH 文（`data` テーブルを対象） |
 
 使い捨ての in-memory DuckDB 上で実行され、外部アクセス禁止・行数/バイト/時間の上限付きです。列名に
-非 ASCII を含む場合は二重引用符で囲みます。制限・エラーの詳細は REST の `/resources/{id}/query` を参照。
+非 ASCII を含む場合は二重引用符で囲みます。図形の列は GeoJSON で返します。制限・エラーの詳細は REST の `/resources/{id}/query` を参照。
 
 ### get_document_outline
 
