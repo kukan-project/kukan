@@ -1,15 +1,35 @@
 ---
 title: CKAN-Compatible API
-description: Compatible endpoints for the CKAN Action API
+description: KUKAN serves read-only CKAN Action API endpoints (CKAN 2.12 response shapes). Existing ckanapi scripts, CKAN harvesters and package_search queries work unchanged.
+head:
+  - tag: title
+    content: CKAN API Compatible (Action API v3) – Use ckanapi & Harvesters | KUKAN
 sidebar:
   order: 3
 ---
+
+KUKAN is an open data catalog for governments and municipalities that can take the place of CKAN.
+Existing CKAN clients and harvesters keep working against it unchanged, through the API this page
+describes. To set up a site, start with [Getting Started](/en/getting-started/).
 
 KUKAN provides read-only endpoints compatible with the [CKAN Action API](https://docs.ckan.org/en/latest/api/).
 Responses take the shapes CKAN 2.12 returns, so existing CKAN clients (such as `ckanapi`), CKAN
 harvesters and scripts written for CKAN can read KUKAN as they are.
 
 Base path: `/api/3/action` (the unversioned `/api/action` serves the same; it is what `ckanapi` calls by default)
+
+## Migrating from CKAN
+
+- **Reading needs no changes.** Point `ckanapi`, a harvester or a script at the KUKAN site's URL.
+  Action names, parameters (`q`, `fq`, `sort`, facets, paging) and response shapes follow CKAN 2.12
+  ([Endpoints](#endpoints), [package_search](#package_search))
+- **Writing moves to the REST API.** Write actions such as `package_create` are not provided; scripts
+  that create or edit datasets use the [REST API](/en/api/rest/) instead ([Limitations](#limitations))
+- **A few fields stay empty.** Organization and category members, relationships and followers are not
+  returned, and drafts do not appear until published
+  ([Where it differs from CKAN](#where-it-differs-from-ckan))
+- **Search is keyword matching.** Solr's field syntax in `q` is not interpreted, and tag vocabularies
+  are not supported ([package_search](#package_search), [Limitations](#limitations))
 
 ## Calling
 
@@ -108,7 +128,7 @@ an offset (`2024-01-02T03:04:05.678000`).
 ### Resources
 
 - The `url` of an uploaded file is its download URL (`/api/v1/resources/{id}/download`)
-- `section` (a heading on the dataset page; see the [REST API](./rest#sections-section)) appears as a
+- `section` (a heading on the dataset page; see the [REST API](/en/api/rest/#sections-section)) appears as a
   top-level field when set. Harvested into CKAN, it is kept as a resource extra. `section` is a
   reserved `extras` key
 - KUKAN's internal values (pipeline state, version numbers, health check results, …) are left out:
@@ -159,7 +179,7 @@ with no way for the caller to notice.
 **Extras are compared differently from CKAN.**
 
 - Values are compared whole. CKAN's `extras_*` fields are of type `text` and match words, so KUKAN
-  may return fewer results. Numbers and arrays are handled as in the [REST API](./rest#filtering-on-extras)
+  may return fewer results. Numbers and arrays are handled as in the [REST API](/en/api/rest/#filtering-on-extras)
 - `fq` splits field from value at `:`, so a key containing `:` or whitespace cannot be written there.
   Use the REST API's `extras_<key>` parameter
 - Every key of a resource's extras can be filtered on. CKAN reads only the keys listed in
@@ -220,10 +240,20 @@ curl -G "https://your-kukan-site/api/3/action/package_search" \
 curl "https://your-kukan-site/api/3/action/package_show?id=population-stats-2024"
 ```
 
+### Try it on the public demo
+
+The public demo answers the same calls, with no sign-in:
+
+```bash
+curl -G "https://demo.kukan.dev/api/3/action/package_search" \
+  --data-urlencode "q=population" \
+  --data-urlencode "rows=5"
+```
+
 ## Limitations
 
 - Read-only. Write actions (`package_create` and so on) are not provided; create and edit datasets
-  through the [REST API](./rest) (`/api/v1/*`)
+  through the [REST API](/en/api/rest/) (`/api/v1/*`)
 - Actions not listed above, such as `status_show`, answer `400`
 - Tag vocabularies are not supported: `vocabulary_id` on `tag_list`, and `include_datasets` on
   `tag_show` for a vocabulary tag, answer `409`

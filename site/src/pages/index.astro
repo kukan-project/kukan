@@ -368,7 +368,7 @@ const techStack = [
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
     <meta property="og:title" data-ja={t.ja.title} data-en={t.en.title} content={t.en.title} />
     <meta property="og:description" data-ja={t.ja.description} data-en={t.en.description} content={t.en.description} />
-    <meta property="og:image" content={`https://kukan-project.github.io${base}og-image.png`} />
+    <meta property="og:image" content={new URL(`${base}og-image.png`, Astro.site).href} />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <script is:inline define:vars={{ translations: t, base }}>

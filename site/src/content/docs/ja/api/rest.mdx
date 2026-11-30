@@ -235,7 +235,7 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
 - 次のキーは予約されていて、使うと `400` になります（`details.issues[].path` が `["extras", "<キー>"]`）
   - CKAN がリソースに定める項目名（`id`、`package_id`、`url`、`url_type`、`name`、`description`、
     `format`、`mimetype`、`size`、`hash`、`created`、`last_modified`、`metadata_modified`、`position`、
-    `state`、`resource_type` など）。[CKAN 互換 API](./ckan) は `extras` をリソースのトップレベルに
+    `state`、`resource_type` など）。[CKAN 互換 API](/ja/api/ckan/) は `extras` をリソースのトップレベルに
     展開するため、同じ名前だと標準の項目と区別できません
   - `section`。CKAN 互換 API では、リソースの[セクション](#セクション-section)を同じトップレベルに載せるため
   - 以前のヘルスチェックが使っていたキー（`healthEtag`、`healthLastModified`、`healthError`、

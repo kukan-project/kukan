@@ -1,15 +1,34 @@
 ---
 title: CKAN 互換 API
-description: CKAN Action API との互換エンドポイント
+description: KUKAN は CKAN 2.12 と同じ形で応答する、読み取り用の CKAN API 互換エンドポイント（Action API v3）を提供します。既存の ckanapi のスクリプトや CKAN のハーベスター、package_search の検索がそのまま動くので、CKAN からの移行でもクライアントを書き換えずに済みます。
+head:
+  - tag: title
+    content: CKAN API 互換・CKAN からの移行（ckanapi・ハーベスター対応） | KUKAN
 sidebar:
   order: 3
 ---
+
+KUKAN は、CKAN の代わりに使える行政・自治体向けのオープンデータカタログです。この API により、
+既存の CKAN クライアントやハーベスターを、書き換えずにそのまま KUKAN に向けられます。サイトを立ち上げる
+には[はじめに](/ja/getting-started/)をご覧ください。
 
 KUKAN は [CKAN Action API](https://docs.ckan.org/en/latest/api/) と互換性のある読み取り用の
 エンドポイントを提供します。応答の形は CKAN 2.12 に合わせており、既存の CKAN クライアント
 （`ckanapi` 等）、CKAN のハーベスター、CKAN を想定したスクリプトから、そのまま KUKAN を読めます。
 
 ベースパス: `/api/3/action`（版番号なしの `/api/action` でも同じものを返します。`ckanapi` の既定はこちらです）
+
+## CKAN からの移行
+
+- **読み取りは書き換え不要です。** `ckanapi`・ハーベスター・スクリプトの接続先を KUKAN のサイトの URL に
+  変えるだけです。アクション名、パラメーター（`q`・`fq`・`sort`・ファセット・ページ送り）、応答の形は
+  CKAN 2.12 に合わせています（[エンドポイント一覧](#エンドポイント一覧)、[package_search](#package_search)）
+- **書き込みは REST API に移ります。** `package_create` などの書き込み系のアクションはありません。
+  データセットを作成・編集するスクリプトは [REST API](/ja/api/rest/) を使います（[制限事項](#制限事項)）
+- **一部の項目は空になります。** 組織・カテゴリーのメンバー、関係（relationships）、フォロワーは返さず、
+  下書きは公開するまで現れません（[CKAN と違うところ](#ckan-と違うところ)）
+- **検索はキーワードの一致です。** `q` の中の Solr のフィールド構文は解釈せず、タグの語彙（vocabulary）も
+  扱いません（[package_search](#package_search)、[制限事項](#制限事項)）
 
 ## 呼び出し方
 
@@ -108,7 +127,7 @@ CKAN と同じく、組織が最大 10 件、カテゴリーが最大 1000 件�
 ### リソース
 
 - アップロードしたファイルの `url` は、ダウンロード用の URL（`/api/v1/resources/{id}/download`）です
-- `section`（データセットページでの見出し。[REST API](./rest#セクション-section) を参照）は、
+- `section`（データセットページでの見出し。[REST API](/ja/api/rest/#セクション-section) を参照）は、
   設定されている場合にトップレベルの項目として載ります。CKAN にハーベストすると resource extras
   として残ります。`section` は `extras` の予約キーです
 - 処理の状態など KUKAN の内部の値（パイプラインの状態、版番号、ヘルスチェックの結果など）は
@@ -157,7 +176,7 @@ CKAN と同じく、組織が最大 10 件、カテゴリーが最大 1000 件�
 **extras の条件は CKAN と比べ方が違います。**
 
 - 値は完全一致で比べます。CKAN の `extras_*` は `text` 型で語に分けて照合するので、KUKAN のほうが
-  結果が狭くなることがあります。数値・配列の扱いは [REST API](./rest#extras-で絞り込む) と同じです
+  結果が狭くなることがあります。数値・配列の扱いは [REST API](/ja/api/rest/#extras-で絞り込む) と同じです
 - `fq` は `:` で項目と値を切るため、`:` や空白を含むキーは書けません。REST API の
   `extras_<key>` パラメータを使ってください
 - リソースの extras は、すべてのキーで絞り込めます。CKAN では `ckan.extra_resource_fields` に
@@ -218,10 +237,20 @@ curl -G "https://your-kukan-site/api/3/action/package_search" \
 curl "https://your-kukan-site/api/3/action/package_show?id=population-stats-2024"
 ```
 
+### 公開デモで試す
+
+公開デモでも、サインインせずに同じ呼び出しを試せます。
+
+```bash
+curl -G "https://demo.kukan.dev/api/3/action/package_search" \
+  --data-urlencode "q=人口" \
+  --data-urlencode "rows=5"
+```
+
 ## 制限事項
 
 - 読み取り専用です。書き込み系のアクション（`package_create` など）は提供しません。
-  データセットの作成・編集は [REST API](./rest)（`/api/v1/*`）を利用してください
+  データセットの作成・編集は [REST API](/ja/api/rest/)（`/api/v1/*`）を利用してください
 - `status_show` など、上の一覧にないアクションは `400` を返します
 - タグの語彙（vocabulary）は扱いません。`tag_list` の `vocabulary_id` と、語彙タグへの
   `tag_show` の `include_datasets` は `409` になります
