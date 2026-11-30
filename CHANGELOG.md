@@ -6,6 +6,86 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.51.0] - 2026-11-30
+
+**Highlights**
+
+- **A GeoJSON's shapes become a column of its table.** When a GeoJSON FeatureCollection is read as a table, each feature's shape is kept in a `geometry` column (ADR-066). The table shows it as its kind with a short summary — a point's coordinates, a line's or polygon's number of points — and clicking the cell opens a small map of that row's shape. The data API and MCP `query` return the column as GeoJSON, and the OData feed as WKT text, so BI tools receive the shapes too (#1358, #1362, #1364).
+- **Maps and JSON previews open much faster, up to 32 MB.** A map draws on a single canvas with points as small circles: 20,000 points used to take over a minute and now take about 2 seconds. A JSON or GeoJSON file of under a megabyte could take several seconds to arrive; it now takes a fraction of a second. The map and the JSON preview now accept files up to 32 MB (before, 10 MB), the same size up to which a file is read as a table (#1363, #1366).
+
+**Features**
+
+- A GeoJSON's shape column is stored as a DuckDB `GEOMETRY` column in GeoParquet. A shape that cannot be read, and a `null` one, is empty. A Point's `geometry_lon` and `geometry_lat` columns stay as before. If the properties already have a `geometry`, that property keeps its name and the shape column becomes `geometry_2` (#1358).
+- Data API and MCP `query`: shape columns are returned as GeoJSON. The user's SQL is wrapped, so spatial conditions in it (`&&` and others) work as written (#1358).
+- OData: a shape column is served as `Edm.String` holding WKT (`POINT (…)`, `LINESTRING (…)` and so on). In Tableau, `PARSE_WKT` turns it back into a shape that can be drawn on a map. Excel and Power BI cut long text at about 32,767 characters, so a line or polygon of more than about 850 points cannot be turned back into a shape there (#1364).
+- A shape column cannot be sorted on, filtered on, set as the primary key or given a settled type. The dataset editor's "Table settings" tab says why. The AI summary and metadata suggestions leave shapes out of the sample rows they read (#1358).
+- In the row-level diff of versions, a shape is shown by its summary instead of its coordinates. A removed shape is struck through, and a shape that changed while keeping its number of points is shown as "(reshaped)" (#1358, #1362).
+- In search results, a matched resource that reads as a table has the table icon beside its format, as in a dataset's list of resources (#1353).
+
+**Improvements**
+
+- The map shows points as dark-blue circles that stay visible where many overlap, in place of marker images (#1366).
+- Fitting a map to its shapes zooms in no further than level 16, so a single point no longer zooms to the tiles' limit (#1362).
+- The "Original" view of a large JSON or GeoJSON shows its first 1 MB, indented, instead of building the whole text: a 15.6 MB file that took 27 seconds and a gigabyte of memory now opens in about a second (#1366).
+- The JSON and GeoJSON previews fetch their file without the browser cache. A browser that keeps its cache in memory (a private window, for example) could not store a large file and failed to fetch it (#1366).
+- The table's size ("N columns × M rows") moved to the row of the view toggles, so the preview heading stays on one line (#1352).
+- Building the AWS deployment no longer walks every `node_modules` directory when fingerprinting the container images, which made synthesizing the CDK app several minutes slower since 0.49.0 (#1355).
+- Coverage is measured weekly in CI instead of on every push (#1356).
+
+**Bug Fixes**
+
+- A GeoJSON whose coordinates are written as text (`"139.75163"`) now gets its shapes. Before, its shape column stayed empty (#1361).
+- A JSON or GeoJSON preview no longer arrives in tens of thousands of small pieces: removing the spaces of an indented file sent one piece per run of spaces, and compression made the response larger than the file. A 783 KB GeoJSON took over 8 seconds; it now takes about 0.1 second (#1363).
+
+**Documentation**
+
+- The site's user guide, data administrator guide, REST API and MCP pages describe shape columns, their WKT over OData and the 32 MB map limit (#1368). The site's pages name kukan.dev as their canonical address, and the CKAN-compatible API page gains a section on migrating from CKAN and an example against the public demo (#1371). ADR-066 (GEOMETRY columns for GeoJSON shapes) is accepted, with what was checked in Excel, Power BI and Tableau. `docs/pipeline.md` records the GeoJSON table and the size limits of the map and the original view (#886, #1357, #1360, #1364, #1366, #1367).
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration is needed.**
+- **Existing GeoJSON resources get the shape column only when reprocessed.** Until then their tables, data API results and OData feeds are as before. Reprocessing a GeoJSON adds the `geometry` column, which also appears in `SELECT *` queries and in the OData feed. The new version takes the place of the previous one for row-level diffs as a change of columns.
+
+---
+
+**ハイライト**
+
+- **GeoJSON の図形を表の列として持つようにしました。** GeoJSON の FeatureCollection を表として読むとき、各 Feature の図形を `geometry` 列に持ちます（ADR-066）。表では図形の種類と短い要約（点は座標、線・面は点の数）で表示し、セルを押すとその行の図形を小さな地図で見られます。データ API と MCP の `query` は GeoJSON で、OData のフィードは WKT の文字列で返すので、BI ツールにも図形が届きます（#1358、#1362、#1364）。
+- **地図と JSON のプレビューが大幅に速くなり、32 MB まで開けるようになりました。** 地図は 1 枚の Canvas に描き、点は小さな丸で描きます。2 万点で 1 分以上かかっていたものが約 2 秒になりました。1 MB 足らずの JSON・GeoJSON が届くのに数秒かかることがありましたが、1 秒もかからなくなりました。地図と JSON のプレビューは 32 MB まで（これまでは 10 MB）のファイルを開きます。ファイルを表として読む上限と同じです（#1363、#1366）。
+
+**新機能**
+
+- GeoJSON の図形の列は、DuckDB の `GEOMETRY` 列として GeoParquet に保存します。読めない図形と `null` は空になります。Point の `geometry_lon`・`geometry_lat` の列は今まで通りです。properties に `geometry` が既にあれば、そちらが名前を保ち、図形の列は `geometry_2` になります（#1358）。
+- データ API と MCP の `query`：図形の列を GeoJSON で返します。利用者の SQL を包んで変換するので、SQL の中の図形の条件（`&&` など）は書いたまま使えます（#1358）。
+- OData：図形の列を、WKT（`POINT (…)`・`LINESTRING (…)` など）を入れた `Edm.String` で配信します。Tableau では `PARSE_WKT` で図形に戻し、地図に描けます。Excel と Power BI は長い文字列を約 32,767 字で切るため、点が 850 ほどを超える線・面はそこでは図形に戻せません（#1364）。
+- 図形の列は、並べ替え・絞り込み・主キー・型の確定の対象にしません。データセットの編集画面の「表の設定」タブに理由を出します。AI の抄録とメタデータの提案は、読む見本の行から図形を外します（#1358）。
+- 版の行単位の差分では、図形を座標でなく要約で出します。消えた図形には取り消し線を引き、点の数が同じまま形だけ変わった図形は「（形が変わった）」と出します（#1358、#1362）。
+- 検索結果の「一致したリソース」で、表として読めるリソースの形式の横に、データセットのリソース一覧と同じ表のアイコンを出しました（#1353）。
+
+**改善**
+
+- 地図の点を、マーカーの画像に代えて濃い青の丸で描きます。密集していても見分けられます（#1366）。
+- 地図を図形に合わせて拡大するとき、ズーム 16 より先には拡大しません。点 1 つだけのときにタイルの限界まで拡大していました（#1362）。
+- 大きな JSON・GeoJSON の「原本」表示は、全文を整形せず、先頭 1 MB だけを整形して出します。15.6 MB のファイルで 27 秒・1 GB のメモリを使っていたものが、約 1 秒で開きます（#1366）。
+- JSON・GeoJSON のプレビューは、ブラウザのキャッシュを使わずにファイルを取ります。キャッシュをメモリに置くブラウザ（シークレットウィンドウなど）では、大きなファイルをキャッシュに書けず、取得ごと失敗していました（#1366）。
+- 表の大きさ（「N 列 × M 行」）を表示の切り替えの行に移し、プレビューの見出しが 1 行に収まるようにしました（#1352）。
+- AWS へのデプロイの組み立てで、コンテナイメージの指紋を取るときにすべての `node_modules` をたどらないようにしました。0.49.0 から、CDK アプリの合成が数分遅くなっていました（#1355）。
+- CI のカバレッジの計測を、push ごとから週 1 回にしました（#1356）。
+
+**不具合の修正**
+
+- 座標を文字列（`"139.75163"`）で書いた GeoJSON でも図形を読めるようにしました。これまでは図形の列が空のままでした（#1361）。
+- JSON・GeoJSON のプレビューが数万の細かな断片に分かれて届かないようにしました。整形されたファイルの空白を除くとき、空白のまとまりごとに送っていたため、圧縮しても元のファイルより大きくなっていました。783 KB の GeoJSON で 8 秒以上かかっていたものが、約 0.1 秒になりました（#1363）。
+
+**ドキュメント**
+
+- 公式サイトの利用者ガイド・データ管理者ガイド・REST API・MCP のページに、図形の列、OData での WKT、地図の上限 32 MB を書きました（#1368）。公式サイトの各ページが正規の URL として kukan.dev を示すようにし、CKAN 互換 API のページに CKAN からの移行の節と公開デモでの例を足しました（#1371）。ADR-066（GeoJSON の図形を `GEOMETRY` 列に持つ）を承認済みにし、Excel・Power BI・Tableau で確かめた結果を書きました。`docs/pipeline.md` に、GeoJSON の表と、地図・原本の表示の上限を書きました（#886、#1357、#1360、#1364、#1366、#1367）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションは不要です。**
+- **既存の GeoJSON のリソースは、再処理したときに図形の列が付きます。** それまでは、表・データ API の結果・OData のフィードは今まで通りです。再処理すると `geometry` 列が加わり、`SELECT *` の結果と OData のフィードにも出ます。行単位の差分では、新しい版は列の組が変わった版として扱われます。
+
 ## [0.50.0] - 2026-11-28
 
 **Highlights**
