@@ -2958,6 +2958,8 @@ describe('PUT /api/v1/resources/:id/column-settings', () => {
       nullCount?: number
       /** Per-column inferred type, for the columns that are not strings. */
       types?: Record<string, ResourceColumnType>
+      /** Columns that are a Point's coordinates, taken out of its shape. */
+      fromShape?: string[]
     } = {}
   ) {
     const pkg = await createPackage(name)
@@ -2982,6 +2984,7 @@ describe('PUT /api/v1/resources/:id/column-settings', () => {
           nullable: false,
           nullCount: stats.nullCount ?? 0,
           ...(stats.distinctCount === undefined ? {} : { distinctCount: stats.distinctCount }),
+          ...(stats.fromShape?.includes(column) && { fromShape: true as const }),
         })),
       },
     })
@@ -3316,9 +3319,10 @@ describe('PUT /api/v1/resources/:id/column-settings', () => {
     expect(await storedSettings(resource.id)).toEqual({})
   })
 
-  it('settles no shape, and nothing as a shape (ADR-066)', async () => {
-    const resource = await withColumns('types-shape-pkg', ['id', 'geometry'], {
-      types: { id: 'string', geometry: 'geometry' },
+  it("settles no shape, nothing as a shape, and no shape's coordinate (ADR-066)", async () => {
+    const resource = await withColumns('types-shape-pkg', ['id', 'geometry_lon', 'geometry'], {
+      types: { id: 'string', geometry_lon: 'float', geometry: 'geometry' },
+      fromShape: ['geometry_lon'],
     })
 
     expect(
@@ -3326,6 +3330,10 @@ describe('PUT /api/v1/resources/:id/column-settings', () => {
     ).toBe(400)
     expect(
       (await setSettings(resource.id, { primaryKey: null, types: { id: 'geometry' } })).status
+    ).toBe(400)
+    expect(
+      (await setSettings(resource.id, { primaryKey: null, types: { geometry_lon: 'decimal' } }))
+        .status
     ).toBe(400)
     expect(await storedSettings(resource.id)).toEqual({})
   })

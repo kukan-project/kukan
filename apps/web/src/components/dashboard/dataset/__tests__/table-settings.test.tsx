@@ -1246,6 +1246,68 @@ describe('TableSettings', () => {
       ).not.toBeInTheDocument()
     })
 
+    it("recommends no decimal for a float of more digits than a double writes back, a double's printout", async () => {
+      mockEstimateState.mockReturnValue({
+        estimate: {
+          rows: 2,
+          whole: true,
+          columns: { lat: { decimalPrecision: 17, decimalScale: 15, values: 2 } },
+          judge: async () => new Set<string>(),
+        },
+        failed: false,
+      })
+      route({
+        get: {
+          schema: {
+            rowCount: 2,
+            columns: [
+              { name: 'lat', type: 'float', nullable: false, nullCount: 0, distinctCount: 2 },
+            ],
+          },
+        },
+      })
+      render(<TableSettings resourceId="r1" />)
+      await waitFor(() => expect(rowOf('lat')).toBeInTheDocument())
+      expect(
+        within(rowOf('lat')).queryByRole('button', { name: /^Recommended:/ })
+      ).not.toBeInTheDocument()
+    })
+
+    it("offers no type for a shape's coordinate, and says why", async () => {
+      mockEstimateState.mockReturnValue({
+        estimate: {
+          rows: 2,
+          whole: true,
+          columns: { geometry_lat: { decimalPrecision: 4, decimalScale: 2, values: 2 } },
+          judge: async () => new Set<string>(),
+        },
+        failed: false,
+      })
+      route({
+        get: {
+          schema: {
+            rowCount: 2,
+            columns: [
+              {
+                name: 'geometry_lat',
+                type: 'float',
+                fromShape: true,
+                nullable: false,
+                nullCount: 0,
+                distinctCount: 2,
+              },
+            ],
+          },
+        },
+      })
+      render(<TableSettings resourceId="r1" />)
+      await waitFor(() => expect(rowOf('geometry_lat')).toBeInTheDocument())
+      const row = within(rowOf('geometry_lat'))
+      expect(row.queryByRole('combobox', { name: 'Type of geometry_lat' })).not.toBeInTheDocument()
+      expect(row.queryByRole('button', { name: /^Recommended:/ })).not.toBeInTheDocument()
+      expect(screen.getByText(/their type cannot be chosen/)).toBeInTheDocument()
+    })
+
     it('recommends a type where nine in ten of the values read, to the line', async () => {
       // Of the values the rows read hold, not of the rows: half of them blank
       lineRead({ decimalScale: 0, castFailures: 1, values: 10 }, 20)

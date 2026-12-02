@@ -62,6 +62,19 @@ describe('columnCandidates', () => {
     })
   })
 
+  it("offers no type for a Point's coordinate, which reads as its shape's number", () => {
+    const columns = [
+      col('geometry_lon', 'float', { fromShape: true }),
+      col('geometry_lon_2', 'float', { fromShape: true }),
+      col('geometry_lon', 'float'),
+    ]
+    expect(columnCandidates(columns.slice(0, 2), 10, null, none).types).toEqual({})
+    // A property of that name is a column like any other
+    expect(columnCandidates(columns.slice(2), 10, null, none).types).toEqual({
+      geometry_lon: { type: 'decimal' },
+    })
+  })
+
   it('offers no type for a column already settled', () => {
     expect(
       columnCandidates([col('a', 'string')], 10, [role('a', 'identifier', 'leading-zero')], {

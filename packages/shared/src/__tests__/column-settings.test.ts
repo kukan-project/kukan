@@ -135,6 +135,17 @@ describe('readTypeOf', () => {
     expect(readTypeOf(shape, { geometry: 'string' })).toBe('geometry')
   })
 
+  it("reads a shape's coordinate as its number, though a type was settled on it before it could not be", () => {
+    const lon = {
+      name: 'geometry_lon',
+      type: 'float' as const,
+      fromShape: true as const,
+      nullable: false,
+      nullCount: 0,
+    }
+    expect(readTypeOf(lon, { geometry_lon: 'decimal' })).toBe('float')
+  })
+
   it('reads a column by its settled type, or with none by inference', () => {
     expect(readTypeOf({ ...column, dateFormatUndecided: undefined }, { d: 'integer' })).toBe(
       'integer'

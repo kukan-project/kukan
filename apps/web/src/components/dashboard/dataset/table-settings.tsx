@@ -46,7 +46,7 @@ import type {
 } from '@kukan/shared'
 import {
   canIdentifyRows,
-  canSettle,
+  canSettleColumn,
   columnCandidates,
   canOverrideRole,
   ISO_8601_TIMESTAMP,
@@ -83,6 +83,13 @@ const NO_COLUMNS: ResourceColumn[] = []
  * holds without a floating-point remainder
  */
 const UNREADABLE_PARTS = 10
+
+/**
+ * The digits a double writes back as it was given: a float column whose values
+ * take more is a double's printout (a computed `33.288333333333334`), whose
+ * last digits a decimal would keep as if someone had written them
+ */
+const FLOAT_DIGITS = 15
 
 /** The rules' candidates, with numbers written as text narrowed to integer where none has a fraction */
 interface Recommendations {
@@ -413,6 +420,7 @@ export function TableSettings({
       // small or large to write out: a range a float suits and 38 digits may not
       if (read.exponents) continue
       const text = columns?.find((c) => c.name === name)?.type === 'string'
+      if (!text && (read.decimalPrecision ?? 0) > FLOAT_DIGITS) continue
       types[name] = { type: text && read.decimalScale === 0 ? 'integer' : 'decimal' }
     }
     return { ...candidates, types }
@@ -690,6 +698,10 @@ export function TableSettings({
       )}
       {unkeyableTypes.has('geometry') && (
         <p className="text-muted-foreground text-xs">{t('shapeNotKeyable')}</p>
+      )}
+      {/* Why two numbers offer no type to choose */}
+      {columns?.some((c) => c.fromShape) && (
+        <p className="text-muted-foreground text-xs">{t('shapeCoordinatesFixed')}</p>
       )}
 
       {/* Both notes above are "the derivatives are behind", and one run repairs
@@ -1308,8 +1320,11 @@ function TypeChoice({
   const inferred = column ? (column.inferredType ?? column.type) : null
   const dated = spec?.type === 'date' || spec?.type === 'timestamp'
   const formats = spec?.type === 'timestamp' ? SETTLED_TIMESTAMP_FORMATS : SETTLED_DATE_FORMATS
-  // A shape is read as nothing else, nor anything as a shape (ADR-066 §決定 2)
-  if (inferred && !canSettle(inferred)) return <span>{tr(columnTypeKey(inferred))}</span>
+  // A shape is read as nothing else, nor anything as a shape (ADR-066 §決定 2),
+  // and its coordinates as its numbers
+  if (inferred && !canSettleColumn({ type: inferred, fromShape: column?.fromShape })) {
+    return <span>{tr(columnTypeKey(inferred))}</span>
+  }
   return (
     <span className="flex flex-col gap-1">
       <Select

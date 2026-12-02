@@ -137,20 +137,25 @@ describe('interpretJson', () => {
     expect(schema.columns.map((c) => c.name)).toEqual([
       '名称',
       '所在地',
+      'geometry',
       'geometry_lon',
       'geometry_lat',
-      'geometry',
     ])
     expect(schema.geometryTypes).toEqual(['Point', 'Polygon'])
-    // The Point's place is two numbers; the Polygon's row has none
-    expect(schema.columns[2]).toMatchObject({
+    // The Point's place is two numbers, taken out of its shape; the Polygon's row has none
+    expect(schema.columns[3]).toMatchObject({
       type: 'float',
+      fromShape: true,
       nullCount: 1,
       stats: { min: 139.75, max: 139.75 },
     })
-    expect(schema.columns[3]).toMatchObject({ type: 'float', stats: { min: 35.65, max: 35.65 } })
+    expect(schema.columns[4]).toMatchObject({
+      type: 'float',
+      fromShape: true,
+      stats: { min: 35.65, max: 35.65 },
+    })
     // Every shape, counted for missing values and nothing else: no key, no bounds
-    expect(schema.columns[4]).toEqual({
+    expect(schema.columns[2]).toEqual({
       name: 'geometry',
       type: 'geometry',
       nullable: false,
@@ -171,12 +176,12 @@ describe('interpretJson', () => {
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
     expect(schema.columns.map((c) => c.name)).toEqual([
       'id',
+      'geometry',
       'geometry_lon',
       'geometry_lat',
-      'geometry',
     ])
-    expect(schema.columns[1]).toMatchObject({ nullCount: 0, stats: { min: 139.7, max: 139.8 } })
-    expect(schema.columns[2]).toMatchObject({ nullCount: 0, stats: { min: 35.6, max: 36.6 } })
+    expect(schema.columns[2]).toMatchObject({ nullCount: 0, stats: { min: 139.7, max: 139.8 } })
+    expect(schema.columns[3]).toMatchObject({ nullCount: 0, stats: { min: 35.6, max: 36.6 } })
   })
 
   it("keeps a feature's id where the file gives one, beside a property of the same name", async () => {
@@ -258,11 +263,11 @@ describe('interpretJson', () => {
     expect(schema.columns.map((c) => c.name)).toEqual([
       'n',
       'geometry',
+      'geometry_2',
       'geometry_lon',
       'geometry_lat',
-      'geometry_2',
     ])
-    expect(schema.columns[4]).toMatchObject({ type: 'geometry', nullCount: 2 })
+    expect(schema.columns[2]).toMatchObject({ type: 'geometry', nullCount: 2 })
 
     const instance = await DuckDBInstance.create(':memory:')
     const conn = await instance.connect()
@@ -356,9 +361,9 @@ describe('interpretJson', () => {
     )
     expect(schema.columns.map((c) => c.name)).toEqual([
       'n',
+      'geometry',
       'geometry_lon',
       'geometry_lat',
-      'geometry',
     ])
 
     const instance = await DuckDBInstance.create(':memory:')
@@ -430,13 +435,13 @@ describe('interpretJson', () => {
     expect(schema.geometryTypes).toEqual(['1', 'Point'])
     expect(schema.columns.map((c) => c.name)).toEqual([
       'id',
+      'geometry',
       'geometry_lon',
       'geometry_lat',
-      'geometry',
     ])
-    expect(schema.columns[1]).toMatchObject({ nullCount: 1 })
+    expect(schema.columns[2]).toMatchObject({ nullCount: 1 })
     // A shape the conversion refuses is no shape, and its row still loads
-    expect(schema.columns[3]).toMatchObject({ nullCount: 1 })
+    expect(schema.columns[1]).toMatchObject({ nullCount: 1 })
   })
 
   it('keeps every field of a record that has a key named like the table it is read into', async () => {

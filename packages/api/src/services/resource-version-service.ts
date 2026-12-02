@@ -39,7 +39,7 @@ import {
   keyColumnsOf,
   primaryKeyOf,
   canOverrideRole,
-  canSettle,
+  canSettleColumn,
   roleOverridesOf,
   sameKeyColumns,
   sameColumnValues,
@@ -2683,8 +2683,8 @@ export class ResourceVersionService {
         `Only columns of the current version can be settled: ${refused.join(', ')}`
       )
     }
-    // A shape reads as nothing else (ADR-066 §決定 2)
-    const fixed = new Set(live.filter((c) => !canSettle(c.type)).map((c) => c.name))
+    // A shape reads as nothing else, nor its coordinates as anything but its numbers (ADR-066)
+    const fixed = new Set(live.filter((c) => !canSettleColumn(c)).map((c) => c.name))
     const unsettleable = anew.filter(([name]) => fixed.has(name)).map(([name]) => name)
     if (unsettleable.length > 0) {
       throw new ValidationError(`These columns cannot be settled: ${unsettleable.join(', ')}`)

@@ -142,7 +142,11 @@ A FeatureCollection's table gains a `geometry` column (DuckDB `GEOMETRY`), conve
 - **Not selectable as a primary key.** `canIdentifyRows` refuses `geometry` as well as `float`. A shape is no
   name for a row, and several features at one place are normal
 - **Not part of settled types (Versioning ii-c).** `geometry` is not offered as a type to settle on, and a
-  `geometry` column cannot be settled to another type
+  `geometry` column cannot be settled to another type. Nor are a Point's `geometry_lon` and `geometry_lat`:
+  they are the shape's coordinates (doubles) taken out of it, and as decimals they would put the one point in
+  two types beside the shape column. They are marked `fromShape` in the schema rather than known by name (a
+  property of that name keeps it, and the coordinate takes a suffix). The columns come in the order
+  `geometry`, `geometry_lon`, `geometry_lat`
 
 ### 3. Size
 

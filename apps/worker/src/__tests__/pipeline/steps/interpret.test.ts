@@ -663,9 +663,9 @@ describe('executeInterpret', () => {
         columns: [
           expect.objectContaining({ name: 'name' }),
           expect.objectContaining({ name: 'ward' }),
-          expect.objectContaining({ name: 'geometry_lon', type: 'float' }),
-          expect.objectContaining({ name: 'geometry_lat', type: 'float' }),
           expect.objectContaining({ name: 'geometry', type: 'geometry' }),
+          expect.objectContaining({ name: 'geometry_lon', type: 'float', fromShape: true }),
+          expect.objectContaining({ name: 'geometry_lat', type: 'float', fromShape: true }),
         ],
         geometryTypes: ['Point'],
       },

@@ -74,7 +74,7 @@ describe('interpretJson — settled types', () => {
     expect(await preview('d')).toEqual(['2026-12-31', '2026-11-30'])
   })
 
-  it("settles a feature's id and a Point's coordinates, outside the properties", async () => {
+  it("settles a feature's id, outside the properties, and leaves a Point's coordinates its shape's numbers", async () => {
     const { schema } = await interpret(
       {
         type: 'FeatureCollection',
@@ -82,21 +82,32 @@ describe('interpretJson — settled types', () => {
           {
             type: 'Feature',
             id: 1,
-            properties: { name: 'a' },
+            properties: { name: 'a', geometry_lon: '135.50' },
             geometry: { type: 'Point', coordinates: [135.5, 34.25] },
           },
         ],
       },
-      { types: { id: 'string', geometry_lat: 'decimal' } }
+      {
+        types: {
+          id: 'string',
+          geometry_lon: 'decimal',
+          geometry_lon_2: 'decimal',
+          geometry_lat: 'decimal',
+        },
+      }
     )
     expect(column(schema.columns, 'id')).toMatchObject({ type: 'string', settled: true })
-    expect(column(schema.columns, 'geometry_lat')).toMatchObject({
-      type: 'decimal',
-      inferredType: 'float',
-      decimalPrecision: 4,
-      decimalScale: 2,
-    })
+    // A property of the name is a field like any other; the coordinate takes the suffix
+    expect(column(schema.columns, 'geometry_lon')).toMatchObject({ type: 'decimal', settled: true })
+    expect(column(schema.columns, 'geometry_lon').fromShape).toBeUndefined()
+    for (const name of ['geometry_lon_2', 'geometry_lat']) {
+      const coordinate = column(schema.columns, name)
+      expect(coordinate).toMatchObject({ type: 'float', fromShape: true })
+      expect(coordinate.settled).toBeUndefined()
+    }
+    expect(schema.missingSettled).toBeUndefined()
     expect(await preview('id')).toEqual(['1'])
+    expect(await preview('geometry_lon')).toEqual(['135.50'])
     expect(await preview('geometry_lat')).toEqual(['34.25'])
   })
 

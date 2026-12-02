@@ -191,13 +191,17 @@ export async function interpretJson(
     let found = await read()
     if ('reason' in found) return refused(found.reason)
 
+    // Neither a shape nor its coordinates settle: a type stored for one of
+    // them, settled before it could not be, is let go here
+    const fixed = new Set(found.leaves.filter((l) => l.shape || l.fromShape).map((l) => l.name))
+    const settledTypes = Object.fromEntries(
+      Object.entries(reading?.types ?? {}).filter(([name]) => !fixed.has(name))
+    )
+    const settling = reading && { ...reading, types: settledTypes }
     // Settled fields are read as text and cast once the table is built (§8.3).
     // The reader's text of a number is what a DOUBLE holds of it, all digits
     // of an integer kept; a JSON number promises no more than that
-    const settledTypes = reading?.types ?? {}
-    const settledLeaves = found.leaves.filter(
-      (l) => !l.shape && Object.hasOwn(settledTypes, l.name)
-    )
+    const settledLeaves = found.leaves.filter((l) => Object.hasOwn(settledTypes, l.name))
     const inferred = await inferredTypes(conn, settledLeaves)
 
     // Integers past what a DOUBLE holds, which the reader typed as one: read
@@ -213,11 +217,11 @@ export async function interpretJson(
       if ('reason' in found) return refused(found.reason)
     }
     const { records, leaves } = found
+    const coordinates = new Set(leaves.filter((l) => l.fromShape).map((l) => l.name))
 
     // The records as a flat table, and the reader's tables gone: a view costs
-    // nothing to keep, the source would hold the file a second time.
-    // A settled column the reader cannot retype — a Point's coordinates — is
-    // made text here
+    // nothing to keep, the source would hold the file a second time. A settled
+    // column is text here, whatever the reader typed it
     const select = leaves.map((l) => {
       const sql = inferred.has(l.name) ? `(${l.sql})::VARCHAR` : l.sql
       return `${sql} AS ${sqlIdentifier(l.name)}`
@@ -227,7 +231,7 @@ export async function interpretJson(
     await conn.run('DROP TABLE src')
 
     let columns = await describe(conn)
-    const typed = await settleColumns(conn, columns, reading, inferred)
+    const typed = await settleColumns(conn, columns, settling, inferred)
     columns = typed.columns
     const rowCount = await countRows(conn, 't')
     const { described, rowGroupRows, profile } = await writeTable(
@@ -241,7 +245,9 @@ export async function interpretJson(
       rowGroupRows,
       ...(profile && { profile }),
       schema: {
-        columns: withSettledNotes(described, typed.notes),
+        columns: withSettledNotes(described, typed.notes).map((column) =>
+          coordinates.has(column.name) ? { ...column, fromShape: true as const } : column
+        ),
         rowCount,
         ...(typed.missing.length > 0 && { missingSettled: typed.missing }),
         ...(records.geometryTypes && { geometryTypes: records.geometryTypes }),
@@ -374,8 +380,8 @@ interface Records {
 
 /** A Point's coordinates, as columns of the table. */
 const POINT_LEAVES: Leaf[] = [
-  { name: 'geometry_lon', sql: 'geometry_lon' },
-  { name: 'geometry_lat', sql: 'geometry_lat' },
+  { name: 'geometry_lon', sql: 'geometry_lon', fromShape: true },
+  { name: 'geometry_lat', sql: 'geometry_lat', fromShape: true },
 ]
 
 /** A feature's shape, as a column of the table. */
@@ -541,8 +547,9 @@ async function featureCollectionRecords(
       ...(idSql && id
         ? [{ name: 'id', sql: 'feature_id', source: { path: ['features', 'id'], type: id.type } }]
         : []),
-      ...(pointColumns ? POINT_LEAVES : []),
+      // The shape, then a Point's coordinates taken out of it
       ...(geometryField ? [SHAPE_LEAF] : []),
+      ...(pointColumns ? POINT_LEAVES : []),
     ],
   }
 }
@@ -690,6 +697,8 @@ interface Leaf {
   source?: { path: string[]; type: string }
   /** A feature's shape: no text to settle, and read as built (ADR-066 §決定 2). */
   shape?: true
+  /** A Point's coordinate: the shape's double, read as built like the shape. */
+  fromShape?: true
 }
 
 /**

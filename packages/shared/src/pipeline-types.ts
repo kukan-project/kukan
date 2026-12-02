@@ -73,6 +73,16 @@ export function canSettle(type: ResourceColumnType): boolean {
   return type !== 'geometry'
 }
 
+/**
+ * Whether a column can be settled on another type: one {@link canSettle} lets
+ * through, and not a Point's coordinate taken out of its shape. That number is
+ * the shape's own double, which the shape column keeps whatever a setting says,
+ * so a decimal would only put the one place in two types (ADR-066).
+ */
+export function canSettleColumn(column: Pick<ResourceColumn, 'type' | 'fromShape'>): boolean {
+  return canSettle(column.type) && !column.fromShape
+}
+
 /** The types a column can be settled on, in the order a choice offers them. */
 export const SETTLEABLE_COLUMN_TYPES = RESOURCE_COLUMN_TYPES.filter(canSettle)
 
@@ -185,6 +195,13 @@ export const resourceColumnSchema = z.object({
   /** The digits of a settled `decimal` column, decided from its values (§8.3). */
   decimalPrecision: z.number().int().min(1).max(38).optional(),
   decimalScale: z.number().int().min(0).max(38).optional(),
+  /**
+   * A Point's coordinate taken out of the feature's shape (`geometry_lon`,
+   * `geometry_lat`; ADR-066): read as the shape's double, and never settled.
+   * Marked rather than known by name, since a property of that name keeps it
+   * and the coordinate takes a suffix.
+   */
+  fromShape: z.literal(true).optional(),
 })
 export type ResourceColumn = z.infer<typeof resourceColumnSchema>
 

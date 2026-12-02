@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import {
   OVERRIDABLE_COLUMN_ROLES,
-  canSettle,
+  canSettleColumn,
   parseSettledType,
   type OverridableColumnRole,
   type ResourceColumn,
@@ -84,8 +84,9 @@ export function readTypeOf(
   types: Record<string, string> | null | undefined
 ): ResourceColumnType {
   // A shape reads as one whatever is stored under its name: a type settled on
-  // a column of that name the content has since dropped (ADR-066 §決定 2)
-  if (!canSettle(column.type)) return column.type
+  // a column of that name the content has since dropped (ADR-066 §決定 2). So
+  // does a coordinate taken out of a shape, whatever was settled before it was
+  if (!canSettleColumn(column)) return column.type
   const spec =
     types && Object.hasOwn(types, column.name) ? parseSettledType(types[column.name]) : null
   // A date left to its values that the live version could not order is text,

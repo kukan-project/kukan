@@ -129,7 +129,10 @@ FeatureCollection の表に `geometry` 列（DuckDB の `GEOMETRY`）を足す�
 - **主キーには選べない。** `canIdentifyRows` は `float` に加えて `geometry` も断る。図形は行を見分ける
   名前ではなく、同じ地点に複数の地物があるのは普通のことである
 - **型の確定（Versioning ii-c）の対象にしない。** `geometry` は確定で選べる型に入れず、`geometry` 列を
-  ほかの型に確定することもできない
+  ほかの型に確定することもできない。Point の `geometry_lon`・`geometry_lat` も確定の対象にしない。
+  図形の座標（倍精度）を取り出した列で、固定小数点にすると、同じ点が図形の列と 2 つの型に分かれる。
+  名前では見分けず、スキーマの列に `fromShape` の印を付ける（properties に同じ名前があればそちらが名前を
+  保ち、座標の列に接尾辞が付くため）。列は `geometry`・`geometry_lon`・`geometry_lat` の順に並べる
 
 ### 3. 大きさ
 

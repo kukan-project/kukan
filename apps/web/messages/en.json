@@ -1261,6 +1261,7 @@
       "noCounts": "This version does not record per-column duplicate and empty counts, so nothing can be marked unique — it was interpreted before those were kept. Choose and check, or rebuild the interpretation.",
       "floatNotKeyable": "A column of type Number cannot be used in a primary key: a floating-point value is approximate, and a value written out is not guaranteed to read back as itself, so the same row cannot be matched by the same value across versions. To key on such a column, choose Integer as its type for values without a fraction, or Decimal for values with one (a decimal keeps the digits as written). A key set before the column was read this way keeps working, but it does not identify a row either.",
       "shapeNotKeyable": "A column of type Shape cannot be used in a primary key: a shape does not name a row, and several features at one place are normal.",
+      "shapeCoordinatesFixed": "The columns geometry_lon and geometry_lat are the coordinates taken out of a point's shape. They hold the shape's own floating-point numbers, so their type cannot be chosen.",
       "recommendKey": "If a column holds an identifier that stays with each row (a ward code, a facility number), setting it as the primary key is recommended: diffs between versions then show which rows changed. Applying a change of primary key creates one version.",
       "notKeyable": "Not allowed",
       "keyFor": "Use {name} in the primary key",

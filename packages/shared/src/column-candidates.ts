@@ -5,7 +5,7 @@
  * ADR-063 roles — so no API serves them.
  */
 import { readTypeOf } from './column-settings'
-import { canIdentifyRows, type ResourceColumn } from './pipeline-types'
+import { canIdentifyRows, canSettleColumn, type ResourceColumn } from './pipeline-types'
 import type { ColumnRoleRow } from './version-views'
 
 export interface ColumnCandidates {
@@ -67,7 +67,7 @@ export function columnCandidates(
 
   const types: ColumnCandidates['types'] = {}
   for (const column of columns) {
-    if (Object.hasOwn(settled, column.name)) continue
+    if (Object.hasOwn(settled, column.name) || !canSettleColumn(column)) continue
     const row = roleOf.get(column.name)
     if (row?.role === 'identifier' && DIGIT_CODE_RULES.includes(row.roleBasis.rule)) {
       types[column.name] = { type: 'string' }
