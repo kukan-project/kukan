@@ -6,6 +6,46 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.51.2] - 2026-12-03
+
+**Bug Fixes**
+
+- **A GeoJSON Point's coordinate columns stay numbers of the shape's own kind.** `geometry_lon` and `geometry_lat` are the coordinates taken out of a Point's shape, but the dataset editor's "Table settings" tab let them be settled as Decimal, and even recommended it. The shape column kept its floating-point numbers, so the one point was held in two types, and the table preview then showed the decimal's last digits wrong. These two columns now have no type to choose, and the tab says why; a Decimal already settled on them is no longer applied. The columns now come in the order `geometry`, `geometry_lon`, `geometry_lat` (#1386).
+- "Recommended: Decimal" is no longer offered for a column of fractions whose values take more than 15 digits, such as `33.288333333333334`: those are computed values written out as they are, and their last digits mean nothing (#1386).
+- The table preview shows every digit of a Decimal column of 16 digits or more. Its first page rounded the last digits (`32.964722222222230` showed as `32.964722222222235`); sorting or filtering the table already showed them right (#1387).
+- The data administrator guide on the website describes both changes.
+
+**Maintenance**
+
+- Code checks moved from ESLint to oxlint, and TypeScript to version 7. Neither changes how KUKAN runs.
+- Docker Compose: OpenSearch 3.10.1 (from 3.10.0), and a newer Ollama image.
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration is needed.**
+- **The new column order of a GeoJSON with Points takes effect when it is next read**: when it is reprocessed, or a new file arrives. That version's row-level diff against the one before shows a change of columns instead of the changed rows, once. A resource whose coordinates were settled as Decimal reads them as floating-point numbers again from then on.
+- Docker Compose: rebuild the OpenSearch image (`docker compose build opensearch`) to move to 3.10.1.
+
+---
+
+**不具合の修正**
+
+- **GeoJSON の Point の座標の列を、図形と同じ種類の数のままにしました。** `geometry_lon`・`geometry_lat` は Point の図形から座標を取り出した列ですが、データセットの編集画面の「表の設定」タブでは「固定小数点」に確定でき、推奨まで出ていました。図形の列は浮動小数点のままなので、同じ点が 2 つの型に分かれ、表のプレビューでは固定小数点の末尾の桁が違って見えていました。この 2 列は型を選べなくし、その理由をタブに出します。すでに固定小数点に確定していても、その設定は使いません。列は `geometry`・`geometry_lon`・`geometry_lat` の順に並べます（#1386）。
+- 値が 15 桁を超える小数の列（`33.288333333333334` など）には、「推奨：固定小数点」を出さないようにしました。計算した値をそのまま書き出したもので、末尾の桁に意味がないためです（#1386）。
+- 16 桁以上の固定小数点の列を、表のプレビューで全桁正しく出すようにしました。最初のページで末尾の桁が丸まっていました（`32.964722222222230` が `32.964722222222235` と出ていた）。並べ替えや絞り込みをしたときの表示は、もともと正しく出ていました（#1387）。
+- 公式サイトのデータ管理者ガイドに、上の 2 つの変更を反映しました。
+
+**保守**
+
+- コードの検査を ESLint から oxlint に移し、TypeScript を 7 に上げました。KUKAN の動作は変わりません。
+- Docker Compose：OpenSearch を 3.10.1（3.10.0 から）に、Ollama のイメージを新しいものにしました。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションは不要です。**
+- **Point を含む GeoJSON の新しい列の並びは、次に読み直したときに反映されます**（再処理したとき、または新しいファイルが届いたとき）。その版の行単位の差分は、前の版に対して、変わった行ではなく列の変更として 1 回だけ出ます。座標の列を固定小数点に確定していたリソースも、それ以降は浮動小数点で読みます。
+- Docker Compose：OpenSearch 3.10.1 にするには、イメージを作り直してください（`docker compose build opensearch`）。
+
 ## [0.51.1] - 2026-12-01
 
 This release changes only the project website (kukan.dev); KUKAN itself is the same as 0.51.0.
