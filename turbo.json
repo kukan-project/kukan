@@ -25,7 +25,11 @@
       "outputs": ["coverage/**"]
     },
     "lint": {
-      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/eslint-rules/*.js"
+      ],
       "outputs": []
     },
     "typecheck": {

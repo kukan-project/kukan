@@ -58,7 +58,7 @@ CKANの後継として設計されたTypeScriptフルスタックのデータカ
 コミット前に以下を必ず実行し、すべてパスしてからコミットする:
 
 ```bash
-pnpm lint          # ESLint
+pnpm lint          # oxlint
 pnpm typecheck     # TypeScript 型チェック
 pnpm format        # Prettier フォーマット
 ```
@@ -127,7 +127,7 @@ pnpm format        # Prettier フォーマット
   false / 0 を返す**。型検査も、期待値が 0 のアサーションも素通りする。
   WHERE 句と JOIN のある select では修飾は保たれるので、危険なのは投影だけ。
   この種のクエリは `packages/api/src/__tests__/services/sql-shape.integration.test.ts`
-  で発行 SQL を pin してから書き換える。ESLint の
+  で発行 SQL を pin してから書き換える。oxlint の
   `kukan/no-raw-subquery-in-projection` が機械的に落とす。
   上流未修正（drizzle-team/drizzle-orm#5734、修正 PR #5795 も取りこぼしあり）
 - `exists()` / `notExists()` の副問い合わせは `db.select({})` と書く。空の投影は

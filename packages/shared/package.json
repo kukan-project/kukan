@@ -19,7 +19,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/__tests__",
-    "lint": "eslint src",
+    "lint": "oxlint src",
     "clean": "rm -rf dist"
   },
   "dependencies": {

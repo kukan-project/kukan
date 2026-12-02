@@ -10,7 +10,7 @@
     "build": "tsup",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/__tests__",
-    "lint": "eslint src",
+    "lint": "oxlint src",
     "clean": "rm -rf dist",
     "reconcile-orphans": "tsx src/reconcile-orphans.ts",
     "drop-shared-lake-catalog": "tsx src/drop-shared-lake-catalog.ts"

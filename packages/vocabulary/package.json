@@ -19,7 +19,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/__tests__ && tsc --noEmit -p scripts",
-    "lint": "eslint src scripts",
+    "lint": "oxlint src scripts",
     "clean": "rm -rf dist",
     "build:jp-pack": "tsx scripts/build-jp-pack.ts"
   },

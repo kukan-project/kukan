@@ -140,8 +140,8 @@ export async function extractDocumentText(
     try {
       return await writeBlocks(fallback(filePath), artifactPath)
     } catch (again) {
+      // eslint-disable-next-line preserve-caught-error -- the first reason says what is wrong with the file
       throw new Error(`${messageOf(err)}; read another way: ${messageOf(again)}`, {
-        // eslint-disable-next-line preserve-caught-error -- the first reason says what is wrong with the file
         cause: err,
       })
     }

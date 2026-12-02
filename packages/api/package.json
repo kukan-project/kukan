@@ -45,7 +45,7 @@
     "build": "tsc && esbuild src/services/query/query-child.ts --bundle --platform=node --format=esm --target=node24 --external:@duckdb/node-api --outfile=dist/services/query/query-child.mjs --log-level=warning",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p src/__tests__",
-    "lint": "eslint src",
+    "lint": "oxlint src",
     "clean": "rm -rf dist",
     "eval:search": "tsx scripts/eval-search.ts",
     "eval:passages": "tsx scripts/eval-passages.ts",

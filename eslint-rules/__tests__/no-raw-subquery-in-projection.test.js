@@ -7,16 +7,14 @@
  * is the bug it was written for, copied from the query that shipped broken.
  */
 import { describe, it } from 'vitest'
-import { RuleTester } from 'eslint'
-import tseslint from 'typescript-eslint'
+import { RuleTester } from 'oxlint/plugins-dev'
 import { noRawSubqueryInProjection } from '../no-raw-subquery-in-projection.js'
 
 RuleTester.describe = describe
 RuleTester.it = it
 
-// The generics in `sql<boolean>` need the TS parser; take the one the lint
-// config already runs on rather than declaring a second.
-const ruleTester = new RuleTester({ languageOptions: { parser: tseslint.parser } })
+// The generics in `sql<boolean>` and the `<SQL>x` assertion need TS, and not TSX
+const ruleTester = new RuleTester({ languageOptions: { parserOptions: { lang: 'ts' } } })
 
 ruleTester.run('no-raw-subquery-in-projection', noRawSubqueryInProjection, {
   valid: [

@@ -150,7 +150,7 @@ pnpm dev
 pnpm dev          # Start all dev servers / 全開発サーバー起動
 pnpm build        # Build all packages / 全パッケージビルド
 pnpm test         # Run all tests / 全テスト実行
-pnpm lint         # ESLint
+pnpm lint         # oxlint
 pnpm typecheck    # TypeScript type check / 型チェック
 pnpm format       # Prettier
 pnpm --filter @kukan/db db:generate  # Generate Drizzle migration / マイグレーション生成
