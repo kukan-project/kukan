@@ -9,6 +9,7 @@ import { requestId } from 'hono/request-id'
 import {
   createLogger,
   loadEnv,
+  type Logger,
   ODATA_BASE_PATH,
   SITEMAP_BASE_PATH,
   trustedOrigins,
@@ -31,7 +32,10 @@ import { noSniff } from './middleware/no-sniff'
 import { retireConnection } from './middleware/retire-connection'
 import type { AppContext } from './context'
 
-export async function createApp() {
+export async function createApp(): Promise<{
+  app: Hono<{ Variables: AppContext }>
+  logger: Logger
+}> {
   const app = new Hono<{ Variables: AppContext }>()
 
   // Load environment variables

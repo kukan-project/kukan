@@ -16,7 +16,7 @@ CKANの後継として設計されたTypeScriptフルスタックのデータカ
 
 | カテゴリ       | 技術                                                  |
 | -------------- | ----------------------------------------------------- |
-| 言語           | TypeScript 5.x（全レイヤー統一）                      |
+| 言語           | TypeScript 7.x（全レイヤー統一）                      |
 | ランタイム     | Node.js 24 LTS                                        |
 | モノレポ       | Turborepo + pnpm workspaces                           |
 | API            | Hono 4.x（Cloudflare Workers / Node.js / Bun 対応）   |
