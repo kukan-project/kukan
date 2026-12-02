@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import type { AsyncBuffer, FileMetaData } from 'hyparquet'
+import { spellDecimals, withUnscaledDecimals } from '@/lib/parquet-decimals'
 import { tablePreviewUrl } from '@/lib/paths'
 
 interface ParquetMetadata {
@@ -43,6 +44,8 @@ export function useParquetPreview({
   const fileRef = useRef<AsyncBuffer | null>(null)
   /** The footer, kept so page turns do not re-read the tail of the file. */
   const metaRef = useRef<FileMetaData | null>(null)
+  /** The DECIMAL columns' scales, by name: read unscaled and spelled out (`parquet-decimals.ts`). */
+  const scalesRef = useRef<Map<string, number>>(new Map())
 
   const totalPages = metadata ? Math.max(1, Math.ceil(metadata.numRows / pageSize)) : 0
 
@@ -73,8 +76,10 @@ export function useParquetPreview({
         }
         fileRef.current = file
 
-        const meta = await parquetMetadataAsync(file)
+        const footer = await parquetMetadataAsync(file)
+        const { metadata: meta, scales } = withUnscaledDecimals(footer)
         metaRef.current = meta
+        scalesRef.current = scales
         if (cancelled) return
 
         const numRows = Number(meta.num_rows)
@@ -93,7 +98,7 @@ export function useParquetPreview({
         })
 
         if (!cancelled) {
-          setRows(pageRows)
+          setRows(spellDecimals(pageRows, scales))
           setPage(0)
           setLoading(false)
         }
@@ -138,7 +143,7 @@ export function useParquetPreview({
           rowEnd,
         })
 
-        setRows(pageRows)
+        setRows(spellDecimals(pageRows, scalesRef.current))
         setPage(clampedPage)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load page')

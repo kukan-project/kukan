@@ -3,6 +3,7 @@ import type { AsyncDuckDB, AsyncDuckDBConnection, DuckDBBundles } from '@duckdb/
 import { clientFetch } from '@/lib/client-api'
 import { parquetFileName, buildQuery, selectList, type DuckDBQueryParams } from '@/lib/duckdb-sql'
 import { formatCell } from '@/lib/format-utils'
+import { decimalText } from '@/lib/parquet-decimals'
 import { tablePreviewUrl } from '@/lib/paths'
 import type { DisplayRow } from '@/lib/table-cells'
 
@@ -99,15 +100,6 @@ const ARROW_DATE = 8
 const ARROW_TIMESTAMP = 10
 /** And for DECIMAL, whose value prints as its unscaled integer (`1.5` as `15`). */
 const ARROW_DECIMAL = 7
-
-/** A DECIMAL's unscaled digits as the number they spell, trailing fraction zeros dropped as the hyparquet preview shows them. */
-export function decimalText(unscaled: string, scale: number): string {
-  if (scale === 0) return unscaled
-  const negative = unscaled.startsWith('-')
-  const digits = (negative ? unscaled.slice(1) : unscaled).padStart(scale + 1, '0')
-  const fraction = digits.slice(-scale).replace(/0+$/, '')
-  return `${negative ? '-' : ''}${digits.slice(0, -scale)}${fraction ? `.${fraction}` : ''}`
-}
 
 /**
  * Arrow rows as display strings. Shares `formatCell` with the hyparquet preview:
