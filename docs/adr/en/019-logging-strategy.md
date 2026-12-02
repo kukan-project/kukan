@@ -256,7 +256,7 @@ Following ADR-005's principle, no log adapter is needed in application code:
 - **compose.yml**: Add 3 services for Fluent Bit / Loki / Grafana (separable via profile)
 - **CDK**: Explicitly configure CloudWatch Logs for Web (ECS Fargate)
 
-Implemented. The logger factory is at `packages/shared/src/logger.ts`, and the ESLint `no-console` rule prevents future `console.*` usage.
+Implemented. The logger factory is at `packages/shared/src/logger.ts`, and the oxlint `no-console` rule prevents future `console.*` usage.
 
 ## Related
 

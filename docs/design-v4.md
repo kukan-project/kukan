@@ -225,7 +225,7 @@ datastore_info
 | @opensearch-project/opensearch | **3.5.1**                   | Node.js用OpenSearchクライアント                               |
 
 > **注記**: Drizzle ORMとKyselyは両方とも0.x台だが、Drizzleはv1.0-betaに到達。
-> TypeScript 7.0（Go native）リリース後はビルド速度が劇的に改善される見込み。
+> TypeScript は 7.x（Go native）に移行済みで、型検査は 6.x の約 3.4 倍速くなった。
 > OpenSearch 3.xはAWS Managed OpenSearchでもサポート開始済み。
 > v3で使用していたRedis/BullMQはv4でSQS（開発環境はElasticMQ）に移行し、Redis依存を完全に排除。
 > その後 SQS / ElasticMQ も廃止し、キューは PostgreSQL の `job` 表に移した（ADR-058）。

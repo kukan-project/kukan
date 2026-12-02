@@ -254,7 +254,7 @@ ADR-005 の方針に沿い、アプリコードにログアダプターは不要
 - **compose.yml**: Fluent Bit / Loki / Grafana の3サービスを追加（profile で分離可能）
 - **CDK**: Web（ECS Fargate）の CloudWatch Logs 設定を明示化
 
-実装済み。ロガーファクトリは `packages/shared/src/logger.ts`、ESLint `no-console` ルールで今後の `console.*` 混入を防止。
+実装済み。ロガーファクトリは `packages/shared/src/logger.ts`、oxlint の `no-console` ルールで今後の `console.*` 混入を防止。
 
 ## 関連
 
