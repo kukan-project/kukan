@@ -513,6 +513,51 @@ describe('Packages API Routes', () => {
       expect(body.id).toBeDefined()
     })
 
+    describe('who may create', () => {
+      const createAs = async (client: typeof app, name: string) =>
+        client.request('/api/v1/packages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, ownerOrg: await ensureTestOrg() }),
+        })
+      const join = async (role: 'admin' | 'editor' | 'member') => {
+        const res = await app.request(`/api/v1/organizations/${await ensureTestOrg()}/members`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: OUTSIDER_USER_ID, role }),
+        })
+        expect(res.status).toBe(201)
+      }
+      const detailStatus = async (name: string) =>
+        (await app.request(`/api/v1/packages/${name}`)).status
+
+      it.each(['editor', 'admin'] as const)(
+        'lets an %s of the organization create one',
+        async (role) => {
+          await join(role)
+          expect((await createAs(outsiderApp, `by-${role}`)).status).toBe(201)
+          expect(await detailStatus(`by-${role}`)).toBe(200)
+        }
+      )
+
+      it('refuses a member of the organization with 403', async () => {
+        await join('member')
+        expect((await createAs(outsiderApp, 'by-member')).status).toBe(403)
+        expect(await detailStatus('by-member')).toBe(404)
+      })
+
+      it('refuses a signed-in user outside the organization with 403', async () => {
+        expect((await createAs(outsiderApp, 'by-outsider')).status).toBe(403)
+        expect(await detailStatus('by-outsider')).toBe(404)
+      })
+
+      it('refuses an anonymous caller with 401', async () => {
+        const anon = createTestApp(db, { search, user: null })
+        expect((await createAs(anon, 'by-anon')).status).toBe(401)
+        expect(await detailStatus('by-anon')).toBe(404)
+      })
+    })
+
     it('should reject invalid name with 400', async () => {
       const res = await app.request('/api/v1/packages', {
         method: 'POST',
