@@ -876,7 +876,7 @@ Choose with `OFFICE_PREVIEW_VIEWER` (AWS: the site's `officePreviewViewer`).
   `ibisOffice-<version>-Web.zip` in `apps/web/vendor/ibis-office/` first
 - **Viewers' environment**: WebGPU or WebGL2 is needed, and a browser tab uses from hundreds of MB to 1 GB per
   document. What cannot be drawn, or is too heavy, points to the extracted text
-- **Image**: the web image grows by about 65 MB
+- **Image**: the web image grows by about 155 MB
 - **Taking effect**: pages cached by CloudFront keep the CSP from before the switch for up to 5 minutes
 - **Access control**: the IP allowlist and Basic auth do not apply to `/vendor/ibis-office/`, as the isolated
   iframe loads it without credentials. Only the published build and a boot page are served there

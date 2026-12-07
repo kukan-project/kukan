@@ -6,6 +6,48 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.52.0] - 2026-12-07
+
+**Highlights**
+
+- **Excel 5.0/95 workbooks now show as their original.** The "Original" tab draws Office files in the viewer's browser with ibisOffice, which is now version 0.8.11. It reads XLS files saved by Excel 5.0 and Excel 95, which used to leave the tab blank; these now show as they are, Japanese text included (#1391).
+
+**Improvements**
+
+- When ibisOffice cannot open a file (a damaged one, or a format it does not read), the "Original" tab now says so and points to the extracted text, as it does for other failures. ibisOffice 0.8.11 reports this itself; KUKAN used to infer it from a side effect that this version no longer has (#1391).
+
+**Maintenance**
+
+- More tests pin who may manage a dataset's members, read them, and create datasets.
+- The system administrator guide gives the web image's new size.
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration and no reprocessing are needed.** Excel 5.0/95 files already registered show as their original once the new version is deployed.
+- **ibisOffice is larger.** Its WebAssembly is about 122 MB (from 78 MB), about 33 MB compressed with gzip (from 20 MB), so a viewer's first "Original" tab downloads more, and the web image grows by about 40 MB. Later visits use the browser's cache.
+- **Building on a closed network:** put `ibisOffice-0.8.11-Web.zip` in `apps/web/vendor/ibis-office/` in place of the 0.8.7 one before building.
+
+---
+
+**ハイライト**
+
+- **Excel 5.0/95 のブックを原本で見られるようになりました。** 「原本」のタブは、Office のファイルを閲覧者のブラウザの中で ibisOffice が描きます。その ibisOffice を 0.8.11 に上げました。Excel 5.0 や Excel 95 で保存した XLS は、これまでタブが白いままでしたが、日本語も含めてそのまま表示されます（#1391）。
+
+**改善**
+
+- ibisOffice がファイルを開けないとき（壊れたファイルや、読めない形式）、「原本」のタブはほかの失敗と同じく、開けなかったことを示して抽出テキストへ案内します。ibisOffice 0.8.11 が自分で知らせるようになりました。これまでは、この版で無くなった副次的な動きから推し量っていました（#1391）。
+
+**保守**
+
+- データセットのメンバーを管理・閲覧できる人と、データセットを作れる人を確かめるテストを増やしました。
+- システム管理者ガイドの web のイメージの大きさを、今の値に直しました。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションも再処理も不要です。** 登録済みの Excel 5.0/95 のファイルも、新しい版をデプロイすれば原本で表示されます。
+- **ibisOffice が大きくなりました。** WebAssembly が約 122 MB（78 MB から）、gzip で約 33 MB（20 MB から）になり、閲覧者が初めて「原本」のタブを開くときの転送が増えます。web のイメージも約 40 MB 大きくなります。2 回目からはブラウザのキャッシュを使います。
+- **閉域網でビルドするとき：** `apps/web/vendor/ibis-office/` に置く zip を、0.8.7 のものから `ibisOffice-0.8.11-Web.zip` に置き換えてからビルドしてください。
+
 ## [0.51.2] - 2026-12-03
 
 **Bug Fixes**
