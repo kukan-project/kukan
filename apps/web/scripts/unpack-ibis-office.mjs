@@ -103,4 +103,21 @@ for (const name of ['LICENSE', 'NOTICE', 'SOURCE']) {
 }
 cpSync(join(srcDir, 'boot'), dest, { recursive: true })
 
+// The WASM calls these by name, and the boot page defines them in place of
+// upstream's main.js: one it lacks would throw into the WASM
+const hooks = new Set(
+  readFileSync(join(dest, 'pkg', 'ibis_office_app.js'), 'utf8').match(/\bibisOffice\w+/g)
+)
+const defined = new Set(
+  readFileSync(join(srcDir, 'boot', 'boot.js'), 'utf8')
+    .matchAll(/^globalThis\.(ibisOffice\w+) =/gm)
+    .map((m) => m[1])
+)
+const missing = [...hooks].filter((hook) => !defined.has(hook))
+if (missing.length > 0) {
+  throw new Error(
+    `boot/boot.js does not define what ibisOffice ${version} calls: ${missing.join(', ')}`
+  )
+}
+
 console.log(`Unpacked ibisOffice ${version} to ${dest}`)

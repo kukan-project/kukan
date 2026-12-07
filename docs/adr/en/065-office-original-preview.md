@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** — 2026-11-28 (proposed 2026-10-11), implemented (option I added on 2026-10-27, measured on 2026-10-29, and the
-decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7)
+decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document)
 
 Make Office documents (XLSX, XLS, DOCX, PPTX, PPT) viewable without relying on Microsoft's Office
 Online Viewer. **Bundle ibisOffice (an office suite written in Rust and compiled to WebAssembly)
@@ -543,8 +543,11 @@ without `eval`. The defence therefore rests not on a short import list but on th
     iframe it runs in an opaque origin, without the authority of KUKAN's real origin
   - It accepts the document only when `window.parent !== window`, the message `isTrusted`, and its
     `source` is `window.parent`
-  - The two functions ibisOffice calls (`ibisOfficeEmbedAction`, `ibisOfficePickFile`) are defined
-    as no-ops (upstream's `main.js` posts download bytes to the parent)
+  - The functions ibisOffice's WASM calls by name (upstream's `main.js` defines them) are each
+    defined to answer that there is nothing here (upstream's `main.js` posts download bytes to the
+    parent, picks files, fetches fonts and calls a host page). The WASM calls them by name, so one
+    not defined would throw into it. The exception is `ibisOfficeOpenFailed` (the document given
+    could not be opened), which tells the parent of a failure
   - It removes WebRTC (`RTCPeerConnection` and its kin) before loading ibisOffice. A static
     `import` is evaluated before the body, so it removes them first and loads with `import()`
   - **It puts a ceiling on WASM memory** (decision 3)
@@ -604,8 +607,12 @@ without `eval`. The defence therefore rests not on a short import list but on th
   fails, the boot page tells its parent, which says in the "Original" tab that it could not be
   drawn and points to the extracted text (as the Ichitaro original does; switching tabs silently
   would leave no reason for the original's disappearance). Once it has drawn, only a WASM trap
-  (out of memory, a panic) counts as failure: copying fails, as the iframe has no clipboard
-  permission, and must not take away an original already drawn
+  (out of memory, a panic) and ibisOffice's word that it could not open the document
+  (`ibisOfficeOpenFailed`, from 0.8.11) count as failure: copying fails, as the iframe has no
+  clipboard permission, and must not take away an original already drawn. Up to 0.8.7, a document
+  it could not open (an Excel 5.0/95 XLS, for one) made ibisOffice evaluate a string as script,
+  and the `EvalError` the CSP raised was taken as failure. 0.8.9 dropped that evaluation (a `new Function`) and 0.8.11
+  added the word, so the `EvalError` test is gone (ibisjp/ibis-office#321)
 - **What remains.** WebRTC is removed, and fetching it again from a child iframe's fresh realm is
   blocked by SecurityError in Chrome (§Measurements). Other browsers' behaviour and channels not yet
   known are accepted, since they presuppose a full compromise of the WASM; what could leave is the
@@ -784,7 +791,9 @@ LibreOffice is not added to the worker image, and the implementation that assume
 6. **Keeping up**: Dependabot cannot track it, so `manifest.json` (version and SHA-256), `LICENSE`,
    `NOTICE` and `SOURCE` are raised by hand. Upstream moves fast (0.8.4 two weeks after release), so
    script it. On each upgrade, check that the memory ceiling still takes, that it draws without
-   `'unsafe-eval'`, and that the WebRTC names removed are still enough
+   `'unsafe-eval'`, and that the WebRTC names removed are still enough. Compare the functions the
+   WASM imports with the previous version's. The unpack script stops if the boot page lacks an
+   `ibisOffice*` function ibisOffice calls; decide what each new one answers and define it
 7. **Remaining ways out**: a fully compromised WASM reaches most JS APIs through the generic bridge
    among its imports. WebRTC is removed, fetching it again from a child iframe is blocked in Chrome,
    and DNS prefetching is turned off (decision 2). Other browsers' behaviour and channels not yet

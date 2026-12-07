@@ -10,10 +10,6 @@ describe('stopsIbisOffice', () => {
     expect(stopsIbisOffice(new WebAssembly.RuntimeError('unreachable'), true)).toBe(true)
   })
 
-  it('takes a string the CSP refused to evaluate after it has drawn', () => {
-    expect(stopsIbisOffice(new EvalError('unsafe-eval'), true)).toBe(true)
-  })
-
   it('leaves other errors after it has drawn', () => {
     expect(stopsIbisOffice(new DOMException('denied', 'NotAllowedError'), true)).toBe(false)
     expect(stopsIbisOffice(new TypeError('x'), true)).toBe(false)

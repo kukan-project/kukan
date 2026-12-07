@@ -1,4 +1,4 @@
-/* global window, location, addEventListener, WebAssembly, requestAnimationFrame, URL */
+/* global window, location, addEventListener, WebAssembly, requestAnimationFrame, queueMicrotask, URL */
 /**
  * Boots ibisOffice in a sandboxed iframe (ADR-065 decision 2). The frame's
  * origin is opaque — no cookies, no storage, no reach into the parent — and
@@ -31,20 +31,42 @@ for (const name of [
 ])
   delete globalThis[name]
 
-// The hooks ibisOffice calls: upstream's page posts a download's bytes to its
-// parent and opens a file picker. Here there is nothing to download (the
-// resource page has its own button) and nothing to pick.
+const tell = (type) => window.parent.postMessage({ type }, '*')
+
+// The hooks ibisOffice calls by name (one not defined throws into the WASM;
+// scripts/unpack-ibis-office.mjs checks they are all here): each answers that
+// there is nothing here — no download (the resource page has its own button),
+// saving, printing, picking, host or fonts. The font setup would otherwise open:
+// this opaque origin keeps nothing, so every frame would be a first start.
+const none = () => Promise.reject(new Error('not here'))
 globalThis.ibisOfficeEmbedAction = () => {}
+globalThis.ibisOfficeSaveFile = () => {}
+globalThis.ibisOfficeBlankTab = () => null
+globalThis.ibisOfficeShowPdf = () => {}
 globalThis.ibisOfficePickFile = () => Promise.resolve(null)
-// The font setup (0.8.7) offers fonts from a list it fetches, at the first start
-// and after an update. This opaque origin keeps nothing, so every frame would be a
-// first start: no list, so no setup dialog, and no fonts installed or to install.
-globalThis.ibisOfficeFontFetchText = () => Promise.reject(new Error('no font setup here'))
+globalThis.ibisOfficePickFiles = () => Promise.resolve([])
+globalThis.ibisOfficePickIcc = () => Promise.resolve(null)
+globalThis.ibisOfficeIccLoad = () => Promise.resolve(null)
+globalThis.ibisOfficeIccSave = () => {}
+globalThis.ibisOfficeIccForget = () => {}
+globalThis.ibisOfficeHostCall = () => Promise.resolve({ ok: false, reason: 'other' })
+globalThis.ibisOfficeHostStream = (_method, _params, onEvent) => {
+  queueMicrotask(() => onEvent({ type: 'error', code: 'unavailable', message: '' }))
+  return () => {}
+}
+globalThis.ibisOfficeHostEvent = () => {}
+globalThis.ibisOfficeFontFetchText = none
 globalThis.ibisOfficeFontsInstalled = () => Promise.resolve([])
 globalThis.ibisOfficeFontsLoad = () => Promise.resolve([])
-globalThis.ibisOfficeFontDownload = () => Promise.reject(new Error('no font setup here'))
-
-const tell = (type) => window.parent.postMessage({ type }, '*')
+globalThis.ibisOfficeFontLoadOne = none
+globalThis.ibisOfficeFontDownload = none
+globalThis.ibisOfficeSubsetsInfo = () => ''
+globalThis.ibisOfficeSubsetFetch = none
+globalThis.ibisOfficeLocalFontsStart = () => {}
+globalThis.ibisOfficeLocalFontFace = () => Promise.resolve(null)
+// The document it was given could not be opened (an old format it does not read,
+// or a damaged file): it says so once, and the window stays blank
+globalThis.ibisOfficeOpenFailed = () => tell('error')
 
 let opened = false
 let drawn = false
@@ -58,10 +80,16 @@ addEventListener('message', async (e) => {
     const module = await WebAssembly.compile(
       capMemory(new Uint8Array(e.data.wasm), MEMORY_MAX_PAGES)
     )
-    const { default: init, run, set_embed_options } = await import('./pkg/ibis_office_app.js')
+    const {
+      default: init,
+      run,
+      set_embed_options,
+      set_font_prompt,
+    } = await import('./pkg/ibis_office_app.js')
     await init({ module_or_path: module })
     // Read-only, no menu bar or toolbar, no close or download buttons
     set_embed_options(false, false, true, false, false)
+    set_font_prompt(false)
     // Icons load from <base>/assets/icons/, which must be absolute
     run(
       new URL('.', location.href).href.replace(/\/$/, ''),

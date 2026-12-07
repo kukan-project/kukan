@@ -14187,7 +14187,7 @@ exports[`web on Lambda Web Functions (ADR-068) > matches the golden templates 2`
           "Name": "kukan-dev-citya-ibis-office-headers",
           "SecurityHeadersConfig": {
             "ContentSecurityPolicy": {
-              "ContentSecurityPolicy": "sandbox allow-scripts; default-src 'none'; script-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.7/ 'wasm-unsafe-eval'; connect-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.7/; img-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.7/ data: blob:; style-src 'unsafe-inline'; font-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.7/ data:; frame-ancestors 'self'",
+              "ContentSecurityPolicy": "sandbox allow-scripts; default-src 'none'; script-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.11/ 'wasm-unsafe-eval'; connect-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.11/; img-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.11/ data: blob:; style-src 'unsafe-inline'; font-src https://catalog.city-a.example.jp/vendor/ibis-office/0.8.11/ data:; frame-ancestors 'self'",
               "Override": true,
             },
             "ContentTypeOptions": {
