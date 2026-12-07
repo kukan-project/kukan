@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { createTestApp, defaultTestUser } from '../test-helpers/test-app'
 import {
@@ -9,6 +9,8 @@ import {
   TEST_USER_ID,
 } from '../test-helpers/test-db'
 import { pagedField, rankedId } from '../test-helpers/paging'
+import { hashPassword, verifyPassword } from 'better-auth/crypto'
+import { PASSWORD_MIN_SCORE } from '@kukan/shared'
 import type { Auth } from '../../auth/auth'
 
 const db = getTestDb()
@@ -27,6 +29,7 @@ const mockCreateUser = vi.fn().mockResolvedValue({
 })
 const mockAuth = {
   api: { createUser: mockCreateUser },
+  $context: Promise.resolve({ password: { hash: hashPassword } }),
 } as unknown as Auth
 
 const app = createTestApp(db, { auth: mockAuth })
@@ -66,6 +69,10 @@ beforeEach(async () => {
   await db.execute(sql`DELETE FROM "user" WHERE id != ${TEST_USER_ID}`)
   await ensureTestUser()
   mockCreateUser.mockClear()
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 afterAll(async () => {
@@ -517,6 +524,59 @@ describe('Admin Users API', () => {
       expect(res.status).toBe(400)
     })
 
+    it('should change the email, lowercased, and audit it', async () => {
+      const res = await app.request(`/api/v1/admin/users/${targetId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'Moved@Example.com' }),
+      })
+      expect(res.status).toBe(200)
+      expect((await res.json()).email).toBe('moved@example.com')
+
+      const row = await db.execute(sql`SELECT "emailVerified" FROM "user" WHERE id = ${targetId}`)
+      expect((row.rows[0] as { emailVerified: boolean }).emailVerified).toBe(false)
+      const audit = await db.execute(
+        sql`SELECT action, changes FROM audit_log WHERE changes->>'userId' = ${targetId}`
+      )
+      expect(audit.rows).toEqual([
+        {
+          action: 'update',
+          changes: {
+            userId: targetId,
+            previousEmail: 'target@example.com',
+            email: 'moved@example.com',
+            authMethod: 'session',
+          },
+        },
+      ])
+    })
+
+    it('should refuse an email another user signs in with, whatever its case', async () => {
+      await insertUser('00000000-0000-0000-0000-000000000011', 'existing-user', 'ex@example.com')
+
+      const res = await app.request(`/api/v1/admin/users/${targetId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'EX@example.com' }),
+      })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toMatchObject({
+        title: 'CONFLICT',
+        type: 'https://kukan.dev/problems/user-email-taken',
+      })
+    })
+
+    it('should not audit an email left as it was', async () => {
+      const res = await app.request(`/api/v1/admin/users/${targetId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'target@example.com', displayName: 'Same Address' }),
+      })
+      expect(res.status).toBe(200)
+      const audit = await db.execute(sql`SELECT 1 FROM audit_log`)
+      expect(audit.rows).toHaveLength(0)
+    })
+
     it('should return 404 for non-existent user', async () => {
       const res = await app.request('/api/v1/admin/users/00000000-0000-0000-0000-999999999999', {
         method: 'PATCH',
@@ -615,6 +675,118 @@ describe('Admin Users API', () => {
         sql`SELECT COUNT(*)::int AS count FROM "api_token" WHERE user_id = ${targetId}`
       )
       expect((tokensAfter.rows[0] as Record<string, unknown>).count).toBe(0)
+    })
+  })
+
+  // ---- POST /api/v1/admin/users/:userId/password ----
+  describe('POST /api/v1/admin/users/:userId/password', () => {
+    const targetId = '00000000-0000-0000-0000-000000000010'
+    const path = `/api/v1/admin/users/${targetId}/password`
+    const newPassword = 'harbor-lantern-quiet-42'
+
+    function post(appUnderTest: typeof app, body: unknown, to = path) {
+      return appUnderTest.request(to, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    }
+
+    async function storedHash() {
+      const result = await db.execute(
+        sql`SELECT password FROM account WHERE "userId" = ${targetId} AND "providerId" = 'credential'`
+      )
+      return (result.rows[0] as { password: string } | undefined)?.password
+    }
+
+    beforeEach(async () => {
+      await insertUser(targetId, 'target-user', 'target@example.com', 'user')
+      await db.execute(sql`
+        INSERT INTO account (id, "accountId", "providerId", "userId", password)
+        VALUES ('acct-1', ${targetId}, 'credential', ${targetId}, 'old-hash')
+      `)
+      await db.execute(sql`
+        INSERT INTO "session" (id, "userId", "expiresAt", token)
+        VALUES ('sess-1', ${targetId}, NOW() + INTERVAL '1 day', 'session-token-1')
+      `)
+      await db.execute(sql`
+        INSERT INTO "api_token" (user_id, token_hash, name)
+        VALUES (${targetId}, 'hash-1', 'test-token')
+      `)
+    })
+
+    it('should reject unauthenticated requests', async () => {
+      expect((await post(unauthApp, { newPassword })).status).toBe(401)
+    })
+
+    it('should reject non-sysadmin requests', async () => {
+      expect((await post(nonAdminApp, { newPassword })).status).toBe(403)
+      expect(await storedHash()).toBe('old-hash')
+    })
+
+    it('should set the password, revoke sessions and tokens, and audit it without the password', async () => {
+      const res = await post(app, { newPassword })
+      expect(res.status).toBe(200)
+
+      expect(await verifyPassword({ hash: (await storedHash())!, password: newPassword })).toBe(
+        true
+      )
+      const sessions = await db.execute(sql`SELECT 1 FROM "session" WHERE "userId" = ${targetId}`)
+      expect(sessions.rows).toHaveLength(0)
+      const tokens = await db.execute(sql`SELECT 1 FROM api_token WHERE user_id = ${targetId}`)
+      expect(tokens.rows).toHaveLength(0)
+      const audit = await db.execute(sql`SELECT action, changes FROM audit_log`)
+      expect(audit.rows).toEqual([
+        { action: 'set-password', changes: { userId: targetId, authMethod: 'session' } },
+      ])
+    })
+
+    it('should refuse a password that is easy to guess from the target', async () => {
+      // The integration setup turns scoring off; the production threshold is what is under test.
+      // Acceptable against the acting sysadmin's name, so this also shows whose details count
+      vi.stubEnv('PASSWORD_MIN_SCORE', String(PASSWORD_MIN_SCORE))
+      const res = await post(app, { newPassword: 'target-user-2026-2026' })
+      expect(res.status).toBe(400)
+      expect((await res.json()).title).toBe('PASSWORD_TOO_WEAK')
+      expect(await storedHash()).toBe('old-hash')
+    })
+
+    it('should refuse a password that fails the length rule', async () => {
+      const res = await post(app, { newPassword: 'short' })
+      expect(res.status).toBe(400)
+      expect(await storedHash()).toBe('old-hash')
+    })
+
+    it("should refuse the sysadmin's own password, which needs the current one", async () => {
+      const res = await post(app, { newPassword }, `/api/v1/admin/users/${TEST_USER_ID}/password`)
+      expect(res.status).toBe(400)
+      expect((await res.json()).title).toBe('VALIDATION_ERROR')
+    })
+
+    it('should refuse a user without a password account, changing nothing', async () => {
+      await db.execute(sql`DELETE FROM account WHERE "userId" = ${targetId}`)
+      const res = await post(app, { newPassword })
+      expect(res.status).toBe(400)
+      const sessions = await db.execute(sql`SELECT 1 FROM "session" WHERE "userId" = ${targetId}`)
+      expect(sessions.rows).toHaveLength(1)
+    })
+
+    it('should return 404 for a user that does not exist', async () => {
+      const res = await post(
+        app,
+        { newPassword },
+        '/api/v1/admin/users/00000000-0000-0000-0000-0000000000ff/password'
+      )
+      expect(res.status).toBe(404)
+    })
+
+    it('refuses an API token, which the session can', async () => {
+      const res = await post(tokenApp, { newPassword })
+      expect(res.status).toBe(403)
+      expect((await res.json()).detail).toBe(
+        'This operation is available only from a signed-in session'
+      )
+      expect(await storedHash()).toBe('old-hash')
     })
   })
 

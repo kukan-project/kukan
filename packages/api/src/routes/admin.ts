@@ -52,6 +52,7 @@ import {
   generateSummariesSchema,
   enqueueAllSchema,
   userNameSchema,
+  userEmailSchema,
   userRoleSchema,
   passwordLengthSchema,
   REANALYSE_INDEX_JOB_TYPE,
@@ -81,7 +82,12 @@ import { AI_SUMMARY_LOCALE_KEY } from '../services/system-setting'
 import { markContentUnindexed } from '../services/search/content-index-record'
 import { LAKE_DATA_PREFIX, LAKE_METADATA_SCHEMA } from '@kukan/lake'
 import { ResourceVersionService } from '../services/resource-version-service'
-import { UserService, userNameTaken, type UserUpdates } from '../services/user-service'
+import {
+  UserService,
+  userEmailTaken,
+  userNameTaken,
+  type UserUpdates,
+} from '../services/user-service'
 import { deleteAllCatalogData } from '../services/catalog-wipe'
 import {
   VECTOR_SIMILARITY_NOTCHES_KEY,
@@ -1018,7 +1024,7 @@ adminRouter.post(
     'json',
     z.object({
       name: userNameSchema,
-      email: z.email().max(200),
+      email: userEmailSchema,
       password: passwordLengthSchema(),
       displayName: z.string().max(200).optional(),
       role: userRoleSchema.default('user'),
@@ -1054,7 +1060,7 @@ adminRouter.post(
   }
 )
 
-// PATCH /api/v1/admin/users/:userId — Update user (name, displayName, role)
+// PATCH /api/v1/admin/users/:userId — Update user (name, email, displayName, role)
 adminRouter.patch(
   '/users/:userId',
   sessionOnly,
@@ -1062,6 +1068,7 @@ adminRouter.patch(
     'json',
     z.object({
       name: userNameSchema.optional(),
+      email: userEmailSchema.optional(),
       displayName: z.string().max(200).optional(),
       role: userRoleSchema.optional(),
     })
@@ -1078,13 +1085,16 @@ adminRouter.patch(
 
     const db = c.get('db')
 
-    // Check name uniqueness
-    if (body.name && (await userNameTaken(db, body.name, userId))) {
-      throw new ConflictError('Username already taken')
-    }
+    const [nameTaken, emailTaken] = await Promise.all([
+      body.name ? userNameTaken(db, body.name, userId) : false,
+      body.email ? userEmailTaken(db, body.email, userId) : false,
+    ])
+    if (nameTaken) throw new ConflictError('Username already taken')
+    if (emailTaken) throw new ConflictError('Email already taken', undefined, 'user-email-taken')
 
     const updates: UserUpdates = {}
     if (body.name !== undefined) updates.name = body.name
+    if (body.email !== undefined) updates.email = body.email
     if (body.displayName !== undefined) updates.displayName = body.displayName
     if (body.role !== undefined) updates.role = body.role
 
@@ -1094,6 +1104,25 @@ adminRouter.patch(
 
     const updated = await new UserService(db).update(userId, updates, currentUser)
     return c.json(updated)
+  }
+)
+
+// POST /api/v1/admin/users/:userId/password — Set another user's password
+adminRouter.post(
+  '/users/:userId/password',
+  sessionOnly,
+  zValidator('json', z.object({ newPassword: passwordLengthSchema() })),
+  async (c) => {
+    const { newPassword } = c.req.valid('json')
+    // The auth instance's hasher, so this stays what sign-in verifies against
+    const { password } = await c.get('auth').$context
+    await new UserService(c.get('db')).setPassword(
+      c.req.param('userId'),
+      newPassword,
+      password.hash,
+      c.get('user')!
+    )
+    return c.json({ success: true })
   }
 )
 

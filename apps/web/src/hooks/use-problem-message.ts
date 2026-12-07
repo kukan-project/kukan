@@ -9,6 +9,7 @@ import {
   type ProblemDetail,
   type ProblemType,
 } from '@kukan/shared'
+import { PASSWORD_LENGTH_KEYS, passwordLengthArgs } from '@/lib/password-messages'
 import type { MembershipRole } from './use-my-roles'
 
 /** `package-name-taken` → `packageNameTaken`, the key its message sits under. */
@@ -52,10 +53,20 @@ function translatedIssues(
 export function useProblemMessage() {
   const t = useTranslations('problem')
   const tv = useTranslations('validation')
+  const tp = useTranslations('password')
   const locale = useLocale()
 
   return useCallback(
     (problem: ProblemDetail | null | undefined): string | undefined => {
+      // The strength policy's refusals carry their code as the title, not a type
+      if (problem?.title === 'PASSWORD_TOO_WEAK') return tp('tooWeak')
+      if (problem?.title === 'PASSWORD_TOO_LONG' || problem?.title === 'PASSWORD_TOO_SHORT') {
+        const key =
+          problem.title === 'PASSWORD_TOO_LONG'
+            ? PASSWORD_LENGTH_KEYS.tooLong
+            : PASSWORD_LENGTH_KEYS.tooShort
+        return tp(key, passwordLengthArgs(key))
+      }
       const type = problemTypeOf(problem?.type)
       const details = problem?.details ?? {}
       if (type === 'publish-blocked') {
@@ -82,6 +93,6 @@ export function useProblemMessage() {
       })
       return issues ?? (problem?.detail || undefined)
     },
-    [t, tv, locale]
+    [t, tv, tp, locale]
   )
 }

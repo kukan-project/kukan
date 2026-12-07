@@ -31,6 +31,13 @@ export class ValidationError extends KukanError {
   }
 }
 
+/** The strength policy's refusal, with the code Better Auth's own refusals carry for it */
+export class PasswordTooWeakError extends KukanError {
+  constructor() {
+    super('Password is too easy to guess', 'PASSWORD_TOO_WEAK', 400)
+  }
+}
+
 export class UnauthorizedError extends KukanError {
   constructor(message = 'Authentication required') {
     super(message, 'UNAUTHORIZED', 401)

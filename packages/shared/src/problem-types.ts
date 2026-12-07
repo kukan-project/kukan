@@ -15,6 +15,7 @@ export const PROBLEM_TYPES = [
   'organization-name-taken',
   'organization-has-active-packages',
   'group-name-taken',
+  'user-email-taken',
   'user-has-linked-packages',
   'user-not-deleted',
   'draft-access-denied',

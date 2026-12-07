@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import AdminUsersPage from '../page'
@@ -125,5 +125,47 @@ describe('AdminUsersPage', () => {
   it('shows create user button', () => {
     render(<AdminUsersPage />)
     expect(screen.getByText('Create User')).toBeInTheDocument()
+  })
+
+  it('resets the password of another active user, but offers no reset for oneself', async () => {
+    mockPaginatedFetch.items = [
+      {
+        id: 'u1',
+        name: 'admin',
+        email: 'admin@test.com',
+        displayName: null,
+        role: 'sysadmin',
+        state: 'active',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'u2',
+        name: 'john-doe',
+        email: 'john@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-01-02T00:00:00Z',
+      },
+    ]
+    mockPaginatedFetch.total = 2
+    render(<AdminUsersPage />)
+
+    const resetButtons = screen.getAllByTitle('Reset password')
+    expect(resetButtons).toHaveLength(1)
+    fireEvent.click(resetButtons[0])
+    fireEvent.change(await screen.findByLabelText('New password'), {
+      target: { value: 'harbor-lantern-quiet-42' },
+    })
+    mockClientFetch.mockResolvedValueOnce(mockFetchResponse({ success: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+
+    await waitFor(() =>
+      expect(mockClientFetch).toHaveBeenCalledWith('/api/v1/admin/users/u2/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: 'harbor-lantern-quiet-42' }),
+      })
+    )
   })
 })

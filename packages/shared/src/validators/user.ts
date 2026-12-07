@@ -18,9 +18,12 @@ export const USER_ROLES = ['user', 'sysadmin'] as const
 export type UserRole = (typeof USER_ROLES)[number]
 export const userRoleSchema = z.enum(USER_ROLES)
 
+/** Lowercased, as Better Auth stores an address and looks it up at sign-in */
+export const userEmailSchema = z.email().max(200).toLowerCase()
+
 export const createUserSchema = z.object({
   name: userNameSchema,
-  email: z.email().max(200),
+  email: userEmailSchema,
   displayName: z.string().optional(),
   // Optional for OIDC users. Length only — guessability needs the dictionaries,
   // so it is scored where the password is set (see `evaluatePassword`)

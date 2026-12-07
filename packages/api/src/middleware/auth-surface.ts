@@ -11,10 +11,12 @@ import { KukanError } from '@kukan/shared'
  *
  *  - admin/*: the admin plugin's HTTP endpoints (impersonate-user, ban-user,
  *    set-role, set-user-password, list-users, remove-user, ...). KUKAN manages
- *    users, roles, and account lifecycle through /api/v1/admin; these would let
- *    a compromised sysadmin session impersonate any user or reset passwords
- *    with no audit trail. The plugin stays configured for its schema fields
- *    (role/banned) and defaultRole — only the routes are blocked.
+ *    users, roles, passwords, and account lifecycle through /api/v1/admin,
+ *    where each change is audited and a password reset revokes the user's
+ *    sessions and API tokens; these would let a compromised sysadmin session
+ *    impersonate any user or reset passwords with no audit trail. The plugin
+ *    stays configured for its schema fields (role/banned) and defaultRole —
+ *    only the routes are blocked.
  *  - update-user: lets any signed-in user rewrite their own `name` and `image`.
  *    `name` is KUKAN's unique username, and this route does not apply
  *    `userNameSchema` — uppercase and whitespace get through, and a collision

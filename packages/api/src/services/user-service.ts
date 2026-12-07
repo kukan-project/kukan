@@ -3,10 +3,11 @@
  * Business logic for user lifecycle management (update, delete, restore, purge)
  */
 
-import { and, eq, ne, sql } from 'drizzle-orm'
-import type { Database } from '@kukan/db'
+import { and, eq, ne, sql, type SQL } from 'drizzle-orm'
+import type { Database, Transaction } from '@kukan/db'
 import {
   user,
+  account,
   session,
   apiToken,
   packageTable,
@@ -14,23 +15,42 @@ import {
   auditLog,
   resourceVersion,
 } from '@kukan/db'
-import { NotFoundError, ConflictError, ValidationError } from '@kukan/shared'
+import {
+  PasswordTooWeakError,
+  NotFoundError,
+  ConflictError,
+  ValidationError,
+  checkPasswordGuessability,
+} from '@kukan/shared'
 import { writeAudit, type AuditActor } from './audit'
 
-export type UserUpdates = Partial<Pick<typeof user.$inferInsert, 'name' | 'displayName' | 'role'>>
+export type UserUpdates = Partial<
+  Pick<typeof user.$inferInsert, 'name' | 'email' | 'displayName' | 'role'>
+>
 
 /** Whether another user than `exceptUserId` has `name`: sign-up and a rename ask the same. */
-export async function userNameTaken(
-  db: Database,
-  name: string,
-  exceptUserId?: string
-): Promise<boolean> {
+export function userNameTaken(db: Database, name: string, exceptUserId?: string) {
+  return userHolds(db, eq(user.name, name), exceptUserId)
+}
+
+/** Whether another user than `exceptUserId` signs in with `email`, as `userEmailSchema` gives it. */
+export function userEmailTaken(db: Database, email: string, exceptUserId?: string) {
+  return userHolds(db, eq(user.email, email), exceptUserId)
+}
+
+async function userHolds(db: Database, condition: SQL, exceptUserId?: string): Promise<boolean> {
   const [taken] = await db
     .select({ id: user.id })
     .from(user)
-    .where(and(eq(user.name, name), exceptUserId ? ne(user.id, exceptUserId) : undefined))
+    .where(and(condition, exceptUserId ? ne(user.id, exceptUserId) : undefined))
     .limit(1)
   return Boolean(taken)
+}
+
+/** End everything that lets the user act without signing in again */
+async function revokeAccess(tx: Transaction, userId: string) {
+  await tx.delete(session).where(eq(session.userId, userId))
+  await tx.delete(apiToken).where(eq(apiToken.userId, userId))
 }
 
 export class UserService {
@@ -49,11 +69,11 @@ export class UserService {
     })
   }
 
-  /** Update name, displayName or role; a role change is audited */
+  /** Update name, email, displayName or role; a role or email change is audited */
   async update(userId: string, updates: UserUpdates, actor: AuditActor) {
     return this.db.transaction(async (tx) => {
       const [before] = await tx
-        .select({ role: user.role })
+        .select({ role: user.role, email: user.email })
         .from(user)
         .where(eq(user.id, userId))
         // Not FOR UPDATE: the audit row's key share on the actor's own row would
@@ -62,9 +82,11 @@ export class UserService {
         .limit(1)
       if (!before) throw new NotFoundError('User')
 
+      const emailChanged = updates.email !== undefined && updates.email !== before.email
       const [updated] = await tx
         .update(user)
-        .set({ ...updates, updatedAt: new Date() })
+        // An address nobody has confirmed: the old one's verification does not carry over
+        .set({ ...updates, ...(emailChanged && { emailVerified: false }), updatedAt: new Date() })
         .where(eq(user.id, userId))
         .returning({
           id: user.id,
@@ -82,7 +104,63 @@ export class UserService {
           changes: { userId, previousRole: before.role, role: updated.role },
         })
       }
+      if (emailChanged) {
+        await writeAudit(tx, actor, {
+          entityType: 'user',
+          action: 'update',
+          changes: { userId, previousEmail: before.email, email: updated.email },
+        })
+      }
       return updated
+    })
+  }
+
+  /**
+   * Set another user's password, as a sysadmin does for one who forgot theirs.
+   * Held to the same strength policy as sign-up, judged against the target's
+   * own name and address. Every session and API token the user has is ended,
+   * so whoever held the old password keeps nothing it let them make. The audit
+   * row says who did it, never what the password is.
+   */
+  async setPassword(
+    userId: string,
+    password: string,
+    hashPassword: (password: string) => Promise<string>,
+    actor: AuditActor
+  ) {
+    if (userId === actor.id) {
+      // Changing one's own needs the current password, through /change-password:
+      // a stolen session must not be enough to take the account for good
+      throw new ValidationError('Change your own password from your profile')
+    }
+
+    const [target] = await this.db
+      .select({ email: user.email, name: user.name, displayName: user.displayName })
+      .from(user)
+      .where(eq(user.id, userId))
+      .limit(1)
+    if (!target) throw new NotFoundError('User', userId)
+
+    const strength = await checkPasswordGuessability(password, target)
+    if (strength && !strength.acceptable) {
+      throw new PasswordTooWeakError()
+    }
+    const hash = await hashPassword(password)
+
+    await this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(account)
+        .set({ password: hash, updatedAt: new Date() })
+        .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
+        .returning({ id: account.id })
+      if (!updated) throw new ValidationError('This user does not sign in with a password')
+
+      await revokeAccess(tx, userId)
+      await writeAudit(tx, actor, {
+        entityType: 'user',
+        action: 'set-password',
+        changes: { userId },
+      })
     })
   }
 
@@ -98,8 +176,7 @@ export class UserService {
 
       if (!deleted) throw new NotFoundError('User', userId)
 
-      await tx.delete(session).where(eq(session.userId, userId))
-      await tx.delete(apiToken).where(eq(apiToken.userId, userId))
+      await revokeAccess(tx, userId)
       await writeAudit(tx, actor, { entityType: 'user', action: 'delete', changes: { userId } })
     })
   }

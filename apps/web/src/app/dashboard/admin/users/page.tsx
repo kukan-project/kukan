@@ -5,7 +5,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useLocale, useTranslations } from 'next-intl'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
-import { Trash2, RotateCcw, XCircle } from 'lucide-react'
+import { Trash2, RotateCcw, XCircle, KeyRound } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -39,7 +39,13 @@ import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
 import { StatCard } from '@/components/dashboard/stat-card'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
-import { userNameSchema, userRoleSchema, passwordLengthSchema, type UserRole } from '@kukan/shared'
+import {
+  userNameSchema,
+  userEmailSchema,
+  userRoleSchema,
+  passwordLengthSchema,
+  type UserRole,
+} from '@kukan/shared'
 import { PASSWORD_LENGTH_KEYS, passwordLengthArgs } from '@/lib/password-messages'
 import { PasswordField } from '@/components/auth/password-field'
 import { PasswordStrengthMeter } from '@/components/auth/password-strength-meter'
@@ -68,7 +74,7 @@ interface UserItem {
 
 const createUserSchema = z.object({
   name: userNameSchema,
-  email: z.email().max(200),
+  email: userEmailSchema,
   password: passwordLengthSchema(PASSWORD_LENGTH_KEYS),
   displayName: z.string().max(200).optional(),
   role: userRoleSchema,
@@ -78,11 +84,18 @@ type CreateUserValues = z.infer<typeof createUserSchema>
 
 const editUserSchema = z.object({
   name: userNameSchema,
+  email: userEmailSchema,
   displayName: z.string().max(200).optional(),
   role: userRoleSchema,
 })
 
 type EditUserValues = z.infer<typeof editUserSchema>
+
+const setPasswordSchema = z.object({
+  newPassword: passwordLengthSchema(PASSWORD_LENGTH_KEYS),
+})
+
+type SetPasswordValues = z.infer<typeof setPasswordSchema>
 
 /**
  * The meter's own subscriber: `watch` on the page would re-render the table and
@@ -94,6 +107,18 @@ function CreateUserStrength({ control }: { control: Control<CreateUserValues> })
     name: ['password', 'name', 'email', 'displayName'],
   })
   return <PasswordStrengthMeter password={password ?? ''} account={{ name, email, displayName }} />
+}
+
+/** As CreateUserStrength, judged against the user whose password is being set. */
+function SetPasswordStrength({
+  control,
+  account,
+}: {
+  control: Control<SetPasswordValues>
+  account: UserItem
+}) {
+  const password = useWatch({ control, name: 'newPassword' })
+  return <PasswordStrengthMeter password={password ?? ''} account={account} />
 }
 
 export default function AdminUsersPage() {
@@ -161,11 +186,7 @@ export default function AdminUsersPage() {
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      setCreateError(
-        data.title === 'PASSWORD_TOO_WEAK'
-          ? tp('tooWeak')
-          : describeProblem(data) || data.message || t('createError')
-      )
+      setCreateError(describeProblem(data) || data.message || t('createError'))
       return
     }
     setDialogOpen(false)
@@ -185,6 +206,7 @@ export default function AdminUsersPage() {
     setEditError(null)
     editForm.reset({
       name: u.name,
+      email: u.email,
       displayName: u.displayName ?? '',
       role: (u.role ?? 'user') as UserRole,
     })
@@ -199,6 +221,8 @@ export default function AdminUsersPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: values.name,
+        // Only when changed: an unchanged one would be checked for nothing
+        email: values.email !== editTarget.email ? values.email : undefined,
         displayName: values.displayName || undefined,
         role: values.role,
       }),
@@ -210,6 +234,36 @@ export default function AdminUsersPage() {
     }
     setEditTarget(null)
     await Promise.all([fetchPage(offsetRef.current), fetchStats()])
+  }
+
+  // Set password dialog
+  const [passwordTarget, setPasswordTarget] = useState<UserItem | null>(null)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+
+  const passwordForm = useForm<SetPasswordValues>({
+    resolver: useZodResolver<SetPasswordValues>(setPasswordSchema),
+  })
+
+  const openPasswordDialog = (u: UserItem) => {
+    setPasswordError(null)
+    passwordForm.reset({ newPassword: '' })
+    setPasswordTarget(u)
+  }
+
+  const onSetPassword = async (values: SetPasswordValues) => {
+    if (!passwordTarget) return
+    setPasswordError(null)
+    const res = await clientFetch(`/api/v1/admin/users/${passwordTarget.id}/password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(values),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      setPasswordError(describeProblem(data) || data.message || t('setPasswordError'))
+      return
+    }
+    setPasswordTarget(null)
   }
 
   // Delete user dialog
@@ -370,18 +424,29 @@ export default function AdminUsersPage() {
                     {/* Row click opens the edit dialog; these buttons act on their own. */}
                     <div className="flex items-center gap-1">
                       {u.id !== user.id && u.state === 'active' && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive"
-                          onClick={() => {
-                            setDeleteError(null)
-                            setDeleteTarget(u)
-                          }}
-                          title={t('deleteUser')}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => openPasswordDialog(u)}
+                            title={t('setPassword')}
+                          >
+                            <KeyRound className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive"
+                            onClick={() => {
+                              setDeleteError(null)
+                              setDeleteTarget(u)
+                            }}
+                            title={t('deleteUser')}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </>
                       )}
                       {u.id !== user.id && u.state === 'deleted' && (
                         <>
@@ -520,6 +585,16 @@ export default function AdminUsersPage() {
                 <Input placeholder={t('fieldNamePlaceholder')} {...editForm.register('name')} />
               </FieldControl>
             </Field>
+            <Field id="edit-email" error={editForm.formState.errors.email && t('fieldEmailError')}>
+              <FieldLabel>{t('fieldEmail')}</FieldLabel>
+              <FieldControl>
+                <Input
+                  type="email"
+                  placeholder="user@example.com"
+                  {...editForm.register('email')}
+                />
+              </FieldControl>
+            </Field>
             <Field id="edit-displayName">
               <FieldLabel>{t('fieldDisplayName')}</FieldLabel>
               <FieldControl>
@@ -549,6 +624,50 @@ export default function AdminUsersPage() {
             <DialogFooter>
               <Button type="submit" disabled={editForm.formState.isSubmitting}>
                 {editForm.formState.isSubmitting ? t('saving') : tc('save')}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Set Password Dialog */}
+      <Dialog open={!!passwordTarget} onOpenChange={(open) => !open && setPasswordTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('setPasswordTitle', { name: passwordTarget?.name ?? '' })}</DialogTitle>
+            <DialogDescription>{t('setPasswordDescription')}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={passwordForm.handleSubmit(onSetPassword)} className="flex flex-col gap-4">
+            {passwordError && (
+              <Alert variant="destructive">
+                <AlertDescription>{passwordError}</AlertDescription>
+              </Alert>
+            )}
+            <div className="flex flex-col gap-2">
+              <PasswordField
+                id="set-password"
+                label={t('fieldNewPassword')}
+                autoComplete="new-password"
+                error={
+                  passwordForm.formState.errors.newPassword &&
+                  tp(
+                    passwordForm.formState.errors.newPassword.message ??
+                      PASSWORD_LENGTH_KEYS.tooShort,
+                    passwordLengthArgs(passwordForm.formState.errors.newPassword.message)
+                  )
+                }
+                {...passwordForm.register('newPassword')}
+              />
+              {passwordTarget && (
+                <SetPasswordStrength control={passwordForm.control} account={passwordTarget} />
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" type="button" onClick={() => setPasswordTarget(null)}>
+                {tc('cancel')}
+              </Button>
+              <Button type="submit" disabled={passwordForm.formState.isSubmitting}>
+                {passwordForm.formState.isSubmitting ? t('saving') : t('setPassword')}
               </Button>
             </DialogFooter>
           </form>
