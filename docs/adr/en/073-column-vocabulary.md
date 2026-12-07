@@ -153,7 +153,8 @@ Administrative area   Local Government Code (JP)                6 digits (with c
   └ Level: ADM1–3     FIPS (US), GSS (UK) …                     …
 ```
 
-- **Concepts** are few and independent of country. Initially only administrative area is defined
+- **Concepts** are few and independent of country. Initially only administrative area is defined,
+  with location as the second (§10)
 - **Schemes** go into per-country/region packs
 - **Representations** sit under a scheme. If 6 digits and 5 digits were separate concepts or
   separate schemes, the pairs that can be joined would not be found
@@ -483,27 +484,163 @@ Sources (retrieved 2026-11-15 and 16):
 - Geospatial Information Authority of Japan, Ministry of Land, Infrastructure, Transport and Tourism,
   「地名等の英語表記規程」 (revised 2026-03-24) <https://www.gsi.go.jp/common/000138865.pdf>
 
+### 10. Location (a pair of latitude and longitude)
+
+**Location** is the second concept, after administrative area. Tables with latitude and longitude
+columns are common among municipalities' lists of facilities. Of 1,483 CSV files from BODIK, 28%
+(416) had a pair of column names naming latitude and longitude; of 2,011 files from e-Gov, 2.3% (47)
+did (2026-12-07). Today these are read only as numeric columns, and are used neither for maps nor
+for filtering.
+
+It differs from administrative area in three ways.
+
+- **There is no code table to match against.** The values are continuous, so the match rate (§5)
+  cannot be used. Numeric columns within ±90 and ±180 are everywhere, so §5's "values first, column
+  names as support" does not apply as it stands. Judgment rests on the pair of column names, and the
+  range of values confirms it
+- **One column cannot point at it.** Latitude and longitude point at one place in two columns. This
+  rides on §4's "several columns can point at one representation", and inference is done on the
+  pair. A column with only one side (a satellite broadcast name like "東経110度CS") is never a
+  candidate
+- **The geodetic datum is not determined by the values.** The old Japanese datum and the world
+  geodetic system differ by several hundred metres, but the values cannot tell them apart (the same
+  nature as "the point in time cannot be told from the match rate")
+
+#### Three layers
+
+```
+Concept   Scheme (geodetic datum)               Representation
+Location  World geodetic system (core)          Pair of latitude and longitude in decimal degrees (2 columns)
+          Old Japanese datum (Japan pack)       … (degrees-minutes-seconds etc. later)
+```
+
+- **The scheme is the geodetic datum.** The core holds "world geodetic system". WGS84 and the
+  national datums aligned with it (Japan's JGD2000 and JGD2011, among others) are not told apart at
+  the precision of a map preview or a filter, so they are one scheme. GeoJSON (RFC 7946) and
+  GeoParquet's default CRS84 also fall under it, apart from the order of latitude and longitude
+- **Country-specific datums go in packs.** The old Japanese datum (Tokyo Datum) goes in the Japan
+  pack (§8). Its conversion to the world geodetic system is added to the closed list as part of a
+  scheme's mechanics (§7). A three-parameter formula gives a precision of a few metres to a dozen or
+  so metres (it varies by region; check it against the Geospatial Information Authority of Japan's
+  conversion before implementing), and needs no spatial extension. That is enough for preview shapes
+- **At first the only representation is two columns in decimal degrees.** Degrees-minutes-seconds
+  strings (`34°20′31′′`), sexagesimal values written as if decimal (`33.13545082` for
+  33°13′54.5″), and degrees, minutes and seconds in separate columns (3 columns × 2) are candidates
+  for later representations
+
+#### Inferred even on sites with no pack
+
+The location concept and the world geodetic system are in the core, so location is inferred even on
+sites that enable no pack. Whether a pack is enabled must not switch on or off the inference of
+locations, which have nothing to do with a country. The old Japanese datum and country ranges
+(judging pairs on values alone) are used only when their pack is enabled.
+
+- **The registry state carries the location rules' version even with no pack.** When the rules
+  change, inferences are worked out again (§4)
+- **Only tables with a pair of column names that are latitude and longitude clues are worked out
+  again.** Column names are stored in the schema, so the targets can be chosen without interpreting
+  again. In the measurement that was 28% of municipal tables and 2% of national ones, a smaller load
+  than interpreting every tabular resource again
+
+#### Rules for judging
+
+| Tier                | Rule                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Candidate to settle | A pair of column names naming latitude and longitude, both numeric columns, with at least 90% of values (excluding empty and 0) within range (latitude ±90, longitude ±180), and neither column integers only                  |
+| Candidate to settle | A pair with no column-name clue: when an enabled pack has a country range, two numeric columns not integers only, each with at least 90% of values within that range, and at least 3 distinct values                           |
+| Not decided         | Tables with two or more pairs whose stems (`教育機関_緯度` and `教育機関_経度`) do not pair them up. A person settles them as "several candidates"                                                                             |
+| Not recorded        | A column with only one side, `x`/`y` (may be plane rectangular coordinates), columns with every row empty, swapped latitude and longitude (a "latitude" column in the longitude range), a single column decided by range alone |
+
+- **The column-name clues are held in the core as a list per language.** A language is not a
+  country, so this does not go against §8. At first Japanese and English: `緯度`/`経度`,
+  `北緯`/`東経`, prefixed forms (`〜_緯度`), `lat`/`lon`, `lng`, `long`, `latitude`/`longitude`,
+  `座標Lat`, and GIS exports' `10進_Y`/`10進_X` (`Y` is latitude). Column names of only `x`/`y` are
+  not clues. In the measurement, BODIK's two files with `X`/`Y` both held plane rectangular
+  coordinates (`-53774.58` metres)
+- **Pairs judged on values alone only when a pack has a country range.** Counting value-only pairs
+  in the world range (±90, ±180) hit 182 e-Gov files and 24 BODIK files, almost all rates, sex
+  ratios and nutrient values. In Japan's range (20–46°N, 122–154°E), e-Gov had 0, and BODIK's 5 files
+  were all real coordinates (column names `世界_10進_Y`, `日本_60進_Y`, `座標Lat`). The country range
+  is held by the pack, and the core holds no country
+- **Swaps are not rescued.** 2 of BODIK's 416, too few to add a rule that swaps them. A person can
+  choose the columns again when settling
+- **Columns with every row empty are not inferred.** BODIK had 8% (33) of them: the standard
+  dataset format has the columns but no values
+- **Columns with non-numeric values mixed in get a proposal of settled type `double` (§4).** e-Gov
+  had 2 and BODIK 8 latitude columns with `-`, `○`, `3階`, `#スピル!` or values with a trailing comma
+  mixed in. One such row makes the whole column a string, unusable for the range check or for shapes.
+  The proposal is limited to columns where at least 90% of values read as numbers
+- **The role does not change.** Latitude and longitude columns stay numeric (`measure`). Unlike
+  administrative area codes, which become `identifier`, the values do not go into search terms, so
+  there is no reason to change it
+
+#### The default datum, and settling it
+
+- **Inference assumes the world geodetic system.** Since the values do not decide it, the basis
+  records "the datum is not determined by the values; the default scheme" (the same treatment as
+  "consistent with the current scheme" in §5)
+- **When a column name names a datum, it is the basis.** Column names such as `日本測地系`,
+  `旧測地系` or `日本_60進_Y` propose the Japan pack's old Japanese datum. `世界測地系`, `WGS84` and
+  `JGD2011` are a basis for the world geodetic system. In the measurement, 7 columns named a datum in
+  their column name (world geodetic system 6, `日本_60進` 1)
+- **A person can choose the scheme again.** In `column_settings.concepts`, a person settles the old
+  Japanese datum for a pair of columns. No version is created (§4). When it is settled again, only the
+  preview's shapes are rebuilt, without a new version
+
+#### The geometry column
+
+A table whose location pair is decided gets a `geometry` column (points) in its preview Parquet. The
+type, the preview cell and the Data API's GeoJSON output are those of ADR-066.
+
+- **Added both for inference (candidate to settle) and for a person's settlement.** This matches
+  the treatment of administrative areas, whose inference appears on the public page and in search
+  without waiting for a person. Waiting for a person would leave most tables with latitude and
+  longitude without shapes
+- **The original latitude and longitude columns are kept unchanged.** BI tools' maps (`MAKEPOINT`
+  and the like), OData `$filter` and range statistics use numeric columns. For the same reason ADR-066
+  keeps `geometry_lon` and `geometry_lat` for GeoJSON points; in CSV and Excel the original columns
+  play that part, so no column of the same values is added
+- **Not put into layer 2 (DuckLake).** Diffs and primary keys are decided by the columns in the file
+  alone
+- **Shown in OData.** OData returns rows from the preview Parquet, so the geometry column appears as a
+  WKT string (`POINT (139.76 35.68)`), like ADR-066's geometry column. When a rules version decides or drops a pair, OData's
+  columns change without a new version, and a BI tool that loads again sees a column added (or removed)
+- **Pairs in the old Japanese datum are converted to the world geodetic system before becoming
+  shapes.** The original columns' values are not changed
+- **Rows out of range, empty, or `0,0` get a NULL shape.** Loading the table does not stop
+
+#### Display and search
+
+- The table profile's column stores the number of points and their extent (bounding box), placed the
+  same way as an administrative area's levels and coverage. The public page's column list shows
+  "Location (latitude, longitude)", and search can filter to "tables that can be mapped"
+- Deriving the country, prefecture or municipality from the extent (matching against boundary
+  shapes) is not done in this step
+
 ## Consequences
 
-| Location                                                    | What changes                                                                                                                                    |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/shared`                                           | Types for concept, scheme, representation and assignment. Add `concepts` to `column_settings`, and the inference to the table profile's columns |
-| Registry location (new)                                     | Packs (scheme mechanics) and the initial code tables and correspondence tables                                                                  |
-| `apps/worker/src/pipeline/interpret/table/table-profile.ts` | Judgment. Writes `concept` / `scheme` / `representation` / `conceptBasis` into the profile's column                                             |
-| `column-role.ts`                                            | Makes columns known to hold a code representation `identifier`                                                                                  |
-| "Table settings" tab (ADR-072)                              | A vocabulary field. Showing candidates, settling, proposing settled types                                                                       |
-| Public page's column list, search index                     | Showing and filtering by vocabulary                                                                                                             |
+| Location                                                    | What changes                                                                                                                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared`                                           | Types for concept, scheme, representation and assignment. Add `concepts` to `column_settings`, and the inference to the table profile's columns                  |
+| Registry location (new)                                     | Packs (scheme mechanics) and the initial code tables and correspondence tables                                                                                   |
+| `apps/worker/src/pipeline/interpret/table/table-profile.ts` | Judgment. Writes `concept` / `scheme` / `representation` / `conceptBasis` into the profile's column                                                              |
+| `column-role.ts`                                            | Makes columns known to hold a code representation `identifier`                                                                                                   |
+| "Table settings" tab (ADR-072)                              | A vocabulary field. Showing candidates, settling, proposing settled types                                                                                        |
+| Public page's column list, search index                     | Showing and filtering by vocabulary                                                                                                                              |
+| `packages/vocabulary`                                       | The concept "location", the world geodetic system (core) and the old Japanese datum (Japan pack), the list of column-name clues, pair judgment, datum conversion |
+| Writing interpreted tables (preview Parquet)                | Adds a `geometry` column to tables whose location pair is decided (ADR-066's parts)                                                                              |
 
 ## Steps
 
-| Step | Contents                                                                                                                                                             | Prerequisite  |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| 1    | The registry (presets, with code tables as files inside the pack) and the Japan pack (administrative areas). Inference, and display on the public page and in search | None          |
-| 2    | Settling and settled-type proposals on the "Table settings" tab. A cross-resource index, display of "joinable tables"                                                | ii-c, ADR-072 |
-| 3    | Make normalization conversions usable in queries. Queries across several resources, MCP tools                                                                        | Step 2        |
-| 4    | Move code tables and correspondence tables into resources, so that sites can update them                                                                             | Step 1        |
-| 5    | Site-specific schemes                                                                                                                                                | Step 4        |
-| 6    | Packs for other countries (expected order: Taiwan → Korea → US → EU)                                                                                                 | Step 1        |
+| Step | Contents                                                                                                                                                             | Prerequisite    |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 1    | The registry (presets, with code tables as files inside the pack) and the Japan pack (administrative areas). Inference, and display on the public page and in search | None            |
+| 2    | Settling and settled-type proposals on the "Table settings" tab. A cross-resource index, display of "joinable tables"                                                | ii-c, ADR-072   |
+| 3    | Make normalization conversions usable in queries. Queries across several resources, MCP tools                                                                        | Step 2          |
+| 4    | Move code tables and correspondence tables into resources, so that sites can update them                                                                             | Step 1          |
+| 5    | Site-specific schemes                                                                                                                                                | Step 4          |
+| 6    | Packs for other countries (expected order: Taiwan → Korea → US → EU)                                                                                                 | Step 1          |
+| 7    | Inference of location (a pair of latitude and longitude), and the preview's geometry column. Settling the datum rides on step 2's "Table settings" tab               | Step 1, ADR-066 |
 
 Taiwan's pack comes first because it can reuse almost all of Japan's parts, which lets us confirm
 how small the work of adding a pack is. Korea has many parallel schemes and collisions, which puts
@@ -543,6 +680,28 @@ load on the core. The order lets the core be fixed while there are still only tw
 - **Pack maintenance**: code tables change every year. Who updates packs, and how they are
   distributed to closed networks
 - **UI language**: sites using another country's pack need a UI in that country's language
+- **Later representations of location**: degrees-minutes-seconds strings, sexagesimal values written
+  as if decimal, and degrees, minutes and seconds in separate columns. Sexagesimal values written as
+  decimal can be suspected when the minute and second digits never reach 60, but columns with few
+  rows cannot be told apart. The measurement found 3 suspect columns
+- **Plane rectangular coordinates**: converting `x`/`y` columns (zones 1–19, metres) to latitude and
+  longitude needs the spatial extension's `ST_Transform` or our own projection formulas
+- **Matching against boundaries**: deriving the country, prefecture or municipality from a location.
+  74% of municipal tables with latitude and longitude (BODIK) already have municipality or prefecture
+  columns, so the gain is limited to tables with only addresses and national agencies' nationwide
+  tables. Country boundaries go in the core, and boundaries below the country in each country's pack.
+  Countries are common to the world, and packs are already identified by ISO 3166 codes. Boundaries
+  below the country differ by country in source, terms of use and update cycle, and can be tied to the
+  pack's code tables (for Japan, the Ministry of Land, Infrastructure, Transport and Tourism's
+  「国土数値情報（行政区域）」 carries local government codes). This allows two stages: only points that
+  hit a country are matched against that country's pack's boundaries. Three things are to be decided:
+  how disputed areas are treated, since the border lines themselves carry claims (Natural Earth
+  publishes a version per point of view), or whether to leave it to a site setting (§8); adding ADM0
+  as the level for countries; and the core holding a code table (the list of countries and their
+  boundaries) for the first time. Judging the country helps only sites that handle several
+  countries' data, so it ranks below judging areas below the country
+- **Inferring locations from addresses (geocoding)**, and columns that put latitude and longitude in
+  one cell (`35.68,139.76`), are not handled
 
 ## Related ADRs
 
@@ -555,4 +714,6 @@ load on the core. The order lets the core be fixed while there are still only tw
 - ADR-057: XLSX as tables (AI only suggests; a person settles)
 - ADR-063: Table profile (how roles and their basis are placed; `identifier`)
 - ADR-064: Site-wide custom metadata (precedent for per-site settings)
+- ADR-066: Geometry columns (type, display and output of the `geometry` column built from a location
+  pair)
 - ADR-072: Dashboard dataset editor (the "Table settings" tab; save without creating a version)
