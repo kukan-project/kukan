@@ -14,6 +14,14 @@ vi.mock('../geojson-preview', () => ({
   ),
 }))
 
+// The map reads the table's Parquet; its own tests cover it
+vi.mock('../table-map', async (original) => ({
+  ...(await original<typeof import('../table-map')>()),
+  TableMap: ({ resourceId }: { resourceId: string }) => (
+    <div data-testid="table-map">Map for {resourceId}</div>
+  ),
+}))
+
 // The one table (ADR-048); mocked to avoid hyparquet and DuckDB-WASM in tests
 vi.mock('@/components/data-explorer/data-explorer', () => ({
   DataExplorer: ({ resourceId }: { resourceId: string }) => (
@@ -135,6 +143,38 @@ describe('ResourcePreview', () => {
       }
       render(<ResourcePreview resourceId="r1" format="CSV" schema={schema} />)
       expect(screen.getByText('Table: 2 columns × 1,234 rows')).toBeInTheDocument()
+    })
+
+    it('offers a map between the original and the table where it has a location, opening on the table', () => {
+      const schema = {
+        columns: [
+          { name: '緯度', type: 'float' as const, nullable: false, nullCount: 0 },
+          { name: '経度', type: 'float' as const, nullable: false, nullCount: 0 },
+          {
+            name: 'geometry',
+            type: 'geometry' as const,
+            nullable: true,
+            nullCount: 0,
+            fromLocation: true as const,
+          },
+        ],
+        rowCount: 2,
+      }
+      render(<ResourcePreview resourceId="r1" format="CSV" schema={schema} />)
+      const badges = ['Original (CSV)', 'Map', 'Table'].map((label) => screen.getByText(label))
+      expect(badges[0].compareDocumentPosition(badges[1])).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(badges[1].compareDocumentPosition(badges[2])).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(screen.getByTestId('data-explorer')).toBeVisible()
+      expect(screen.queryByTestId('table-map')).not.toBeInTheDocument()
+    })
+
+    it('offers no map for a table with no location', () => {
+      const schema = {
+        columns: [{ name: 'a', type: 'string' as const, nullable: false, nullCount: 0 }],
+        rowCount: 1,
+      }
+      render(<ResourcePreview resourceId="r1" format="CSV" schema={schema} />)
+      expect(screen.queryByText('Map')).not.toBeInTheDocument()
     })
 
     it('gives no size where the schema holds no columns', () => {

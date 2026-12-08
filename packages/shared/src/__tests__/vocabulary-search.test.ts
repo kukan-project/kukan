@@ -67,4 +67,22 @@ describe('vocabularySearchFields', () => {
     ).toEqual({})
     expect(vocabularySearchFields(null)).toEqual({})
   })
+
+  it('takes a decided location as a point, and no undecided one', () => {
+    const half = (extra: Record<string, unknown> = {}) => ({
+      concept: 'location',
+      scheme: 'world-geodetic',
+      representation: 'decimal-degrees',
+      kind: 'point',
+      axis: 'lat',
+      pair: '経度',
+      schemeBasis: 'default',
+      share: 1,
+      ...extra,
+    })
+    expect(vocabularySearchFields([half(), half({ axis: 'lon', pair: '緯度' })])).toEqual({
+      vocab_meanings: ['location:point'],
+    })
+    expect(vocabularySearchFields([half({ undecided: 'several-pairs' })])).toEqual({})
+  })
 })

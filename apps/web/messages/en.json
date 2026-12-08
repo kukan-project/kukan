@@ -99,7 +99,8 @@
     "meaningLabel": "{concept} {kind}",
     "meaningKinds": {
       "code": "code",
-      "name": "name"
+      "name": "name",
+      "point": "coordinates"
     },
     "clear": "Clear",
     "semanticToggle": "Include related results",
@@ -878,7 +879,6 @@
     "fieldRoleCountSeparator": ", ",
     "fieldRoleAllRead": "(every number reads as written)",
     "vocabulary": {
-      "label": "{concept}: {scheme} ({representation})",
       "candidates": "several candidates",
       "share": "{percent}% of values match",
       "level": "{level} {matched}/{total} areas",
@@ -888,11 +888,26 @@
       "periodRange": "the scheme from {from} to {to}",
       "periodMixed": "codes from different times are mixed",
       "separator": "; ",
+      "pathSeparator": " › ",
+      "inRange": "{percent}% of values within range",
+      "pairWith": "paired with {column}",
+      "axes": {
+        "lat": "latitude",
+        "lon": "longitude"
+      },
+      "undecided": {
+        "several-pairs": "more than one pair; no points made",
+        "not-numeric": "values are text; no points made",
+        "sexagesimal": "written in degrees, minutes and seconds; no points made",
+        "other-datum": "a datum other than the world geodetic system; no points made"
+      },
       "concepts": {
-        "admin-area": "Administrative area"
+        "admin-area": "Administrative area",
+        "location": "Location"
       },
       "schemes": {
-        "jp-area-code": "Standard area code for statistics (Japan)"
+        "jp-area-code": "Standard area code for statistics (Japan)",
+        "world-geodetic": "World geodetic system"
       },
       "representations": {
         "jp-area-code": {
@@ -900,6 +915,9 @@
           "code5": "5 digits",
           "pref2": "prefecture, 2 digits",
           "name": "names"
+        },
+        "world-geodetic": {
+          "decimal-degrees": "decimal degrees"
         }
       }
     },
@@ -1034,6 +1052,8 @@
     "reprocessing": "Reprocessing...",
     "previewPage": "Page {current} / {total}",
     "nullValue": "(no value)",
+    "addedColumn": "Added",
+    "addedColumnHint": "Not in the original data: made when the data was read",
     "nullValueHint": "No value (NULL)",
     "previewTotalRows": "{count, number} total rows",
     "previewDroppedRows": "lines of the file that are not in the table: {count}",
@@ -1052,6 +1072,7 @@
     "previewSourceFormatted": "Formatted",
     "previewSourceMarkdownSource": "Source",
     "previewSourceMap": "Map",
+    "previewMapTooLarge": "The table is too large to draw on a map. Please look at it in the table view.",
     "previewSourceFileList": "File List",
     "previewSourceOriginal": "Original ({format})",
     "previewSourceExtractedText": "Extracted text",

@@ -99,7 +99,8 @@
     "meaningLabel": "{concept}の{kind}",
     "meaningKinds": {
       "code": "コード",
-      "name": "名前"
+      "name": "名前",
+      "point": "座標"
     },
     "clear": "クリア",
     "semanticToggle": "意味の近い結果を含める",
@@ -878,7 +879,6 @@
     "fieldRoleCountSeparator": "・",
     "fieldRoleAllRead": "（数値はすべてそのまま読めます）",
     "vocabulary": {
-      "label": "{concept}・{scheme}（{representation}）",
       "candidates": "候補が複数",
       "share": "値の {percent}% が一致",
       "level": "{level} {matched}/{total} 区域",
@@ -888,11 +888,26 @@
       "periodRange": "{from}〜{to} の体系",
       "periodMixed": "違う時点のコードが混ざっている",
       "separator": "、",
+      "pathSeparator": " › ",
+      "inRange": "値の {percent}% が範囲内",
+      "pairWith": "{column} と組",
+      "axes": {
+        "lat": "緯度",
+        "lon": "経度"
+      },
+      "undecided": {
+        "several-pairs": "組が複数あり、点は作っていない",
+        "not-numeric": "値が文字列で、点は作っていない",
+        "sexagesimal": "60 進法の表記で、点は作っていない",
+        "other-datum": "世界測地系でない測地系で、点は作っていない"
+      },
       "concepts": {
-        "admin-area": "行政区域"
+        "admin-area": "行政区域",
+        "location": "位置"
       },
       "schemes": {
-        "jp-area-code": "統計に用いる標準地域コード"
+        "jp-area-code": "統計に用いる標準地域コード",
+        "world-geodetic": "世界測地系"
       },
       "representations": {
         "jp-area-code": {
@@ -900,6 +915,9 @@
           "code5": "5 桁",
           "pref2": "都道府県 2 桁",
           "name": "名称"
+        },
+        "world-geodetic": {
+          "decimal-degrees": "10 進の度"
         }
       }
     },
@@ -1034,6 +1052,8 @@
     "reprocessing": "再処理中...",
     "previewPage": "{current} / {total} ページ",
     "nullValue": "(値なし)",
+    "addedColumn": "追加",
+    "addedColumnHint": "元のデータにはなく、読み込むときに作った列です",
     "nullValueHint": "値がありません（NULL）",
     "previewTotalRows": "全 {count, number} 行",
     "previewDroppedRows": "ファイルにあって表に含まれていない行数: {count}",
@@ -1051,7 +1071,8 @@
     "previewSourceText": "テキスト表示",
     "previewSourceFormatted": "整形表示",
     "previewSourceMarkdownSource": "ソース",
-    "previewSourceMap": "地図",
+    "previewSourceMap": "地図表示",
+    "previewMapTooLarge": "表が大きいため地図に表示できません。テーブル表示でご確認ください。",
     "previewSourceFileList": "ファイル一覧",
     "previewSourceOriginal": "原本 ({format})",
     "previewSourceExtractedText": "抽出テキスト",

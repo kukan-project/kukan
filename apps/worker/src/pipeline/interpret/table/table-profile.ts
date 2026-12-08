@@ -12,6 +12,7 @@ import { NO_VALUE_MARK, isNoValueMark, readsAsNumber, sqlIdentifier, sqlLiteral 
 import {
   COLUMN_VALUES_KEPT,
   TABLE_SENTENCES_MAX_BYTES,
+  isLocationVocabulary,
   vocabularySearchFields,
 } from '@kukan/shared'
 import type { ColumnProfile, ColumnRoleBasis, ResourceColumn, TableProfile } from '@kukan/shared'
@@ -25,12 +26,14 @@ import {
   registryFor,
   sharedNames,
   verdictOf,
+  LOCATION_RULES_VERSION,
   type ColumnInference,
   type SettledVerdict,
 } from '@kukan/vocabulary'
 import { STATS_COLUMNS_PER_QUERY } from '@/config'
 import { aggregateByColumn } from './column-batches'
 import type { ProfileRequest } from './write-table'
+import { locationVocabularies, type TableLocation } from './location'
 import { listsValues, readsVocabulary, textColumnRole, type TextColumnClues } from './column-role'
 
 /** Values shown for why a `numeric-text` column is not a number. */
@@ -129,7 +132,8 @@ export async function profileTable(
   columns: { name: string; duckType: string }[],
   described: ResourceColumn[],
   rowCount: number,
-  { path, vocabularyPacks, roleOverrides }: ProfileRequest
+  { path, vocabularyPacks, roleOverrides }: ProfileRequest,
+  location: TableLocation = { pairs: [] }
 ): Promise<InterpretedProfile> {
   // Every row number below is DuckDB's own rowid, and a heading must not hide it.
   const names = await freeRowid(
@@ -167,7 +171,21 @@ export async function profileTable(
     vocabularyPacks.length > 0
       ? await readVocabulary(conn, names, described, profiled, vocabularyPacks)
       : undefined
-  const search = registry ? vocabularySearchFields(profiled.map((c) => c.vocabulary)) : {}
+  // A location's columns, read on every site whatever its packs: numbers, so
+  // never an area's code or name above
+  const at = new Map(described.map((c, i) => [c.name, i]))
+  for (const pair of location.pairs) {
+    const [lat, lon] = locationVocabularies(pair)
+    for (const [name, vocabulary] of [
+      [pair.clue.lat, lat],
+      [pair.clue.lon, lon],
+    ] as const) {
+      const i = at.get(name)
+      if (i !== undefined && !profiled[i].vocabulary) profiled[i] = { ...profiled[i], vocabulary }
+    }
+  }
+  const search = vocabularySearchFields(profiled.map((c) => c.vocabulary))
+  const { point } = location
 
   // A person's role over the rules', vocabulary's included (ADR-063 §決定 5),
   // and before the values are listed, which follow the role. Text columns
@@ -194,6 +212,14 @@ export async function profileTable(
     columns: profiled,
     ...(registry && { registry }),
     ...(Object.keys(search).length > 0 && { search }),
+    location: {
+      rules: LOCATION_RULES_VERSION,
+      ...(point && {
+        pair: { lat: point.lat, lon: point.lon, geometry: point.name },
+        points: point.points,
+        extent: point.extent,
+      }),
+    },
   }
 
   const listed = profiled.flatMap((c, i) => (listsValues(c.role) ? [i] : []))
@@ -344,7 +370,9 @@ async function readVocabulary(
   // row: the column's distinct values, and the rows of its shared names whole.
   // Taken only where that reading still holds
   for (const { i, j, codes } of readings) {
-    const held = profiled[j].vocabulary
+    // An area's: a location is read after these
+    const vocabulary = profiled[j].vocabulary
+    const held = vocabulary && !isLocationVocabulary(vocabulary) ? vocabulary : undefined
     // Read only by codes that stand; a decided column of codes stays one
     if (!trusted.has(codes) || (profiled[j].role === 'identifier' && held && !held.alternatives))
       continue

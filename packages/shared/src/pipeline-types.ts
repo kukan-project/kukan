@@ -202,6 +202,12 @@ export const resourceColumnSchema = z.object({
    * and the coordinate takes a suffix.
    */
   fromShape: z.literal(true).optional(),
+  /**
+   * A point made from a pair of latitude and longitude columns (ADR-073 §10):
+   * in the preview and its feeds, never in layer 2. Marked rather than known
+   * by name, which takes a suffix beside a column of its own.
+   */
+  fromLocation: z.literal(true).optional(),
 })
 export type ResourceColumn = z.infer<typeof resourceColumnSchema>
 
@@ -414,7 +420,7 @@ const vocabularyPeriodSchema = z.object({
  * the vocabulary's own types: the packs are data, and a reader of an old
  * profile must not refuse it over a scheme a later release stopped shipping.
  */
-export const columnVocabularySchema = z.object({
+const areaVocabularySchema = z.object({
   concept: z.string(),
   pack: z.string(),
   scheme: z.string(),
@@ -461,21 +467,65 @@ export const columnVocabularySchema = z.object({
     )
     .optional(),
 })
-export type ColumnVocabulary = z.infer<typeof columnVocabularySchema>
+
+/**
+ * A column of a pair of latitude and longitude (ADR-073 §10): read in the core,
+ * whatever packs a site enables, so it names no pack.
+ */
+const locationVocabularySchema = z.object({
+  concept: z.literal('location'),
+  scheme: z.string(),
+  representation: z.string(),
+  kind: z.literal('point'),
+  axis: z.enum(['lat', 'lon']),
+  /** The pair's other column. */
+  pair: z.string(),
+  /** What the scheme rests on: the default, or a datum the column names name. */
+  schemeBasis: z.enum(['default', 'column-name']),
+  /** Rows within range, over the rows with a value other than 0. */
+  share: z.number().min(0).max(1),
+  /**
+   * Why the pair was given no shape, where it was not: more than one pair, a
+   * column left as text, a sexagesimal writing, a datum other than the world's.
+   * Undecided, like an area with alternatives, and not shown on public pages.
+   */
+  undecided: z.enum(['several-pairs', 'not-numeric', 'sexagesimal', 'other-datum']).optional(),
+})
+export type LocationVocabulary = z.infer<typeof locationVocabularySchema>
+
+/** Tried as a location first: an area's concept is any string, a location's is not. */
+export const columnVocabularySchema = z.union([locationVocabularySchema, areaVocabularySchema])
+export type AreaVocabulary = z.infer<typeof areaVocabularySchema>
+export type ColumnVocabulary = LocationVocabulary | AreaVocabulary
+
+export function isLocationVocabulary(v: ColumnVocabulary): v is LocationVocabulary {
+  return v.concept === 'location'
+}
 
 /**
  * What the public pages say of a column's vocabulary: a decided one alone, by
  * what it is and how it is written. Candidates and the evidence are the
  * editors' to weigh.
  */
-export type PublicColumnVocabulary = Pick<ColumnVocabulary, 'concept' | 'scheme' | 'representation'>
+export type PublicColumnVocabulary = Pick<
+  ColumnVocabulary,
+  'concept' | 'scheme' | 'representation'
+> & {
+  /** Which half of a location's pair. */
+  axis?: LocationVocabulary['axis']
+}
 
 export function publicVocabulary(
   vocabulary: ColumnVocabulary | undefined
 ): PublicColumnVocabulary | undefined {
-  if (!vocabulary || vocabulary.alternatives) return undefined
+  if (!vocabulary) return undefined
   const { concept, scheme, representation } = vocabulary
-  return { concept, scheme, representation }
+  if (isLocationVocabulary(vocabulary)) {
+    return vocabulary.undecided
+      ? undefined
+      : { concept, scheme, representation, axis: vocabulary.axis }
+  }
+  return vocabulary.alternatives ? undefined : { concept, scheme, representation }
 }
 
 /** One column's profile, at the same position as the column in the schema. */
@@ -530,6 +580,22 @@ export const tableProfileSchema = z.object({
    * rule the index holds rather than spelling it again in SQL (Step 1c §4.4).
    */
   search: vocabularySearchSchema.optional(),
+  /**
+   * The table's location (ADR-073 §10), worked out on every site whatever its
+   * packs: the rules' version it was read under, kept apart from `registry` so
+   * that a change of packs does not read it again; and the pair a point column
+   * was made from, if any. Absent on profiles from before it was read.
+   */
+  location: z
+    .object({
+      rules: z.string(),
+      pair: z.object({ lat: z.string(), lon: z.string(), geometry: z.string() }).optional(),
+      /** Rows whose point is not NULL. */
+      points: z.number().int().nonnegative().optional(),
+      /** West, south, east, north, over the rows with a point. */
+      extent: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
+    })
+    .optional(),
 })
 export type TableProfile = z.infer<typeof tableProfileSchema>
 

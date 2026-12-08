@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm'
 import { job, packageTable, resource, resourcePipeline } from '@kukan/db'
 import { PostgresJobQueue } from '@kukan/queue'
 import { PIPELINE_JOB_TYPE, type TableProfile } from '@kukan/shared'
+import { LOCATION_RULES_VERSION } from '@kukan/vocabulary'
 import { requestVocabularyRefresh } from '../../services/pipeline/vocabulary-refresh'
 import { getTestDb, cleanDatabase, closeTestDb } from '../test-helpers/test-db'
 
@@ -23,6 +24,8 @@ async function seed(
     storageKey?: string | null
     state?: string
     packageState?: string
+    names?: string[]
+    location?: TableProfile['location']
   } = {}
 ) {
   const [pkg] = await db
@@ -44,7 +47,11 @@ async function seed(
     profile: {
       columns: Array.from({ length: opts.columns ?? 1 }, () => COLUMN),
       ...(opts.registry !== undefined && { registry: opts.registry }),
+      ...(opts.location && { location: opts.location }),
     },
+    ...(opts.names && {
+      metadata: { schema: { columns: opts.names.map((name) => ({ name, type: 'float' })) } },
+    }),
   })
   return row.id
 }
@@ -88,5 +95,27 @@ describe('requestVocabularyRefresh', () => {
     await seed({ columns: 0 })
 
     expect(await requestVocabularyRefresh(db, queue, NOW)).toEqual({ enqueued: 0 })
+  })
+
+  it('reads again a table whose column names give a pair, read under other location rules', async () => {
+    const LAT_LON = ['名称', '緯度', '経度']
+    const read = { rules: LOCATION_RULES_VERSION }
+    const clues = await seed({ registry: NOW, names: LAT_LON })
+    const hadPair = await seed({
+      registry: NOW,
+      names: ['a', 'b'],
+      location: { rules: '0', pair: { lat: 'a', lon: 'b', geometry: 'geometry' } },
+    })
+    await seed({ registry: NOW, names: LAT_LON, location: read })
+    await seed({ registry: NOW, names: ['名称', '定員'] })
+
+    expect(await requestVocabularyRefresh(db, queue, NOW)).toEqual({ enqueued: 2 })
+    expect((await queued()).map((p) => p.resourceId).sort()).toEqual([clues, hadPair].sort())
+  })
+
+  it('queues once a table both reasons pick', async () => {
+    await seed({ registry: 'rules@1;JP@old', names: ['緯度', '経度'] })
+
+    expect(await requestVocabularyRefresh(db, queue, NOW)).toEqual({ enqueued: 1 })
   })
 })

@@ -6,11 +6,15 @@ import { join } from 'node:path'
 import {
   COLUMN_VALUES_KEPT,
   TABLE_SENTENCES_MAX_BYTES,
+  type AreaVocabulary,
   type ColumnProfile,
   type OverridableColumnRole,
   type TableProfileLine,
 } from '@kukan/shared'
 import { interpretCsv } from '@/pipeline/interpret/table/csv'
+
+/** A column's area vocabulary: every column these tests read is one. */
+const areaOf = (c: ColumnProfile) => c.vocabulary as AreaVocabulary | undefined
 
 /**
  * Column roles (ADR-063), counted by DuckDB over a real interpretation — the
@@ -695,7 +699,7 @@ describe('interpretCsv — vocabulary', () => {
     expect(columns['区']).toMatchObject({
       vocabulary: { kind: 'name', roots: ['130001', '270008'] },
     })
-    expect(columns['区'].vocabulary?.places).toContain('271284')
+    expect(areaOf(columns['区'])?.places).toContain('271284')
     expect(columns['コード']).toMatchObject({
       vocabulary: { kind: 'code', roots: ['130001', '270008'] },
     })
@@ -721,9 +725,9 @@ describe('interpretCsv — vocabulary', () => {
       ['', '大阪府'],
     ]
     const { columns } = await profile(rows, ['JP'])
-    expect(columns['区'].vocabulary?.places).toContain('271195')
-    expect(columns['区'].vocabulary?.places).toContain('270008')
-    expect(columns['区'].vocabulary?.share).toBeLessThan(1)
+    expect(areaOf(columns['区'])?.places).toContain('271195')
+    expect(areaOf(columns['区'])?.places).toContain('270008')
+    expect(areaOf(columns['区'])?.share).toBeLessThan(1)
   })
 
   it('records no state where no enabled pack is one this release ships', async () => {

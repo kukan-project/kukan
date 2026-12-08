@@ -158,11 +158,11 @@ describe('ResourceFields', () => {
     })
 
     it('says what a column stands for where its vocabulary is decided', () => {
-      setHook({ fields: [field('団体コード'), field('区分')] })
+      setHook({ fields: [field('団体コード'), field('区分'), field('経度')] })
       render(
         <ResourceFields
           resourceId="r1"
-          schema={schemaOf('団体コード', '区分')}
+          schema={schemaOf('団体コード', '区分', '経度')}
           columnRoles={[
             {
               role: 'identifier',
@@ -177,16 +177,45 @@ describe('ResourceFields', () => {
               role: 'category',
               vocabulary: { concept: 'admin-area', scheme: 'zz', representation: 'n' },
             },
+            {
+              role: 'measure',
+              vocabulary: {
+                concept: 'location',
+                scheme: 'world-geodetic',
+                representation: 'decimal-degrees',
+                axis: 'lon',
+              },
+            },
           ]}
         />
       )
+      // The concept stands apart from how it is written
+      expect(screen.getAllByText('Administrative area')).toHaveLength(2)
       expect(
-        screen.getByText(
-          'Administrative area: Standard area code for statistics (Japan) (6 digits)'
-        )
+        screen.getByText('Standard area code for statistics (Japan) › 6 digits')
       ).toBeInTheDocument()
-      expect(screen.getByText('Administrative area: zz (n)')).toBeInTheDocument()
+      expect(screen.getByText('zz › n')).toBeInTheDocument()
+      // The axis is the last level of how a location is written
+      expect(screen.getByText('Location')).toBeInTheDocument()
+      expect(
+        screen.getByText('World geodetic system › decimal degrees › longitude')
+      ).toBeInTheDocument()
       expect(screen.getByRole('columnheader', { name: 'Vocabulary' })).toBeInTheDocument()
+    })
+
+    it('marks the columns the reading made, by the schema at their place', () => {
+      setHook({ fields: [field('名称'), field('geometry_lat'), field('point')] })
+      const schema = schemaOf('名称', 'geometry_lat', 'point')
+      schema.columns[1].fromShape = true
+      schema.columns[2].fromLocation = true
+      render(<ResourceFields resourceId="r1" schema={schema} columnRoles={null} />)
+      const marks = screen.getAllByText('Added')
+      expect(marks).toHaveLength(2)
+      expect(marks[0]).toHaveAttribute(
+        'title',
+        'Not in the original data: made when the data was read'
+      )
+      expect(screen.getByRole('cell', { name: '名称' })).not.toHaveTextContent('Added')
     })
 
     it('leaves the role out where the table has none', () => {

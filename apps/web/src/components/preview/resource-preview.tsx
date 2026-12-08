@@ -28,6 +28,7 @@ import {
 import { clientFetch } from '@/lib/client-api'
 import { DataExplorer } from '@/components/data-explorer/data-explorer'
 import { GeoJsonPreview } from './geojson-preview'
+import { TableMap, locationColumn } from './table-map'
 import { JsonPreview } from './json-preview'
 import { ZipPreview } from './zip-preview'
 import { ImagePreview } from './image-preview'
@@ -554,8 +555,10 @@ function TableView({
 
 /**
  * The table read from a resource behind a row of badges: its original first,
- * as every preview orders its views, where there is one to draw, and the text
- * extracted from it after, where it is a document (a workbook).
+ * as every preview orders its views, where there is one to draw, its points on
+ * a map next, where it has a location (ADR-073 §10), and the text extracted
+ * from it after, where it is a document (a workbook). It opens on the table
+ * all the same: a map is what a GeoJSON is, and only something a table has.
  */
 function TablePreview({
   resourceId,
@@ -578,6 +581,7 @@ function TablePreview({
   onViewChange?: (view: PreviewView) => void
 }) {
   const t = useTranslations('resource')
+  const point = locationColumn(schema)?.name
   return (
     <KeptViews<PreviewView>
       value={view}
@@ -591,6 +595,15 @@ function TablePreview({
                 key: 'original' as const,
                 label: t('previewSourceOriginal', { format: format.toUpperCase() }),
                 node: original,
+              },
+            ]
+          : []),
+        ...(schema && point
+          ? [
+              {
+                key: 'map' as const,
+                label: t('previewSourceMap'),
+                node: <TableMap resourceId={resourceId} schema={schema} point={point} />,
               },
             ]
           : []),

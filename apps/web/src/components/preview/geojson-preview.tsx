@@ -9,7 +9,7 @@ import { DataExplorer } from '@/components/data-explorer/data-explorer'
 import { JsonText, fetchJson, highlightJson, indentJsonHead } from './json-preview'
 import { SourceToggle, TableSize, type PreviewView } from './resource-preview'
 
-const GeoJsonMap = dynamic(() => import('./geojson-map'), {
+export const GeoJsonMap = dynamic(() => import('./geojson-map'), {
   ssr: false,
   loading: () => <MapSkeleton />,
 })
@@ -127,7 +127,7 @@ export function GeoJsonPreview({
   )
 }
 
-function MapSkeleton() {
+export function MapSkeleton() {
   return (
     <Card>
       <CardContent className="p-0">

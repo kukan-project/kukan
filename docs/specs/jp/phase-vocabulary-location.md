@@ -15,7 +15,7 @@
 - **プレビュー Parquet は、プロファイルより先に書かれる。** `writeTable` は `COPY t TO …` の後で
   `profileTable` を呼ぶ。語彙の推定はプロファイルの中にある
 - **層 2 はプレビュー Parquet をそのまま取り込む。** `ingest.ts` は `SELECT * FROM read_parquet(…)` で読む
-  （再試行の経路も、版を解釈し直して同じ Parquet を読む）
+  （再試行と作り直しの経路も、版を解釈し直して同じ形の Parquet を読む）
 - **GeoJSON の図形の列（ADR-066）は実装済み。** 型 `geometry` の列は、Web のプレビューのセル・地図・型の
   扱い、データ API の出力がすでに型で分岐している。`geometry_lon`・`geometry_lat` には `fromShape` の印があり、
   確定型の対象から外れる（`canSettleColumn`）
@@ -58,7 +58,7 @@
 | 4   | 表示と検索：列の一覧の表示、「列の意味」の絞り込みの値（§8）                                               | `apps/web`・`shared`            |
 
 PR 2 は PR 1 が無いと使い道が無いので、1 と 2 はまとめてもよい。PR 2 と PR 3 は同じリリースに入れる。
-PR 2 だけが出ると、既存の表は誰かが再処理するまで図形の列を持たない。
+PR 2 だけが出ると、既存の表は誰かが再処理するまで図形の列を持たない。実装では 1〜4 を 1 つの PR にまとめた。
 
 ## 4. 判定（`packages/vocabulary`）
 
@@ -80,7 +80,9 @@ PR 2 だけが出ると、既存の表は誰かが再処理するまで図形の
   組にしない
 - **測地系の手がかり**：列名に `日本測地系`・`旧測地系`・`tokyo datum`（区切りが `_` の `tokyo_datum` も）を含むか、`日本_` で始まる組は、測地系の案を
   旧日本測地系とする。`世界測地系`・`wgs84`・`jgd2000`・`jgd2011` は世界測地系の根拠とする。どちらも無ければ
-  既定の世界測地系とする。旧日本測地系の組は、本フェーズでは図形の列を作らない（§11）
+  既定の世界測地系とする。旧日本測地系の組は、本フェーズでは図形の列を作らない（§11）。決まらなかった理由は
+  `other-datum`（世界測地系でない測地系）と書く。核は国の測地系を名指さず、旧日本測地系は日本の束に体系として
+  足すときに名を持つ
 - **表記の手がかり**：`60進` を含む組は、10 進の度ではない表現の案として記録し、図形の列を作らない
 
 関数は `locationClues(names: string[]): CluePair[]` とする。worker の判定（§5）と、作り直しの対象選び（§7.2）が
@@ -127,9 +129,7 @@ PR 2 だけが出ると、既存の表は誰かが再処理するまで図形の
 // 行政区域（今の形）| 位置
 const locationVocabularySchema = z.object({
   concept: z.literal('location'),
-  /** 核の体系は束を持たない */
-  pack: z.string().optional(),
-  scheme: z.string(), // 'world-geodetic' | 'jp-tokyo-datum'
+  scheme: z.string(), // 'world-geodetic'
   representation: z.string(), // 'decimal-degrees'
   kind: z.literal('point'),
   axis: z.enum(['lat', 'lon']),
@@ -140,7 +140,7 @@ const locationVocabularySchema = z.object({
   /** 範囲内の行 / (値のある行 − 0 の行) */
   share: z.number().min(0).max(1),
   /** 候補が複数・文字列の列などで決まらなかったときの理由 */
-  undecided: z.enum(['several-pairs', 'not-numeric', 'sexagesimal', 'tokyo-datum']).optional(),
+  undecided: z.enum(['several-pairs', 'not-numeric', 'sexagesimal', 'other-datum']).optional(),
 })
 ```
 
@@ -195,6 +195,8 @@ location: z.object({
 失敗と同じく、位置は検索と表示の材料で、プレビューを止める理由にしない。`location` には `{ rules }` だけを書く。
 
 束が無いサイトでも 1〜6 を行う。`readVocabulary`（行政区域）は今のまま束があるときだけ呼ぶ。
+プロファイルを求めない呼び出し（層 2 の再試行と作り直しの解釈）でも 1〜5 を行う。図形の列の有無が書いた経路で
+変わると、版のスキーマが経路ごとに違ってしまう。
 
 ### 5.2 図形の列
 
@@ -202,7 +204,8 @@ location: z.object({
 - 値は、2 列とも範囲内で `0,0` でない行だけ
   `ST_GeomFromGeoJSON(json_object('type', 'Point', 'coordinates', [lon::DOUBLE, lat::DOUBLE]))`。ほかは NULL
 - 座標参照系は付けない（GeoParquet は CRS84 と読む。ADR-066）
-- スキーマの列に `fromLocation: true` を付ける。`canSettleColumn` は `fromShape` と同じく `fromLocation` も外す
+- スキーマの列に `fromLocation: true` を付ける。型 `geometry` は確定型の対象にならない（`canSettle`）ので、
+  `canSettleColumn` に手は入れない
 - 元の緯度・経度の列は変えない
 
 `resourceColumnSchema` に足す印：
@@ -217,25 +220,29 @@ fromLocation: z.literal(true).optional(),
 
 ### 5.3 JSON の表
 
-JSON の表（ADR-063 §決定 10）も同じ経路を通る。ただし、**JSON の読み手が GeoJSON の FeatureCollection と判定した
-表は、手がかりの組を探さない。** 地物はすでに図形（`geometry` 列）を持ち、`properties` の緯度・経度は、あっても
-図形と重なる。読み手はこの判定（`featureCollectionRecords` が記録を返したこと）を結果に持たせ、`writeTable` に
-「位置を判定しない」と渡す。
+JSON の表（ADR-063 §決定 10）も同じ経路を通る。ただし、**型 `geometry` の列をすでに持つ表は、手がかりの組を
+探さない。** GeoJSON の FeatureCollection の地物はすでに図形（`geometry` 列）を持ち、`properties` の緯度・経度は、
+あっても図形と重なる。`addLocation` が列の型を見て判定を飛ばすので、読み手は何も渡さない。図形を作る読み手が
+後で増えても、渡し忘れで点の列が二重にできることはない。
 
 `fromShape` の列の有無では見分けない。`fromShape` が付くのは点の座標の列だけで、面だけの FeatureCollection には
-無い。`properties` に緯度・経度を持つ面の表で判定が走り、面の図形に加えて点の図形の列ができてしまう。
+無い。`properties` に緯度・経度を持つ面の表で判定が走り、面の図形に加えて点の図形の列ができてしまう。図形の
+型の列は、面だけの FeatureCollection にもある。
 
 ## 6. 層 2（`packages/lake`）
 
 - **取り込みで `fromLocation` の列を外す。** `ingest.ts` の `SELECT * FROM <source>` を、外す列があれば
-  `SELECT * EXCLUDE (<列>) FROM <source>` にする。外す列名は、取り込みの呼び出し（`LakeIngestRow`）に
-  スキーマから渡す。再試行（`retry-lake-ingest.ts`）も版を解釈し直したスキーマから渡す
-- **主キーの確かめ（`key-missing`）と列の比べ（`describeColumns`）も、外した後の列で行う**
+  `(SELECT * EXCLUDE (<列>) FROM read_parquet(…))` にする
+- **列の比べ（`describeColumns`）と `MERGE` は、外した後の列で行う。** 主キーの確かめは Parquet をそのまま
+  読むが、図形の列は主キーにならない（次項）
 - 図形の列は主キーにならない（worker の `describeColumns` は `geometry` 型の値の種類を数えない、ADR-066）。
   主キーの候補の画面も型 `geometry` を外している（`table-settings.tsx` の `unkeyableTypes`）
-- **外す列の渡し方**：今の取り込みの呼び出しは Parquet のパスしか受け取らない（`onTable(parquetPath)`、再試行は
-  `t.parquetPath`）。解釈した表の結果に外す列の名前を足し、2 つの呼び出し元から `LakeIngestRow` に渡す。Parquet の
-  メタデータに印を書いて取り込み側で読む形は、仕組みが見えにくくなるので取らない
+- **外す列の渡し方**：`writeTable` が Parquet のキー・値のメタデータ（`kukan_lake_left_out`、列名の JSON 配列）に
+  書き、`ingestParquetVersion` が `parquet_kv_metadata` で読む。取り込みの呼び出しは 3 つある（解釈の中の取り込み
+  `onTable(parquetPath)`、再試行の `t.parquetPath`、作り直しの `lakeVersionReader` の `use(parquetPath)`）。どれも
+  Parquet のパスしか受け取らず、スキーマを渡すには 9 つほどのファイルに引数を通すことになる。1 つでも通し忘れると
+  列がずれ、型の検査では見つからない。ファイル自身が外す列を言う形なら、書く所と読む所が 1 つずつで済み、経路が
+  増えても通し忘れが起きない。印を書くのは図形の列を作った `writeTable` だけである
 
 `fromLocation` の列を外し忘れると、層 2 の列の並びが図形の有無で変わり、差分の列がずれる。
 結合テストで、図形の列のある表を取り込み、DuckLake の表に `geometry` が無いことを確かめる（§9）。
@@ -269,11 +276,21 @@ JSON の表（ADR-063 §決定 10）も同じ経路を通る。ただし、**JSO
 
 ## 8. 表示と検索（`apps/web`・`shared`）
 
-- **列の一覧**：位置の列に「位置（緯度）」「位置（経度）」と出す。`publicVocabulary` が返すものだけ。
+- **列の一覧**：位置の列に、行政区域と同じ形で出す。概念（「位置」「行政区域」）をバッジにし、体系・書き方・軸を
+  小さな文字で上の階層から `›` でつなぐ（「位置」世界測地系 › 10 進の度 › 緯度）。一続きの文にすると階層が
+  読み取れないため。測地系は旧日本測地系が入ると見分けが要る。`publicVocabulary` が返すものだけ（軸は `axis` で渡す）。
   図形の列は、ADR-066 の `geometry` の列と同じに出る
 - **「列の意味」の絞り込み**：`vocabularySearchFields` が位置を `location:point` として `vocab_meanings` に足す。
-  ラベルは「位置（緯度・経度）」。試験的の印は今の絞り込みと同じ
-- **地図**：型 `geometry` の列のある表は、ADR-066 の地図にそのまま乗る。手を入れない
+  ラベルは今の「{概念}の{種類}」の形で「位置の座標」。試験的の印は今の絞り込みと同じ
+- **読み込みで作った列**：点の列（`fromLocation`）と、ADR-066 の点の座標（`fromShape`）は元のファイルに無い。
+  プレビューの表の見出し・フィールド一覧・表の設定で同じ「追加」のバッジを付け、プレビューの値は薄い色にする。
+  背景の色は主キーと行のホバーが使うので使わない
+- **地図**：位置の点の列（`fromLocation` の印）のある表は、プレビューに「地図表示」のタブを足す。順は GeoJSON と同じく
+  原本・地図表示・テーブル表示。開くのは今のとおりテーブル表示（地図表示で開くのは GeoJSON だけ）。点は
+  プレビュー Parquet から hyparquet で読み、吹き出しには行の他の列を出す。描く部品は ADR-066 の地図。
+  吹き出しのために全行・全列を読むので、10 万行か 200 万セル（行数×列数）を超える表は地図を描かず、
+  テーブル表示へ案内する。隠れたタブで作った地図は、タブが見えたときに大きさを測り直して範囲に合わせる
+  （Leaflet は箱の大きさを一度しか測らない）
 - **OData**：プレビュー Parquet から行を返すので、図形の列は ADR-066 の図形の列と同じく WKT の文字列
   （`Edm.String`、`POINT (139.76 35.68)`。`pageColumns` の `ST_AsText`）で出る。手を入れない。規則の版が変わって組が決まったり外れたりすると、版を増やさずに列が増減する
 - **MCP**：`get_resource_schema` は、図形の列を `geometry` と示し、位置の列は `publicVocabulary` で示す。

@@ -232,6 +232,33 @@ describe('interpretJson', () => {
     expect(schema.geometryTypes).toEqual(['LineString'])
   })
 
+  it('makes no point of the latitude and longitude a feature names, its shape being its own', async () => {
+    const features = [139.7, 139.8].map((lon) => ({
+      type: 'Feature',
+      properties: { 緯度: 35.6, 経度: lon },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [lon, 35.6],
+            [lon + 0.1, 35.6],
+            [lon + 0.1, 35.7],
+            [lon, 35.6],
+          ],
+        ],
+      },
+    }))
+    const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
+    expect(schema.columns.map((c) => c.name)).toEqual(['緯度', '経度', 'geometry'])
+    expect(schema.columns.some((c) => c.fromLocation)).toBe(false)
+  })
+
+  it('makes a point of a list of records naming latitude and longitude', async () => {
+    const records = [139.7, 139.8].map((lon) => ({ 名称: 'a', 緯度: 35.6, 経度: lon }))
+    const { schema } = await interpret(JSON.stringify(records))
+    expect(schema.columns.at(-1)).toMatchObject({ name: 'geometry', fromLocation: true })
+  })
+
   it('writes the shapes as GeoParquet that reads back as the GeoJSON it came from', async () => {
     const shapes = [
       { type: 'Point', coordinates: [139.75, 35.65] },

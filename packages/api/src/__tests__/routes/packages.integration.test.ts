@@ -170,6 +170,20 @@ describe('Packages API Routes', () => {
       ])
     })
 
+    it('counts a location on a site with no pack enabled (ADR-073 §10)', async () => {
+      const pkg = await (await createPackage({ name: 'vocab-location' })).json()
+      const res = await (await createResource(pkg.id, { name: 't.csv', format: 'CSV' })).json()
+      await db.insert(resourcePipeline).values({
+        resourceId: res.id,
+        profile: { columns: [], search: { vocab_meanings: ['location:point'] } },
+      })
+
+      // A new app: the shared one's settings cache may still hold a pack an earlier test enabled
+      const fresh = createTestApp(db, { search })
+      const body = await (await fresh.request('/api/v1/packages?include_facets=true')).json()
+      expect(body.facets.meanings).toEqual([{ name: 'location:point', count: 1 }])
+    })
+
     it('refuses the vocabulary filters on the draft listing', async () => {
       const res = await app.request('/api/v1/packages?state=draft&area=13')
       expect(res.status).toBe(400)

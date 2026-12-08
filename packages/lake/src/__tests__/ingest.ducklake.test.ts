@@ -19,7 +19,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { LakeRow, LakeSession } from '../connection'
-import { ingestParquetVersion, keyFault } from '../ingest'
+import { LAKE_LEFT_OUT_KEY, ingestParquetVersion, keyFault } from '../ingest'
 import { diffVersions } from '../diff'
 import { describeColumns } from '../columns'
 import { rowObjectsJson } from '../json-rows'
@@ -346,5 +346,41 @@ describe('a keyed diff', () => {
     })
 
     expect(diff).toMatchObject({ keyed: true, addedRows: 1, removedRows: 1, changedRows: 0 })
+  })
+})
+
+describe('a version whose file names columns to leave out', () => {
+  /** A table with a point made from its pair, as the interpretation writes it (ADR-073 §10). */
+  const located = (name: string, rows: string) =>
+    version(
+      name,
+      `SELECT *, ST_GeomFromGeoJSON(json_object('type', 'Point', 'coordinates', [lon, lat])) ` +
+        `AS geometry FROM (${rows})`
+    ).then(async (path) => {
+      await conn.run(
+        `COPY (SELECT * FROM read_parquet('${path}')) TO '${path}.kv' ` +
+          `(FORMAT PARQUET, KV_METADATA {${LAKE_LEFT_OUT_KEY}: '["geometry"]'})`
+      )
+      return `${path}.kv`
+    })
+
+  it('loads the table without them, by every branch', async () => {
+    const first = `SELECT 1 AS id, 40.8::DOUBLE AS lat, 140.7::DOUBLE AS lon`
+    await ingest(await located('v1', first))
+    expect((await describeColumns(session, `lake.${TABLE}`)).map((c) => c.name)).toEqual([
+      'id',
+      'lat',
+      'lon',
+    ])
+    // The refill and the keyed load read the same relation
+    await ingest(await located('v2', `${first} UNION ALL SELECT 2, 40.6, 140.4`))
+    await ingestParquetVersion(session, {
+      table: TABLE,
+      parquetUrl: await located('v3', `SELECT 2 AS id, 40.6::DOUBLE AS lat, 140.5::DOUBLE AS lon`),
+      key: ['id'],
+    })
+    expect(await session.rows(`SELECT * FROM lake.${TABLE} ORDER BY id`)).toEqual([
+      { id: 2, lat: 40.6, lon: 140.5 },
+    ])
   })
 })

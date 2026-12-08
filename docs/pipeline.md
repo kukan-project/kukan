@@ -592,6 +592,11 @@ Interpret だけがフォーマットで処理を分ける（流れは §1）。
 | ZIP                            |      No      | JSONマニフェスト生成（yauzl）                |                      -                       |               ファイル一覧                |
 | PNG/JPEG/GIF/WebP/SVG/BMP/TIFF |      No      | スキップ                                     |                      -                       |                img（本体）                |
 
+**緯度と経度の列の組を持つ表**（CSV・TSV・JSON・Excel）は、プレビュー Parquet に型 `geometry` の点の列を足し、
+プレビューに地図のタブが出る（ADR-073 §10、`docs/specs/jp/phase-vocabulary-location.md`）。束の有無によらず
+すべてのサイトで判定する。点の列は層 2 に取り込まない（Parquet のメタデータ `kukan_lake_left_out` で外す）。
+GeoJSON の点の座標（`geometry_lat`・`geometry_lon`）と同じく元のファイルに無い列で、画面では「追加」の印が付く。
+
 Office の「原本」は ibisOffice がブラウザの sandbox の iframe で描く（ADR-065）。サイトの
 `OFFICE_PREVIEW_VIEWER=office-online` で Office Online Viewer（公開のデータセットのみ）にできる。
 
@@ -655,5 +660,6 @@ ZIP マニフェストはどちらかの上限に達したところで一覧を�
 - Excel の表: `apps/worker/src/pipeline/interpret/table/workbook.ts`（判定は `plain-table.ts`、格子は `xlsx-grid.ts`・`xls-grid.ts`）
 - フロントエンド プレビュー: `apps/web/src/components/preview/resource-preview.tsx`
 - GeoJSON 地図プレビュー: `apps/web/src/components/preview/geojson-preview.tsx`, `geojson-map.tsx`（Leaflet + OSM/国土地理院切替）
+- 表の地図（位置の点の列）: `apps/web/src/components/preview/table-map.tsx`、組の判定は `packages/vocabulary/src/location.ts`
 - 画像プレビュー: `apps/web/src/components/preview/image-preview.tsx`
 - Office の原本（ibisOffice）: `apps/web/src/components/preview/ibis-office-preview.tsx`、起動ページは `apps/web/vendor/ibis-office/boot/`、CSP は `apps/web/src/proxy.ts`

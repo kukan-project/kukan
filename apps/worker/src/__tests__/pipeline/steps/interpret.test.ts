@@ -1,3 +1,4 @@
+import { LOCATION_RULES_VERSION } from '@kukan/vocabulary'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -105,6 +106,8 @@ describe('executeInterpret', () => {
           { role: 'measure', roleBasis: { rule: 'typed' } },
         ],
         key: previewKeyMatching('pkg-1', 'res-1', 'profile\\.ndjson\\.zst'),
+        // Read on every site, whatever its packs (ADR-073 §10)
+        location: { rules: LOCATION_RULES_VERSION },
       },
       // The packs it was read against, none here: the run checks the setting has
       // not moved on since (ADR-073)

@@ -256,8 +256,8 @@ packagesRouter.get(
         limit: rest.limit,
         filters,
         facets: include_facets,
-        // Only a site with a vocabulary pack enabled has anything to count
-        vocabularyFacets: include_facets && (registry?.schemes.length ?? 0) > 0,
+        // On every site: a location is the core's, read with no pack enabled (ADR-073 §10)
+        vocabularyFacets: include_facets,
         sortBy: sort_by,
         sortOrder: sort_order,
         // Dashboard filtering (my_org) must stay deterministic — no fusion there

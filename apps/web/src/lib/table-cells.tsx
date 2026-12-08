@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { useTranslations } from 'next-intl'
+import { badgeVariants, cn } from '@kukan/ui'
 import type { ResourceColumn, ResourceColumnType } from '@kukan/shared'
 
 /**
@@ -9,6 +11,36 @@ import type { ResourceColumn, ResourceColumnType } from '@kukan/shared'
  */
 export const KEY_HEADER_CLASS = 'bg-primary/15 text-foreground'
 export const KEY_CELL_CLASS = 'bg-primary/10'
+
+/**
+ * A column the reading made, not one of the file's own: a Point's coordinates
+ * taken out of its shape (ADR-066), or the point made from a latitude and
+ * longitude pair (ADR-073 §10). Its values are set in a lighter colour, not a
+ * tint, which row hovers and the key's tint would cover.
+ */
+export const isAddedColumn = (column?: ResourceColumn): boolean =>
+  Boolean(column?.fromShape || column?.fromLocation)
+export const ADDED_CELL_CLASS = 'text-muted-foreground'
+
+/**
+ * The mark beside an added column's name, the one way every table says it. A
+ * span, not the `div` the Badge is: it sits in a sort button and in text.
+ */
+export function AddedColumnBadge({ className }: { className?: string }) {
+  const t = useTranslations('resource')
+  return (
+    <span
+      className={cn(
+        badgeVariants({ variant: 'outline' }),
+        'font-normal text-muted-foreground',
+        className
+      )}
+      title={t('addedColumnHint')}
+    >
+      {t('addedColumn')}
+    </span>
+  )
+}
 
 /**
  * A row as a table shows it: each value as display text, or null where the

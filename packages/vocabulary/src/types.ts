@@ -6,7 +6,7 @@
  */
 
 /** What a column means, whatever country it comes from. Few, and only grown by the product. */
-export type Concept = 'admin-area'
+export type Concept = 'admin-area' | 'location'
 
 /**
  * The generic levels of an administrative area (ADM1–3), which absorb what each

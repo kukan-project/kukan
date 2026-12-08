@@ -69,6 +69,7 @@ import {
 } from '@/hooks/use-settled-estimate'
 import { useFetch } from '@/hooks/use-fetch'
 import { columnTypeKey } from '@/lib/format-utils'
+import { AddedColumnBadge, isAddedColumn } from '@/lib/table-cells'
 import { ColumnVocabularyDetails } from '@/components/resource/column-vocabulary'
 import { CellMarksContext, type CellMarks } from '@/components/data-explorer/cell-marks'
 
@@ -1122,6 +1123,7 @@ function ColumnTable({
                 >
                   {/* Two lines, which the row's choices take anyway */}
                   <span className="line-clamp-2 [overflow-wrap:anywhere]">{name}</span>
+                  {column && isAddedColumn(column) && <AddedColumnBadge className="mt-1" />}
                 </TableCell>
                 <TableCell className="align-top whitespace-normal">
                   {/* A column the version lacks keeps its choice if it had a

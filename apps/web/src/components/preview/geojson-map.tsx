@@ -34,20 +34,21 @@ function displayValue(v: unknown): string {
 }
 
 function onEachFeature(feature: GeoJSON.Feature, layer: L.Layer) {
-  const props = feature.properties
-  if (!props || Object.keys(props).length === 0) return
+  const hasValue = (v: unknown) => v != null && v !== ''
+  if (!Object.values(feature.properties ?? {}).some(hasValue)) return
 
-  const rows = Object.entries(props)
-    .filter(([, v]) => v != null && v !== '')
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:2px 8px 2px 0;font-weight:600">${escapeHtml(String(k))}</td><td style="padding:2px 0">${escapeHtml(displayValue(v))}</td></tr>`
-    )
-    .join('')
-
-  if (rows) {
-    layer.bindPopup(`<table style="font-size:12px">${rows}</table>`, { maxWidth: 400 })
-  }
+  // Built when opened: a table's map holds a popup for every row
+  layer.bindPopup(
+    () =>
+      `<table style="font-size:12px">${Object.entries(feature.properties ?? {})
+        .filter(([, v]) => hasValue(v))
+        .map(
+          ([k, v]) =>
+            `<tr><td style="padding:2px 8px 2px 0;font-weight:600">${escapeHtml(String(k))}</td><td style="padding:2px 0">${escapeHtml(displayValue(v))}</td></tr>`
+        )
+        .join('')}</table>`,
+    { maxWidth: 400 }
+  )
 }
 
 interface GeoJsonMapProps {
@@ -104,13 +105,26 @@ export default function GeoJsonMap({ data, height = 500, baseMapChoice = true }:
     // size, which would zoom in as far as the tiles go: a few streets around it
     // say where it is
     const bounds = geoJsonLayer.getBounds()
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, { maxZoom: FIT_MAX_ZOOM })
-    } else {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM)
-    }
+    const fit = () =>
+      bounds.isValid()
+        ? map.fitBounds(bounds, { maxZoom: FIT_MAX_ZOOM })
+        : map.setView(DEFAULT_CENTER, DEFAULT_ZOOM)
+    fit()
+
+    // Leaflet measures its box once: a map made in a hidden tab has none, and
+    // is fitted again when the tab first shows it
+    const box = containerRef.current
+    let fitted = box.clientWidth > 0
+    const resized = new ResizeObserver(() => {
+      if (box.clientWidth === 0) return
+      map.invalidateSize()
+      if (!fitted) fit()
+      fitted = true
+    })
+    resized.observe(box)
 
     return () => {
+      resized.disconnect()
       map.remove()
       mapRef.current = null
     }

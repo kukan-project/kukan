@@ -5,7 +5,10 @@ import { useTranslations } from 'next-intl'
 import { TableHeader, TableBody, TableHead, TableRow, TableCell, cn } from '@kukan/ui'
 import type { ResourceColumn } from '@kukan/shared'
 import {
+  ADDED_CELL_CLASS,
+  AddedColumnBadge,
   KEY_HEADER_CLASS,
+  isAddedColumn,
   NullValue,
   numericLayout,
   dataCellClass,
@@ -50,12 +53,16 @@ export function ExplorerTable({
   const t = useTranslations('resource')
   /** Each column's type by name, under its heading: what a value reads as */
   const types = new Map((schemaColumns ?? []).map((c) => [c.name, c.type]))
+  const added = new Set((schemaColumns ?? []).filter(isAddedColumn).map((c) => c.name))
   /** A shape is neither sorted nor filtered: its value is WKB, not text (ADR-066 §決定 7) */
   const isShape = (col: string) => types.get(col) === 'geometry'
   /** A column's name over its type */
   const heading = (col: string) => (
     <span className={`flex flex-col leading-tight ${isNumeric(col) ? 'items-end' : 'items-start'}`}>
-      <span className="font-medium">{col}</span>
+      <span className="flex items-center gap-1.5 font-medium">
+        {col}
+        {added.has(col) && <AddedColumnBadge />}
+      </span>
       {types.get(col) && (
         <span className="text-muted-foreground text-xs font-normal">
           {t(columnTypeKey(types.get(col)!))}
@@ -144,6 +151,7 @@ export function ExplorerTable({
                     key={col}
                     className={cn(
                       dataCellClass(isNumeric(col), primaryKey?.includes(col) ?? false),
+                      added.has(col) && ADDED_CELL_CLASS,
                       mark &&
                         'text-destructive outline-1 outline-dashed outline-destructive -outline-offset-4'
                     )}

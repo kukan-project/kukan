@@ -925,20 +925,20 @@ describe('TableSettings', () => {
 
       await waitFor(() =>
         expect(rowOf('order')).toHaveTextContent(
-          'Administrative area: Standard area code for statistics (Japan) (6 digits)'
+          'Standard area code for statistics (Japan) › 6 digits'
         )
       )
       expect(screen.getByRole('columnheader', { name: 'Vocabulary' })).toBeInTheDocument()
       expect(rowOf('order')).toHaveTextContent('95% of values match')
       expect(rowOf('order')).toHaveTextContent('ADM2 3/1741 areas')
       expect(rowOf('order')).toHaveTextContent('the scheme from 2014-04-01')
-      // A badge for each candidate, and what they are said beneath
+      // A line for each candidate, and what they are said beneath
+      expect(within(rowOf('line')).getByText('Administrative area')).toBeInTheDocument()
       expect(
-        within(rowOf('line')).getByText(
-          'Administrative area: Standard area code for statistics (Japan) (names)'
-        )
+        within(rowOf('line')).getByText('Standard area code for statistics (Japan) › names')
       ).toBeInTheDocument()
-      expect(within(rowOf('line')).getByText('xa-area: xa (c)')).toBeInTheDocument()
+      expect(within(rowOf('line')).getByText('xa-area')).toBeInTheDocument()
+      expect(within(rowOf('line')).getByText('xa › c')).toBeInTheDocument()
       expect(rowOf('line')).toHaveTextContent('several candidates')
       expect(rowOf('line')).toHaveTextContent(
         'the scheme before 2010-01-01; the scheme from 2020-01-01 to 2024-04-01'
@@ -1306,6 +1306,11 @@ describe('TableSettings', () => {
       expect(row.queryByRole('combobox', { name: 'Type of geometry_lat' })).not.toBeInTheDocument()
       expect(row.queryByRole('button', { name: /^Recommended:/ })).not.toBeInTheDocument()
       expect(screen.getByText(/their type cannot be chosen/)).toBeInTheDocument()
+      // Marked as the reading's own, as the preview and the field list mark it
+      expect(row.getByText('Added')).toHaveAttribute(
+        'title',
+        'Not in the original data: made when the data was read'
+      )
     })
 
     it('recommends a type where nine in ten of the values read, to the line', async () => {

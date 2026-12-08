@@ -43,9 +43,9 @@ When many files match, the list folds and shows the count.
 - **Format** — Filter by the formats of the dataset's resources
 - **License** — Filter by license
 - **Area** (experimental) — Filter by the places named in a table's columns. Picking a prefecture (or "Nationwide") lists its municipalities under it
-- **Column meaning** (experimental) — Filter by what a table's columns stand for (codes or names of administrative areas, and the like)
+- **Column meaning** (experimental) — Filter by what a table's columns stand for (codes or names of administrative areas, location coordinates, and the like)
 
-"Area" and "Column meaning" appear only when the site has column vocabulary turned on. They are worked out automatically from the values in the columns, so they can miss or get things wrong.
+"Area", and the administrative-area entries of "Column meaning", appear only when the site has column vocabulary turned on. "Location coordinates" (tables with a pair of latitude and longitude columns) appears on every site. All of them are worked out automatically from the values in the columns, so they can miss or get things wrong.
 
 ### Sorting
 
@@ -69,7 +69,7 @@ The resource page provides format-specific previews:
 
 | Format                                     | Preview                                                                                                                             |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| CSV / TSV                                  | Original (text) + table view                                                                                                        |
+| CSV / TSV                                  | Original (text) + table view (and a map view where the table has a pair of latitude and longitude columns)                          |
 | JSON                                       | Original (JSON view) + table view (where its records read as a table; otherwise the original alone)                                 |
 | XML / TXT / HTML                           | Text view                                                                                                                           |
 | Markdown                                   | Formatted (headings, tables, links) + source + extracted text; its text is searched under its headings                              |
@@ -81,9 +81,11 @@ The resource page provides format-specific previews:
 | PNG / JPEG / GIF / WebP / SVG / BMP / TIFF | Image viewer                                                                                                                        |
 | ZIP                                        | File list                                                                                                                           |
 
+A table with a pair of latitude and longitude columns (CSV, TSV, JSON, Excel) gets a "Map" tab between the original and the table view, drawing each row as a point (clicking a point shows that row's values). It opens on the same view as it would without the map. A table over 100,000 rows or 2,000,000 cells (rows × columns) is not drawn on the map; the tab points to the table view instead.
+
 In a GeoJSON's table view, each row's shape is shown by its kind and a summary ("Point 139.75, 35.65", "Polygon (47 points)"), and clicking the cell opens that shape alone on a small map. The map and the JSON view take files up to 32 MB (the original view of a large file shows its first 1 MB).
 
-The original is the leftmost tab, with the format in brackets (for example "Original (CSV)"). A resource that reads as a table opens on the table view, a GeoJSON on its map, and an Excel file on its original. The list of field names and types (the field list) is shown with the table view. In a dataset's list of resources, a resource that reads as a table has a table icon at its right edge ("Table" on hover).
+The original is the leftmost tab, with the format in brackets (for example "Original (CSV)"). A resource that reads as a table opens on the table view, a GeoJSON on its map, and an Excel file on its original. The list of field names and types (the field list) is shown with the table view. A column that is not in the original file but made when it was read (the point column made from a latitude and longitude pair, and a GeoJSON point's coordinates `geometry_lat` and `geometry_lon`) is marked "Added" in the table view's heading and in the field list, and its values are shown in a lighter colour. In a dataset's list of resources, a resource that reads as a table has a table icon at its right edge ("Table" on hover).
 
 By default, the originals of Excel, Word and PowerPoint files are drawn inside your browser. The file is not sent
 anywhere else, so they also show for private datasets you are signed in to read. Drawing takes a lot of

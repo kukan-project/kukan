@@ -54,7 +54,11 @@ export async function ingestParquetVersion(
   }
 ): Promise<IngestResult> {
   const ref = lakeTableRef(session, opts.table)
-  const source = `read_parquet(${sqlLiteral(opts.parquetUrl)})`
+  const parquet = `read_parquet(${sqlLiteral(opts.parquetUrl)})`
+  const leftOut = await lakeLeftOut(session, opts.parquetUrl)
+  const source = leftOut.length
+    ? `(SELECT * EXCLUDE (${leftOut.map(sqlIdentifier).join(', ')}) FROM ${parquet})`
+    : parquet
 
   if (await lakeTableExists(session, opts.table)) {
     await loadContents(session, ref, source, opts.key ?? null)
@@ -64,6 +68,23 @@ export async function ingestParquetVersion(
     await session.run(`CREATE TABLE ${ref} AS SELECT * FROM ${source}`)
   }
   return { snapshotId: await currentSnapshotId(session) }
+}
+
+/**
+ * The Parquet's key-value metadata naming, as a JSON array, the columns the
+ * table does not take: points the interpretation made from a pair of columns
+ * (ADR-073 §10), which a diff would only report again with the pair. Carried
+ * by the file rather than passed in, so every path that loads one — an ingest,
+ * its retry, a rebuild — leaves out what the file's own writer said.
+ */
+export const LAKE_LEFT_OUT_KEY = 'kukan_lake_left_out'
+
+async function lakeLeftOut(session: BucketSession, parquetUrl: string): Promise<string[]> {
+  const [row] = await session.rows(
+    `SELECT decode(value) AS columns FROM parquet_kv_metadata(${sqlLiteral(parquetUrl)}) ` +
+      `WHERE decode(key) = ${sqlLiteral(LAKE_LEFT_OUT_KEY)}`
+  )
+  return row ? (JSON.parse(String(row.columns)) as string[]) : []
 }
 
 /**

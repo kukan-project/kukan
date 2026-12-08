@@ -25,6 +25,14 @@ export type {
   RepresentationMatch,
   SettledVerdict,
 } from './infer'
+export {
+  DECIMAL_DEGREES,
+  LOCATION_RULES_VERSION,
+  WORLD_GEODETIC,
+  judgePair,
+  locationClues,
+} from './location'
+export type { AxisCounts, CluePair, PairVerdict } from './location'
 export { registryFor } from './catalog'
 export { PACK_IDS, PACK_ID_PATTERN, isPackId } from './pack-ids'
 export type { PackId } from './pack-ids'

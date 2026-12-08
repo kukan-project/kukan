@@ -58,7 +58,7 @@ As an exception, **PUT on a dataset in draft state is a partial update** (see "D
 | `license_id[]`     | Filter by license                                                                                                                                                                     |
 | `area[]`           | Filter by the prefecture of the places a table's columns name (`13` or `130001`; `*` for nationwide tables). Only on sites with column vocabulary turned on (experimental, see below) |
 | `area_place[]`     | Filter by a municipality a table's columns name (e.g. `131016`; experimental)                                                                                                         |
-| `meaning[]`        | Filter by what a table's columns stand for (e.g. `admin-area:code`, `admin-area:name`; experimental)                                                                                  |
+| `meaning[]`        | Filter by what a table's columns stand for (e.g. `admin-area:code`, `admin-area:name`, `location:point`; experimental)                                                                |
 | `lang`             | Language to name the places in the facets in (e.g. `en`; Japanese where a place has no name in it)                                                                                    |
 | `extras_<key>`     | Datasets whose extras hold the value under `<key>` (see below)                                                                                                                        |
 | `res_extras_<key>` | Datasets with a resource whose extras hold the value under `<key>` (see below)                                                                                                        |
@@ -100,7 +100,7 @@ When the site has column vocabulary turned on ([System Admin Guide](/en/system-a
 
 - `area` and `area_place` are brought to the pack's canonical code before matching (`area=13` and `area=130001` are the same). How they were read comes back in the response's `vocabularyFilters`
 - With `include_facets=true`, the facets include `areas` (prefectures and nationwide) and `meanings`. `areaPlaces` (municipalities) is counted only when `area` is given, over the places under the chosen prefectures
-- On a site with no pack turned on, these facets are empty
+- On a site with no pack turned on, `areas` and `areaPlaces` are empty. `meanings` counts locations (`location:point`) whatever the packs
 - The rules and the parameters may change
 
 ### Relaxing the word match (match=relaxed)

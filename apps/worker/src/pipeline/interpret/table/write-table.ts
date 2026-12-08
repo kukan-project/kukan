@@ -8,8 +8,14 @@
  */
 
 import type { DuckDBConnection } from '@duckdb/node-api'
-import { isGeometryType, readRowGroupRows, sqlIdentifier, sqlLiteral } from '@kukan/lake'
-import { PARQUET_PREVIEW_ROW_GROUP_ROWS } from '@kukan/shared'
+import {
+  LAKE_LEFT_OUT_KEY,
+  isGeometryType,
+  readRowGroupRows,
+  sqlIdentifier,
+  sqlLiteral,
+} from '@kukan/lake'
+import { PARQUET_PREVIEW_ROW_GROUP_ROWS, createLogger } from '@kukan/shared'
 import type {
   ColumnStats,
   NoTableReason,
@@ -19,7 +25,10 @@ import type {
   ResourceSchema,
 } from '@kukan/shared'
 import { aggregateByColumn } from './column-batches'
+import { addLocation, type TableLocation } from './location'
 import { profileTable, type InterpretedProfile } from './table-profile'
+
+const log = createLogger({ name: 'worker' }).child({ component: 'interpret' })
 
 export interface Column {
   name: string
@@ -109,11 +118,21 @@ export interface ProfileRequest {
  */
 export async function writeTable(
   conn: DuckDBConnection,
-  columns: Column[],
+  read: Column[],
   rowCount: number,
   parquetPath: string,
   profileRequest?: ProfileRequest
 ): Promise<{ described: ResourceColumn[]; rowGroupRows?: number; profile?: InterpretedProfile }> {
+  // Before the Parquet, which carries the point column: search and display
+  // material, so a failure costs the point and not the preview
+  let columns = read
+  let location: TableLocation = { pairs: [] }
+  try {
+    ;({ columns, location } = await addLocation(conn, read))
+  } catch (err) {
+    log.warn({ err }, 'Could not work out the table location; writing it without points')
+  }
+
   // ZSTD rather than DuckDB's default: measured at 3.25 MB against Snappy's
   // 8.40 MB on the same input, and a preview page costs a third of the bytes
   // to fetch — the read is still two ranges, since compression is per page
@@ -123,21 +142,29 @@ export async function writeTable(
   // other two readers, the DuckDB explorer (ADR-016) and the server sandbox,
   // have always handled it. Files written before this stay Snappy and are
   // never rewritten (ADR-029 §7), so the reader keeps both.
+  //
+  // A point column is named in the file as one layer 2 leaves out, so every
+  // path that loads the file leaves it out without being told (ADR-073 §10).
+  const leftOut = location.point
+    ? `, KV_METADATA {${LAKE_LEFT_OUT_KEY}: ${sqlLiteral(JSON.stringify([location.point.name]))}}`
+    : ''
   await conn.run(
     `COPY t TO ${sqlLiteral(parquetPath)} ` +
-      `(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE ${PARQUET_PREVIEW_ROW_GROUP_ROWS})`
+      `(FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE ${PARQUET_PREVIEW_ROW_GROUP_ROWS}${leftOut})`
   )
 
   // The number in the file, not the constant above (`readRowGroupRows`).
   const rowGroupRows = await readRowGroupRows(conn, parquetPath)
 
-  const described = await describeColumns(conn, columns, rowCount)
+  const described = (await describeColumns(conn, columns, rowCount)).map((c) =>
+    c.name === location.point?.name ? { ...c, fromLocation: true as const } : c
+  )
   // The table profile (ADR-063), on the table the Parquet was written from:
   // the same rows, and no second read of anything. Only for a caller that
   // publishes it — a lake retry wants the table alone. Search material, so a
   // failure here costs the profile and not the preview.
   const profile = profileRequest
-    ? await profileTable(conn, columns, described, rowCount, profileRequest).catch(
+    ? await profileTable(conn, columns, described, rowCount, profileRequest, location).catch(
         (err: unknown): InterpretedProfile => ({
           columns: [],
           error: err instanceof Error ? err.message : String(err),

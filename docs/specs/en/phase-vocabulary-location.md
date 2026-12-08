@@ -19,8 +19,8 @@
 - **The preview Parquet is written before the profile.** `writeTable` calls `profileTable` after
   `COPY t TO …`. Vocabulary inference is inside the profile
 - **Layer 2 ingests the preview Parquet as is.** `ingest.ts` reads it with
-  `SELECT * FROM read_parquet(…)` (the retry path also interprets the version again and reads the same
-  Parquet)
+  `SELECT * FROM read_parquet(…)` (the retry and rebuild paths also interpret the version again and read a
+  Parquet of the same shape)
 - **GeoJSON geometry columns (ADR-066) are implemented.** For a column of type `geometry`, the web
   preview cell, the map, type handling and the Data API output already branch on the type.
   `geometry_lon` and `geometry_lat` carry the `fromShape` mark and are excluded from settled types
@@ -64,7 +64,8 @@
 | 4   | Display and search: the column list, the value of the "Column meaning" filter (§8)                                                                        | `apps/web`, `shared`            |
 
 PR 2 has no use without PR 1, so 1 and 2 may be combined. PR 2 and PR 3 go into the same release:
-with PR 2 alone, existing tables have no geometry column until someone reprocesses them.
+with PR 2 alone, existing tables have no geometry column until someone reprocesses them. The
+implementation combined 1–4 into one PR.
 
 ## 4. Judgment (`packages/vocabulary`)
 
@@ -89,7 +90,9 @@ held in the core (ADR-073 §10).
 - **Datum clues**: a pair whose names contain `日本測地系`, `旧測地系` or `tokyo datum` (also `tokyo_datum`, separated by `_`), or start with
   `日本_`, proposes the old Japanese datum. `世界測地系`, `wgs84`, `jgd2000` and `jgd2011` are a basis
   for the world geodetic system. With neither, the default world geodetic system is taken. A pair in
-  the old Japanese datum gets no geometry column in this phase (§11)
+  the old Japanese datum gets no geometry column in this phase (§11). The reason left undecided is
+  written `other-datum` (a datum other than the world geodetic system): the core names no country's
+  datum, and the old Japanese datum gets its name as a scheme when the Japanese pack adds it
 - **Representation clues**: a pair containing `60進` is recorded as proposing a representation other
   than decimal degrees, and gets no geometry column
 
@@ -142,9 +145,7 @@ on), so it becomes a union split by `concept`.
 // administrative area (today's shape) | location
 const locationVocabularySchema = z.object({
   concept: z.literal('location'),
-  /** Core schemes have no pack */
-  pack: z.string().optional(),
-  scheme: z.string(), // 'world-geodetic' | 'jp-tokyo-datum'
+  scheme: z.string(), // 'world-geodetic'
   representation: z.string(), // 'decimal-degrees'
   kind: z.literal('point'),
   axis: z.enum(['lat', 'lon']),
@@ -155,7 +156,7 @@ const locationVocabularySchema = z.object({
   /** Rows within range / (rows with a value − zero rows) */
   share: z.number().min(0).max(1),
   /** Why it was not decided: several candidates, a string column, and so on */
-  undecided: z.enum(['several-pairs', 'not-numeric', 'sexagesimal', 'tokyo-datum']).optional(),
+  undecided: z.enum(['several-pairs', 'not-numeric', 'sexagesimal', 'other-datum']).optional(),
 })
 ```
 
@@ -215,7 +216,9 @@ with a profile failure, location is material for search and display, not a reaso
 `location` then holds `{ rules }` alone.
 
 Steps 1–6 run even on sites with no pack. `readVocabulary` (administrative areas) is called only with a
-pack, as today.
+pack, as today. Steps 1–5 also run for a caller that asks for no profile (layer 2's retry and rebuild
+interpretations): were the geometry column to depend on the path that wrote it, a version's schema
+would differ from path to path.
 
 ### 5.2 The geometry column
 
@@ -225,8 +228,8 @@ pack, as today.
   `ST_GeomFromGeoJSON(json_object('type', 'Point', 'coordinates', [lon::DOUBLE, lat::DOUBLE]))` only
   for rows where both columns are within range and not `0,0`; otherwise NULL
 - No coordinate reference system is attached (GeoParquet reads it as CRS84; ADR-066)
-- The schema column is marked `fromLocation: true`. `canSettleColumn` leaves out `fromLocation` as it
-  does `fromShape`
+- The schema column is marked `fromLocation: true`. Type `geometry` is never a settled type
+  (`canSettle`), so `canSettleColumn` is not changed
 - The original latitude and longitude columns are not changed
 
 The mark added to `resourceColumnSchema`:
@@ -242,30 +245,34 @@ fromLocation: z.literal(true).optional(),
 ### 5.3 JSON tables
 
 JSON tables (ADR-063 §decision 10) go through the same path. However, **no clue pairs are looked for in a
-table the JSON reader judged to be a GeoJSON FeatureCollection.** Its features already have shapes (the
-`geometry` column), and latitude and longitude in `properties`, if any, overlap them. The reader carries
-this judgment (that `featureCollectionRecords` returned records) in its result and tells `writeTable` not
-to judge location.
+table that already has a column of type `geometry`.** A GeoJSON FeatureCollection's features already have
+shapes (the `geometry` column), and latitude and longitude in `properties`, if any, overlap them.
+`addLocation` skips the judgment by the columns' types, so the reader passes nothing. A reader that makes
+shapes added later cannot forget to pass it and end up with a second point column.
 
 The presence of a `fromShape` column is not used to tell. `fromShape` marks only a point's coordinate
 columns, and a FeatureCollection of polygons alone has none: judgment would run on a polygon table with
-latitude and longitude in `properties`, adding a point geometry column beside the polygons.
+latitude and longitude in `properties`, adding a point geometry column beside the polygons. A column of
+the shape type is there in a FeatureCollection of polygons too.
 
 ## 6. Layer 2 (`packages/lake`)
 
 - **Ingest leaves `fromLocation` columns out.** `SELECT * FROM <source>` in `ingest.ts` becomes
-  `SELECT * EXCLUDE (<columns>) FROM <source>` when there are columns to leave out. The column names
-  come to the ingest call (`LakeIngestRow`) from the schema. The retry (`retry-lake-ingest.ts`) passes
-  them from the schema of the version it interprets again
-- **The primary-key check (`key-missing`) and the column comparison (`describeColumns`) also use the
-  columns after leaving them out**
+  `(SELECT * EXCLUDE (<columns>) FROM read_parquet(…))` when there are columns to leave out
+- **The column comparison (`describeColumns`) and the `MERGE` use the columns after leaving them out.**
+  The primary-key check reads the Parquet as it is, but a geometry column is never a key (next item)
 - A geometry column is never a primary key (the worker's `describeColumns` does not count distinct
   values of type `geometry`; ADR-066). The primary-key candidate screen also leaves it out by type (`unkeyableTypes` in
   `table-settings.tsx`)
-- **How the columns to leave out are passed**: today the ingest call receives only the Parquet path
-  (`onTable(parquetPath)`; the retry uses `t.parquetPath`). Add the names of the columns to leave out to
-  the interpreted table's result, and pass them to `LakeIngestRow` from both callers. Writing a mark into
-  the Parquet metadata for ingest to read is not taken: the mechanism would be hard to see
+- **How the columns to leave out are passed**: `writeTable` writes them into the Parquet's key-value
+  metadata (`kukan_lake_left_out`, a JSON array of column names), and `ingestParquetVersion` reads it
+  with `parquet_kv_metadata`. There are three ingest calls (the ingest inside interpretation,
+  `onTable(parquetPath)`; the retry's `t.parquetPath`; the rebuild's `use(parquetPath)` in
+  `lakeVersionReader`). Each receives only the Parquet path, and passing the schema would thread an
+  argument through about nine files. Missing one shifts the columns, and type checking does not catch
+  it. With the file itself saying which columns to leave out, there is one place that writes and one
+  that reads, and a new path cannot forget it. Only `writeTable`, which made the geometry column,
+  writes the mark
 
 If the `fromLocation` column were not left out, the order of layer 2's columns would change with the
 presence of a shape, and diff columns would shift. An integration test ingests a table with
@@ -305,12 +312,25 @@ the measurement that was 28% of municipal tables and 2% of national ones.
 
 ## 8. Display and search (`apps/web`, `shared`)
 
-- **Column list**: location columns show "Location (latitude)" and "Location (longitude)", only for
-  what `publicVocabulary` returns. The geometry column shows like ADR-066's `geometry` column
+- **Column list**: location columns show in the same form as administrative areas. The concept ("Location",
+  "Administrative area") is a badge, and the scheme, the way of writing and the axis follow in small type, joined
+  by `›` from the top level down ("Location" World geodetic system › decimal degrees › latitude): written as one
+  run of text, the levels could not be told apart. The datum needs telling apart once the old Japanese
+  datum comes in. Only for what `publicVocabulary` returns (the axis passed as `axis`). The geometry column shows like ADR-066's `geometry` column
 - **"Column meaning" filter**: `vocabularySearchFields` adds location to `vocab_meanings` as
-  `location:point`. The label is "Location (latitude, longitude)", with the same experimental mark as
+  `location:point`. The label takes today's "{concept} {kind}" form, "Location coordinates", with the same experimental mark as
   today's filters
-- **Map**: tables with a column of type `geometry` ride on ADR-066's map as they are. No change
+- **Columns the reading made**: the point column (`fromLocation`) and ADR-066's point coordinates (`fromShape`)
+  are not in the original file. The preview table's heading, the field list and the table settings give them the
+  same "Added" badge, and the preview shows their values in a lighter colour. Not a background colour, which the
+  primary key and row hover use
+- **Map**: a table with a location's point column (marked `fromLocation`) gets a "Map" tab in its preview,
+  ordered as a GeoJSON's are: original, map, table view. It still opens on the table view (only a GeoJSON
+  opens on its map). The points are read from the preview Parquet with hyparquet, and the popups show the
+  row's other columns; the map drawn is ADR-066's. Every row and column is read for the popups, so a table
+  of more than 100,000 rows or 2,000,000 cells (rows × columns) is not drawn, and the reader is pointed
+  to the table view. A map made in a hidden tab measures its box again and fits its points when the tab shows (Leaflet
+  measures its box once)
 - **OData**: rows come from the preview Parquet, so the geometry column appears as a WKT string
   (`Edm.String`, `POINT (139.76 35.68)`; `ST_AsText` in `pageColumns`), like ADR-066's geometry column. No change. When a rules version decides or drops a pair,
   the columns change without a new version

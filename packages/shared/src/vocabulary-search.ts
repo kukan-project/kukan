@@ -4,7 +4,11 @@
  */
 
 import type { z } from 'zod'
-import { columnVocabularySchema, type vocabularySearchSchema } from './pipeline-types'
+import {
+  columnVocabularySchema,
+  isLocationVocabulary,
+  type vocabularySearchSchema,
+} from './pipeline-types'
 
 /**
  * Top-level places a table has to cover to be nationwide: indexed as such, not
@@ -33,8 +37,13 @@ export function vocabularySearchFields(
   const places = new Set<string>()
   for (const raw of vocabularies ?? []) {
     const parsed = columnVocabularySchema.safeParse(raw)
-    if (!parsed.success || parsed.data.alternatives || !parsed.data.kind) continue
+    if (!parsed.success) continue
     const v = parsed.data
+    if (isLocationVocabulary(v)) {
+      if (!v.undecided) meanings.add(`${v.concept}:${v.kind}`)
+      continue
+    }
+    if (v.alternatives || !v.kind) continue
     meanings.add(`${v.concept}:${v.kind}`)
     for (const r of v.roots ?? []) roots.add(r)
     for (const p of v.places ?? []) places.add(p)

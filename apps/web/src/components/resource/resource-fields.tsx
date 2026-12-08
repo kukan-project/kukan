@@ -6,6 +6,7 @@ import type { ColumnProfile, PublicColumnVocabulary, ResourceSchema } from '@kuk
 import { useParquetSchema } from '@/hooks/use-parquet-schema'
 import { columnTypeKey, formatBytes } from '@/lib/format-utils'
 import { ColumnVocabularyLabel } from './column-vocabulary'
+import { AddedColumnBadge, isAddedColumn } from '@/lib/table-cells'
 
 /**
  * A column's role as `/schema` serves it (ADR-063), and what it stands for
@@ -25,17 +26,16 @@ interface ResourceFieldsProps {
 }
 
 /**
- * The role of a footer field. By position, since a table can have two columns
- * of one name, and checked by name, since the footer and the schema are
- * written by one interpretation but read by two requests.
+ * Whether the schema speaks of a footer field: by position, since a table can
+ * have two columns of one name, and checked by name, since the footer and the
+ * schema are written by one interpretation but read by two requests.
  */
-function roleOf(
+function describes(
   schema: ResourceSchema | null | undefined,
-  columnRoles: ColumnRoleView[] | null | undefined,
   index: number,
   name: string
-): ColumnRoleView | undefined {
-  return schema?.columns[index]?.name === name ? columnRoles?.[index] : undefined
+): schema is ResourceSchema {
+  return schema?.columns[index]?.name === name
 }
 
 /**
@@ -106,11 +106,14 @@ export function ResourceFields({
           <tbody>
             {fields.map((field, i) => {
               const keyOrder = primaryKey?.indexOf(field.name) ?? -1
-              const role = roleOf(schema, columnRoles, i, field.name)
+              const described = describes(schema, i, field.name)
+              const role = described ? columnRoles?.[i] : undefined
+              const added = described && isAddedColumn(schema.columns[i])
               return (
                 <tr key={i} className="border-b last:border-b-0">
                   <td className="px-4 py-2 font-medium">
                     {field.name}
+                    {added && <AddedColumnBadge className="ml-2" />}
                     {primaryKey && keyOrder >= 0 && (
                       <Badge className="ml-2">
                         {primaryKey.length > 1

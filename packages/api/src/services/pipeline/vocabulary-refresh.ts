@@ -6,19 +6,26 @@
  * rules, changes the state, and a profile made under the old one says what the
  * old one said until its table is interpreted again. This finds those tables
  * and queues each a rebuild.
+ *
+ * A location (ADR-073 §10) is read on every site whatever its packs, under its
+ * own rules' version, so that enabling a pack does not read every location
+ * again: a table read under other rules is read again only where its column
+ * names give a pair, or it had one.
  */
 
-import { and, asc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
-import { packageTable, resource, resourcePipeline } from '@kukan/db'
+import { packageTable, resource, resourcePipeline, schemaColumnNames } from '@kukan/db'
 import type { JobQueue } from '@kukan/queue'
+import { LOCATION_RULES_VERSION, locationClues } from '@kukan/vocabulary'
 import { PipelineService } from './pipeline-service'
 
 const PAGE = 1_000
 
 /**
  * Queue a rebuild of every table whose profile was worked out under a state
- * other than `state`.
+ * other than `state`, or whose location may read otherwise under the current
+ * rules.
  *
  * A rebuild interprets the table again from the object it already holds
  * (ADR-044 §4): no route reads a profile's columns again from the preview
@@ -37,6 +44,7 @@ export async function requestVocabularyRefresh(
   const recorded = sql`${resourcePipeline.profile} ->> 'registry'`
   const stale =
     state === null ? sql`${recorded} IS NOT NULL` : sql`${recorded} IS DISTINCT FROM ${state}`
+  const locationStale = sql`${resourcePipeline.profile} -> 'location' ->> 'rules' IS DISTINCT FROM ${LOCATION_RULES_VERSION}`
   const pipeline = new PipelineService(db, queue)
   let enqueued = 0
   let failed = 0
@@ -45,7 +53,12 @@ export async function requestVocabularyRefresh(
     // As a bulk rebuild picks them (`enqueueAll`): live resources of live or
     // draft datasets, with an object to rebuild from — and a table profiled
     const rows = await db
-      .select({ id: resource.id })
+      .select({
+        id: resource.id,
+        stale: sql<boolean>`${stale}`,
+        hadPair: sql<boolean>`${resourcePipeline.profile} -> 'location' -> 'pair' IS NOT NULL`,
+        names: schemaColumnNames(resourcePipeline.metadata),
+      })
       .from(resource)
       .innerJoin(packageTable, eq(resource.packageId, packageTable.id))
       .innerJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
@@ -56,14 +69,17 @@ export async function requestVocabularyRefresh(
           inArray(packageTable.state, ['active', 'draft']),
           isNotNull(resource.storageKey),
           sql`jsonb_array_length(${resourcePipeline.profile} -> 'columns') > 0`,
-          stale
+          or(stale, locationStale)
         )
       )
       .orderBy(asc(resource.id))
       .limit(PAGE)
-    if (rows.length > 0) {
+    // Names judged here rather than spelt again in SQL: the clues are the
+    // vocabulary's own rules
+    const due = rows.filter((r) => r.stale || r.hadPair || locationClues(r.names).length > 0)
+    if (due.length > 0) {
       const page = await pipeline.enqueueMany(
-        rows.map(({ id }) => ({ id, rebuildOnly: true })),
+        due.map(({ id }) => ({ id, rebuildOnly: true })),
         // Nobody waits on any one of them (ADR-058 §6)
         { priority: 'low' }
       )

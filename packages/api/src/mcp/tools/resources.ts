@@ -112,7 +112,8 @@ function roleText(profile: ColumnProfile | undefined): string {
       ? ` (not numbers: ${examples.map((v) => JSON.stringify(v)).join(', ')})`
       : '') +
     (vocabulary
-      ? `; ${vocabulary.concept}: ${vocabulary.scheme} (${vocabulary.representation})`
+      ? `; ${vocabulary.concept}: ${vocabulary.scheme} (${vocabulary.representation}` +
+        `${vocabulary.axis ? `, ${vocabulary.axis}` : ''})`
       : '')
   )
 }

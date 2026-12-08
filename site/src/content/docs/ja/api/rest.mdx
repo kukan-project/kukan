@@ -58,7 +58,7 @@ PUT エンドポイントは全フィールド置換です。リクエストに�
 | `license_id[]`     | ライセンスで絞り込み                                                                                                              |
 | `area[]`           | 表の列が指す地域の都道府県で絞り込み（`13` でも `130001` でも可、`*` は全国の表）。列の語彙を有効にしたサイトだけ（試験的、後述） |
 | `area_place[]`     | 表の列が指す市区町村で絞り込み（例: `131016`。試験的）                                                                            |
-| `meaning[]`        | 表の列の意味で絞り込み（例: `admin-area:code`・`admin-area:name`。試験的）                                                        |
+| `meaning[]`        | 表の列の意味で絞り込み（例: `admin-area:code`・`admin-area:name`・`location:point`。試験的）                                      |
 | `lang`             | ファセットの地域の名前の言語（例: `en`。その言語の名前が無ければ日本語）                                                          |
 | `extras_<key>`     | データセットの extras で、キー `<key>` の値が一致するもの（後述）                                                                 |
 | `res_extras_<key>` | いずれかのリソースの extras で、キー `<key>` の値が一致するもの（後述）                                                           |
@@ -100,7 +100,7 @@ curl -G "https://your-kukan-site/api/v1/packages" \
 
 - `area` と `area_place` は、サイトの束の正規のコードにそろえてから照らします（`area=13` と `area=130001` は同じ）。どう読んだかは応答の `vocabularyFilters` に入ります
 - `include_facets=true` のとき、ファセットに `areas`（都道府県と全国）・`meanings` が入ります。`areaPlaces`（市区町村）は `area` を指定したときだけ、選んだ都道府県の下の区域で数えます
-- 束を有効にしていないサイトでは、これらのファセットは空です
+- 束を有効にしていないサイトでは、`areas`・`areaPlaces` は空です。`meanings` は位置（`location:point`）を束によらず数えます
 - 判定の規則やパラメータは今後変わることがあります
 
 ### 語の一致を緩める（match=relaxed）
