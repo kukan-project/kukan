@@ -5,13 +5,7 @@
  */
 
 import { NATIONWIDE, type FacetCounts, type FacetItem } from '@kukan/shared'
-import {
-  canonicalPlace,
-  placeName,
-  placeRoots,
-  registryFor,
-  type Registry,
-} from '@kukan/vocabulary'
+import { lookUpPlace, placeName, placeRoots, registryFor, type Registry } from '@kukan/vocabulary'
 import { VOCABULARY_PACKS_KEY, type SystemSettingService } from '../system-setting'
 
 /**
@@ -23,15 +17,43 @@ export async function siteRegistry(settings: SystemSettingService): Promise<Regi
 }
 
 /**
- * Area filter values as the index holds them: a pack's canonical code however
- * the request wrote it (`13` and `130001` are Tokyo), `*` as it is. A value no
- * pack knows is kept, so it matches nothing rather than nothing narrowing.
+ * How a request's area values were read. `codes` is each place by its
+ * canonical code however written (`13` and `130001` are Tokyo), or by a name it
+ * has alone (`東京都`, `東京都中央区`), `*` as it is: what the screen marks.
+ * `searched` adds the codes a place named went by before, which tables written
+ * then are indexed by (`浜松市`'s `222020`). A value no pack knows, or a name
+ * several places share, is kept, so it matches nothing rather than nothing
+ * narrowing.
  */
-export function canonicalAreas(registry: Registry, values?: string[]): string[] | undefined {
-  if (!values?.length) return undefined
-  return [
-    ...new Set(values.map((v) => (v === NATIONWIDE ? v : (canonicalPlace(registry, v) ?? v)))),
-  ]
+export interface AreaReading {
+  codes: string[]
+  searched: string[]
+  /** Values no pack knows, kept among the codes */
+  unknown: string[]
+  /** Names several places share, kept among the codes, with the places' codes */
+  ambiguous: { value: string; candidates: string[] }[]
+}
+
+export function readAreas(registry: Registry, values: string[]): AreaReading {
+  const reading: AreaReading = { codes: [], searched: [], unknown: [], ambiguous: [] }
+  for (const value of values) {
+    const place =
+      value === NATIONWIDE ? { code: value, codes: [value] } : lookUpPlace(registry, value)
+    if (place && 'code' in place) {
+      reading.codes.push(place.code)
+      reading.searched.push(...place.codes)
+      continue
+    }
+    reading.codes.push(value)
+    reading.searched.push(value)
+    if (place) reading.ambiguous.push({ value, candidates: place.candidates })
+    else reading.unknown.push(value)
+  }
+  return {
+    ...reading,
+    codes: [...new Set(reading.codes)],
+    searched: [...new Set(reading.searched)],
+  }
 }
 
 type VocabularyFacets = Pick<FacetCounts, 'areas' | 'areaPlaces' | 'meanings'>
@@ -53,13 +75,14 @@ export function nameVocabularyFacets(
     const roots = placeRoots(registry, code)
     return roots.find((r) => under.has(r)) ?? roots[0]
   }
-  const places: FacetItem[] = facets.areaPlaces
+  const merged = byPlace(registry, facets.areaPlaces)
+  const places: FacetItem[] = merged
     .filter((b) => placeRoots(registry, b.name).some((r) => under.has(r)))
     .map((b) => ({ ...b, title: name(b.name), parent: parentOf(b.name) }))
   const shown = new Set(places.map((p) => p.name))
   for (const code of asked.places ?? []) {
     if (shown.has(code)) continue
-    const count = facets.areaPlaces.find((b) => b.name === code)?.count ?? 0
+    const count = merged.find((b) => b.name === code)?.count ?? 0
     places.push({ name: code, title: name(code), count, parent: parentOf(code) })
   }
   const areas = withAsked(facets.areas, asked.areas).map((b) => ({
@@ -67,6 +90,22 @@ export function nameVocabularyFacets(
     title: b.name === NATIONWIDE ? null : name(b.name),
   }))
   return { areas, areaPlaces: places, meanings: withAsked(facets.meanings, asked.meanings) }
+}
+
+/**
+ * The places' buckets, one a place: a renumbered place's codes (`222020` and
+ * `221309`, 浜松市) are added under the code valid today, as both search it. A
+ * dataset holding both is counted twice, the index keeping no place to count by.
+ */
+function byPlace(registry: Registry, buckets: FacetItem[]): FacetItem[] {
+  const merged = new Map<string, FacetItem>()
+  for (const b of buckets) {
+    const place = lookUpPlace(registry, b.name)
+    const code = place && 'code' in place ? place.code : b.name
+    const seen = merged.get(code)
+    merged.set(code, { ...b, name: code, count: (seen?.count ?? 0) + b.count })
+  }
+  return [...merged.values()]
 }
 
 /** The buckets, and each value asked for that none holds, at 0: still there to take away. */

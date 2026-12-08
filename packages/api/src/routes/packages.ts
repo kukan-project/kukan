@@ -4,6 +4,7 @@
  */
 
 import { Hono, type Context } from 'hono'
+import { CONCEPTS } from '@kukan/vocabulary'
 import { zValidator, repeatedParam, offsetParam, limitParam } from '../middleware/validator'
 import { z } from 'zod'
 import { PackageService } from '../services/package-service'
@@ -42,11 +43,7 @@ import {
 } from '../services/search/search-index'
 import { markContentUnindexed } from '../services/search/content-index-record'
 import { hybridSearch } from '../services/search/hybrid-search'
-import {
-  canonicalAreas,
-  nameVocabularyFacets,
-  siteRegistry,
-} from '../services/search/vocabulary-facets'
+import { nameVocabularyFacets, readAreas, siteRegistry } from '../services/search/vocabulary-facets'
 import { enqueueResourceEmbedsIfDue } from '../services/search/resource-embedding'
 import { MetadataSuggestService } from '../services/suggest/metadata-suggest-service'
 import { suggestRateLimiter } from '../services/suggest/rate-limit'
@@ -109,7 +106,8 @@ packagesRouter.get(
       // What some resource's columns stand for (ADR-073 Step 1c; experimental)
       area: repeatedParam,
       area_place: repeatedParam,
-      meaning: repeatedParam,
+      // A concept (`admin-area`); the screen folds an older link's `admin-area:code`
+      meaning: repeatedParam.pipe(z.array(z.enum(CONCEPTS)).optional()),
       // The language to name places in, where a pack has their names in it
       lang: z
         .string()
@@ -220,8 +218,11 @@ packagesRouter.get(
     // The site's packs read the area filters (`13` is Tokyo's `130001`) and name their counts
     const asksVocabulary = include_facets || rest.area?.length || rest.area_place?.length
     const registry = asksVocabulary ? await siteRegistry(c.get('settings')) : undefined
-    const areas = registry && canonicalAreas(registry, rest.area)
-    const areaPlaces = registry && canonicalAreas(registry, rest.area_place)
+    const read = (values?: string[]) =>
+      registry && values?.length ? readAreas(registry, values) : undefined
+    const areaReading = read(rest.area)
+    const placeReading = read(rest.area_place)
+    const meanings = rest.meaning?.length ? rest.meaning : undefined
 
     // Build visibility + access filters for SearchAdapter
     const filters: SearchFilters = {
@@ -231,9 +232,9 @@ packagesRouter.get(
       formats: res_format,
       licenses: rest.license_id,
       groups: rest.groups,
-      ...(areas && { areas }),
-      ...(areaPlaces && { areaPlaces }),
-      ...(rest.meaning?.length && { meanings: rest.meaning }),
+      ...(areaReading && { areas: areaReading.searched }),
+      ...(placeReading && { areaPlaces: placeReading.searched }),
+      ...(meanings && { meanings }),
       ...extras,
       ...buildVisibilityFilters(user, userOrgIds),
       // my_org filter
@@ -319,17 +320,17 @@ packagesRouter.get(
       const facets = {
         ...enriched,
         ...nameVocabularyFacets(enriched, registry, {
-          areas,
-          places: areaPlaces,
-          meanings: rest.meaning,
+          areas: areaReading?.codes,
+          places: placeReading?.codes,
+          meanings,
           lang: rest.lang,
         }),
       }
       // The area filters as they were read (`13` is `130001`), so the screen
       // marks and undoes them by the codes its counts carry (experimental)
-      const vocabularyFilters = (areas || areaPlaces) && {
-        area: areas ?? [],
-        area_place: areaPlaces ?? [],
+      const vocabularyFilters = (areaReading || placeReading) && {
+        area: areaReading?.codes ?? [],
+        area_place: placeReading?.codes ?? [],
       }
       return c.json({ ...result, facets, semantic, minWords, vocabularyFilters })
     }

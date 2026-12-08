@@ -111,14 +111,19 @@ nowhere in that file**, so do not go looking for them there. The first five are 
 and the rest are counted. Each result also carries its organization, description (first
 200 characters), and formats (read from the database).
 
-| Parameter      | Type     | Required | Description                                                      |
-| -------------- | -------- | -------- | ---------------------------------------------------------------- |
-| `q`            | string   | Yes      | Search keywords or a natural-language query                      |
-| `organization` | string   | No       | Filter by organization name (slug)                               |
-| `tags`         | string[] | No       | Filter by tag names                                              |
-| `semantic`     | boolean  | No       | `false` limits results to keyword matches only (default: `true`) |
-| `offset`       | number   | No       | Number of results to skip (default: 0)                           |
-| `limit`        | number   | No       | Maximum results (default: 10, max: 50)                           |
+Results can also be narrowed by the places a table's columns name and by what its columns stand for (experimental; the same as REST's [filtering by column vocabulary](/en/api/rest/#filtering-by-column-vocabulary-experimental)). Places can be passed by name. Where a name stands for no one place (`中央区`), or a municipality is passed in `area`, the reply says so first and gives the places to pass instead, with their codes. The place filters work only when the site has column vocabulary turned on.
+
+| Parameter      | Type     | Required | Description                                                                         |
+| -------------- | -------- | -------- | ----------------------------------------------------------------------------------- |
+| `q`            | string   | Yes      | Search keywords or a natural-language query                                         |
+| `organization` | string   | No       | Filter by organization name (slug)                                                  |
+| `tags`         | string[] | No       | Filter by tag names                                                                 |
+| `semantic`     | boolean  | No       | `false` limits results to keyword matches only (default: `true`)                    |
+| `area`         | string[] | No       | Prefectures, by name (`東京都`) or code (`13`, `130001`); `*` for nationwide tables |
+| `area_place`   | string[] | No       | Municipalities, by name with the prefecture (`東京都中央区`) or code (`131024`)     |
+| `meaning`      | string[] | No       | What a column stands for: `admin-area` or `location`                                |
+| `offset`       | number   | No       | Number of results to skip (default: 0)                                              |
+| `limit`        | number   | No       | Maximum results (default: 10, max: 50)                                              |
 
 ### get_dataset
 
@@ -156,9 +161,12 @@ Get a resource's column schema (names, types, nullability, row count, and min/ma
 numeric columns). When the resource has a settled primary key it is reported on a
 `Primary key:` line. Each column carries its role (name, category, free text, identifier,
 number or date, number written as text), with the most frequent values of a name or category
-column and the values that do not read as numbers in a column of numbers written as text. Only
-tables — CSV/TSV, and JSON/GeoJSON whose records read as one — with a generated preview are
-queryable. When the
+column and the values that do not read as numbers in a column of numbers written as text. A table
+with a pair of latitude and longitude columns gets a `Location:` line naming the pair, its points
+and their extent, and a column KUKAN made while reading the file (the point column `geometry`, a
+GeoJSON's `geometry_lon` and `geometry_lat`) is marked as not in the file. Only tables — CSV/TSV,
+Excel sheets read as tables, and JSON/GeoJSON whose records read as one — with a generated preview
+are queryable. When the
 resource is queryable, the output names the query table `data` and includes an example query,
 so the agent can write SQL after inspecting the schema; when it is not (the preview is gone
 or does not reflect the current content), the columns are still listed for reference but the

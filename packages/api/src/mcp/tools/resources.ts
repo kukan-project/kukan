@@ -11,6 +11,7 @@ import type {
   OdataKeyFallback,
   OdataRefusal,
   ResourceColumn,
+  TableProfile,
 } from '@kukan/shared'
 import type { Database } from '@kukan/db'
 import type { AIAdapter } from '@kukan/ai-adapter'
@@ -118,6 +119,33 @@ function roleText(profile: ColumnProfile | undefined): string {
   )
 }
 
+/** A column KUKAN made while reading the file, which the file itself does not hold. */
+function addedText(col: ResourceColumn, location: TableProfile['location']): string {
+  if (col.fromLocation) {
+    const pair = location?.pair
+    return pair
+      ? ` [added: a point made from "${pair.lat}" and "${pair.lon}"; not in the file]`
+      : ' [added: a point made from a latitude and longitude pair; not in the file]'
+  }
+  if (col.fromShape) return " [added: a coordinate taken from the feature's point; not in the file]"
+  return ''
+}
+
+/** Where a table's points lie (ADR-073 §10), for a question of where its data is from. */
+function locationLines(location: TableProfile['location']): string[] {
+  if (!location?.pair) return []
+  const { lat, lon } = location.pair
+  const [west, south, east, north] = location.extent ?? []
+  return [
+    `Location: "${lat}" and "${lon}" are a latitude and longitude pair (decimal degrees)` +
+      (location.points !== undefined ? `, a point in ${location.points} rows` : '') +
+      (west !== undefined
+        ? `, within longitude ${west}..${east} and latitude ${south}..${north}`
+        : '') +
+      '.',
+  ]
+}
+
 /** The most frequent values of a name or category column, and how many it has in all. */
 function valuesLine(col: ResourceColumn, profile: ColumnProfile | undefined): string[] {
   if (!profile?.values?.length) return []
@@ -182,7 +210,7 @@ export function registerResourceTools(server: McpServer, ctx: ResourceToolsConte
     'get_resource_schema',
     {
       description:
-        'Get the column schema (field names, inferred types and roles) of a tabular resource (CSV/TSV, or JSON/GeoJSON records) so you can write a SQL query against its data. Each column has a role — measure, numeric-text, identifier, free-text, name, category or empty — and name and category columns list their most frequent values, so you can match their spelling. Returns whether the resource is queryable, and whether its rows are also readable over OData; only tables within the size limit have one.',
+        'Get the column schema (field names, inferred types and roles) of a tabular resource (CSV/TSV, an Excel sheet read as a table, or JSON/GeoJSON records) so you can write a SQL query against its data. Each column has a role — measure, numeric-text, identifier, free-text, name, category or empty — and name and category columns list their most frequent values, so you can match their spelling. Returns whether the resource is queryable, and whether its rows are also readable over OData; only tables within the size limit have one.',
       inputSchema: {
         id: z.string().describe('Resource UUID'),
       },
@@ -202,7 +230,7 @@ export function registerResourceTools(server: McpServer, ctx: ResourceToolsConte
           content: [
             {
               type: 'text' as const,
-              text: `Resource ${id} is not queryable: no table schema is available (only resources interpreted as a table — CSV/TSV, or JSON/GeoJSON records, within the size limit — have one).`,
+              text: `Resource ${id} is not queryable: no table schema is available (only resources interpreted as a table — CSV/TSV, an Excel sheet read as a table, or JSON/GeoJSON records, within the size limit — have one).`,
             },
           ],
         }
@@ -234,11 +262,12 @@ export function registerResourceTools(server: McpServer, ctx: ResourceToolsConte
         `Rows: ${schema.rowCount}`,
         ...(primaryKey ? [`Primary key: ${primaryKey.join(', ')}`] : []),
         ...odataLines(env, id, feed),
+        ...locationLines(profile?.location),
         `Columns (${schema.columns.length}):`,
         ...schema.columns.flatMap((col, i) => {
           const range = col.stats ? `, range ${col.stats.min}..${col.stats.max}` : ''
           return [
-            `  - ${col.name}: ${col.type}${col.nullable ? ' (nullable)' : ''}${range}${roleText(profile?.columns[i])}`,
+            `  - ${col.name}: ${col.type}${col.nullable ? ' (nullable)' : ''}${range}${roleText(profile?.columns[i])}${addedText(col, profile?.location)}`,
             ...valuesLine(col, profile?.columns[i]),
           ]
         }),
@@ -257,6 +286,15 @@ export function registerResourceTools(server: McpServer, ctx: ResourceToolsConte
               'names that contain spaces or non-ASCII characters. Use aggregations or LIMIT —',
               'large result sets are truncated.',
               `Example: SELECT "${firstCol}", count(*) AS n FROM data GROUP BY "${firstCol}" ORDER BY n DESC LIMIT 20`,
+              ...(schema.columns.some((col) => col.type === 'geometry')
+                ? [
+                    'A geometry column comes back as GeoJSON. Only conversions such as ST_AsText exist:',
+                    'there is no ST_X, ST_Distance or ST_Contains.',
+                    ...(profile?.location?.pair || schema.columns.some((col) => col.fromShape)
+                      ? ['Narrow by place with the numbers of the latitude and longitude columns.']
+                      : []),
+                  ]
+                : []),
             ]
           : []),
       ].join('\n')

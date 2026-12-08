@@ -206,14 +206,14 @@ Where the automatic decision got a column wrong, choose its role again in the ta
 
 When the site has column vocabulary turned on ([System Admin Guide](/en/system-admin-guide/#column-vocabulary-experimental)), KUKAN works out what a table's columns stand for — "a 6-digit local government code for an administrative area", "the name of an administrative area" and the like — by checking their values against code lists.
 
-- A column settled this way shows its vocabulary in the field list on the public page, and dataset search can filter by area and by column meaning ([User Guide](/en/user-guide/#filtering))
+- A column settled this way shows its vocabulary in the field list on the public page, and dataset search can filter by area and by what tables contain ([User Guide](/en/user-guide/#filtering))
 - The table settings show how many values matched, which level of area they hit, and the date of the code list. A column left unsettled lists its candidates
 - This version has no way for a person to correct the result
 
 A **location** (latitude and longitude) is worked out on every site, whatever packs are turned on. Two columns whose names make a latitude and longitude pair (`緯度`/`経度`, `lat`/`lon` and the like) and whose values fall within the ranges of latitude and longitude are paired, and the preview gets a point column made from them.
 
 - In the field list on the public page and in the table settings, the concept ("Location", "Administrative area") is a badge, followed by the scheme and the way of writing (e.g. "Location" World geodetic system › decimal degrees › longitude)
-- The point column is not in the original file, so it is marked "Added". The preview gets a "Map" tab, and dataset search can filter by "Location coordinates". It is left out of version diffs and cannot be a primary key
+- The point column is not in the original file, so it is marked "Added". The preview gets a "Map" tab, and dataset search can filter by "Location". It is left out of version diffs and cannot be a primary key
 - The table settings show the share of values within range and the column each one is paired with. Where there are several pairs, the values are text, they are written in degrees, minutes and seconds, or the datum is not the world geodetic system, no point is made, and the reason is shown
 
 ### Settling column types

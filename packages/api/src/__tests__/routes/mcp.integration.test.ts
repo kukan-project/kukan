@@ -9,7 +9,7 @@ import {
 import { artifactOf } from '../test-helpers/document-text'
 import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../test-helpers/test-db'
 import { PASSAGE_MARK, PostgresSearchAdapter, type SearchAdapter } from '@kukan/search-adapter'
-import { resource, resourceVersion } from '@kukan/db'
+import { resource, resourcePipeline, resourceVersion, systemSetting } from '@kukan/db'
 import { Readable } from 'node:stream'
 import { SEARCH_RESULT_WINDOW, type DocumentTextBlock } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
@@ -207,6 +207,54 @@ describe('MCP Server', () => {
       const text = result.result.content[0].text as string
       expect(text).toContain('Shown Survey')
       expect(text).not.toContain('Hidden Survey')
+    })
+
+    it('narrows by the area and the meaning tables’ columns hold, reading places by name (ADR-073)', async () => {
+      await db.insert(systemSetting).values({ key: 'vocabulary-packs', value: ['JP'] })
+      // A new app: the settings cache of one made earlier may not hold the pack
+      const app = mcpApp()
+      const table = async (name: string, search: Record<string, string[]>) => {
+        const pkg = await createPackage(app, { name, title: `${name} survey` })
+        const res = await createResource(app, pkg.id, { name: 't.csv', format: 'CSV' })
+        await db
+          .insert(resourcePipeline)
+          .values({ resourceId: res.id, profile: { columns: [], search } })
+      }
+      await table('vocab-tokyo', {
+        vocab_meanings: ['admin-area:name', 'location:point'],
+        area_roots: ['130001'],
+        area_places: ['131024'],
+      })
+      await table('vocab-osaka', { vocab_meanings: ['admin-area:code'], area_roots: ['270008'] })
+
+      const names = (text: string) => [...text.matchAll(/Name: (\S+)/g)].map((m) => m[1]).sort()
+      const call = async (args: Record<string, unknown>) =>
+        (await mcpToolCall(app, 'search_datasets', { q: 'survey', ...args })).result.content[0]
+          .text as string
+
+      expect(names(await call({ area: ['東京都'] }))).toEqual(['vocab-tokyo'])
+      expect(names(await call({ area_place: ['東京都中央区'] }))).toEqual(['vocab-tokyo'])
+      expect(names(await call({ meaning: ['location'] }))).toEqual(['vocab-tokyo'])
+      // A concept alone holds codes and names alike
+      expect(names(await call({ meaning: ['admin-area'] }))).toEqual(['vocab-osaka', 'vocab-tokyo'])
+
+      // A name several places share is said, with the places to pass instead
+      const shared = await call({ area_place: ['中央区'] })
+      expect(shared).toContain('"中央区" names several places')
+      expect(shared).toContain('東京都 中央区 (131024)')
+      // So is a municipality passed as a top-level area
+      expect(await call({ area_place: ['*'] })).toContain('"*" (the whole country) goes in area')
+      expect(await call({ area: ['北海道函館市'] })).toContain(
+        'area: 北海道 函館市 (012025) is not a top-level area; pass it in area_place.'
+      )
+    })
+
+    it('says the area filters match nothing on a site that reads no area codes', async () => {
+      const text = (await mcpToolCall(mcpApp(), 'search_datasets', { q: 'x', area: ['東京都'] }))
+        .result.content[0].text as string
+      expect(text).toContain('This site reads no area codes')
+      // Not a misspelling to retry: no place is known here at all
+      expect(text).not.toContain('no place is known as')
     })
 
     it('should return empty results for no match', async () => {
@@ -693,6 +741,49 @@ describe('MCP Server', () => {
       expect(text).toContain('values: "青森市", "弘前市", … and 38 more')
       expect(text).toContain('定員: string — numeric-text (not numbers: "-", "1,000")')
       expect(text).toContain('TRY_CAST')
+    })
+
+    it('marks the columns KUKAN made, and says where a table’s points lie (ADR-073 §10)', async () => {
+      const app = mcpApp()
+      const pkg = await createPackage(app, { name: 'ds-location', title: 'Shelters' })
+      const resource = await createResource(app, pkg.id, {
+        name: 'shelters.csv',
+        format: 'CSV',
+        url: 'http://example.com/shelters.csv',
+      })
+      await storeSchema(resource.id, {
+        rowCount: 2,
+        columns: [
+          { name: '緯度', type: 'float', nullable: false, nullCount: 0 },
+          { name: '経度', type: 'float', nullable: false, nullCount: 0 },
+          { name: 'geometry', type: 'geometry', nullable: true, nullCount: 0, fromLocation: true },
+        ],
+      })
+      // One entry per column, or the profile is not read against the schema
+      const measure = { role: 'measure', roleBasis: { rule: 'number-shape', share: 1 } }
+      const profile = {
+        columns: [measure, measure, measure],
+        location: {
+          rules: '1',
+          pair: { lat: '緯度', lon: '経度', geometry: 'geometry' },
+          points: 2,
+          extent: [139.7, 35.6, 139.8, 35.7],
+        },
+      }
+      await db.execute(sql`
+        UPDATE resource_pipeline SET profile = ${JSON.stringify(profile)}::jsonb
+        WHERE resource_id = ${resource.id}
+      `)
+
+      const text = (await mcpToolCall(app, 'get_resource_schema', { id: resource.id })).result
+        .content[0].text as string
+      expect(text).toContain(
+        'Location: "緯度" and "経度" are a latitude and longitude pair (decimal degrees), a point in 2 rows, within longitude 139.7..139.8 and latitude 35.6..35.7.'
+      )
+      expect(text).toContain(
+        'geometry: geometry (nullable) — measure [added: a point made from "緯度" and "経度"; not in the file]'
+      )
+      expect(text).toContain('there is no ST_X, ST_Distance or ST_Contains')
     })
 
     it('hands over the feed URL and says what identifies its rows', async () => {

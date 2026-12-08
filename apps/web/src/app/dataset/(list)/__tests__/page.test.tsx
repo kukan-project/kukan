@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { redirect } from 'next/navigation'
 import { serverFetch } from '@/lib/server-api'
 import DatasetsPage from '../page'
 
@@ -197,5 +198,15 @@ describe('DatasetsPage', () => {
 
     const card = screen.getByText('Population Data').closest('article')
     expect(card).toBeInTheDocument()
+  })
+
+  it('takes a meaning an older link chose with its kind to its concept', async () => {
+    await expect(
+      DatasetsPage({
+        searchParams: Promise.resolve({ tags: 'env', meaning: ['admin-area:code', 'admin-area'] }),
+      })
+    ).rejects.toThrow('NEXT_REDIRECT')
+    expect(redirect).toHaveBeenCalledWith('/dataset?tags=env&meaning=admin-area')
+    expect(serverFetch).not.toHaveBeenCalled()
   })
 })

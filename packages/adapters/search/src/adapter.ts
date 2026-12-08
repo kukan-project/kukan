@@ -227,7 +227,8 @@ export interface SearchFilters {
   /**
    * What some resource's columns stand for (ADR-073 Step 1c; experimental),
    * each held by any of its values: top-level places by canonical code (`*`
-   * nationwide), the places below them, and `<concept>:<kind>` meanings
+   * nationwide), the places below them, and meanings by concept (`admin-area`),
+   * whichever kind its columns are written in
    */
   areas?: string[]
   areaPlaces?: string[]
@@ -316,7 +317,8 @@ export interface SearchFacets {
   formats: SearchFacetBucket[]
   licenses: SearchFacetBucket[]
   /** Datasets per value of the resources' vocabulary fields (ADR-073 Step 1c). `areaPlaces`
-   *  is counted only where `areas` is asked for, over the datasets that hold them */
+   *  is counted only where `areas` is asked for, over the datasets that hold them;
+   *  `meanings` per concept, a dataset once whichever kinds its columns are written in */
   areas: SearchFacetBucket[]
   areaPlaces: SearchFacetBucket[]
   meanings: SearchFacetBucket[]

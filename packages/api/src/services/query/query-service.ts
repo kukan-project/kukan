@@ -107,7 +107,7 @@ export class QueryService {
     const target = await new PipelineService(this.db).getQueryTarget(resourceId)
     if (!isQueryable(target)) {
       throw new ValidationError(
-        'Resource is not queryable: no table preview is available (only resources interpreted as a table — CSV/TSV, or JSON/GeoJSON records — can be queried)'
+        'Resource is not queryable: no table preview is available (only resources interpreted as a table — CSV/TSV, an Excel sheet read as a table, or JSON/GeoJSON records — can be queried)'
       )
     }
 

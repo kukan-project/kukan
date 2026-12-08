@@ -18,7 +18,7 @@ describe('DatasetFilters — vocabulary (ADR-073)', () => {
   it('shows neither filter where no table has a vocabulary', () => {
     render(<DatasetFilters baseParams={{}} facets={none} />)
     expect(screen.queryByText('Filter by area')).not.toBeInTheDocument()
-    expect(screen.queryByText('Filter by column meaning')).not.toBeInTheDocument()
+    expect(screen.queryByText('Filter by what tables contain')).not.toBeInTheDocument()
   })
 
   it('marks both filters experimental, and names nationwide and the meanings', () => {
@@ -31,14 +31,19 @@ describe('DatasetFilters — vocabulary (ADR-073)', () => {
             { name: '130001', title: '東京都', count: 2 },
             { name: '*', title: null, count: 1 },
           ],
-          meanings: [{ name: 'admin-area:code', count: 2 }],
+          meanings: [
+            { name: 'admin-area', count: 2 },
+            { name: 'location', count: 1 },
+          ],
         }}
       />
     )
     expect(screen.getAllByRole('button', { name: 'Experimental' })).toHaveLength(2)
     expect(screen.getByText('東京都')).toBeInTheDocument()
     expect(screen.getByText('Nationwide')).toBeInTheDocument()
-    expect(screen.getByText('Administrative area code')).toBeInTheDocument()
+    // One choice per concept, however its columns are written
+    expect(screen.getByText('Administrative area')).toBeInTheDocument()
+    expect(screen.getByText('Location')).toBeInTheDocument()
   })
 
   it('opens what "experimental" means on a tap, without folding the section', () => {
@@ -64,7 +69,7 @@ describe('DatasetFilters — vocabulary (ADR-073)', () => {
       <DatasetFilters baseParams={{ area: '130001', meaning: 'admin-area:code' }} facets={none} />
     )
     expect(screen.getByText('Filter by area')).toBeInTheDocument()
-    expect(screen.getByText('Filter by column meaning')).toBeInTheDocument()
+    expect(screen.getByText('Filter by what tables contain')).toBeInTheDocument()
   })
 
   it('takes the places chosen under an area away with it', () => {

@@ -16,6 +16,7 @@ import { defaultProvider } from '@aws-sdk/credential-provider-node'
 import {
   createLogger,
   DEFAULT_OPENSEARCH_INDEX_PREFIX,
+  expandMeanings,
   ServiceUnavailableError,
   type Logger,
 } from '@kukan/shared'
@@ -291,12 +292,14 @@ function parseFormatBuckets(agg: unknown): SearchFacetBucket[] {
  * datasets, as formats are counted; over the resources `only` holds for, where given.
  */
 function childFacet(
-  field: string,
+  field: string | { script: string },
   size: number,
   only?: Types.Common_QueryDsl.QueryContainer
 ): Types.Common_Aggregations.AggregationContainer {
+  const source =
+    typeof field === 'string' ? { field } : { script: { source: field.script, lang: 'painless' } }
   const byValue: Types.Common_Aggregations.AggregationContainer = {
-    terms: { field, size, order: [{ datasets: 'desc' }, { _key: 'asc' }] },
+    terms: { ...source, size, order: [{ datasets: 'desc' }, { _key: 'asc' }] },
     aggs: { datasets: { parent: { type: 'resource' } } },
   }
   return {
@@ -304,6 +307,16 @@ function childFacet(
     aggs: only ? { only: { filter: only, aggs: { byValue } } } : { byValue },
   }
 }
+
+/**
+ * A resource's meanings by concept (`admin-area` of `admin-area:code`): the
+ * facet counts a dataset once whichever kinds its columns are written in. An
+ * index whose mapping lacks the field yields none, as the field's own terms did.
+ */
+const MEANING_CONCEPTS =
+  "def out = new ArrayList(); if (!doc.containsKey('vocab_meanings')) return out; " +
+  "for (def v : doc['vocab_meanings']) " +
+  "{ int i = v.indexOf(':'); out.add(i < 0 ? v : v.substring(0, i)); } return out;"
 
 /**
  * The vocabulary counts (ADR-073 Step 1c). The places below, only from the
@@ -320,7 +333,7 @@ function vocabularyAggs(
       : undefined
   return {
     areas: childFacet('area_roots', 100),
-    meanings: childFacet('vocab_meanings', 50),
+    meanings: childFacet({ script: MEANING_CONCEPTS }, 50),
     ...(only && { areaPlaces: childFacet('area_places', 3000, only) }),
   }
 }
@@ -1350,7 +1363,7 @@ export class OpenSearchAdapter implements SearchAdapter {
     for (const [field, values] of [
       ['area_roots', filters?.areas],
       ['area_places', filters?.areaPlaces],
-      ['vocab_meanings', filters?.meanings],
+      ['vocab_meanings', expandMeanings(filters?.meanings)],
     ] as const) {
       if (values?.length) {
         clauses.push({ has_child: { type: 'resource', query: { terms: { [field]: values } } } })

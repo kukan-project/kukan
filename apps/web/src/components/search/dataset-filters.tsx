@@ -146,12 +146,8 @@ export function DatasetFilters({ baseParams, facets }: DatasetFiltersProps) {
   const currentMeanings = toArray(baseParams.meaning)
   const tv = useTranslations('resource.vocabulary')
   const meaningLabel = (name: string) => {
-    const [concept, kind] = name.split(':')
-    const conceptKey = `concepts.${concept}`
-    return t('meaningLabel', {
-      concept: tv.has(conceptKey) ? tv(conceptKey) : concept,
-      kind: t.has(`meaningKinds.${kind}`) ? t(`meaningKinds.${kind}`) : kind,
-    })
+    const conceptKey = `concepts.${name}`
+    return tv.has(conceptKey) ? tv(conceptKey) : name
   }
   const placeList = (places: FacetItem[]) =>
     places.length > 0 && (

@@ -134,30 +134,46 @@ areas themselves. The index needs them.
 
 ### 5.1 Filter parameters
 
-| Parameter    | Example                   | Meaning                                                  |
-| ------------ | ------------------------- | -------------------------------------------------------- |
-| `area`       | `area=13`, `area=*`       | Filter by top-level area (prefecture); `*` is nationwide |
-| `area_place` | `area_place=131016`       | Filter by matched area (municipality)                    |
-| `meaning`    | `meaning=admin-area:code` | Filter by column meaning                                 |
+| Parameter    | Example              | Meaning                                                  |
+| ------------ | -------------------- | -------------------------------------------------------- |
+| `area`       | `area=13`, `area=*`  | Filter by top-level area (prefecture); `*` is nationwide |
+| `area_place` | `area_place=131016`  | Filter by matched area (municipality)                    |
+| `meaning`    | `meaning=admin-area` | Filter by column meaning (a concept)                     |
 
 - Each may repeat. Values of one parameter combine with **OR** (unlike the format filter, since
   "Tokyo or Kanagawa" is the natural choice for areas); different parameters combine with **AND**
 - `area` accepts a prefecture code in 2 or 6 digits (`13`, `130001`), normalised to the pack's
   canonical code (`130001`) before it is matched against the index's `area_roots` (the same form,
   §3). `area_place` likewise
+- Areas are taken by name too (`東京都`, `東京都中央区`). Only a name the pack's name index takes to
+  one place becomes its code. A renumbered place, by name or by code, is **OR** over every code it
+  went by, as the index keeps the code a table writes (`静岡県浜松市` and `221309` both take in the
+  pre-2007 `222020`); the screen gets the current code back, its count adds the older codes' (a dataset holding both is counted twice, the index keeping no place to count by), and narrowing again by it keeps the
+  older tables. A name several places share (`中央区`) is kept like an unknown code
+  (matching nothing)
+- `meaning` takes a concept (`admin-area`, `location`), widened to **OR** over every kind of it
+  (`<concept>:<kind>`) before matching the index. `012025` and 北海道函館市 are one concept written
+  two ways (ADR-073 decision 1), and the way it is written is not what a searcher chooses. There is
+  no way to narrow to one kind, and a value such as `admin-area:code` is refused with 400. The screen
+  folds the values links from the earlier screen carry to their concept before sending them. The
+  search widens it, so the index is
+  not rebuilt
 - Draft listings (`my_org` and other DB-search paths) refuse them, like the other filters
 
 ### 5.2 Counts (facets)
 
 - With `include_facets=true`, the response adds `areas` (per top-level area, `*` included) and
   `meanings`
+- `meanings` is counted per concept: a dataset with columns of codes and of names counts once.
+  OpenSearch takes the concept out of `vocab_meanings` in a script `terms` aggregation; the
+  PostgreSQL path groups by `split_part(…, ':', 1)`
 - The second level of "Area" (municipalities) is returned only when `area` is given
   (`area_places`, limited to areas under the chosen prefectures), so the ~1,900 nationwide
   entries are not returned every time
 - Areas chosen in `area_place` are always returned as buckets, with or without `area`, so a chosen
   municipality never vanishes from the screen while the results stay filtered by it (a second
   guard beside how §6 removes it)
-- The API labels the buckets ("Tokyo", "Chiyoda", "Administrative area code"). Area names come
+- The API labels the buckets ("Tokyo", "Chiyoda"); the screen names the concepts ("Administrative area"). Area names come
   from the enabled packs' registry (`registryFor` in `@kukan/vocabulary`); a code no pack knows is
   returned as is
 - Places are named in the language of `lang` (`lang=en` and so on); where the pack has no name in it,
@@ -181,8 +197,8 @@ areas themselves. The index needs them.
 │      ☐ Chuo (9) …              │
 │                                │
 │ 🔗 Column meaning  Experimental│
-│  ☐ Administrative area code (52) │
-│  ☐ Administrative area name (88) │
+│  ☐ Administrative area (120)   │
+│  ☐ Location (31)               │
 │ 🏢 Organization …              │
 └────────────────────────────────┘
 ```

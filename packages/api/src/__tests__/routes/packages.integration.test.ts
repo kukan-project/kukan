@@ -141,7 +141,7 @@ describe('Packages API Routes', () => {
         area_roots: ['130001', '270008'],
         area_places: ['131016', '271004'],
       })
-      await table('vocab-osaka', { vocab_meanings: ['admin-area:code'], area_roots: ['270008'] })
+      await table('vocab-osaka', { vocab_meanings: ['admin-area:name'], area_roots: ['270008'] })
 
       // `13` is Tokyo however it is written
       const body = await (await app.request('/api/v1/packages?include_facets=true&area=13')).json()
@@ -154,9 +154,31 @@ describe('Packages API Routes', () => {
       expect(body.facets.areaPlaces).toEqual([
         { name: '131016', count: 1, title: '千代田区', parent: '130001' },
       ])
-      expect(body.facets.meanings).toEqual([{ name: 'admin-area:code', count: 1 }])
+      expect(body.facets.meanings).toEqual([{ name: 'admin-area', count: 1 }])
       // The filter as it was read, for the screen to mark and undo it by
       expect(body.vocabularyFilters).toEqual({ area: ['130001'], area_place: [] })
+
+      // A name a place has alone reads as its code
+      const byName = await (
+        await app.request(
+          `/api/v1/packages?include_facets=true&area=${encodeURIComponent('大阪府')}`
+        )
+      ).json()
+      expect(byName.items.map((i: { name: string }) => i.name).sort()).toEqual([
+        'vocab-osaka',
+        'vocab-tokyo-osaka',
+      ])
+      expect(byName.vocabularyFilters).toEqual({ area: ['270008'], area_place: [] })
+
+      // A concept alone holds codes and names alike, and its count takes a dataset once
+      const all = await (
+        await app.request('/api/v1/packages?include_facets=true&meaning=admin-area')
+      ).json()
+      expect(all.items).toHaveLength(2)
+      expect(all.facets.meanings).toEqual([{ name: 'admin-area', count: 2 }])
+      // A concept only: the screen folds an older link's kind
+      const older = await app.request('/api/v1/packages?meaning=admin-area:code')
+      expect(older.status).toBe(400)
 
       // Named in the language the screen asks for
       const en = await (
@@ -181,7 +203,7 @@ describe('Packages API Routes', () => {
       // A new app: the shared one's settings cache may still hold a pack an earlier test enabled
       const fresh = createTestApp(db, { search })
       const body = await (await fresh.request('/api/v1/packages?include_facets=true')).json()
-      expect(body.facets.meanings).toEqual([{ name: 'location:point', count: 1 }])
+      expect(body.facets.meanings).toEqual([{ name: 'location', count: 1 }])
     })
 
     it('refuses the vocabulary filters on the draft listing', async () => {

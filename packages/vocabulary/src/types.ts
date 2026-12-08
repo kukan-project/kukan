@@ -6,7 +6,8 @@
  */
 
 /** What a column means, whatever country it comes from. Few, and only grown by the product. */
-export type Concept = 'admin-area' | 'location'
+export const CONCEPTS = ['admin-area', 'location'] as const
+export type Concept = (typeof CONCEPTS)[number]
 
 /**
  * The generic levels of an administrative area (ADM1–3), which absorb what each

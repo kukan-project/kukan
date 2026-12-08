@@ -318,7 +318,7 @@ the measurement that was 28% of municipal tables and 2% of national ones.
   run of text, the levels could not be told apart. The datum needs telling apart once the old Japanese
   datum comes in. Only for what `publicVocabulary` returns (the axis passed as `axis`). The geometry column shows like ADR-066's `geometry` column
 - **"Column meaning" filter**: `vocabularySearchFields` adds location to `vocab_meanings` as
-  `location:point`. The label takes today's "{concept} {kind}" form, "Location coordinates", with the same experimental mark as
+  `location:point`. The label is the concept's name, "Location" ("Column meaning" is counted per concept, 1c spec §5.2), with the same experimental mark as
   today's filters
 - **Columns the reading made**: the point column (`fromLocation`) and ADR-066's point coordinates (`fromShape`)
   are not in the original file. The preview table's heading, the field list and the table settings give them the

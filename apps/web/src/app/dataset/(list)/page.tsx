@@ -1,8 +1,10 @@
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { serverFetch } from '@/lib/server-api'
 import { queryRobots } from '@/lib/page-metadata'
+import { meaningConcepts } from '@kukan/shared'
 import { toArray } from '@/lib/query'
 import { DatasetList, type DatasetData } from '@/components/search/dataset-list'
 
@@ -32,6 +34,18 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function DatasetsPage({ searchParams }: Props) {
   const params = await searchParams
   const q = params.q || ''
+
+  // An older link chose a meaning with its kind (`admin-area:code`), which the
+  // API refuses: take it to its concept once, so every reader of the URL sees one
+  const meanings = toArray(params.meaning)
+  if (meanings.some((m) => m.includes(':'))) {
+    const url = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (key !== 'meaning') for (const v of toArray(value)) url.append(key, v)
+    }
+    for (const m of meaningConcepts(meanings)) url.append('meaning', m)
+    redirect(`/dataset?${url}`)
+  }
 
   // SSR: fetch initial data only when no query (listing page, SEO-relevant)
   // With query: DatasetList fetches client-side (avoids OpenSearch blocking SSR)

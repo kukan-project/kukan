@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canonicalPlace, createRegistry, placeName, placeRoots } from '../registry'
+import { canonicalPlace, createRegistry, lookUpPlace, placeName, placeRoots } from '../registry'
 import { corroborate, inferColumn, judgeColumn, judgeNamesByCodes, matchValues } from '../infer'
 import { JP_PACK } from '../packs/jp'
 
@@ -491,5 +491,25 @@ describe('places by code', () => {
     // A prefecture is its own top
     expect(placeRoots(registry, '130001')).toEqual(['130001'])
     expect(placeRoots(registry, 'XX')).toEqual([])
+  })
+
+  it('looks a place up by code or by name, and gives the candidates a shared name has', () => {
+    expect(lookUpPlace(registry, '13')).toEqual({ code: '130001', codes: ['130001'] })
+    expect(lookUpPlace(registry, '東京都')).toEqual({ code: '130001', codes: ['130001'] })
+    expect(lookUpPlace(registry, '北海道函館市')).toEqual({ code: '012025', codes: ['012025'] })
+    expect(lookUpPlace(registry, '東京都中央区')).toEqual({ code: '131024', codes: ['131024'] })
+    // Under every code it went by: a table before 2007 is indexed by the old one
+    expect(lookUpPlace(registry, '静岡県浜松市')).toEqual({
+      code: '221309',
+      codes: expect.arrayContaining(['221309', '222020']),
+    })
+    // By code too, so a link that marks it by its code keeps the old one
+    expect(lookUpPlace(registry, '221309')).toEqual({
+      code: '221309',
+      codes: expect.arrayContaining(['221309', '222020']),
+    })
+    const shared = lookUpPlace(registry, '中央区')
+    expect(shared && 'candidates' in shared && shared.candidates).toContain('131024')
+    expect(lookUpPlace(registry, 'どこでもない')).toBeNull()
   })
 })

@@ -952,7 +952,8 @@ describe('OpenSearchAdapter', () => {
         filters: {
           areas: ['130001', '140007'],
           areaPlaces: ['131016'],
-          meanings: ['admin-area:code'],
+          // A concept alone stands for every kind it is indexed under
+          meanings: ['admin-area'],
         },
       })
 
@@ -966,7 +967,11 @@ describe('OpenSearchAdapter', () => {
           {
             has_child: {
               type: 'resource',
-              query: { terms: { vocab_meanings: ['admin-area:code'] } },
+              query: {
+                terms: {
+                  vocab_meanings: ['admin-area:code', 'admin-area:name', 'admin-area:point'],
+                },
+              },
             },
           },
         ])
@@ -980,7 +985,7 @@ describe('OpenSearchAdapter', () => {
           aggregations: {
             areas: { byValue: { buckets: [{ key: '130001', datasets: { doc_count: 4 } }] } },
             meanings: {
-              byValue: { buckets: [{ key: 'admin-area:code', datasets: { doc_count: 2 } }] },
+              byValue: { buckets: [{ key: 'admin-area', datasets: { doc_count: 2 } }] },
             },
             areaPlaces: {
               only: { byValue: { buckets: [{ key: '131016', datasets: { doc_count: 1 } }] } },
@@ -998,10 +1003,13 @@ describe('OpenSearchAdapter', () => {
 
       const aggs = mockClient.search.mock.calls[0][0].body.aggs
       expect(aggs.areaPlaces.aggs.only.filter).toEqual({ terms: { area_roots: ['130001'] } })
+      // Meanings counted by concept, read from the field by a script
+      expect(aggs.meanings.aggs.byValue.terms.script.source).toContain("doc['vocab_meanings']")
+      expect(aggs.meanings.aggs.byValue.terms).not.toHaveProperty('field')
       expect(result.facets).toMatchObject({
         areas: [{ name: '130001', count: 4 }],
         areaPlaces: [{ name: '131016', count: 1 }],
-        meanings: [{ name: 'admin-area:code', count: 2 }],
+        meanings: [{ name: 'admin-area', count: 2 }],
       })
 
       await adapter.search({ q: '', facets: true, vocabularyFacets: true })

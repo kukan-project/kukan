@@ -208,8 +208,9 @@ describe('PostgresSearchAdapter', () => {
   describe('vocabulary filters and counts (ADR-073)', () => {
     async function seedAreas() {
       const tokyo = await insertPkg({ name: 'tokyo' })
+      // Codes and names in one table: one dataset for the concept's count
       await addTable(tokyo.id, {
-        vocab_meanings: ['admin-area:code'],
+        vocab_meanings: ['admin-area:code', 'admin-area:name'],
         area_roots: ['130001'],
         area_places: ['131016', '131024'],
       })
@@ -232,9 +233,15 @@ describe('PostgresSearchAdapter', () => {
       expect(await names({ areas: ['130001'] })).toEqual(['tokyo', 'tokyo-osaka'])
       expect(await names({ areas: ['270008', '*'] })).toEqual(['nationwide', 'tokyo-osaka'])
       expect(await names({ areaPlaces: ['271004'] })).toEqual(['tokyo-osaka'])
-      expect(await names({ meanings: ['admin-area:code'] })).toEqual(['nationwide', 'tokyo'])
+      // A concept holds every way of writing it
+      expect(await names({ meanings: ['admin-area'] })).toEqual([
+        'nationwide',
+        'tokyo',
+        'tokyo-osaka',
+      ])
       // Across conditions, both must hold
-      expect(await names({ areas: ['130001'], meanings: ['admin-area:code'] })).toEqual(['tokyo'])
+      expect(await names({ areas: ['*'], meanings: ['admin-area'] })).toEqual(['nationwide'])
+      expect(await names({ areas: ['130001'], meanings: ['location'] })).toEqual([])
     })
 
     it('counts datasets per value, the places below only under the areas asked for', async () => {
@@ -248,12 +255,8 @@ describe('PostgresSearchAdapter', () => {
           { name: '*', count: 1 },
         ])
       )
-      expect(plain.facets?.meanings).toEqual(
-        expect.arrayContaining([
-          { name: 'admin-area:code', count: 2 },
-          { name: 'admin-area:name', count: 1 },
-        ])
-      )
+      // Per concept, a dataset once whichever kinds its columns hold
+      expect(plain.facets?.meanings).toEqual([{ name: 'admin-area', count: 3 }])
       expect(plain.facets?.areaPlaces).toEqual([])
 
       const tokyo = await adapter.search({

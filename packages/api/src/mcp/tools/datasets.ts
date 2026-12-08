@@ -3,6 +3,7 @@
  */
 
 import {
+  NATIONWIDE,
   sectionLayout,
   SEARCH_QUERY_MAX_CHARS,
   SEARCH_RESULT_WINDOW,
@@ -19,6 +20,9 @@ import type { Logger } from '@kukan/shared'
 import { PackageService } from '../../services/package-service'
 import { hybridSearch } from '../../services/search/hybrid-search'
 import { resolveUserOrgIds, buildVisibilityFilters, type AuthUser } from '../../auth/permissions'
+import { CONCEPTS, placeName, placeRoots, registryFor, type Registry } from '@kukan/vocabulary'
+import { readAreas, siteRegistry } from '../../services/search/vocabulary-facets'
+import type { SystemSettingService } from '../../services/system-setting'
 
 interface DatasetToolsContext {
   db: Database
@@ -28,6 +32,76 @@ interface DatasetToolsContext {
   ai: MeteredAI
   logger: Logger
   user?: AuthUser
+  /** Runtime settings: the hybrid search's, and the vocabulary packs the area filters read (ADR-073) */
+  settings?: SystemSettingService
+}
+
+/** A place as a caller can tell it from others of its name, by its top-level place, and pass it back by code. */
+function placeLabel(registry: Registry, code: string): string {
+  const root = placeRoots(registry, code).find((r) => r !== code)
+  const names = [root && placeName(registry, root), placeName(registry, code)].filter(Boolean)
+  return `${names.join(' ')} (${code})`
+}
+
+/**
+ * The area filters as the index holds them, and what to tell the caller about
+ * the values that named no one place: kept among the codes, so they match
+ * nothing rather than nothing narrowing — the caller is told, and can retry.
+ */
+function areaFilters(
+  registry: Registry,
+  area: string[] | undefined,
+  areaPlace: string[] | undefined
+): { areas?: string[]; areaPlaces?: string[]; notes: string[] } {
+  const notes: string[] = []
+  if (registry.schemes.length === 0) {
+    // No place is known here, so no value is worth a note of its own
+    notes.push(
+      'This site reads no area codes (no vocabulary pack is enabled), so the area filters match nothing.'
+    )
+    return { areas: area, areaPlaces: areaPlace, notes }
+  }
+  const read = (values: string[] | undefined, param: string, topLevel: boolean) => {
+    if (!values?.length) return undefined
+    const reading = readAreas(registry, values)
+    for (const value of reading.unknown) {
+      notes.push(
+        `${param}: no place is known as "${value}".` +
+          (topLevel ? ' The whole country is "*".' : '')
+      )
+    }
+    for (const { value, candidates } of reading.ambiguous) {
+      notes.push(
+        `${param}: "${value}" names several places; pass one by code in area_place: ` +
+          candidates.map((c) => placeLabel(registry, c)).join(', ') +
+          '.'
+      )
+    }
+    for (const code of reading.codes) {
+      if (code === NATIONWIDE) {
+        if (!topLevel) notes.push('area_place: "*" (the whole country) goes in area.')
+        continue
+      }
+      const roots = placeRoots(registry, code)
+      if (roots.length === 0) continue
+      const isTop = roots.includes(code)
+      if (topLevel && !isTop) {
+        notes.push(
+          `area: ${placeLabel(registry, code)} is not a top-level area; pass it in area_place.`
+        )
+      } else if (!topLevel && isTop) {
+        notes.push(
+          `area_place: ${placeLabel(registry, code)} is a top-level area; pass it in area.`
+        )
+      }
+    }
+    return reading.searched
+  }
+  return {
+    areas: read(area, 'area', true),
+    areaPlaces: read(areaPlace, 'area_place', false),
+    notes,
+  }
 }
 
 /** How many matched files to name before the count speaks for the rest. */
@@ -88,7 +162,7 @@ export function registerDatasetTools(server: McpServer, ctx: DatasetToolsContext
     'search_datasets',
     {
       description:
-        'Search datasets in the data catalog by keyword. Returns matching datasets with title, description, organization, and available formats, and — where a dataset holds several files — which of them matched and on what account (its name, its contents, its AI-written description, or its meaning). Results may include semantically related datasets beyond exact keyword matches. ' +
+        'Search datasets in the data catalog by keyword, optionally narrowed to tables whose columns cover an area or stand for a kind of thing (experimental). Returns matching datasets with title, description, organization, and available formats, and — where a dataset holds several files — which of them matched and on what account (its name, its contents, its AI-written description, or its meaning). Results may include semantically related datasets beyond exact keyword matches. ' +
         "A dataset matches by keyword if it holds every word of q; where none does, those holding most of them are returned instead, each with the words it lacks. Give a few words in the catalog's language, those its title or description would use; if nothing fits, drop a word or try another. " +
         "To find the part of a document's text that answers a question, use search_passages.",
       inputSchema: {
@@ -105,15 +179,51 @@ export function registerDatasetTools(server: McpServer, ctx: DatasetToolsContext
           .boolean()
           .default(true)
           .describe('Set false for exact keyword matching only (no semantically related results)'),
+        area: z
+          .array(z.string().max(100))
+          .max(20)
+          .optional()
+          .describe(
+            'Top-level areas (prefectures in Japan) some table column of the dataset covers, any of them: ' +
+              'by name (東京都) or code (13 or 130001). "*" is a table covering the whole country. ' +
+              'Experimental; needs the site to read area codes'
+          ),
+        area_place: z
+          .array(z.string().max(100))
+          .max(20)
+          .optional()
+          .describe(
+            'Places below the top level (municipalities in Japan) a table column covers, any of them: ' +
+              'by name with its prefecture (東京都中央区, 北海道函館市) or by code (131024). Experimental'
+          ),
+        meaning: z
+          .array(z.enum(CONCEPTS))
+          .max(CONCEPTS.length)
+          .optional()
+          .describe(
+            'What some table column stands for, any of them: "admin-area" (administrative areas, as codes ' +
+              'or names) or "location" (a latitude and longitude pair). Experimental'
+          ),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ q, organization, tags, offset, limit, semantic }) => {
+    async ({ q, organization, tags, offset, limit, semantic, area, area_place, meaning }) => {
       if (offset + limit > SEARCH_RESULT_WINDOW) {
         throw new ValidationError(`offset + limit must be at most ${SEARCH_RESULT_WINDOW}`)
       }
-      const userOrgIds = await resolveUserOrgIds(db, user)
+      // The site's packs read the area values; with no settings to read, none is enabled
+      const [userOrgIds, registry] = await Promise.all([
+        resolveUserOrgIds(db, user),
+        area?.length || area_place?.length
+          ? ctx.settings
+            ? siteRegistry(ctx.settings)
+            : registryFor([])
+          : undefined,
+      ])
       const visibility = buildVisibilityFilters(user, userOrgIds)
+      const { areas, areaPlaces, notes } = registry
+        ? areaFilters(registry, area, area_place)
+        : { notes: [] }
 
       const result = await hybridSearch(ctx, {
         q,
@@ -124,6 +234,9 @@ export function registerDatasetTools(server: McpServer, ctx: DatasetToolsContext
         filters: {
           ...(organization && { organizations: [organization] }),
           ...(tags?.length && { tags }),
+          ...(areas && { areas }),
+          ...(areaPlaces && { areaPlaces }),
+          ...(meaning?.length && { meanings: meaning }),
           ...visibility,
         },
       })
@@ -141,8 +254,11 @@ export function registerDatasetTools(server: McpServer, ctx: DatasetToolsContext
         result.minWords !== undefined && items.length > 0
           ? `Nothing matched every word of "${q}" at once, so fewer were required: the keyword matches below hold at least ${result.minWords} of its ${queryTerms(q).length} words and name any they lack; matches by meaning may hold none.\n\n`
           : ''
+      // Said first: a filter that named no place explains an empty or narrow result
+      const filterNotes = notes.length > 0 ? notes.join('\n') + '\n\n' : ''
       const text =
-        items.length === 0
+        filterNotes +
+        (items.length === 0
           ? `No datasets found for "${q}".`
           : relaxed +
             items
@@ -163,7 +279,7 @@ export function registerDatasetTools(server: McpServer, ctx: DatasetToolsContext
                   .join('\n')
               })
               .join('\n\n') +
-            `\n\nTotal: ${result.total} datasets found (showing ${items.length})`
+            `\n\nTotal: ${result.total} datasets found (showing ${items.length})`)
 
       return { content: [{ type: 'text' as const, text }] }
     }

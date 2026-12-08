@@ -7,6 +7,7 @@ import type { z } from 'zod'
 import {
   columnVocabularySchema,
   isLocationVocabulary,
+  type ColumnVocabulary,
   type vocabularySearchSchema,
 } from './pipeline-types'
 
@@ -20,6 +21,37 @@ export const NATIONWIDE_ROOTS = 40
 
 /** The `area_roots` value of a nationwide table. */
 export const NATIONWIDE = '*'
+
+/**
+ * Every kind a meaning is indexed under, `<concept>:<kind>`: a concept asked for
+ * alone stands for each of them, so a search by concept needs no reindex.
+ */
+const MEANING_KINDS = Object.keys({
+  code: true,
+  name: true,
+  point: true,
+} satisfies Record<NonNullable<ColumnVocabulary['kind']>, true>)
+
+/** The concept of an indexed meaning (`admin-area` of `admin-area:code`, as an older link asked), or a concept as it is. */
+function meaningConcept(value: string): string {
+  const colon = value.indexOf(':')
+  return colon < 0 ? value : value.slice(0, colon)
+}
+
+/** The concepts meanings ask for, each once: an older link's `admin-area:code` asks for `admin-area`. */
+export function meaningConcepts(values: readonly string[]): string[] {
+  return [...new Set(values.map(meaningConcept))]
+}
+
+/**
+ * The meaning filter as the index holds it: each concept (`admin-area`) widened
+ * to its kinds — `012025` and `北海道函館市` are one concept written two ways
+ * (ADR-073 §1).
+ */
+export function expandMeanings(values?: readonly string[]): string[] | undefined {
+  if (!values?.length) return undefined
+  return values.flatMap((v) => MEANING_KINDS.map((k) => `${v}:${k}`))
+}
 
 export type VocabularySearchFields = z.infer<typeof vocabularySearchSchema>
 

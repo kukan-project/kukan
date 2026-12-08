@@ -25,7 +25,7 @@ import {
   type ExtrasCondition,
   type SearchFilters,
 } from './adapter'
-import { escapeLike } from '@kukan/shared'
+import { escapeLike, expandMeanings } from '@kukan/shared'
 import {
   type Database,
   packageTable,
@@ -200,7 +200,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
     for (const [field, values] of [
       ['area_roots', query.filters?.areas],
       ['area_places', query.filters?.areaPlaces],
-      ['vocab_meanings', query.filters?.meanings],
+      ['vocab_meanings', expandMeanings(query.filters?.meanings)],
     ] as const) {
       if (!values?.length) continue
       conditions.push(
@@ -501,11 +501,13 @@ export class PostgresSearchAdapter implements SearchAdapter {
         // below the top-level ones asked for, only where they are asked for
         vocabulary ? this.vocabularyFacet(where, 'area_roots') : [],
         vocabulary?.areas?.length
-          ? this.vocabularyFacet(where, 'area_places', 'area_roots', vocabulary.areas)
+          ? this.vocabularyFacet(where, 'area_places', { only: ['area_roots', vocabulary.areas] })
           : vocabulary?.places?.length
-            ? this.vocabularyFacet(where, 'area_places', 'area_places', vocabulary.places)
+            ? this.vocabularyFacet(where, 'area_places', {
+                only: ['area_places', vocabulary.places],
+              })
             : [],
-        vocabulary ? this.vocabularyFacet(where, 'vocab_meanings') : [],
+        vocabulary ? this.vocabularyFacet(where, 'vocab_meanings', { byConcept: true }) : [],
       ])
 
     const toBuckets = (rows: { name: string | null; count: number }[]): SearchFacetBucket[] =>
@@ -525,23 +527,24 @@ export class PostgresSearchAdapter implements SearchAdapter {
 
   /**
    * Datasets per value of one of the profile's vocabulary search fields, over
-   * the resources whose `onlyField` holds one of `only` where given.
+   * the resources whose `only[0]` holds one of `only[1]` where given. `byConcept`
+   * counts a meaning's concept, a dataset once whichever kinds it holds.
    */
   private async vocabularyFacet(
     where: SQL,
     field: VocabularyField,
-    onlyField?: VocabularyField,
-    only?: string[]
+    { only, byConcept = false }: { only?: [VocabularyField, string[]]; byConcept?: boolean } = {}
   ): Promise<{ name: string; count: number }[]> {
+    const value = byConcept ? sql`split_part(v.value, ':', 1)` : sql`v.value`
     const { rows } = await this.db.execute<{ name: string; count: number }>(sql`
-      SELECT v.value AS name, COUNT(DISTINCT ${packageTable.id})::int AS count
+      SELECT ${value} AS name, COUNT(DISTINCT ${packageTable.id})::int AS count
       FROM ${packageTable}
       JOIN ${resource} ON ${resource.packageId} = ${packageTable.id} AND ${resource.state} = 'active'
       JOIN ${resourcePipeline} ON ${resourcePipeline.resourceId} = ${resource.id}
       CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(${vocabularyField(field)}, '[]'::jsonb)) AS v(value)
       WHERE ${where}
-      ${onlyField && only ? sql`AND ${vocabularyField(onlyField)} ?| ${textArray(only)}` : sql``}
-      GROUP BY v.value
+      ${only ? sql`AND ${vocabularyField(only[0])} ?| ${textArray(only[1])}` : sql``}
+      GROUP BY ${value}
     `)
     return rows
   }

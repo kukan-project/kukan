@@ -50,6 +50,11 @@ export interface IndexedScheme {
   /** Folded code → the place it names, over every period it was used in. */
   byCode: Map<string, Hit>
   byName: Map<string, NameIndexEntry>
+  /**
+   * Code → its place where it was renumbered: the code valid today, and every
+   * code it went by (`221309` and `222020` are 浜松市).
+   */
+  placeOfCode: Map<string, { code: string; codes: string[] }>
   /** Folded values that stand for no area — totals, `全国` — left out of a name column's count. */
   notAreas: Set<string>
   /** The scheme's `notAreaPatterns`, as one expression matched whole; null where it has none. */
@@ -189,6 +194,12 @@ function indexScheme(pack: string, def: SchemeDefinition, today: IsoDate): Index
   }
   const byName = new Map<string, NameIndexEntry>()
   for (const [key, hits] of named) byName.set(key, resolve(hits, entries, today))
+  const placeOfCode = new Map<string, { code: string; codes: string[] }>()
+  for (const entry of byName.values()) {
+    if ('ambiguous' in entry || entry.codes.length < 2) continue
+    const place = { code: entry.hit.code, codes: entry.codes }
+    for (const code of entry.codes) placeOfCode.set(code, place)
+  }
 
   const ancestorsOf = new Map<string, string[][]>()
   for (const [code, list] of entries) {
@@ -219,6 +230,7 @@ function indexScheme(pack: string, def: SchemeDefinition, today: IsoDate): Index
     def,
     byCode,
     byName,
+    placeOfCode,
     codeReps: def.representations
       .filter((r): r is CodeRepresentation => r.kind === 'code')
       .map((rep) => ({ rep, whole: new RegExp(`^(?:${rep.pattern})$`) })),
@@ -379,6 +391,37 @@ export function canonicalPlace(registry: Registry, value: string): string | null
       const hit = key === null ? undefined : scheme.byCode.get(key)
       if (hit) return hit.code
     }
+  }
+  return null
+}
+
+/**
+ * What a request's place stands for: one place by the code valid today — and
+ * every code it went by, as tables are indexed by the code they write
+ * (`浜松市` is `221309` and, before 2007, `222020`) — or several places a name
+ * cannot tell between.
+ */
+export type PlaceLookup = { code: string; codes: string[] } | { candidates: string[] }
+
+/**
+ * The place a request names, by code however written (`13`, `130001`) or by
+ * name (`東京都`, `東京都中央区`): null where no pack knows it. A name several
+ * places share (`中央区`) gives their codes, for the caller to choose from.
+ */
+export function lookUpPlace(registry: Registry, value: string): PlaceLookup | null {
+  const code = canonicalPlace(registry, value)
+  if (code) {
+    for (const scheme of registry.schemes) {
+      const place = scheme.placeOfCode.get(code)
+      if (place) return place
+    }
+    return { code, codes: [code] }
+  }
+  for (const scheme of registry.schemes) {
+    const entry = scheme.byName.get(foldName(scheme.def, value))
+    if (!entry) continue
+    if ('ambiguous' in entry) return { candidates: [...new Set(codesOf(entry))] }
+    return { code: entry.hit.code, codes: entry.codes }
   }
   return null
 }

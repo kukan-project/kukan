@@ -151,7 +151,7 @@ describe('emitted SQL shape', () => {
         q: '',
         facets: true,
         vocabularyFacets: true,
-        filters: { areas: ['130001'], areaPlaces: ['131016'], meanings: ['admin-area:code'] },
+        filters: { areas: ['130001'], areaPlaces: ['131016'], meanings: ['admin-area'] },
       })
       expect(recorded()).toMatchSnapshot()
     })

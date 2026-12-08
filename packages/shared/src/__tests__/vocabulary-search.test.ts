@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { NATIONWIDE, NATIONWIDE_ROOTS, vocabularySearchFields } from '../vocabulary-search'
+import {
+  NATIONWIDE,
+  NATIONWIDE_ROOTS,
+  expandMeanings,
+  meaningConcepts,
+  vocabularySearchFields,
+} from '../vocabulary-search'
 
 const vocabulary = (extra: Record<string, unknown>) => ({
   concept: 'admin-area',
@@ -84,5 +90,29 @@ describe('vocabularySearchFields', () => {
       vocab_meanings: ['location:point'],
     })
     expect(vocabularySearchFields([half({ undecided: 'several-pairs' })])).toEqual({})
+  })
+})
+
+describe('expandMeanings', () => {
+  it('widens a concept alone to every kind it can be indexed under', () => {
+    expect(expandMeanings(['admin-area'])).toEqual([
+      'admin-area:code',
+      'admin-area:name',
+      'admin-area:point',
+    ])
+  })
+
+  it('leaves no filter where none was asked for', () => {
+    expect(expandMeanings(undefined)).toBeUndefined()
+    expect(expandMeanings([])).toBeUndefined()
+  })
+})
+
+describe('meaningConcepts', () => {
+  it('reads the concept of an indexed meaning, a concept as it is, each once', () => {
+    expect(meaningConcepts(['admin-area:name', 'location', 'admin-area'])).toEqual([
+      'admin-area',
+      'location',
+    ])
   })
 })
