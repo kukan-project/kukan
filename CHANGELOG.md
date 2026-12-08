@@ -6,6 +6,58 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.54.0] - 2026-12-08
+
+**Breaking Changes**
+
+- **The REST `meaning` filter takes only `admin-area` or `location` (experimental).** A value with its way of writing, such as `admin-area:code`, is now refused with 400; filter by the concept, which covers columns of codes and of names alike. `facets.meanings` in `GET /api/v1/packages` names concepts too (`admin-area` instead of `admin-area:code`). Links saved from the dataset search screen keep working: the page takes an older `meaning=admin-area:code` to `meaning=admin-area` (#1408).
+
+**Highlights**
+
+- **AI agents can search by place over MCP (experimental).** `search_datasets` takes `area` (prefectures), `area_place` (municipalities) and `meaning` (`admin-area` or `location`), so an agent can narrow to tables whose columns cover a place or hold latitude and longitude. Where a place name is unknown, shared by several places (`中央区`) or passed at the wrong level, the reply opens with a note and the codes to pass instead. `get_resource_schema` now tells an agent about a table's latitude and longitude pair, the columns KUKAN added, and what it can do with a geometry column (#1408).
+- **Places can be given by name.** The area filters in REST and MCP take names as well as codes: `東京都`, and a municipality with its prefecture, `東京都中央区` or `北海道函館市`. A place whose code changed is searched under every code it has had, so `静岡県浜松市` (or `221309`) also finds tables written before 2007 with `222020`, and the screen counts them as one place (#1408).
+- **The column meaning filter is simpler.** Codes and names of administrative areas are one thing written two ways, so the filter in dataset search now offers just "Administrative area" and "Location", and each dataset is counted once. It is renamed "Filter by what tables contain" (#1408).
+
+**Security**
+
+- Raised serde_json in the Ichitaro viewer to 1.0.157, which fixes published advisories (RUSTSEC-2026-0649, 0650 and 0659). KUKAN does not use it in the way the advisories describe: the viewer only writes JSON, never reads it (#1409).
+
+**Maintenance**
+
+- Documentation: the REST API and MCP references, and the user, data administrator and system administrator guides, describe place names, the concept filter and the new label.
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration, no reindex and no reprocessing are needed.** Searching by concept and counting per concept work on the existing index.
+- If you call the REST API with `meaning=admin-area:code` or `meaning=admin-area:name`, change it to `meaning=admin-area`, and read `facets.meanings` by concept.
+- During the deploy, a search page opened from the old version with a column meaning chosen may fail to load its results; reloading the page after the deploy fixes it.
+
+---
+
+**破壊的変更**
+
+- **REST の `meaning` の絞り込みは `admin-area` か `location` だけを受けるようになりました（試験的）。** `admin-area:code` のように書き方まで付けた値は 400 で断ります。概念で絞り込めば、コードの列も名前の列も当たります。`GET /api/v1/packages` の `facets.meanings` の名前も概念になります（`admin-area:code` ではなく `admin-area`）。データセットの検索画面で保存したリンクは引き続き使えます。古い `meaning=admin-area:code` は、ページが `meaning=admin-area` に置き換えます（#1408）。
+
+**ハイライト**
+
+- **AI エージェントが MCP で場所から探せるようになりました（試験的）。** `search_datasets` が `area`（都道府県）・`area_place`（市区町村）・`meaning`（`admin-area` か `location`）を受け、列がその場所を覆う表や、緯度・経度を持つ表に絞り込めます。地名が見つからないとき、同じ名前の区域が複数あるとき（`中央区`）、都道府県と市区町村を取り違えたときは、結果の先頭でそう知らせ、渡し直すコードを示します。`get_resource_schema` は、表の緯度・経度の組、KUKAN が足した列、図形の列でできることも伝えるようになりました（#1408）。
+- **地域を名前で指定できるようになりました。** REST と MCP の地域の絞り込みが、コードに加えて名前も受けます。`東京都` のほか、市区町村は都道府県を付けて `東京都中央区`・`北海道函館市` のように指定します。コードが変わった区域は、使ってきたすべてのコードで探します。`静岡県浜松市`（または `221309`）で、2007 年より前の `222020` で書かれた表も見つかり、画面でも 1 つの区域として数えます（#1408）。
+- **「列の意味」の絞り込みを簡単にしました。** 行政区域のコードと名前は同じものの別の書き方なので、データセットの検索の選択肢を「行政区域」と「位置」の 2 つにし、データセットを 1 件と数えるようにしました。見出しも「表に含まれる項目で絞り込み」に変えました（#1408）。
+
+**セキュリティ**
+
+- 一太郎のビューアの serde_json を 1.0.157 に上げ、公開された勧告（RUSTSEC-2026-0649・0650・0659）に対応しました。ビューアは JSON を書き出すだけで読み込まないため、KUKAN は勧告に当たる使い方をしていません（#1409）。
+
+**保守**
+
+- 文書：REST API・MCP のリファレンスと、利用者ガイド・データ管理者ガイド・システム管理者ガイドに、地名での指定・概念での絞り込み・新しい見出しを書きました。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションも、索引の作り直しも、再処理も不要です。** 概念での絞り込みと数え方は、今の索引のままで働きます。
+- REST API を `meaning=admin-area:code` や `meaning=admin-area:name` で呼んでいる場合は、`meaning=admin-area` に変え、`facets.meanings` を概念で読むようにしてください。
+- デプロイの途中、古い版で開いた検索画面で「列の意味」を選んでいると、結果を読み込めないことがあります。デプロイ後にページを読み込み直せば直ります。
+
 ## [0.53.0] - 2026-12-08
 
 **Highlights**
