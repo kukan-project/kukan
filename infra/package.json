@@ -18,10 +18,10 @@
     "constructs": "^10.8.1"
   },
   "devDependencies": {
-    "@aws-sdk/client-codepipeline": "^3.1176.0",
-    "@aws-sdk/client-secrets-manager": "^3.1176.0",
+    "@aws-sdk/client-codepipeline": "^3.1185.0",
+    "@aws-sdk/client-secrets-manager": "^3.1185.0",
     "@types/aws4": "^1.11.6",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "aws-cdk": "^2.1149.0",
     "aws4": "^1.13.2",

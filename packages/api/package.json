@@ -53,7 +53,7 @@
     "eval:suggest": "tsx scripts/eval-suggest.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-secrets-manager": "^3.1176.0",
+    "@aws-sdk/client-secrets-manager": "^3.1185.0",
     "@duckdb/node-api": "2.0.1-r.1",
     "@google-analytics/data": "^7.3.0",
     "@hono/node-server": "^2.1.11",
@@ -67,11 +67,11 @@
     "@kukan/storage-adapter": "workspace:*",
     "@kukan/vocabulary": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "busboy": "^1.6.0",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.21",
+    "hono": "^4.13.23",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
     "zod": "4.6.7"
@@ -79,12 +79,12 @@
   "devDependencies": {
     "@kukan/db-testing": "workspace:*",
     "@types/busboy": "^1.5.5",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "js-yaml": "^5.5.0",
     "pino-pretty": "^13.2.0",
     "tsx": "^4.23.15",
-    "undici": "^8.13.1"
+    "undici": "^8.14.1"
   }
 }

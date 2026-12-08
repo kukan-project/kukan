@@ -22,13 +22,13 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@aws-sdk/credential-provider-node": "^3.972.98",
+    "@aws-sdk/credential-provider-node": "^3.972.101",
     "@kukan/db": "workspace:*",
     "@kukan/shared": "workspace:*",
     "@opensearch-project/opensearch": "^3.6.0",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2"
+    "@types/node": "^24.19.4"
   }
 }

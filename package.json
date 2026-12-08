@@ -37,22 +37,22 @@
     "test:clean": "pnpm --filter @kukan/db-testing test:clean"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^24.19.2",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
-    "@vitejs/plugin-react": "^6.3.0",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
     "oxlint": "^1.96.0",
     "pg": "^8.23.1",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "prettier-plugin-astro": "^1.1.2",
     "semver": "^7.8.6",
     "tailwindcss": "^4.3.5",
     "turbo": "^2.11.13",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

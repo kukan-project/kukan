@@ -28,9 +28,9 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15"

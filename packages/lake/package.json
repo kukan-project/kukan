@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@duckdb/duckdb-wasm": "1.33.1-dev124.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "tsx": "^4.23.15"
   }
 }
