@@ -6,6 +6,72 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.53.0] - 2026-12-08
+
+**Highlights**
+
+- **Tables with latitude and longitude columns now show on a map (experimental).** When a CSV, Excel or JSON table has a pair of columns whose names say latitude and longitude (`緯度`/`経度`, `lat`/`lon`, `latitude`/`longitude` and others) and whose values fall in range, KUKAN reads the pair as a location and adds a point column, `geometry`, to the table preview. The table gets a "Map" tab beside "Table", the two columns show as a location in the column list, and dataset search can filter by "Location coordinates" under column meaning. The original columns stay as they are, and the row-level diff is not affected. This works on every site, with or without a vocabulary pack (#1400).
+- **System administrators can change another user's email address and reset their password.** The user dialog in the admin dashboard now edits the email address, and a key icon in the user list resets a password. A reset signs the user out everywhere and revokes their API tokens; both changes are recorded in the audit log, and neither can be done with an API token (#1398).
+
+**Improvements**
+
+- A column's vocabulary now shows its concept as a badge, apart from how it is written (for example "[Location] World geodetic system › decimal degrees › longitude").
+- Columns KUKAN made while reading a file, not found in the file itself (the new point column, and a GeoJSON's `geometry_lon` and `geometry_lat`), carry an "Added" badge in the table preview, the field list and the "Table settings" tab.
+- In the Japanese interface, the GeoJSON map tab is renamed 「地図表示」 to match 「テーブル表示」.
+- The "column meaning" filter in dataset search now shows on sites with no vocabulary pack (#1400).
+
+**Bug Fixes**
+
+- A user created with `pnpm db:create-user` with capital letters in their email address could not sign in. The script now stores the address in lower case (#1398).
+
+**Security**
+
+- Raised the indirect dependencies cross-spawn to 7.1.2 and ws to 8.23.1, which fix published advisories. KUKAN does not use either in the way the advisories describe (#1394).
+
+**Maintenance**
+
+- Dependencies updated, among them Next.js 16.5.0 and Better Auth 1.7.29. DuckDB-WASM moves to a newer build of the same DuckDB 2.0.1. Docker Compose uses a newer Ollama image.
+- Documentation: the website's user, data administrator and system administrator guides and the REST API reference describe locations, the map tab, the "Added" badge and the new user management. ADR-073 adds location as its second concept (#1399), and the jobs reference is reorganized around an overview (#1396).
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration and no manual reprocessing are needed.**
+- **The worker reads some tables again after the upgrade.** On its first start, it re-reads the tables whose column names make a latitude and longitude pair, to add their point column; no new version is made. In our measurements this was about 28% of municipal tables and 2% of national ones, so expect more worker load than usual for a while.
+- If a user created with `pnpm db:create-user` cannot sign in because their email address has capital letters, enter the address again in the admin dashboard's user dialog.
+
+---
+
+**ハイライト**
+
+- **緯度・経度の列を持つ表を地図で見られるようになりました（試験的）。** CSV・Excel・JSON の表に、列名が緯度・経度を示す 2 列（`緯度`/`経度`、`lat`/`lon`、`latitude`/`longitude` など）があり、値が範囲に収まるとき、KUKAN はその組を位置として読み、表のプレビューに点の列 `geometry` を足します。表には「テーブル表示」の隣に「地図表示」のタブができ、項目一覧ではその 2 列が位置として表示され、データセットの検索では「列の意味」の「位置 座標」で絞り込めます。元の列はそのまま残り、行の差分にも影響しません。語彙の束の有無によらず、すべてのサイトで働きます（#1400）。
+- **システム管理者が、ほかのユーザーのメールアドレスを変え、パスワードを再設定できるようになりました。** 管理画面のユーザー編集のダイアログでメールアドレスを変えられ、一覧の鍵のアイコンからパスワードを再設定できます。再設定するとそのユーザーはすべての場所からサインアウトされ、API トークンも無効になります。どちらも監査ログに残り、API トークンではできません（#1398）。
+
+**改善**
+
+- 列の語彙の表示で、概念をバッジにし、書き方と分けました（例「[位置] 世界測地系 › 10 進の度 › 経度」）。
+- ファイルに無く、KUKAN が読み込みのときに作った列（新しい点の列、GeoJSON の `geometry_lon`・`geometry_lat`）に、表のプレビュー・項目一覧・「表の設定」タブで「追加」のバッジを付けました。
+- GeoJSON の地図のタブの名前を「地図」から「地図表示」に変え、「テーブル表示」とそろえました。
+- データセットの検索の「列の意味」の絞り込みが、語彙の束が無いサイトでも出るようにしました（#1400）。
+
+**不具合の修正**
+
+- `pnpm db:create-user` で、大文字を含むメールアドレスで作ったユーザーがサインインできませんでした。アドレスを小文字にそろえて保存するようにしました（#1398）。
+
+**セキュリティ**
+
+- 間接依存の cross-spawn を 7.1.2 に、ws を 8.23.1 に上げ、公開された勧告に対応しました。KUKAN はどちらも勧告に当たる使い方をしていません（#1394）。
+
+**保守**
+
+- 依存を更新しました（Next.js 16.5.0、Better Auth 1.7.29 など）。DuckDB-WASM は同じ DuckDB 2.0.1 の新しいビルドにしました。Docker Compose の Ollama のイメージも新しくしました。
+- 文書：公式サイトの利用者ガイド・データ管理者ガイド・システム管理者ガイドと REST API に、位置・地図表示のタブ・「追加」のバッジ・新しいユーザー管理を書き足しました。ADR-073 に 2 つ目の概念として位置を足し（#1399）、ジョブの説明を全体像から読める構成に組み替えました（#1396）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションも、手での再処理も不要です。**
+- **更新後、worker が一部の表を読み直します。** 最初の起動で、列名が緯度・経度の組になる表を読み直して点の列を足します。版は増えません。手元の計測では自治体の表の約 28%、国の表の約 2% が対象だったので、しばらくは worker の負荷がいつもより高くなります。
+- `pnpm db:create-user` で作ったユーザーが、メールアドレスの大文字のためにサインインできないときは、管理画面のユーザー編集のダイアログでアドレスを入れ直してください。
+
 ## [0.52.0] - 2026-12-07
 
 **Highlights**

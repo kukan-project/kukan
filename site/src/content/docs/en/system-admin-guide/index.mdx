@@ -392,8 +392,18 @@ The worker deletes expired sessions every hour.
 
 ### User list & editing
 
-- Change user display name and role (user / sysadmin)
+- Change user display name, email address and role (user / sysadmin)
 - Cannot demote your own role (lockout prevention)
+- An email address is stored in lower case, and cannot be one another user already has. Changing it marks the address unverified again; the user stays signed in
+
+### Resetting a password
+
+The key icon in the list resets another user's password (other sysadmins included).
+
+- The new password is held to the [password strength policy](#password-strength-policy)
+- Resetting it revokes all of that user's sessions and API tokens
+- The user is not notified: tell them the new password some other way
+- Your own password you change yourself, with your current one
 
 ### Deleting users
 
@@ -414,7 +424,7 @@ instance can be bootstrapped.
 
 Even a sysadmin's API token cannot do the following (403). This keeps a leaked token from creating an account that outlives the token's revocation. Sign in to the dashboard to do them; the first sysadmin can also be created with `pnpm db:create-user`.
 
-- Create, change, delete, restore or purge users
+- Create, change, delete, restore or purge users, or reset their passwords
 - Data reset (deleting all data)
 - Turn user self-registration on or off
 - Issue, list or revoke API tokens
@@ -425,7 +435,7 @@ Listing users and their statistics, rebuilding the index, the other settings, jo
 
 Changes to who can do what are recorded in the audit log (the `audit_log` table), with who made them and whether they were signed in or used a token.
 
-- Creating a user (including with `pnpm db:create-user`), changing a role, deleting, restoring and purging a user
+- Creating a user (including with `pnpm db:create-user`), changing a role or an email address, resetting a password, deleting, restoring and purging a user
 - Adding, re-roling and removing members of an organization or category
 - Issuing and revoking API tokens
 - Data reset
@@ -937,7 +947,7 @@ Key environment variables are listed below. See `.env.example` for the full list
 
 ### Password strength policy
 
-Every route that sets a password — sign-up, a user changing their own, an administrator creating one, `pnpm db:create-user` — is held to the same two conditions:
+Every route that sets a password — sign-up, a user changing their own, an administrator creating one or resetting another's, `pnpm db:create-user` — is held to the same two conditions:
 
 - **at least 15 characters** (not configurable), and
 - **a zxcvbn score of at least `PASSWORD_MIN_SCORE`** (default `3`, "safely unguessable").
