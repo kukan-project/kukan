@@ -6,7 +6,19 @@ import { useEffect, useState, type RefObject } from 'react'
  * place in the document.
  */
 export function useShown(ref: RefObject<HTMLElement | null>): boolean {
+  return useSight(ref).shown
+}
+
+/**
+ * {@link useShown}, with whether the element has its size: `displayed` is true
+ * once a `hidden` ancestor gives it back, scrolled to or not.
+ */
+export function useSight(ref: RefObject<HTMLElement | null>): {
+  shown: boolean
+  displayed: boolean
+} {
   const [shown, setShown] = useState(false)
+  const [displayed, setDisplayed] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -14,7 +26,9 @@ export function useShown(ref: RefObject<HTMLElement | null>): boolean {
       if (entry?.isIntersecting) setShown(true)
     })
     const hidden = new ResizeObserver(([entry]) => {
-      if (!entry?.contentRect.width) setShown(false)
+      const sized = Boolean(entry?.contentRect.width)
+      setDisplayed(sized)
+      if (!sized) setShown(false)
     })
     scrolledTo.observe(el)
     hidden.observe(el)
@@ -23,5 +37,5 @@ export function useShown(ref: RefObject<HTMLElement | null>): boolean {
       hidden.disconnect()
     }
   }, [ref])
-  return shown
+  return { shown, displayed }
 }

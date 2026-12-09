@@ -618,7 +618,7 @@ without `eval`. The defence therefore rests not on a short import list but on th
   known are accepted, since they presuppose a full compromise of the WASM; what could leave is the
   one document that viewer is allowed to see
 
-### 3. The "Original" tab is ibisOffice by default, and only one runs at a time
+### 3. The "Original" tab is ibisOffice by default, and at most two run at a time
 
 The "Original" tab for XLSX, XLS, DOCX, DOC, PPTX and PPT becomes ibisOffice. The viewer that draws the
 original is chosen with the web environment variable `OFFICE_PREVIEW_VIEWER`.
@@ -714,11 +714,17 @@ release notes must say.
     nothing is recorded on the server
 - The WASM is loaded only when the "Original" tab comes into view (16 MB the first time, then from
   the parent's cache), and after the boot page has reported, so not for a frame the CSP blocked
-- **Only one ibisOffice runs at a time.** The dataset page keeps every resource preview and every
-  tab once opened (so as not to reload Office Online Viewer). ibisOffice uses hundreds of MB to
-  1 GB each, so it is the exception: moving to another resource or tab removes its iframe and
-  returns the memory, and coming back boots it again (the WASM is passed from the parent's cache and
-  assembled again in the iframe)
+- **ibisOffice runs only for the one in view and the one hidden last.** The dataset page keeps
+  every resource preview and every tab once opened (so as not to reload Office Online Viewer).
+  ibisOffice uses hundreds of MB to 1 GB each, so not all are kept. Moving to another resource or
+  tab leaves the iframe just left running while hidden, and coming back shows it as it was. Once
+  another is hidden, the one kept before has its iframe removed and its memory returned, and coming
+  back to it boots it again (the WASM is passed from the parent's cache and assembled again in the
+  iframe)
+  - The one just left is kept for going there and back. A heavy table takes a minute to read again
+    (about 60 seconds for a 3.4 MB XLSX of 66 sheets and 600,000 cells). Assembling the WASM takes 1
+    to 2 seconds, so only keeping the iframe with the document read makes coming back fast. The
+    added memory is one iframe's (about 0.6 GB for the XLSX above, at most 1 GiB)
 - The extracted-text tab stays. An original drawn on a canvas cannot be read aloud, so assistive
   technology reads this one
 
@@ -744,7 +750,7 @@ LibreOffice is not added to the worker image, and the implementation that assume
 - **web**: the isolated iframe's boot page (a static file, `sandbox` in its CSP, assembling the
   WASM with a memory ceiling written in), the parent fetching and handing over the document and the
   WASM, the checks before drawing (Web Worker), the crash marks, switching the "Original" tab,
-  running only one at a time (an exception to keeping opened previews), `frame-src` on
+  running at most two at a time (an exception to keeping opened previews), `frame-src` on
   every page (per request, by middleware), and "Powered by ibisOffice" with its link next to the viewer
 - **Environment variable**: `OFFICE_PREVIEW_VIEWER` (web, `ibis-office` or `office-online`,
   `ibis-office` by default), defined in `packages/shared/src/env.ts` and passed from Compose and

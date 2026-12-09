@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Card, CardContent } from '@kukan/ui'
 import { COMPOUND_FILE_SIGNATURE, hasSignature, ZIP_SIGNATURE } from '@kukan/shared'
-import { useShown } from '@/hooks/use-shown'
+import { useKeptWhileHidden } from '@/hooks/use-kept-while-hidden'
+import { useSight } from '@/hooks/use-shown'
 import { fetchOriginal, overOriginalLimit } from '@/lib/fetch-original'
 import { IBIS_OFFICE_BOOT, IBIS_OFFICE_HOME, IBIS_OFFICE_WASM } from '@/lib/ibis-office'
 import { openDocument } from '@/lib/original-draw-marks'
@@ -39,8 +40,9 @@ type Failure = 'too-large' | 'unreadable'
  *
  * It starts when scrolled to, so a dataset page opened for its description
  * costs nothing. Hidden — another resource selected, or the other tab — the
- * frame is removed and its memory returned, so one copy of ibisOffice runs at a
- * time. Shown again, it starts over, the WASM from the cache.
+ * frame keeps running until another is hidden, so going back to the one just
+ * left is instant, and at most two copies of ibisOffice run at a time. Dropped,
+ * its memory is returned; shown again, it starts over, the WASM from the cache.
  */
 export function IbisOfficePreview({
   resourceId,
@@ -57,15 +59,17 @@ export function IbisOfficePreview({
   const t = useTranslations('resource')
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
-  const shown = useShown(box)
+  const { shown, displayed } = useSight(box)
   const [failure, setFailure] = useState<Failure | null>(
     overOriginalLimit(size) ? 'too-large' : null
   )
   const [drawn, setDrawn] = useState(false)
   const [slow, setSlow] = useState(false)
+  const kept = useKeptWhileHidden(shown, displayed, !failure)
+  const running = shown || kept
 
   useEffect(() => {
-    if (!shown || failure) return
+    if (!running || failure) return
     setDrawn(false)
     setSlow(false)
     const abort = new AbortController()
@@ -138,7 +142,7 @@ export function IbisOfficePreview({
       closeDocument()
       removeEventListener('message', onMessage)
     }
-  }, [shown, failure, resourceId, doc, format])
+  }, [running, failure, resourceId, doc, format])
 
   if (failure) {
     return (
@@ -164,7 +168,7 @@ export function IbisOfficePreview({
             </div>
           </div>
         )}
-        {shown && (
+        {running && (
           // No allow-same-origin: the frame's origin is opaque. Nor
           // allow-popups, allow-forms or allow-top-navigation, each a way out
           <iframe

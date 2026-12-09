@@ -89,6 +89,15 @@ describe('IbisOfficePreview (ADR-065)', () => {
     expect(mockClientFetch).not.toHaveBeenCalled()
   })
 
+  it('keeps running while hidden after it was shown, for going back to it', async () => {
+    const { hide } = view()
+    mockClientFetch.mockResolvedValue(new Response(XLSX))
+    render(<IbisOfficePreview resourceId="r1" doc="r1:1" format="XLSX" />)
+    const frame = document.querySelector('iframe')
+    act(() => hide())
+    expect(document.querySelector('iframe')).toBe(frame)
+  })
+
   it('fetches nothing until the frame has booted', () => {
     renderWith(new Response(XLSX))
     expect(mockClientFetch).not.toHaveBeenCalled()
