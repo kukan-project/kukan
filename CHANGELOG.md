@@ -6,6 +6,36 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.55.0] - 2026-12-09
+
+**Highlights**
+
+- **Going back to an Office preview is instant.** On a dataset page, the Office preview you just left keeps running in the background, so switching to another resource or to the extracted-text tab and back shows the document where you left it instead of reading it again (a large workbook can take a minute to read). Only the preview left last is kept, so at most two copies of the viewer run at a time, which adds up to about 0.6 GB of browser memory while one is kept (#1414).
+
+**Bug Fixes**
+
+- **The Office preview keeps saying it is loading until the document is drawn.** For a large workbook, the loading message used to disappear after the empty window was drawn and the preview stayed blank, looking broken, while the viewer read the file. The message now stays until the document is drawn, and after 5 seconds it adds that a large file can take a while (#1413).
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration, no reindex and no reprocessing are needed.**
+- During the deploy, an Office preview opened from a page of the old version may say the original could not be shown, for a document that takes more than 30 seconds to read; reloading the page after the deploy fixes it.
+
+---
+
+**ハイライト**
+
+- **Office のプレビューに戻ると、すぐ表示されるようになりました。** データセットのページで、直前に見ていた Office のプレビューを裏で動かしたままにします。ほかのリソースや抽出テキストのタブに移って戻ってきても、文書を読み直さず、離れたときのまま表示します（大きなブックでは、読み直しに 1 分ほどかかっていました）。残すのは直前に離れた 1 つだけなので、同時に動く表示は 2 つまでです。残している間、ブラウザのメモリを 0.6 GB ほど多く使います（#1414）。
+
+**不具合の修正**
+
+- **Office のプレビューで、文書が表示されるまで「読み込み中」を出し続けるようにしました。** 大きなブックでは、空の画面が出た時点で「読み込み中」が消え、ファイルを読んでいる間プレビューが真っ白のままになり、壊れているように見えていました。今は文書が表示されるまで「読み込み中」を出し、5 秒たつと、大きなファイルは時間がかかることも添えます（#1413）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションも、索引の作り直しも、再処理も不要です。**
+- デプロイ中に古い版のページで Office のプレビューを開くと、読むのに 30 秒以上かかる文書で「原本はブラウザで表示できませんでした」と出ることがあります。デプロイ後にページを読み直せば直ります。
+
 ## [0.54.0] - 2026-12-08
 
 **Breaking Changes**
