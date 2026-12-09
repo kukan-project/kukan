@@ -238,6 +238,24 @@ describe('IbisOfficePreview (ADR-065)', () => {
       expect(screen.getByText(/could not be shown in the browser/)).toBeInTheDocument()
     })
 
+    it('is waited on once running, loading until the document is drawn', async () => {
+      place(0)
+      const { postMessage } = renderWith(new Response(XLSX))
+      fromFrame('boot')
+      await waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1))
+
+      vi.useFakeTimers()
+      fromFrame('running')
+      expect(screen.queryByText(/may take a while/)).toBeNull()
+      act(() => vi.advanceTimersByTime(THIRTY_SECONDS * 3))
+      expect(screen.queryByText(/could not be shown in the browser/)).toBeNull()
+      expect(screen.getByText(/Loading preview/)).toBeInTheDocument()
+      expect(screen.getByText(/may take a while/)).toBeInTheDocument()
+
+      fromFrame('ready')
+      expect(screen.queryByText(/Loading preview/)).toBeNull()
+    })
+
     it('counts only the time in sight, whenever it left and came back', () => {
       vi.useFakeTimers()
       const rect = place(0)

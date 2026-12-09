@@ -18,9 +18,12 @@ import type { PackageCheckRequest, PackageVerdict } from './office-package-check
  */
 const IBIS_OFFICE_UNPACKED_LIMIT = 128 * 1024 * 1024
 
-/** How long the frame has in sight to boot, and then to draw the document it is given */
+/** How long the frame has in sight to boot, and then to start on the document it is given */
 const FRAME_TIMEOUT_MS = 30_000
 const FRAME_CHECK_MS = 1_000
+
+/** How long the document may take to read before the loading says it can take a while */
+const SLOW_AFTER_MS = 5_000
 
 /** How long a package has to unpack, before the worker doing it is ended */
 const PACKAGE_CHECK_TIMEOUT_MS = 10_000
@@ -59,13 +62,16 @@ export function IbisOfficePreview({
     overOriginalLimit(size) ? 'too-large' : null
   )
   const [drawn, setDrawn] = useState(false)
+  const [slow, setSlow] = useState(false)
 
   useEffect(() => {
     if (!shown || failure) return
     setDrawn(false)
+    setSlow(false)
     const abort = new AbortController()
     let posted = false
     let timer: ReturnType<typeof setInterval> | undefined
+    let slowTimer: ReturnType<typeof setTimeout> | undefined
     let closeDocument = () => {}
     const fail = (why: Failure) => {
       if (!abort.signal.aborted) setFailure(why)
@@ -107,8 +113,15 @@ export function IbisOfficePreview({
           }
           return
         }
+        // Started on the document, which can then take a minute to read: no limit
+        // on that, and the loading stays until it is drawn
+        case 'running':
+          clearInterval(timer)
+          slowTimer = setTimeout(() => setSlow(true), SLOW_AFTER_MS)
+          return
         case 'ready':
           clearInterval(timer)
+          clearTimeout(slowTimer)
           setDrawn(true)
           return
         case 'error':
@@ -121,6 +134,7 @@ export function IbisOfficePreview({
     return () => {
       abort.abort()
       clearInterval(timer)
+      clearTimeout(slowTimer)
       closeDocument()
       removeEventListener('message', onMessage)
     }
@@ -146,6 +160,7 @@ export function IbisOfficePreview({
             <div className="flex flex-col items-center gap-3">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-muted-foreground/20 border-t-primary" />
               <p className="text-sm text-muted-foreground">{t('previewLoading')}</p>
+              {slow && <p className="text-xs text-muted-foreground">{t('previewLoadingSlow')}</p>}
             </div>
           </div>
         )}

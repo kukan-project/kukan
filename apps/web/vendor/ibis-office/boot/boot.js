@@ -100,13 +100,34 @@ addEventListener('message', async (e) => {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         drawn = true
-        tell('ready')
+        tell('running')
+        whenSteady(() => tell('ready'))
       })
     )
   } catch {
     tell('error')
   }
 })
+/**
+ * Calls `then` once frames come steadily. ibisOffice draws its empty window
+ * first and reads the document after, in one task that holds the frame for as
+ * long as that takes (a minute for a workbook of 600,000 cells): the document is
+ * on screen once frames flow again.
+ */
+const STEADY_FRAMES = 10
+const STEADY_GAP_MS = 100
+function whenSteady(then) {
+  let last
+  let steady = 0
+  const tick = (now) => {
+    steady = last !== undefined && now - last < STEADY_GAP_MS ? steady + 1 : 0
+    last = now
+    if (steady >= STEADY_FRAMES) then()
+    else requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
 // The parent shows its message even after 'ready'
 const stopped = (err) => {
   if (stopsIbisOffice(err, drawn)) tell('error')
