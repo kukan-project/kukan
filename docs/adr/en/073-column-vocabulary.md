@@ -487,9 +487,11 @@ Sources (retrieved 2026-11-15 and 16):
 ### 10. Location (a pair of latitude and longitude)
 
 **Location** is the second concept, after administrative area. Tables with latitude and longitude
-columns are common among municipalities' lists of facilities. Of 1,483 CSV files from BODIK, 28%
-(416) had a pair of column names naming latitude and longitude; of 2,011 files from e-Gov, 2.3% (47)
-did (2026-12-07). Today these are read only as numeric columns, and are used neither for maps nor
+columns are common among municipalities' lists of facilities. Of 1,500 datasets drawn at random from
+the 8,841 BODIK datasets with a CSV (one file each, 1,483 of them readable), 28% (416) had a pair of
+column names naming latitude and longitude; of 2,011 files gathered from the 1,156 e-Gov datasets
+with a CSV (up to two per dataset), 2.3% (47) did (2026-12-07, up to 5,000 rows per file). Today
+these are read only as numeric columns, and are used neither for maps nor
 for filtering.
 
 It differs from administrative area in three ways.
