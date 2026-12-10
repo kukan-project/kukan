@@ -85,16 +85,39 @@ jobs:
   # job rather than running it, and GitHub counts a skipped required check as
   # satisfied — the protection would come off exactly when something broke.
   quality:
-    needs: [lint-typecheck, unit]
+    needs: [actions-lock, lint-typecheck, unit]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check the jobs it stands for
         run: |
+          echo "actions-lock: ${{ needs.actions-lock.result }}"
           echo "lint-typecheck: ${{ needs.lint-typecheck.result }}"
           echo "unit: ${{ needs.unit.result }}"
+          test "${{ needs.actions-lock.result }}" = success
           test "${{ needs.lint-typecheck.result }}" = success
           test "${{ needs.unit.result }}" = success
+
+  # Every action a workflow runs, the ones they call included, is pinned to a
+  # commit in .github/workflows/actions.lock; this fails when the lockfile no
+  # longer matches the workflows or a pin no longer verifies upstream. Regenerate
+  # it with `gh actions-lock --no-narrow --ignore-local-actions`:
+  # - --no-narrow keeps the `uses:` lines on full SHAs. Without it the tool
+  #   rewrites them to release tags, which Scorecard's Pinned-Dependencies check
+  #   does not count as pinned.
+  # - --ignore-local-actions: the composite actions in .github/actions call no
+  #   other action, so there is nothing for the lockfile to follow there.
+  # The public mirror drops the internal-* workflows the lockfile lists; this
+  # check only warns about those there.
+  actions-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038 # verify/v0.5.1
+        with:
+          args: --verify --ignore-local-actions
 
   # Format check, lint, and typecheck. Lint and typecheck stay together because
   # both sit behind turbo's `^build`: apart, each would build the dependency

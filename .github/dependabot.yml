@@ -33,7 +33,8 @@ updates:
           - minor
           - patch
 
-  # Keep the SHA-pinned actions in .github/workflows up to date.
+  # Keep the SHA-pinned actions in .github/workflows up to date. Each bump also
+  # regenerates its entries in .github/workflows/actions.lock.
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop
