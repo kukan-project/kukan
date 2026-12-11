@@ -187,8 +187,8 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       hono:
-        specifier: ^4.13.23
-        version: 4.13.23
+        specifier: ^5.0.1
+        version: 5.0.1
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
@@ -221,7 +221,7 @@ importers:
         version: 2.0.1-r.1
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.23)
+        version: 2.1.11(hono@5.0.1)
       '@kukan/ai-adapter':
         specifier: workspace:*
         version: link:../../packages/adapters/ai
@@ -262,8 +262,8 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
       hono:
-        specifier: ^4.13.23
-        version: 4.13.23
+        specifier: ^5.0.1
+        version: 5.0.1
       officeparser:
         specifier: ^8.1.0
         version: 8.1.0(patch_hash=b2fe84a9c8cc667f67fae1430e1dd48c91631238f82de478984226fa061181bf)(pdf-lib@1.17.1)
@@ -439,10 +439,10 @@ importers:
         version: 7.3.0
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.23)
+        version: 2.1.11(hono@5.0.1)
       '@hono/zod-validator':
         specifier: ^0.9.1
-        version: 0.9.1(hono@4.13.23)(zod@4.6.7)
+        version: 0.9.1(hono@5.0.1)(zod@4.6.7)
       '@kukan/ai-adapter':
         specifier: workspace:*
         version: link:../adapters/ai
@@ -483,8 +483,8 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
       hono:
-        specifier: ^4.13.23
-        version: 4.13.23
+        specifier: ^5.0.1
+        version: 5.0.1
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
@@ -4916,6 +4916,10 @@ packages:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
+  hono@5.0.1:
+    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+    engines: {node: '>=22.12.0'}
+
   hpagent@1.2.0:
     resolution: {integrity: sha512-A91dYTeIB6NoXG+PxTQpCCDDnfHsW9kc06Lvpu1TEe9gnd6ZFeiBoRO9JvzEv6xK7EX97/dUE8g/vBMTqTS3CA==}
     engines: {node: '>=14'}
@@ -7749,9 +7753,13 @@ snapshots:
     dependencies:
       hono: 4.13.23
 
-  '@hono/zod-validator@0.9.1(hono@4.13.23)(zod@4.6.7)':
+  '@hono/node-server@2.1.11(hono@5.0.1)':
     dependencies:
-      hono: 4.13.23
+      hono: 5.0.1
+
+  '@hono/zod-validator@0.9.1(hono@5.0.1)(zod@4.6.7)':
+    dependencies:
+      hono: 5.0.1
       zod: 4.6.7
 
   '@hookform/resolvers@7.0.12(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)':
@@ -10616,6 +10624,8 @@ snapshots:
   help-me@5.0.0: {}
 
   hono@4.13.23: {}
+
+  hono@5.0.1: {}
 
   hpagent@1.2.0: {}
 

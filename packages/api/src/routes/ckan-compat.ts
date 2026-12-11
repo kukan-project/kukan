@@ -81,6 +81,7 @@ async function actionParams(c: Ctx): Promise<Params> {
   if (c.req.method === 'GET') {
     const out: Params = {}
     for (const [key, values] of Object.entries(c.req.queries())) {
+      if (!values) continue
       out[key] = values.length === 1 ? values[0] : values
     }
     return out

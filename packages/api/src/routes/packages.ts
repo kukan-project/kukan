@@ -77,11 +77,11 @@ const stateParam = z.enum(PACKAGE_STATES).optional()
  * the parameter's name, so they are read off the query whole rather than
  * declared to the validator.
  */
-function extrasFilters(queries: Record<string, string[]>): ExtrasFilters {
+function extrasFilters(queries: Record<string, string[] | undefined>): ExtrasFilters {
   const filters: ExtrasFilters = {}
   for (const [name, values] of Object.entries(queries)) {
     const field = extrasField(name)
-    if (!field) continue
+    if (!field || !values) continue
     const refuse = (why: string) => new ValidationError(`${why}: ${name}`)
     for (const value of values) addExtrasCondition(filters, field, value, refuse)
   }

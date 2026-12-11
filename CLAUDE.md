@@ -8,7 +8,7 @@
 CKANの後継として設計されたTypeScriptフルスタックのデータカタログシステム。
 クラウド（AWS）からオンプレミス・閉域網（LGWAN等）まで対応するハイブリッドデプロイ設計。
 
-主な前提: Node.js 24、TypeScript 7、Next.js 16（App Router）+ React 19 + Tailwind CSS 4 + shadcn/ui、Hono 4、Drizzle ORM、Zod 4、Better Auth。
+主な前提: Node.js 24、TypeScript 7、Next.js 16（App Router）+ React 19 + Tailwind CSS 4 + shadcn/ui、Hono 5、Drizzle ORM、Zod 4、Better Auth。
 学習時より新しい版が多いので、書く前にその版の書き方を確かめる（版は各 `package.json`）。
 
 設計書全文: `docs/design-v4.md`

@@ -32,7 +32,7 @@
     "croner": "^11.1.0",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "officeparser": "^8.1.0",
     "p-limit": "^7.3.3",
     "papaparse": "^5.7.1",
