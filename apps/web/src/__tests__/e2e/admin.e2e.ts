@@ -29,11 +29,14 @@ test.describe('Admin', () => {
     })
   })
 
-  test('job management section is visible', async ({ page }) => {
-    await page.goto('/dashboard/admin/search')
+  test('background job status page loads', async ({ page }) => {
+    await page.goto('/dashboard/admin/queue')
 
-    await expect(page.locator('main')).toContainText(/キュー|ジョブ管理|Job Management/i, {
-      timeout: 10_000,
-    })
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: /バックグラウンド処理状況|Background Job Status/,
+      })
+    ).toBeVisible({ timeout: 10_000 })
   })
 })
