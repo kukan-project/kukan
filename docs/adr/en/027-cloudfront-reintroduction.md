@@ -338,10 +338,15 @@ per-site one (a site entry carrying it is refused at synth).
   at 16 KB (the API itself takes 1 MiB, but WAF inspects at most 64 KB, so a line has to be drawn
   somewhere). Create a dataset with many resources in several requests, or add the resources
   afterwards.
-- **Count by default.** The IPs over the limit are recorded in metrics and the log, not blocked.
-  Where many people sit behind one exit — a municipality's NAT, an isolated-browsing gateway —
-  one person's limit becomes the organization's. Count first, see who is over, then switch to
-  `mode: 'block'`.
+- **Block by default** (changed from `count` in 2026-12). The IPs over the limit are answered 429. The default was first `count`, recording the IPs over the limit in metrics and the log
+  without blocking them. A month of counting on the public demo site found no real user over
+  either rule — only the requests sent by hand to verify them. With `count` as the default, the
+  rate rules stop nothing in an environment whose operator leaves them alone. A wrong block clears
+  once its 5-minute window passes, and `exemptIpRanges` or `mode: 'count'` puts it right.
+- **Mind shared exits.** Where many people sit behind one exit — a municipality's NAT, an
+  isolated-browsing gateway — one person's limit becomes the organization's. Put a known exit in
+  `exemptIpRanges`. Where none is known yet, start with `mode: 'count'`, see who is over, then go
+  back to `block`.
 - **`exemptIpRanges`**: CIDRs never counted (an office exit, say). An AWS IP set holds one
   address version, so IPv4 and IPv6 get separate sets (each only when the list has ranges of
   that version), AND-ed onto both rules' scope-down as `NOT IPSet`.
@@ -372,15 +377,17 @@ per-site one (a site entry carrying it is refused at synth).
   bucket before turning the log back on or recreating the stack.
 - **Table previews are many small requests.** A table preview reads its Parquet by Range
   requests, and the DuckDB-WASM reads behind an interactive preview are many small GETs per
-  interaction — all counted by the catch-all rule, since they reach the origin. In the count
-  period, look at whether a single person's heavy preview use approaches the limit; if so, raise
+  interaction — all counted by the catch-all rule, since they reach the origin. Early on (in the
+  count period, where one was kept), look at whether a single person's heavy preview use
+  approaches the limit; if so, raise
   `limit` rather than widen the exclusions, which are for paths that never reach the origin.
 - Cost: two rate rules and the body-size rule, +$3, about $12/month per WebACL. The log costs S3 plus delivery per GB.
 
-**Reviewing the counted IPs and switching to block:**
+**Reviewing the IPs over the limit, and exempting them or blocking** (where an environment
+started in count mode, and when looking into blocked requests):
 
-1. In CloudWatch (us-east-1, namespace `AWS/WAFV2`), read `CountedRequests` by `Rule` =
-   `kukan-waf-rate-all` / `kukan-waf-rate-auth`. Non-zero: go on.
+1. In CloudWatch (us-east-1, namespace `AWS/WAFV2`), read `CountedRequests` (`BlockedRequests`
+   in block mode) by `Rule` = `kukan-waf-rate-all` / `kukan-waf-rate-auth`. Non-zero: go on.
 2. List the IPs over the limit right now:
    ```bash
    aws wafv2 list-web-acls --scope CLOUDFRONT --region us-east-1

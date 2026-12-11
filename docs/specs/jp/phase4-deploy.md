@@ -676,8 +676,9 @@ WAF 費用合計: WebACL $5/月 + ルール $6/月（マネージド 3 + レー�
 
 マネージドグループの後ろに、閲覧者 IP ごとに 5 分間の件数を数えるルールを 2 つ置く:
 `RateLimitAll`（全リクエスト、`/_next/static/` と `/vendor/ibis-office/` は数えない、既定 2000）と
-`RateLimitAuth`（`/api/auth/` だけ、既定 100）。既定は `count`（数えるだけ）で、数えた IP を
-確かめてから `block`（429 + プレーンテキスト本文 + `Retry-After`）に切り替える。ルールが
+`RateLimitAuth`（`/api/auth/` だけ、既定 100）。既定は `block`（429 + プレーンテキスト本文 +
+`Retry-After`）。共有の出口が分かっていれば `exemptIpRanges` に入れ、分からなければ `count`
+（数えるだけ）で始めて、数えた IP を確かめてから `block` に戻す。ルールが
 COUNT / BLOCK した分だけのログを、WebACL と同じ us-east-1 の S3 バケット
 `aws-waf-logs-kukan-<env>-<account>`（出力 `WafLogBucketName`）に残す（`cookie`、
 `authorization`、API トークンの `x-kukan-api-key` と `x-ckan-api-key` は伏せる。サンプリングした
@@ -690,7 +691,7 @@ synth で断る。`-c` でも上書きしない）:
 ```ts
 waf: {
   rateLimit: {
-    mode: 'count', // 'count'（省略時）| 'block'
+    mode: 'count', // 'block'（省略時）| 'count'
     limit: 2000, // IP あたり 5 分の件数、静的アセットを除く。10 以上の整数
     authLimit: 100, // /api/auth/ への IP あたり 5 分の件数。10 以上の整数
     exemptIpRanges: ['203.0.113.0/24', '2001:db8::/32'], // 数えない CIDR。IPv4 / IPv6 は別の IP セットになる

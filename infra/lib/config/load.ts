@@ -88,7 +88,7 @@ export function resolveWafConfig(
   env: Pick<EnvironmentConfig, 'waf' | 'cdnLogRetentionDays'>
 ): ResolvedWafConfig {
   const { rateLimit: rate = {}, logging = {} } = env.waf ?? {}
-  const mode = rate.mode ?? 'count'
+  const mode = rate.mode ?? 'block'
   if (mode !== 'count' && mode !== 'block') {
     throw new Error(`waf.rateLimit.mode must be "count" or "block" (got ${JSON.stringify(mode)})`)
   }

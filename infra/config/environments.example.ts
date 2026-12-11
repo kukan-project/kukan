@@ -111,15 +111,16 @@ export const environments = {
 
     // --- WAF beyond the managed rules (the WebACL the sites share; ADR-027 supplement) ---
     // Two rate-based rules count requests per IP over 5 minutes: all requests except
-    // the cached static assets, and the sign-in API. They only count by default —
-    // a shared exit (an office NAT, an isolated-browsing gateway) puts many people
-    // behind one address — so read the counts (CloudWatch kukan-waf-rate-all /
-    // kukan-waf-rate-auth, the S3 log) before switching to block. Applies where
-    // this environment's global stack creates the WebACL; after a change, redeploy
-    // that stack standalone (the pipeline never does — see the header).
+    // the cached static assets, and the sign-in API, and answer 429 over the limit.
+    // A shared exit (an office NAT, an isolated-browsing gateway) puts many people
+    // behind one address: put it in exemptIpRanges, or set mode 'count' and read the
+    // counts (CloudWatch kukan-waf-rate-all / kukan-waf-rate-auth, the S3 log) before
+    // blocking. Applies where this environment's global stack creates the WebACL;
+    // after a change, redeploy that stack standalone (the pipeline never does — see
+    // the header).
     // waf: {
     //   rateLimit: {
-    //     mode: 'count', // 'count' (omit) records the IPs over the limit; 'block' answers them 429
+    //     mode: 'count', // 'block' (omit) answers the IPs over the limit 429; 'count' only records them
     //     limit: 2000, // requests per 5 minutes from one IP, static assets not counted; omit → 2000 (min 10)
     //     authLimit: 100, // requests per 5 minutes from one IP to /api/auth/; omit → 100 (min 10)
     //     exemptIpRanges: ['203.0.113.0/24', '2001:db8::/32'], // CIDRs never counted (an office exit)

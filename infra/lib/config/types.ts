@@ -55,10 +55,11 @@ export type WafRateLimitMode = 'count' | 'block'
  */
 export interface WafConfig {
   rateLimit?: {
-    /** `count` (omit) only records the IPs over the limit, as CloudWatch
-     *  metrics and in the log; `block` answers them 429. Count first: a shared
-     *  exit (an office NAT, an isolated-browsing gateway) puts many people
-     *  behind one address, so read the counts before blocking. */
+    /** `block` (omit) answers the IPs over the limit 429; `count` only
+     *  records them, as CloudWatch metrics and in the log. A shared exit (an
+     *  office NAT, an isolated-browsing gateway) puts many people behind one
+     *  address: put it in `exemptIpRanges`, or count first where one is
+     *  expected and read the counts before blocking. */
     mode?: WafRateLimitMode
     /** Requests per 5 minutes from one IP, static assets not counted. Omit →
      *  2000. A table preview is many small GETs (Range reads of the Parquet,
@@ -341,11 +342,11 @@ export interface EnvironmentConfig {
    */
   cdnLogRetentionDays?: number
   /**
-   * The environment's WAF WebACL: rate-based rules (count by default) and
+   * The environment's WAF WebACL: rate-based rules (block by default) and
    * the log of counted and blocked requests. Applies where the WebACL is
    * created by this environment's global stack; a change to it is a
    * standalone deploy of that stack, which the pipeline never redeploys
-   * (ADR-027 supplement). Omit → rules in count mode, logging on.
+   * (ADR-027 supplement). Omit → rules in block mode, logging on.
    */
   waf?: WafConfig
   /**

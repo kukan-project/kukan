@@ -747,11 +747,11 @@ describe('WAF rate-based rules and log (ADR-027 supplement)', () => {
   /** The global stack with `waf` omitted, synthesized once (a synth costs about half a second). */
   const defaults = globalOf({})
 
-  it('counts over the defaults, the sign-in API on a limit of its own, after the managed groups', () => {
-    const { rules, CustomResponseBodies } = webAcl(defaults)
+  it('blocks over the defaults, the sign-in API on a limit of its own, after the managed groups', () => {
+    const { rules } = webAcl(defaults)
     expect(rules.RateLimitAll).toMatchObject({
       Priority: 40,
-      Action: { Count: {} },
+      Action: { Block: expect.anything() as unknown },
       Statement: {
         RateBasedStatement: { AggregateKeyType: 'IP', Limit: 2000, EvaluationWindowSec: 300 },
       },
@@ -759,14 +759,13 @@ describe('WAF rate-based rules and log (ADR-027 supplement)', () => {
     })
     expect(rules.RateLimitAuth).toMatchObject({
       Priority: 50,
-      Action: { Count: {} },
+      Action: { Block: expect.anything() as unknown },
       Statement: {
         RateBasedStatement: { AggregateKeyType: 'IP', Limit: 100, EvaluationWindowSec: 300 },
       },
       VisibilityConfig: { MetricName: 'kukan-waf-rate-auth', SampledRequestsEnabled: true },
     })
     expect(Math.max(...Object.values(rules).map((r) => r.Priority))).toBe(50)
-    expect(CustomResponseBodies).toBeUndefined()
   })
 
   it('only counts the common rules a catalog API trips in ordinary use, and blocks on the rest', () => {
@@ -885,10 +884,8 @@ describe('WAF rate-based rules and log (ADR-027 supplement)', () => {
     expect(rules.RateLimitAuth).toMatchObject({ Statement: { RateBasedStatement: { Limit: 20 } } })
   })
 
-  it('answers 429 with a plain-text body in block mode, so a rate block reads apart from an origin 403', () => {
-    const { rules, CustomResponseBodies } = webAcl(
-      globalOf({ waf: { rateLimit: { mode: 'block' } } })
-    )
+  it('answers 429 with a plain-text body, so a rate block reads apart from an origin 403', () => {
+    const { rules, CustomResponseBodies } = webAcl(defaults)
     const block = {
       Block: {
         CustomResponse: {
@@ -906,6 +903,15 @@ describe('WAF rate-based rules and log (ADR-027 supplement)', () => {
     expect(
       (CustomResponseBodies as { 'rate-limited': { Content: string } })['rate-limited'].Content
     ).toMatch(/retry/i)
+  })
+
+  it('only counts in count mode, with no 429 body to send', () => {
+    const { rules, CustomResponseBodies } = webAcl(
+      globalOf({ waf: { rateLimit: { mode: 'count' } } })
+    )
+    expect(rules.RateLimitAll.Action).toEqual({ Count: {} })
+    expect(rules.RateLimitAuth.Action).toEqual({ Count: {} })
+    expect(CustomResponseBodies).toBeUndefined()
   })
 
   it('makes an IP set per address version of the exempt ranges, and none without them', () => {

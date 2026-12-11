@@ -14327,6 +14327,13 @@ exports[`self-created global stack (domain without certificateArn) > matches the
         "kukan:retain": "in-use edge resource — persist RETAIN before removal",
       },
       "Properties": {
+        "CustomResponseBodies": {
+          "rate-limited": {
+            "Content": "Too many requests from your address. Please wait a few minutes and retry.
+",
+            "ContentType": "TEXT_PLAIN",
+          },
+        },
         "DataProtectionConfig": {
           "DataProtections": [
             {
@@ -14476,7 +14483,18 @@ exports[`self-created global stack (domain without certificateArn) > matches the
           },
           {
             "Action": {
-              "Count": {},
+              "Block": {
+                "CustomResponse": {
+                  "CustomResponseBodyKey": "rate-limited",
+                  "ResponseCode": 429,
+                  "ResponseHeaders": [
+                    {
+                      "Name": "Retry-After",
+                      "Value": "300",
+                    },
+                  ],
+                },
+              },
             },
             "Name": "RateLimitAll",
             "Priority": 40,
@@ -14598,7 +14616,18 @@ exports[`self-created global stack (domain without certificateArn) > matches the
           },
           {
             "Action": {
-              "Count": {},
+              "Block": {
+                "CustomResponse": {
+                  "CustomResponseBodyKey": "rate-limited",
+                  "ResponseCode": 429,
+                  "ResponseHeaders": [
+                    {
+                      "Name": "Retry-After",
+                      "Value": "300",
+                    },
+                  ],
+                },
+              },
             },
             "Name": "RateLimitAuth",
             "Priority": 50,

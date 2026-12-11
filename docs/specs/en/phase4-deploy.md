@@ -704,8 +704,9 @@ Total WAF cost: WebACL $5/month + rules $6/month (3 managed + 2 rate + 1 body si
 #### Rate-based rules and logging (ADR-027 supplement)
 
 After the managed groups come two rules that count requests per viewer IP over 5 minutes:
-`RateLimitAll` (every request, `/_next/static/` and `/vendor/ibis-office/` not counted, default 2000) and `RateLimitAuth` (`/api/auth/` only, default 100). The default is `count` (record
-only); switch to `block` (429 + plain-text body + `Retry-After`) once the counted IPs have been
+`RateLimitAll` (every request, `/_next/static/` and `/vendor/ibis-office/` not counted, default 2000) and `RateLimitAuth` (`/api/auth/` only, default 100). The default is `block` (429 +
+plain-text body + `Retry-After`). Put a known shared exit in `exemptIpRanges`; where none is
+known yet, start with `count` (record only) and go back to `block` once the counted IPs have been
 checked. A log of only what a rule counted or blocked goes to an S3 bucket in the same us-east-1
 stack as the WebACL, `aws-waf-logs-kukan-<env>-<account>` (output `WafLogBucketName`), with
 `cookie`, `authorization` and the API token headers `x-kukan-api-key` and `x-ckan-api-key`
@@ -718,7 +719,7 @@ sites, so a site entry carrying it is refused at synth; no `-c` override either)
 ```ts
 waf: {
   rateLimit: {
-    mode: 'count', // 'count' (omit) | 'block'
+    mode: 'count', // 'block' (omit) | 'count'
     limit: 2000, // requests per IP per 5 minutes, static assets not counted; integer ≥ 10
     authLimit: 100, // requests per IP per 5 minutes to /api/auth/; integer ≥ 10
     exemptIpRanges: ['203.0.113.0/24', '2001:db8::/32'], // CIDRs never counted; IPv4 / IPv6 become separate IP sets
