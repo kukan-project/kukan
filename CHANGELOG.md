@@ -6,6 +6,50 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.56.0] - 2026-12-11
+
+**Breaking Changes**
+
+- **The WAF rate rules now block by default.** An IP over the limit (2,000 requests in 5 minutes, or 100 to sign-in and other `/api/auth` paths) is answered with 429 instead of only being counted. Environments that do not set `waf.rateLimit.mode` change on the next standalone deploy of the GlobalStack (the pipeline does not redeploy it, so nothing changes on its own). To keep counting only, set `waf: { rateLimit: { mode: 'count' } }` in the environment entry. Before opening a site where many people share one IP (an office NAT, say), add that address to `exemptIpRanges` or start in `count`. Sites with the WAF off are not affected. On our demo, no real visitor reached either limit in a month of counting (#1423).
+
+**Highlights**
+
+- **Claude Sonnet 5.5 and Opus 5.5 can write AI suggestions.** They refused the way KUKAN asked for structured answers, so metadata suggestions and the connection test failed with them. KUKAN now asks Bedrock for JSON through structured outputs, and holds the models' thinking to a low effort so that suggestions stay about as fast as before (on Haiku 5.5, 6.5 seconds on average against 4.8). In our tests the tags and categories suggested also matched the expected ones more often. The recommended models are Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5 (#1424).
+
+**Maintenance**
+
+- Upgraded Hono, the web framework of the API, to version 5 (#1421), and other dependencies (#1418).
+- CI now pins every GitHub Action a workflow runs, including the ones an action calls, in `.github/workflows/actions.lock`; a change to a workflow needs the lock file regenerated (#1417).
+
+**Upgrade Notes** (for system administrators)
+
+- **No migration, no reindex and no reprocessing are needed.**
+- **Remove Amazon Nova 2 Lite (`jp.amazon.nova-2-lite-v1:0`) from `bedrock.completionModels`.** It cannot write structured outputs, so suggestions with it now fail. It also costs more than Claude Haiku 5.5 (per million tokens, $0.36 in and $3.01 out against $0.11 and $0.55 through `jp.*`). A site whose administrator chose Nova in the AI settings moves to the first model in the list once Nova is removed.
+- **Replacing Claude Sonnet 4.6 with Sonnet 5.5 is recommended**, in `completionModels` and in `summaryModel` alike. Sonnet 5.5 costs a third less ($2.20 in and $11.00 out against $3.30 and $16.50 through `jp.*`). Sonnet 4.6 keeps working. A model an account has not used before may need its Marketplace subscription first (one call). `summaryModel` must be one of `completionModels`, so change it too if it names a model you remove.
+- The WAF change above applies only when you deploy the GlobalStack; see Breaking Changes.
+
+---
+
+**破壊的変更**
+
+- **WAF のレートルールが、既定で止めるようになりました。** 上限（5 分に 2,000 件、サインインなど `/api/auth` へは 100 件）を超えた IP に、数えるだけでなく 429 を返します。`waf.rateLimit.mode` を書いていない環境は、次に GlobalStack を standalone でデプロイしたときに切り替わります（パイプラインは GlobalStack をデプロイし直さないので、知らないうちに変わることはありません）。今までどおり数えるだけにするなら、環境エントリに `waf: { rateLimit: { mode: 'count' } }` を書きます。庁舎の NAT のように多くの人が 1 つの IP から使うサイトを公開する前には、その出口を `exemptIpRanges` に入れるか、`count` で始めてください。WAF を有効にしていないサイトには影響しません。私たちの demo では、1 か月数えた間に上限に届いた実際の利用者はいませんでした（#1423）。
+
+**ハイライト**
+
+- **Claude Sonnet 5.5 と Opus 5.5 で AI の提案を書けるようになりました。** これまで KUKAN が形の決まった答えを求めるやり方を、この 2 つのモデルが断るため、メタデータの提案と接続テストが失敗していました。Bedrock の structured outputs で JSON を求めるようにし、モデルの思考を低い effort に抑えて、提案の速さを今までと同じくらいに保ちました（Haiku 5.5 で平均 6.5 秒、これまでは 4.8 秒）。私たちの評価では、提案するタグとカテゴリーが正解と合う割合も上がりました。おすすめのモデルは Claude Haiku 5.5・Sonnet 5.5・Opus 5.5 です（#1424）。
+
+**保守**
+
+- API のウェブフレームワーク Hono を 5 に上げ（#1421）、ほかの依存も更新しました（#1418）。
+- CI で、ワークフローが動かす GitHub Actions を、action が中で呼ぶものまで `.github/workflows/actions.lock` で固定するようにしました。ワークフローを変えたときは、このファイルを作り直す必要があります（#1417）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーションも、索引の作り直しも、再処理も不要です。**
+- **`bedrock.completionModels` から Amazon Nova 2 Lite（`jp.amazon.nova-2-lite-v1:0`）を外してください。** structured outputs を使えないため、このモデルでの提案は失敗するようになりました。費用も Claude Haiku 5.5 より高くなります（100 万トークンあたり、`jp.*` で入力 $0.36・出力 $3.01。Haiku 5.5 は $0.11・$0.55）。管理画面の AI の設定で Nova を選んでいたサイトは、Nova を外すと一覧の先頭のモデルに切り替わります。
+- **Claude Sonnet 4.6 は Sonnet 5.5 への置き換えをおすすめします。** `completionModels` でも `summaryModel` でもです。Sonnet 5.5 は 3 分の 1 安くなります（`jp.*` で入力 $2.20・出力 $11.00。Sonnet 4.6 は $3.30・$16.50）。Sonnet 4.6 も引き続き使えます。アカウントで初めて使うモデルは、先に Marketplace での購読（1 回の呼び出し）が要ることがあります。`summaryModel` は `completionModels` のどれかである必要があるので、外したモデルを指定していれば、こちらも変えてください。
+- 上の WAF の変更は、GlobalStack をデプロイしたときだけ反映されます。破壊的変更を見てください。
+
 ## [0.55.0] - 2026-12-09
 
 **Highlights**
