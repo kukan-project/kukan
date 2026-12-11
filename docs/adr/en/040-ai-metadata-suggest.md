@@ -471,6 +471,46 @@ adoption UI needs new rows for category and URL identifier.
   is an auto-generated placeholder (ADR-039), which is also where the
   suggestion is most valuable
 
+## Addendum: structured outputs for JSON on Bedrock (2026-12)
+
+JSON on Bedrock is asked for by the Converse API's structured outputs (a JSON schema in
+`outputConfig.textFormat`) instead of a forced tool (`toolChoice: { tool }`).
+
+- **Why.** Claude Sonnet 5.5 and Opus 5.5 refuse a forced tool with
+  `tool_choice: type "tool" and "any" are not supported for this model.` (measured on demo), so
+  neither suggestions nor the connection test work with them in `completionModels`. With structured
+  outputs, Haiku 5.5, Sonnet 4.6, Sonnet 5.5 and Opus 5.5 all answer with text that is JSON in the
+  schema's shape (measured with both suggestion schemas and the abstract's).
+- **Not `toolChoice: auto`.** Unforced, a model may answer in prose instead of calling the tool,
+  which weakens the guarantee of the shape.
+- **Effort is set to low.** A forced tool kept the models from thinking; structured outputs does
+  not. Running eval:suggest on Haiku 5.5 at its default effort (medium) took the mean time from 4.8
+  to 11.7 seconds, the mean output from about 200 to about 450 tokens, and stopped 4 of 24 calls at
+  the output cap (`max_tokens`). At low effort it was 6.6 seconds and 218 tokens, and none stopped.
+  Tag agreement (precision / recall) rose from 6% / 6% with the forced tool to 16% / 21% at low and
+  33% / 50% at medium (8 datasets × 3 runs, measured locally in 2026-12). Turning thinking off is
+  written differently per model, and Opus 5.5 cannot turn it off, while Haiku 5.5, Sonnet 5.5 and
+  Opus 5.5 all take effort written the same way. Models before 4.6 (Opus 4.5, Haiku 4.5, Sonnet
+  4.5 and older) are sent none (Opus 4.5 wants a beta flag for it, and does not think unless asked).
+- **When effort is sent, 2,000 tokens are added to the output cap for thinking.** Some calls still
+  think at length at low effort: one suggestion used 1,948 tokens (cap 2,000). The callers' caps (a
+  dataset suggestion 2,000, a resource suggestion 800, an abstract 700, the connection test 100) stay
+  the answer's length; the Bedrock adapter adds the room, so Ollama's and OpenAI-compatible caps,
+  which do not think, do not move. Only the tokens used are billed, so a higher cap costs nothing.
+- **Amazon Nova 2 Lite can no longer write JSON output.** It refuses `outputConfig` (measured). A
+  fallback to a forced tool was considered and not taken: per million tokens it costs $0.36 in and
+  $3.01 out against Haiku 5.5's (`jp.*`) $0.11 and $0.55, so nothing argues for keeping it. Sites
+  with Nova in `completionModels` drop it. A request left asking Nova is an unusable reply
+  (`AiOutputUnusableError`) and is not retried.
+- **The recommended models are Haiku 5.5, Sonnet 5.5 and Opus 5.5.** They are the ones checked,
+  and they cover cost and quality. Other models are not refused in code or at CDK synthesis, so a
+  configuration midway through the move (Sonnet 4.6, say) keeps working and the next generation of
+  models works without a change. Fable has no inference profile kept in Japan (`jp.*`) as of
+  2026-12 and costs twice Opus 5.5, so it is not recommended.
+- **The output is checked as before.** Text that does not parse as JSON (cut short by `max_tokens`,
+  say) is an unusable reply (`AiOutputUnusableError`). A refusal of `outputConfig` is not taken for
+  a refusal of the input (its `format` is no document's).
+
 ## Future Extensions (out of scope for this ADR)
 
 - Separate-lane automatic generation (option B): pipeline generation into

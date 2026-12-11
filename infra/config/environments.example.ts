@@ -174,7 +174,7 @@ export const environments = {
     //   // on exactly these and they become the admin model-picker options. The first
     //   // entry is the provider default. Omit → the default jp. Claude Haiku 5.5 profile
     //   // only. Use region-appropriate profiles (jp.* stays in Japan):
-    //   completionModels: ['jp.anthropic.claude-haiku-5-5', 'jp.anthropic.claude-sonnet-4-6'],
+    //   completionModels: ['jp.anthropic.claude-haiku-5-5', 'jp.anthropic.claude-sonnet-5-5'],
     //   // Model that writes the AI resource abstracts (ADR-053). Omit → no abstracts
     //   // and nothing billed for them; it must be one of completionModels above
     //   // (that list is the IAM grant). Nova cannot write them; Claude Haiku 5.5
@@ -233,7 +233,7 @@ export const environments = {
         // Per-site AI over the environment's `bedrock` above: an object deep-merges
         // (arrays replace, so completionModels is given whole), `false` turns AI off
         // for this site alone. Requires the environment to declare `bedrock`.
-        // bedrock: { summaryModel: 'jp.anthropic.claude-sonnet-4-6' }, // another abstract model here
+        // bedrock: { summaryModel: 'jp.anthropic.claude-sonnet-5-5' }, // another abstract model here
         // bedrock: { summaryModel: undefined }, // no abstracts for this site
         // bedrock: false, // no AI at all for this site
       },

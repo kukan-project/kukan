@@ -328,13 +328,8 @@ describe('BedrockAIAdapter', () => {
       expect(sendOptions.abortSignal).toBeInstanceOf(AbortSignal)
     })
 
-    it('forces JSON via tool use when jsonSchema is set', async () => {
-      mockSend.mockResolvedValueOnce({
-        output: {
-          message: { content: [{ toolUse: { name: 'suggest', input: { title: 'テスト' } } }] },
-        },
-        stopReason: 'tool_use',
-      })
+    it('asks for JSON by structured outputs when jsonSchema is set', async () => {
+      mockSend.mockResolvedValueOnce(converseResponse('{"title": "テスト"}'))
       const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
       const schema = { type: 'object', properties: { title: { type: 'string' } } }
 
@@ -344,19 +339,98 @@ describe('BedrockAIAdapter', () => {
 
       expect(JSON.parse(result)).toEqual({ title: 'テスト' })
       const command = mockSend.mock.calls[0][0]
-      expect(command.input.toolConfig).toEqual({
-        tools: [{ toolSpec: { name: 'suggest', inputSchema: { json: schema } } }],
-        toolChoice: { tool: { name: 'suggest' } },
+      expect(command.input.outputConfig).toEqual({
+        textFormat: {
+          type: 'json_schema',
+          structure: { jsonSchema: { name: 'suggest', schema: JSON.stringify(schema) } },
+        },
+        effort: 'low',
       })
+      expect(command.input.toolConfig).toBeUndefined()
     })
 
-    it('throws when forced JSON returns no tool use', async () => {
-      mockSend.mockResolvedValueOnce(converseResponse('sorry'))
+    it('throws when structured output is not JSON (cut short by maxTokens)', async () => {
+      mockSend.mockResolvedValueOnce({
+        output: { message: { content: [{ text: '{"title": "テ' }] } },
+        stopReason: 'max_tokens',
+      })
       const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
 
       const failed = adapter.complete('x', { jsonSchema: { name: 'suggest', schema: {} } })
-      await expect(failed).rejects.toThrow('no tool use')
+      await expect(failed).rejects.toThrow('no JSON for structured output (stopReason: max_tokens)')
       await expect(failed).rejects.toBeInstanceOf(AiOutputUnusableError)
+    })
+
+    it.each([
+      ['jp.anthropic.claude-haiku-5-5', true],
+      ['jp.anthropic.claude-sonnet-5-5', true],
+      ['jp.anthropic.claude-opus-5-5', true],
+      ['jp.anthropic.claude-sonnet-4-6', true],
+      ['global.anthropic.claude-opus-4-5-20251101-v1:0', false],
+      ['jp.anthropic.claude-haiku-4-5-20251001-v1:0', false],
+      ['jp.anthropic.claude-sonnet-4-5-20250929-v1:0', false],
+      ['anthropic.claude-sonnet-4-20250514-v1:0', false],
+      ['jp.amazon.nova-2-lite-v1:0', false],
+    ])('asks %s for JSON at low effort: %s', async (model, low) => {
+      mockSend.mockResolvedValueOnce(converseResponse('{}'))
+      const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', completionModels: [model] })
+
+      await adapter.complete('x', { jsonSchema: { name: 'suggest', schema: {} } })
+
+      const input = mockSend.mock.calls[0][0].input
+      expect(input.outputConfig.effort).toBe(low ? 'low' : undefined)
+      // The caller's cap is the answer's length; thinking gets room on top
+      expect(input.inferenceConfig.maxTokens).toBe(low ? 2048 + 2_000 : 2048)
+    })
+
+    it('reads the effort off the model, not its inference profile', async () => {
+      mockSend.mockResolvedValueOnce(converseResponse('{}'))
+      const model = 'jp.anthropic.claude-haiku-5-5'
+      const adapter = new BedrockAIAdapter({
+        region: 'ap-northeast-1',
+        completionModels: [model],
+        inferenceProfiles: {
+          [model]: 'arn:aws:bedrock:ap-northeast-1:123456789012:application-inference-profile/x',
+        },
+      })
+
+      await adapter.complete('x', { jsonSchema: { name: 'suggest', schema: {} } })
+
+      expect(mockSend.mock.calls[0][0].input.outputConfig.effort).toBe('low')
+    })
+
+    it('sends no effort for plain text', async () => {
+      mockSend.mockResolvedValueOnce(converseResponse('hello'))
+      const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+
+      await adapter.complete('x')
+
+      expect(mockSend.mock.calls[0][0].input.outputConfig).toBeUndefined()
+    })
+
+    it('takes a model without structured outputs as unusable output, not a retry', async () => {
+      mockSend.mockRejectedValueOnce(
+        apiError(
+          'ValidationException',
+          "This model doesn't support the outputConfig field. Remove outputConfig and try again."
+        )
+      )
+      const nova = 'jp.amazon.nova-2-lite-v1:0'
+      const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', completionModels: [nova] })
+
+      const failed = adapter.complete('x', { jsonSchema: { name: 'suggest', schema: {} } })
+      await expect(failed).rejects.toBeInstanceOf(AiOutputUnusableError)
+      expect(mockSend).toHaveBeenCalledTimes(1)
+    })
+
+    it("passes up a refused schema as ours, not as the input's unsupported format", async () => {
+      const refused = apiError('ValidationException', 'output_config.format.schema: invalid')
+      mockSend.mockRejectedValueOnce(refused)
+      const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+
+      const failed = adapter.complete('x', { jsonSchema: { name: 'suggest', schema: {} } })
+      await expect(failed).rejects.toBe(refused)
+      expect(mockSend).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -467,7 +541,7 @@ describe('BedrockAIAdapter', () => {
     })
 
     it('leaves an unrecognized validation error alone — likelier our bug than the file', async () => {
-      const odd = apiError('ValidationException', 'toolConfig is malformed')
+      const odd = apiError('ValidationException', 'inferenceConfig.maxTokens is malformed')
       mockSend.mockRejectedValueOnce(odd)
       const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
 

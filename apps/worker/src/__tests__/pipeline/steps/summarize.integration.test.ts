@@ -383,7 +383,7 @@ describe('the Summarize step', () => {
     const input = await seed('processing')
     const deps = depsWith(
       aiThat((async () => {
-        throw new AiOutputUnusableError('no tool use (stopReason: max_tokens)')
+        throw new AiOutputUnusableError('no JSON for structured output (stopReason: max_tokens)')
       }) as unknown as AIAdapter['complete'])
     )
 

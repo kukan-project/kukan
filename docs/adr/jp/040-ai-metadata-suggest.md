@@ -413,6 +413,45 @@ URL 識別子の行の追加が必要になる。
   外す。draft の name は自動プレースホルダーであり（ADR-039）、ここが
   提案の価値が最も高い場面でもある
 
+## 追記: Bedrock の JSON 出力を structured outputs にする（2026-12）
+
+Bedrock で JSON を得る方法を、ツールの強制（`toolChoice: { tool }`）から Converse API の
+structured outputs（`outputConfig.textFormat` の JSON スキーマ）に変える。
+
+- **理由。** Claude Sonnet 5.5 と Opus 5.5 は、ツールの強制を
+  `tool_choice: type "tool" and "any" are not supported for this model.` で断る（demo で実測）。
+  `completionModels` に入れても、提案も接続テストも通らない。structured outputs なら、Haiku 5.5・
+  Sonnet 4.6・Sonnet 5.5・Opus 5.5 のどれでも、本文がスキーマどおりの JSON になる（提案の 2 つの
+  スキーマと抄録のスキーマで実測）
+- **`toolChoice: auto` は採らない。** 強制しないとツールを使わずに文章で答える余地が残り、形の保証が
+  弱くなる
+- **effort を low にする。** ツールの強制はモデルに思考させなかったが、structured outputs では
+  思考が動く。Haiku 5.5 で既定の effort（medium）のまま eval:suggest を回すと、平均の所要時間が
+  4.8 秒から 11.7 秒になり、1 回の出力が平均約 200 トークンから約 450 トークンに増え、24 回のうち
+  4 回が出力の上限（`max_tokens`）で止まった。effort を low にすると 6.6 秒・平均 218 トークンで、
+  止まった回は無かった。タグの一致（precision / recall）はツールの強制の 6% / 6% から、low で
+  16% / 21%、medium で 33% / 50% に上がった（8 件 × 3 回、2026-12 にローカルで実測）。思考を
+  止める書き方はモデルごとに違い、Opus 5.5 は止められないが、effort は Haiku 5.5・Sonnet 5.5・
+  Opus 5.5 のどれも同じ書き方で受け付ける。4.6 より前のモデル（Opus 4.5・Haiku 4.5・Sonnet 4.5
+  以前）には送らない（Opus 4.5 はベータ指定が要り、既定では思考しない）
+- **effort を送るときは、出力の上限に思考の分として 2,000 トークンを足す。** low でも長く考える回が
+  あり、提案 1 回で最大 1,948 トークンを使った（上限 2,000）。呼び出し側の上限（データセットの提案
+  2,000・リソースの提案 800・抄録 700・接続テスト 100）は答えの長さのまま変えず、Bedrock の
+  アダプターが足す。思考しない Ollama や OpenAI 互換の上限は動かない。課金は使った分だけなので、
+  上限を上げても費用は増えない
+- **Amazon Nova 2 Lite は JSON の出力に使えなくなる。** `outputConfig` を断る（実測）。ツールの強制に
+  戻す道も考えたが採らない。単価は Haiku 5.5（`jp.*`）の入力 $0.11・出力 $0.55 に対して入力
+  $0.36・出力 $3.01（100 万トークンあたり）で、残す理由がない。`completionModels` に Nova を
+  入れているサイトは外す。外し忘れて Nova で聞いた要求は、使えない応答（`AiOutputUnusableError`）に
+  なり、再試行しない
+- **推奨するモデルは Haiku 5.5・Sonnet 5.5・Opus 5.5 とする。** この 3 つで確かめ、単価も品質も
+  足りる。それ以外のモデルをコードや CDK の合成で拒むことはしない。Sonnet 4.6 のような移行途中の
+  設定がそのまま動き、次の世代のモデルも手を入れずに使えるようにするため。Fable は国内に閉じた
+  推論プロファイル（`jp.*`）が無く（2026-12 時点）、単価も Opus 5.5 の倍なので推奨に入れない
+- **出力の検査は今までどおり。** 本文が JSON として読めない（`max_tokens` で途中で切れたなど）ときは
+  使えない応答（`AiOutputUnusableError`）にする。`outputConfig` への拒否は入力の拒否として扱わない
+  （その `format` は資料の形式ではない）
+
 ## 将来の拡張（本 ADR のスコープ外）
 
 - 別枠自動型（選択肢 B）: `aiSummary` / `aiTags` への自動生成と

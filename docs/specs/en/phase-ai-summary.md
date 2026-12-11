@@ -573,7 +573,7 @@ ignore `max_tokens` (some OpenAI-compatible servers, Ollama), a `summary` over 2
 refused as an unusable reply rather than cut (the prompt asks for 3 to 4 sentences, and measured
 abstracts stay under 400 characters). A summary that comes out empty is treated like an unusable
 reply. An unusable reply — not parseable as JSON, not the output shape, over the limit, or empty
-once cleaned, or a Bedrock reply with no tool use (stopped by `max_tokens` or a guardrail) — is
+once cleaned, or a Bedrock reply with no JSON (stopped by `max_tokens` or a guardrail) — is
 recorded as `unusable-output` and not retried until a refresh asks (§4.3). Only a failure with no
 answer at all (throttling, 5xx, timeout) is a failure of that run.
 

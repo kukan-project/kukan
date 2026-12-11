@@ -11,7 +11,6 @@ import {
   ImageFormat,
   type ContentBlock,
   type ConverseCommandInput,
-  type ToolInputSchema,
 } from '@aws-sdk/client-bedrock-runtime'
 import { DEFAULT_BEDROCK_COMPLETION_MODEL } from '@kukan/shared/ai'
 import {
@@ -44,6 +43,11 @@ export interface BedrockConfig {
 const DEFAULT_EMBEDDING_MODEL = 'amazon.titan-embed-text-v2:0'
 const DEFAULT_EMBEDDING_DIMENSIONS = 1024
 const DEFAULT_COMPLETION_MAX_TOKENS = 2048
+/** The effort JSON output is asked at, on the models that take it (ADR-040) */
+const STRUCTURED_OUTPUT_EFFORT = 'low'
+/** Added to the caller's cap when effort is sent: the cap is the answer's
+ *  length, and thinking at low effort measured up to 1,700 tokens more */
+const THINKING_HEADROOM_TOKENS = 2_000
 /** Titan has no batch embedding API — cap concurrent InvokeModel calls instead */
 const EMBED_CONCURRENCY = 8
 /** Hard per-image limit the Converse API enforces, whatever the model */
@@ -98,42 +102,42 @@ export class BedrockAIAdapter implements AIAdapter {
   }
 
   async complete(prompt: string, options?: CompleteOptions): Promise<string> {
+    const model = options?.model || this.defaultCompletionModel
+    const thinks = !!options?.jsonSchema && takesEffort(model)
     const input: ConverseCommandInput = {
-      modelId: this.target(options?.model || this.defaultCompletionModel),
+      modelId: this.target(model),
       // Originals first: the prompt reads as instructions about them, which is
       // the order Anthropic's models are trained on.
       messages: [
         { role: 'user', content: [...toContentBlocks(options?.attachments), { text: prompt }] },
       ],
       inferenceConfig: {
-        maxTokens: options?.maxTokens ?? DEFAULT_COMPLETION_MAX_TOKENS,
+        maxTokens:
+          (options?.maxTokens ?? DEFAULT_COMPLETION_MAX_TOKENS) +
+          (thinks ? THINKING_HEADROOM_TOKENS : 0),
         temperature: options?.temperature,
       },
       ...(options?.system && { system: [{ text: options.system }] }),
+      ...(options?.jsonSchema && {
+        outputConfig: structuredOutput(options.jsonSchema, thinks),
+      }),
     }
-    if (options?.jsonSchema) {
-      // Forced tool use is the Converse-native way to guarantee JSON output
-      input.toolConfig = {
-        tools: [
-          {
-            toolSpec: {
-              name: options.jsonSchema.name,
-              // json is Smithy DocumentType, which the SDK does not re-export
-              inputSchema: {
-                json: options.jsonSchema.schema as ToolInputSchema.JsonMember['json'],
-              },
-            },
-          },
-        ],
-        toolChoice: { tool: { name: options.jsonSchema.name } },
-      }
-    }
+    const jsonSchema = options?.jsonSchema
     const response = await this.client
       .send(
         new ConverseCommand(input),
         options?.timeoutMs ? { abortSignal: AbortSignal.timeout(options.timeoutMs) } : {}
       )
       .catch((err: unknown) => {
+        if (jsonSchema && isOutputConfigError(err)) {
+          // A model without structured outputs (Nova 2 Lite) will never answer
+          // in JSON, so asking again buys the same refusal. Any other refused
+          // output config is the request's fault, never the input's (its
+          // "format" is no document's), so it goes up raw.
+          throw /support the outputConfig/i.test(err.message)
+            ? new AiOutputUnusableError(`Bedrock model cannot write JSON output: ${err.message}`)
+            : err
+        }
         // A refusal of the input itself is the resource's answer, not this
         // attempt's; everything else (throttles, 5xx, timeouts) goes up as-is
         // for the caller to back off on.
@@ -146,19 +150,17 @@ export class BedrockAIAdapter implements AIAdapter {
       cacheWriteTokens: response.usage?.cacheWriteInputTokens,
     })
     const blocks = response.output?.message?.content ?? []
-    if (options?.jsonSchema) {
-      const toolUse = blocks.find((block) => block.toolUse)?.toolUse
-      if (!toolUse?.input) {
+    const text = blocks.map((block) => block.text ?? '').join('')
+    if (jsonSchema) {
+      try {
+        return JSON.stringify(JSON.parse(text))
+      } catch {
         throw new AiOutputUnusableError(
-          `Bedrock Converse returned no tool use for forced JSON output (stopReason: ${response.stopReason})`
+          `Bedrock Converse returned no JSON for structured output (stopReason: ${response.stopReason})`
         )
       }
-      return JSON.stringify(toolUse.input)
     }
-    return blocks
-      .map((block) => block.text ?? '')
-      .join('')
-      .trim()
+    return text.trim()
   }
 
   getCompletionInfo(): CompletionInfo {
@@ -413,6 +415,56 @@ function classifyEmbedRejection(err: unknown): AiInputRejectedError | null {
   if (!/too many input tokens|too long/i.test(err.message)) return null
   const counted = /input token count:\s*(\d+)/i.exec(err.message)
   return new AiInputRejectedError(err.message, 'too-long', counted ? Number(counted[1]) : undefined)
+}
+
+/**
+ * JSON output by structured outputs: the model's text is held to the schema.
+ * Anthropic's models on Bedrock take it; the newer ones (Claude Sonnet 5.5,
+ * Opus 5.5) refuse the forced tool it replaced. A model without it (Nova 2
+ * Lite) cannot be used for JSON output.
+ *
+ * Effort is held low where the model takes it. A forced tool kept the models
+ * from thinking; structured outputs does not, and Haiku 5.5 thinking at its
+ * default effort took 2.4 times as long and ran past the output cap (ADR-040).
+ */
+function structuredOutput(
+  jsonSchema: NonNullable<CompleteOptions['jsonSchema']>,
+  withEffort: boolean
+): ConverseCommandInput['outputConfig'] {
+  return {
+    textFormat: {
+      type: 'json_schema',
+      structure: {
+        jsonSchema: { name: jsonSchema.name, schema: JSON.stringify(jsonSchema.schema) },
+      },
+    },
+    ...(withEffort && { effort: STRUCTURED_OUTPUT_EFFORT }),
+  }
+}
+
+/**
+ * Whether a Claude model takes `effort` as is: everything from 4.6 on. Opus 4.5
+ * wants a beta flag for it and does not think unless asked, so it, Haiku 4.5,
+ * Sonnet 4.5 and older are sent none.
+ */
+function takesEffort(model: string): boolean {
+  const match = /claude-(?:opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(model)
+  if (!match) return false
+  const major = Number(match[1])
+  const minor = Number(match[2] ?? 0)
+  return major > 4 || (major === 4 && minor >= 6)
+}
+
+/**
+ * A refusal of the output config — the schema or the field, never the input.
+ * Nova 2 Lite's is "This model doesn't support the outputConfig field" (measured).
+ */
+function isOutputConfigError(err: unknown): err is Error {
+  return (
+    err instanceof Error &&
+    err.name === 'ValidationException' &&
+    /output_?config|text_?format|json_?schema/i.test(err.message)
+  )
 }
 
 /**
