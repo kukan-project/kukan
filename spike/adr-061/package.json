@@ -1,0 +1,11 @@
+{
+  "name": "adr-061-spike",
+  "private": true,
+  "type": "module",
+  "description": "ADR-061 spike harness (not part of the workspace)",
+  "dependencies": {
+    "kuromoji": "0.1.2",
+    "lindera-wasm-ipadic-nodejs": "2.3.4",
+    "pg": "8.16.3"
+  }
+}

@@ -124,7 +124,7 @@ leaves them as strings. In the local trial a third of the columns inferred as st
   columns are added, those with the fewest distinct values first
 - Identical sentences are indexed once
 - Each sentence keeps its row number, so a citation can say which row
-- The sentences are indexed as text (500KB chunks today, passages after ADR-061)
+- The sentences are indexed as text (500KB chunks today, the document's word set after ADR-061)
 - The amount of sentences per table is capped (starting at 500KB). What exceeds the cap is not indexed, and
   the excess is recorded, so the profile does not grow with the file
 
@@ -240,10 +240,9 @@ the same pass.
 ### 8. Handing over to ADR-061
 
 On PostgreSQL, column names become a metadata field, and the words of the categorical values and
-free-text sentences go into the document's word set. Only free-text sentences become passages. Tables
-are not made into passages (ADR-061).
-Each free-text sentence is one passage with one row number, so a result can cite the row. Value counts can
-weight the word set.
+free-text sentences go into the document's word set. Table contents are not cut into windows (ADR-061).
+ADR-061's second stage scores the artifact's free-text sentences one at a time as windows. Each sentence
+has one row number, so a result can cite the row. Value counts can weight the word set.
 
 ### 9. How results show it
 
