@@ -32,6 +32,17 @@ import {
 // Better Auth's default base path, which KUKAN mounts at (app.ts)
 const SSO_TRUSTING_PATHS = new Set(SSO_PATHS.map((path) => `/api/auth${path}`))
 
+/**
+ * Sign-ins per client address, counted for each method (password, SSO) apart:
+ * only the password one is a guess. Better Auth's default of three in ten
+ * seconds turns people away where an office shares one address. The window
+ * stays short because Better Auth (1.7) resets a count only once a whole
+ * window passes with no request, so a longer one would let a steady stream of
+ * sign-ins pile up; the password strength rule, and on AWS the WAF, still
+ * slow guessing.
+ */
+export const SIGN_IN_RATE_LIMIT = { window: 10, max: 10 }
+
 export function createAuth(
   db: Database,
   clientIpHeader: Env['CLIENT_IP_HEADER'],
@@ -179,6 +190,7 @@ export function createAuth(
       // Process memory would give each web task (or Web Functions environment)
       // its own count, multiplying the limit by however many are running
       storage: 'database',
+      customRules: { '/sign-in/*': SIGN_IN_RATE_LIMIT },
     },
     advanced: {
       // EDGE_CLIENT_IP_HEADER (@kukan/shared) behind CloudFront
