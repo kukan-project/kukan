@@ -50,6 +50,8 @@ interface LinkStatus {
 
 interface Props {
   target: SsoLinkTarget | null
+  /** The IdP is saved but off: links and reservations wait for it to be turned on */
+  idpOff?: boolean
   onClose: () => void
   /** After a change, for the list to show it */
   onChanged: () => Promise<void> | void
@@ -59,7 +61,7 @@ interface Props {
  * One user's link to the site's IdP (ADR-076 §4): reserve the next sign-in,
  * withdraw the reservation, or undo a wrong link.
  */
-export function SsoLinkDialog({ target, onClose, onChanged }: Props) {
+export function SsoLinkDialog({ target, idpOff, onClose, onChanged }: Props) {
   const t = useTranslations('dashboard.adminUsers')
   const locale = useLocale()
   const describeProblem = useProblemMessage()
@@ -118,6 +120,13 @@ export function SsoLinkDialog({ target, onClose, onChanged }: Props) {
 
         {target && (
           <div className="flex flex-col gap-4">
+            {idpOff && (
+              <Alert variant="warning">
+                <AlertDescription>
+                  {t(target.ssoLinked ? 'ssoIdpOffLinked' : 'ssoIdpOffReserve')}
+                </AlertDescription>
+              </Alert>
+            )}
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>

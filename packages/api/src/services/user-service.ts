@@ -3,7 +3,7 @@
  * Business logic for user lifecycle management (update, delete, restore, purge)
  */
 
-import { and, eq, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gt, ilike, ne, not, or, sql, type SQL } from 'drizzle-orm'
 import type { Database, Transaction } from '@kukan/db'
 import {
   user,
@@ -14,6 +14,11 @@ import {
   activity,
   auditLog,
   resourceVersion,
+  organization,
+  group,
+  userOrgMembership,
+  userGroupMembership,
+  ssoLinkReservation,
 } from '@kukan/db'
 import {
   PasswordTooWeakError,
@@ -21,6 +26,9 @@ import {
   ConflictError,
   ValidationError,
   checkPasswordGuessability,
+  escapeLike,
+  type PaginationParams,
+  type UserRole,
 } from '@kukan/shared'
 import { writeAudit, type AuditActor } from './audit'
 
@@ -47,14 +55,236 @@ async function userHolds(db: Database, condition: SQL, exceptUserId?: string): P
   return Boolean(taken)
 }
 
+/** Whether the user has an account with this provider */
+function signsInWith(db: Database, providerId: string) {
+  return exists(
+    db
+      .select({})
+      .from(account)
+      .where(and(eq(account.userId, user.id), eq(account.providerId, providerId)))
+  )
+}
+
+/** A membership row's organization is active; for $count over the user's memberships */
+function inActiveOrg(db: Database) {
+  return and(
+    eq(userOrgMembership.userId, user.id),
+    exists(
+      db
+        .select({})
+        .from(organization)
+        .where(
+          and(
+            eq(organization.id, userOrgMembership.organizationId),
+            eq(organization.state, 'active')
+          )
+        )
+    )
+  )
+}
+
+function inActiveGroup(db: Database) {
+  return and(
+    eq(userGroupMembership.userId, user.id),
+    exists(
+      db
+        .select({})
+        .from(group)
+        .where(and(eq(group.id, userGroupMembership.groupId), eq(group.state, 'active')))
+    )
+  )
+}
+
+/** A member of the active organization of this name */
+function inOrganization(db: Database, name: string) {
+  return exists(
+    db
+      .select({})
+      .from(userOrgMembership)
+      .innerJoin(organization, eq(organization.id, userOrgMembership.organizationId))
+      .where(
+        and(
+          eq(userOrgMembership.userId, user.id),
+          eq(organization.name, name),
+          eq(organization.state, 'active')
+        )
+      )
+  )
+}
+
 /** End everything that lets the user act without signing in again */
 export async function revokeAccess(tx: Database | Transaction, userId: string) {
   await tx.delete(session).where(eq(session.userId, userId))
   await tx.delete(apiToken).where(eq(apiToken.userId, userId))
 }
 
+/** The admin user list's filters; each narrows the list and the counts alike */
+export interface UserListFilters {
+  /** Part of the name or email */
+  q?: string
+  /** Deleted users are left out unless asked for */
+  includeDeleted?: boolean
+  role?: UserRole
+  /** A member of this organization, by name */
+  organization?: string
+  /** Can (true) or cannot (false) sign in with a password now */
+  password?: boolean
+  /** Linked (true) or not (false) to the site's IdP, on or off, whatever the account's state */
+  ssoLinked?: boolean
+}
+
+/** How the site lets people sign in now (ADR-076), which the sign-in filters follow */
+export interface SignInRules {
+  /** The site's IdP, on or off: its links outlive turning it off */
+  ssoProviderId: string | null
+  /** Password sign-in for sysadmins only (ADR-076 §8) */
+  passwordSysadminOnly: boolean
+}
+
 export class UserService {
   constructor(private db: Database) {}
+
+  /**
+   * The admin user list. Each user says which credentials they hold (a
+   * password, a link to the site's IdP); the sign-in filter asks which of
+   * those the site lets them use now. A link to an IdP the site no longer has
+   * is no link.
+   */
+  async list(
+    params: PaginationParams &
+      UserListFilters & {
+        /** `created` defaults to newest first, `name` to A to Z */
+        orderBy?: 'created' | 'name'
+        sortOrder?: 'asc' | 'desc'
+      },
+    rules: SignInRules
+  ) {
+    const { ssoProviderId } = rules
+    const { offset = 0, limit = 20 } = params
+    const dir = params.sortOrder ?? (params.orderBy === 'name' ? 'asc' : 'desc')
+    const by = dir === 'asc' ? asc : desc
+    // The id settles ties on the time, so pages neither repeat nor skip a user
+    const order = params.orderBy === 'name' ? [by(user.name)] : [by(user.createdAt), by(user.id)]
+
+    const rows = await this.db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        displayName: user.displayName,
+        role: user.role,
+        state: user.state,
+        createdAt: user.createdAt,
+        hasPassword: signsInWith(this.db, 'credential'),
+        ssoLinked: ssoProviderId ? signsInWith(this.db, ssoProviderId) : sql<boolean>`false`,
+        organizationCount: this.db.$count(userOrgMembership, inActiveOrg(this.db)),
+        groupCount: this.db.$count(userGroupMembership, inActiveGroup(this.db)),
+        ssoReservedEmail: ssoLinkReservation.email,
+        ssoReservationExpires: ssoLinkReservation.expires,
+        total: sql<number>`COUNT(*) OVER()::int`.as('total'),
+      })
+      .from(user)
+      .leftJoin(
+        ssoLinkReservation,
+        // As the sign-in reads it: an expired one is no reservation
+        and(eq(ssoLinkReservation.userId, user.id), gt(ssoLinkReservation.expires, sql`now()`))
+      )
+      .where(this.filtered(params, rules))
+      .orderBy(...order)
+      .limit(limit)
+      .offset(offset)
+
+    return {
+      items: rows.map(({ total: _, ...rest }) => rest),
+      total: rows[0]?.total ?? 0,
+      offset,
+      limit,
+    }
+  }
+
+  /**
+   * How many users each role's view of the list would show under the same
+   * filters, and how many are deleted (counted whether the filters include
+   * them or not).
+   */
+  async counts(filters: Omit<UserListFilters, 'role'>, rules: SignInRules) {
+    const base = this.filtered(filters, rules)
+    const [all, sysadmin, regular, deleted] = await Promise.all([
+      this.db.$count(user, base),
+      this.db.$count(user, and(base, eq(user.role, 'sysadmin'))),
+      this.db.$count(user, and(base, eq(user.role, 'user'))),
+      this.db.$count(
+        user,
+        and(this.filtered({ ...filters, includeDeleted: true }, rules), eq(user.state, 'deleted'))
+      ),
+    ])
+    return { all, sysadmin, user: regular, deleted }
+  }
+
+  /** The active organizations and groups a user is in, with the role in each */
+  async memberships(userId: string) {
+    const [[found], organizations, groups] = await Promise.all([
+      this.db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1),
+      this.db
+        .select({
+          id: organization.id,
+          name: organization.name,
+          title: organization.title,
+          role: userOrgMembership.role,
+        })
+        .from(userOrgMembership)
+        .innerJoin(
+          organization,
+          and(
+            eq(userOrgMembership.organizationId, organization.id),
+            eq(organization.state, 'active')
+          )
+        )
+        .where(eq(userOrgMembership.userId, userId))
+        .orderBy(asc(organization.name)),
+      this.db
+        .select({
+          id: group.id,
+          name: group.name,
+          title: group.title,
+          role: userGroupMembership.role,
+        })
+        .from(userGroupMembership)
+        .innerJoin(group, and(eq(userGroupMembership.groupId, group.id), eq(group.state, 'active')))
+        .where(eq(userGroupMembership.userId, userId))
+        .orderBy(asc(group.name)),
+    ])
+    if (!found) throw new NotFoundError('User', userId)
+    return { organizations, groups }
+  }
+
+  private filtered(filters: UserListFilters, rules: SignInRules): SQL | undefined {
+    const conditions: (SQL | undefined)[] = []
+    if (filters.q) {
+      const pattern = `%${escapeLike(filters.q)}%`
+      conditions.push(or(ilike(user.name, pattern), ilike(user.email, pattern)))
+    }
+    if (!filters.includeDeleted) conditions.push(eq(user.state, 'active'))
+    if (filters.role) conditions.push(eq(user.role, filters.role))
+    if (filters.organization) conditions.push(inOrganization(this.db, filters.organization))
+    // A password the site still takes from an active account. `and` of
+    // several wraps in parentheses, which `not` needs.
+    if (filters.password !== undefined) {
+      const can = and(
+        eq(user.state, 'active'),
+        signsInWith(this.db, 'credential'),
+        rules.passwordSysadminOnly ? eq(user.role, 'sysadmin') : undefined
+      ) as SQL
+      conditions.push(filters.password ? can : not(can))
+    }
+    // The same link the list shows. A first SSO sign-in may still link one by
+    // email or a reservation, so "not linked" is not "cannot sign in".
+    if (filters.ssoLinked !== undefined) {
+      const linked = rules.ssoProviderId ? signsInWith(this.db, rules.ssoProviderId) : sql`false`
+      conditions.push(filters.ssoLinked ? linked : not(linked))
+    }
+    return and(...conditions)
+  }
 
   /**
    * Record a user the admin API created. Not in the creating transaction:

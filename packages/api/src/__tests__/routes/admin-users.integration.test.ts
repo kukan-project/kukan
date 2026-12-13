@@ -12,7 +12,7 @@ import { pagedField, rankedId } from '../test-helpers/paging'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { PASSWORD_MIN_SCORE } from '@kukan/shared'
 import type { Auth } from '../../auth/auth'
-import { account } from '@kukan/db'
+import { account, organization, group, userOrgMembership, userGroupMembership } from '@kukan/db'
 import { SsoProviderService } from '../../services/sso-provider-service'
 
 const db = getTestDb()
@@ -65,6 +65,84 @@ async function insertUser(
   `)
 }
 
+const ALICE = '00000000-0000-0000-0000-000000000010'
+const BOB = '00000000-0000-0000-0000-000000000011'
+const CAROL = '00000000-0000-0000-0000-000000000012'
+const DAVE = '00000000-0000-0000-0000-000000000013'
+
+/** The names a list request answers with, in its order */
+async function names(path: string, on = app): Promise<string[]> {
+  const res = await on.request(path)
+  expect(res.status).toBe(200)
+  return (await res.json()).items.map((u: { name: string }) => u.name)
+}
+
+/** An app that reads the site's IdP afresh, after a test saved one */
+const freshApp = () => createTestApp(db, { auth: mockAuth })
+
+async function joinOrg(
+  userId: string,
+  name: string,
+  state = 'active',
+  title: string | null = null,
+  role = 'member'
+) {
+  const [org] = await db
+    .insert(organization)
+    .values({ name, title, state })
+    .onConflictDoUpdate({ target: organization.name, set: { state } })
+    .returning({ id: organization.id })
+  await db.insert(userOrgMembership).values({ userId, organizationId: org.id, role })
+}
+
+async function joinGroup(
+  userId: string,
+  name: string,
+  state = 'active',
+  title: string | null = null,
+  role = 'member'
+) {
+  const [row] = await db
+    .insert(group)
+    .values({ name, title, state })
+    .onConflictDoUpdate({ target: group.name, set: { state } })
+    .returning({ id: group.id })
+  await db.insert(userGroupMembership).values({ userId, groupId: row.id, role })
+}
+
+async function linkAccount(userId: string, providerId: string) {
+  await db.insert(account).values({
+    id: `${userId}-${providerId}`,
+    userId,
+    accountId: `${userId}-${providerId}`,
+    providerId,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+}
+
+/** Give the site an IdP, as the admin screen saves one */
+async function saveIdp(
+  settings: { enabled?: boolean; passwordSysadminOnly?: boolean } = {}
+): Promise<string> {
+  const { providerId } = await new SsoProviderService(db).save(
+    {
+      ...settings,
+      issuer: 'https://idp.example.com',
+      clientId: 'kukan',
+      clientSecret: 'secret',
+      label: 'IdP',
+      endpoints: {
+        authorization: 'https://idp.example.com/auth',
+        token: 'https://idp.example.com/token',
+        jwks: 'https://idp.example.com/jwks',
+      },
+    },
+    { id: TEST_USER_ID, authMethod: 'session' }
+  )
+  return providerId
+}
+
 beforeEach(async () => {
   await cleanDatabase()
   // Clean non-default users (keep test-admin for FK constraints)
@@ -99,7 +177,7 @@ describe('Admin Users API', () => {
       expect(res.status).toBe(200)
 
       const body = await res.json()
-      expect(body).toEqual({ total: 1, active: 1, sysadmin: 1, deleted: 0 })
+      expect(body).toEqual({ all: 1, sysadmin: 1, user: 0, deleted: 0 })
     })
 
     it('should count users by state and role', async () => {
@@ -128,10 +206,32 @@ describe('Admin Users API', () => {
       const res = await app.request('/api/v1/admin/users/stats')
       const body = await res.json()
 
-      expect(body.total).toBe(4) // test-admin + 3
-      expect(body.active).toBe(3) // test-admin + user-a + user-b
+      expect(body.all).toBe(3) // test-admin + user-a + user-b
       expect(body.sysadmin).toBe(1) // test-admin only
       expect(body.deleted).toBe(1) // user-c
+
+      const withDeleted = await (
+        await app.request('/api/v1/admin/users/stats?includeDeleted=true')
+      ).json()
+      expect(withDeleted).toMatchObject({ all: 4, deleted: 1 })
+    })
+
+    it('counts under the same filters as the list', async () => {
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await insertUser(BOB, 'bob', 'bob@team.test', 'user', 'deleted')
+      await insertUser(CAROL, 'carol', 'carol@team.test')
+      await joinOrg(CAROL, 'org-a')
+
+      const stats = async (query: string) =>
+        (await app.request(`/api/v1/admin/users/stats?q=team.test${query}`)).json()
+
+      expect(await stats('')).toEqual({ all: 2, sysadmin: 0, user: 2, deleted: 1 })
+      expect(await stats('&organization=org-a')).toEqual({
+        all: 1,
+        sysadmin: 0,
+        user: 1,
+        deleted: 0,
+      })
     })
   })
 
@@ -258,6 +358,146 @@ describe('Admin Users API', () => {
       ])
     })
 
+    it('leaves deleted users out unless asked for', async () => {
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await insertUser(BOB, 'bob', 'bob@team.test', 'user', 'deleted')
+
+      expect(await names('/api/v1/admin/users?q=team.test')).toEqual(['alice'])
+      expect(await names('/api/v1/admin/users?q=team.test&includeDeleted=true')).toEqual([
+        'bob',
+        'alice',
+      ])
+    })
+
+    it('filters by role', async () => {
+      await insertUser(ALICE, 'alice', 'alice@team.test', 'sysadmin')
+      await insertUser(BOB, 'bob', 'bob@team.test')
+
+      expect(await names('/api/v1/admin/users?q=team.test&role=sysadmin')).toEqual(['alice'])
+      expect(await names('/api/v1/admin/users?q=team.test&role=user')).toEqual(['bob'])
+    })
+
+    it('counts active memberships and finds the members of an organization', async () => {
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await insertUser(BOB, 'bob', 'bob@team.test')
+      await insertUser(CAROL, 'carol', 'carol@team.test')
+      await joinOrg(ALICE, 'org-a')
+      await joinOrg(ALICE, 'org-b')
+      await joinGroup(ALICE, 'group-a')
+      // A deleted organization is no membership
+      await joinOrg(BOB, 'org-gone', 'deleted')
+      await joinGroup(CAROL, 'group-b')
+
+      const res = await app.request('/api/v1/admin/users?q=team.test')
+      const byName = Object.fromEntries(
+        (await res.json()).items.map((u: { name: string }) => [u.name, u])
+      )
+      expect(byName.alice).toMatchObject({ organizationCount: 2, groupCount: 1 })
+      expect(byName.bob).toMatchObject({ organizationCount: 0, groupCount: 0 })
+      expect(byName.carol).toMatchObject({ organizationCount: 0, groupCount: 1 })
+
+      expect(await names('/api/v1/admin/users?q=team.test&organization=org-a')).toEqual(['alice'])
+      // A deleted organization has no members to find
+      expect(await names('/api/v1/admin/users?q=team.test&organization=org-gone')).toEqual([])
+      expect(await names('/api/v1/admin/users?q=team.test&organization=no-such-org')).toEqual([])
+    })
+
+    it('filters by how users can sign in now', async () => {
+      const providerId = await saveIdp({ enabled: true })
+      for (const [id, name] of [
+        [ALICE, 'alice'],
+        [BOB, 'bob'],
+        [CAROL, 'carol'],
+        [DAVE, 'dave'],
+      ]) {
+        await insertUser(id, name, `${name}@team.test`)
+      }
+      await linkAccount(ALICE, 'credential')
+      await linkAccount(BOB, providerId)
+      await linkAccount(CAROL, 'credential')
+      await linkAccount(CAROL, providerId)
+      // dave has neither
+
+      const signIn = (by: string) =>
+        names(`/api/v1/admin/users?q=team.test&${by}&orderBy=name`, freshApp())
+      expect(await signIn('password=true')).toEqual(['alice', 'carol'])
+      expect(await signIn('password=false')).toEqual(['bob', 'dave'])
+      expect(await signIn('ssoLinked=true')).toEqual(['bob', 'carol'])
+      expect(await signIn('ssoLinked=false')).toEqual(['alice', 'dave'])
+      expect(await signIn('password=true&ssoLinked=true')).toEqual(['carol'])
+      expect(await signIn('password=false&ssoLinked=false')).toEqual(['dave'])
+    })
+
+    it('takes no password from a deleted user, and still shows the link', async () => {
+      const providerId = await saveIdp({ enabled: true })
+      await insertUser(ALICE, 'alice', 'alice@team.test', 'user', 'deleted')
+      await linkAccount(ALICE, 'credential')
+      await linkAccount(ALICE, providerId)
+
+      const signIn = (by: string) =>
+        names(`/api/v1/admin/users?q=team.test&includeDeleted=true&${by}`, freshApp())
+      expect(await signIn('password=true')).toEqual([])
+      expect(await signIn('password=false&ssoLinked=true')).toEqual(['alice'])
+    })
+
+    it('takes no password from a regular user while passwords are for sysadmins', async () => {
+      await saveIdp({ enabled: true, passwordSysadminOnly: true })
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await insertUser(BOB, 'bob', 'bob@team.test', 'sysadmin')
+      await linkAccount(ALICE, 'credential')
+      await linkAccount(BOB, 'credential')
+
+      const signIn = (by: string) => names(`/api/v1/admin/users?q=team.test&${by}`, freshApp())
+      // alice's password is still held, but she cannot sign in with it
+      expect(await signIn('password=true')).toEqual(['bob'])
+      expect(await signIn('password=false')).toEqual(['alice'])
+    })
+
+    it('finds the links to an IdP that is turned off, which outlive it', async () => {
+      const providerId = await saveIdp({ enabled: false })
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await linkAccount(ALICE, providerId)
+
+      const signIn = (by: string) => names(`/api/v1/admin/users?q=team.test&${by}`, freshApp())
+      expect(await signIn('ssoLinked=true')).toEqual(['alice'])
+      expect(await signIn('ssoLinked=false')).toEqual([])
+      const res = await freshApp().request('/api/v1/admin/users?q=team.test')
+      expect((await res.json()).items[0]).toMatchObject({ ssoLinked: true })
+    })
+
+    it('matches no one by the IdP when the site has none', async () => {
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await linkAccount(ALICE, 'oidc-old')
+
+      expect(await names('/api/v1/admin/users?q=team.test&ssoLinked=true')).toEqual([])
+    })
+
+    it('sorts by name or by when users were created', async () => {
+      await insertUser(ALICE, 'alice', 'alice@team.test')
+      await insertUser(BOB, 'bob', 'bob@team.test')
+      await insertUser(CAROL, 'carol', 'carol@team.test')
+      await db.execute(sql`
+        UPDATE "user" SET "createdAt" = CASE name
+          WHEN 'alice' THEN '2026-01-02T00:00:00Z'::timestamptz
+          WHEN 'bob' THEN '2026-01-03T00:00:00Z'::timestamptz
+          ELSE '2026-01-01T00:00:00Z'::timestamptz END
+        WHERE name IN ('alice', 'bob', 'carol')
+      `)
+
+      const sorted = (query: string) => names(`/api/v1/admin/users?q=team.test&${query}`)
+      expect(await sorted('')).toEqual(['bob', 'alice', 'carol'])
+      expect(await sorted('sortOrder=asc')).toEqual(['carol', 'alice', 'bob'])
+      expect(await sorted('orderBy=name')).toEqual(['alice', 'bob', 'carol'])
+      expect(await sorted('orderBy=name&sortOrder=desc')).toEqual(['carol', 'bob', 'alice'])
+    })
+
+    it('refuses a filter or order it does not know', async () => {
+      for (const query of ['password=maybe', 'orderBy=email', 'role=owner']) {
+        const res = await app.request(`/api/v1/admin/users?${query}`)
+        expect(res.status, query).toBe(400)
+      }
+    })
+
     it('should support pagination', async () => {
       for (let i = 0; i < 5; i++) {
         await insertUser(
@@ -272,6 +512,39 @@ describe('Admin Users API', () => {
 
       expect(body.total).toBe(6) // 5 + test-admin
       expect(body.items).toHaveLength(2)
+    })
+  })
+
+  // ---- GET /api/v1/admin/users/:userId/memberships ----
+  describe('GET /api/v1/admin/users/:userId/memberships', () => {
+    it('should reject non-sysadmin requests', async () => {
+      const res = await nonAdminApp.request(`/api/v1/admin/users/${TEST_USER_ID}/memberships`)
+      expect(res.status).toBe(403)
+    })
+
+    it('lists the active organizations and groups with the role in each', async () => {
+      await insertUser(ALICE, 'alice', 'alice@example.com')
+      await joinOrg(ALICE, 'org-b', 'active', 'Org B', 'editor')
+      await joinOrg(ALICE, 'org-a', 'active', 'Org A', 'admin')
+      await joinOrg(ALICE, 'org-gone', 'deleted')
+      await joinGroup(ALICE, 'group-a', 'active', 'Group A')
+
+      const res = await app.request(`/api/v1/admin/users/${ALICE}/memberships`)
+      expect(res.status).toBe(200)
+
+      const body = await res.json()
+      expect(body.organizations).toEqual([
+        { id: expect.any(String), name: 'org-a', title: 'Org A', role: 'admin' },
+        { id: expect.any(String), name: 'org-b', title: 'Org B', role: 'editor' },
+      ])
+      expect(body.groups).toEqual([
+        { id: expect.any(String), name: 'group-a', title: 'Group A', role: 'member' },
+      ])
+    })
+
+    it('should return 404 for a user that does not exist', async () => {
+      const res = await app.request('/api/v1/admin/users/no-such-user/memberships')
+      expect(res.status).toBe(404)
     })
   })
 

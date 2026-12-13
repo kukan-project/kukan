@@ -4,35 +4,11 @@
  */
 
 import { Hono, type Context } from 'hono'
-import { zValidator } from '../middleware/validator'
+import { zValidator, offsetParam, limitParam } from '../middleware/validator'
 import { sessionOnly } from '../middleware/auth'
 import { z } from 'zod'
-import {
-  eq,
-  ne,
-  and,
-  count,
-  exists,
-  inArray,
-  isNotNull,
-  isNull,
-  ilike,
-  or,
-  sql,
-  gt,
-  desc,
-} from 'drizzle-orm'
-import {
-  packageTable,
-  resource,
-  resourcePipeline,
-  tag,
-  packageTag,
-  user,
-  account,
-  ssoLinkReservation,
-  type Database,
-} from '@kukan/db'
+import { eq, ne, and, count, exists, inArray, isNotNull, isNull, or, sql, desc } from 'drizzle-orm'
+import { packageTable, resource, resourcePipeline, tag, packageTag, type Database } from '@kukan/db'
 import { embeddingKey } from '@kukan/ai-adapter'
 import { leasePassed } from '../services/concurrency/lease'
 import {
@@ -50,7 +26,6 @@ import {
   CONVERT_SET_ASIDE_JOB_TYPE,
   RESOURCE_PREFIX,
   PREVIEW_PREFIX,
-  escapeLike,
   generationKey,
   generateSummariesSchema,
   enqueueAllSchema,
@@ -957,81 +932,57 @@ adminRouter.get('/health', async (c) => {
 // User Management
 // ---------------------------------------------------------------------------
 
-// GET /api/v1/admin/users/stats — User count statistics
-adminRouter.get('/users/stats', async (c) => {
-  const db = c.get('db')
+/** The admin user list's filters, shared by the list and its counts */
+const userListFilterQuery = {
+  q: z.string().optional(),
+  includeDeleted: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  password: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  ssoLinked: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  organization: z.string().optional(),
+}
 
-  const rows = await db
-    .select({
-      state: user.state,
-      role: user.role,
-      count: count(),
-    })
-    .from(user)
-    .groupBy(user.state, user.role)
-
-  let total = 0
-  let active = 0
-  let sysadmin = 0
-  let deleted = 0
-  for (const row of rows) {
-    total += row.count
-    if (row.state === 'active') active += row.count
-    if (row.state === 'active' && row.role === 'sysadmin') sysadmin += row.count
-    if (row.state === 'deleted') deleted += row.count
-  }
-
-  return c.json({ total, active, sysadmin, deleted })
+// GET /api/v1/admin/users/stats — How many users each view of the list shows
+adminRouter.get('/users/stats', zValidator('query', z.object(userListFilterQuery)), async (c) => {
+  const service = new UserService(c.get('db'))
+  const rules = await c.get('ssoProviders').signInRules()
+  return c.json(await service.counts(c.req.valid('query'), rules))
 })
 
-// GET /api/v1/admin/users — Paginated user list with optional search
-adminRouter.get('/users', async (c) => {
-  const db = c.get('db')
-  const { offset, limit } = parsePaginatedQuery(c)
-  const q = c.req.query('q')
-  // How each one can sign in (ADR-076): a password, and a link to the site's IdP
-  const sso = await c.get('ssoProviders').signInProviderId()
-  const signsInWith = (providerId: string) =>
-    exists(
-      db
-        .select({})
-        .from(account)
-        .where(and(eq(account.userId, user.id), eq(account.providerId, providerId)))
-    )
-
-  const conditions = []
-  if (q) {
-    const pattern = `%${escapeLike(q)}%`
-    conditions.push(or(ilike(user.name, pattern), ilike(user.email, pattern)))
-  }
-
-  const rows = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      displayName: user.displayName,
-      role: user.role,
-      state: user.state,
-      createdAt: user.createdAt,
-      hasPassword: signsInWith('credential'),
-      ssoLinked: sso ? signsInWith(sso) : sql<boolean>`false`,
-      ssoReservedEmail: ssoLinkReservation.email,
-      ssoReservationExpires: ssoLinkReservation.expires,
-      total: sql<number>`COUNT(*) OVER()::int`.as('total'),
+// GET /api/v1/admin/users — Paginated user list, filtered and sorted
+adminRouter.get(
+  '/users',
+  zValidator(
+    'query',
+    z.object({
+      ...userListFilterQuery,
+      offset: offsetParam.default(0),
+      limit: limitParam(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT),
+      role: userRoleSchema.optional(),
+      orderBy: z.enum(['created', 'name']).default('created'),
+      sortOrder: z.enum(['asc', 'desc']).optional(),
     })
-    .from(user)
-    .leftJoin(
-      ssoLinkReservation,
-      // As the sign-in reads it: an expired one is no reservation
-      and(eq(ssoLinkReservation.userId, user.id), gt(ssoLinkReservation.expires, sql`now()`))
-    )
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(user.createdAt), desc(user.id))
-    .limit(limit)
-    .offset(offset)
+  ),
+  async (c) => {
+    const service = new UserService(c.get('db'))
+    // How each one can sign in (ADR-076): a password, and a link to the site's IdP
+    const rules = await c.get('ssoProviders').signInRules()
+    return c.json(await service.list(c.req.valid('query'), rules))
+  }
+)
 
-  return c.json(toPaginatedResponse(rows, offset, limit))
+// GET /api/v1/admin/users/:userId/memberships — The organizations and groups a user is in
+adminRouter.get('/users/:userId/memberships', async (c) => {
+  const service = new UserService(c.get('db'))
+  return c.json(await service.memberships(c.req.param('userId')))
 })
 
 // POST /api/v1/admin/users — Create a new user

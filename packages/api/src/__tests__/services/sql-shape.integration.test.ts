@@ -17,7 +17,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
 import { packageTable, resource, resourcePipeline, resourceVersion } from '@kukan/db'
-import { createTestApp, mockTransaction } from '../test-helpers/test-app'
+import { createTestApp, defaultTestUser, mockTransaction } from '../test-helpers/test-app'
 import { PostgresSearchAdapter } from '@kukan/search-adapter'
 import { PackageService } from '../../services/package-service'
 import { OrganizationService } from '../../services/organization-service'
@@ -162,6 +162,16 @@ describe('emitted SQL shape', () => {
   describe('GET /api/v1/admin/users', () => {
     it('pins the list shape', async () => {
       expect(await sqlFor(sysadminApp, '/api/v1/admin/users')).toMatchSnapshot()
+    })
+
+    // Every filter at once: the sign-in and organization ones are subqueries in WHERE
+    it('pins the filtered shape', async () => {
+      expect(
+        await sqlFor(
+          sysadminApp,
+          '/api/v1/admin/users?q=a&includeDeleted=true&role=sysadmin&organization=org-a&password=true&ssoLinked=true&orderBy=name'
+        )
+      ).toMatchSnapshot()
     })
   })
 
@@ -378,6 +388,23 @@ describe('emitted SQL shape', () => {
   describe('GET /api/v1/admin/users/stats', () => {
     it('pins the sysadmin shape', async () => {
       expect(await sqlFor(sysadminApp, '/api/v1/admin/users/stats')).toMatchSnapshot()
+    })
+
+    it('pins the filtered shape', async () => {
+      expect(
+        await sqlFor(
+          sysadminApp,
+          '/api/v1/admin/users/stats?q=a&password=false&ssoLinked=false&organization=org-a'
+        )
+      ).toMatchSnapshot()
+    })
+  })
+
+  describe('GET /api/v1/admin/users/:userId/memberships', () => {
+    it('pins the shape', async () => {
+      expect(
+        await sqlFor(sysadminApp, `/api/v1/admin/users/${defaultTestUser.id}/memberships`)
+      ).toMatchSnapshot()
     })
   })
 })

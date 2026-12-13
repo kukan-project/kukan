@@ -71,7 +71,7 @@ export async function cleanupE2eData(request: APIRequestContext) {
   }
 
   // Users: soft-delete then purge
-  const userRes = await request.get('/api/v1/admin/users?q=e2e-&limit=100')
+  const userRes = await request.get('/api/v1/admin/users?q=e2e-&includeDeleted=true&limit=100')
   if (userRes.ok()) {
     const { items } = await userRes.json()
     for (const u of items) {

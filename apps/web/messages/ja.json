@@ -343,12 +343,13 @@
       "organizations": "組織管理",
       "categories": "カテゴリー管理",
       "adminSection": "システム管理者",
-      "adminJobs": "リソースの処理状況",
+      "adminJobs": "リソース処理状況",
       "adminQueue": "バックグラウンド処理状況",
       "adminHealth": "ヘルスチェック",
       "adminSearch": "インデックス管理",
       "adminAi": "生成AI管理",
       "adminUsers": "ユーザー管理",
+      "adminSignIn": "ログイン方法",
       "adminAnalytics": "アクセス統計",
       "adminSite": "サイト管理",
       "adminAnnouncements": "お知らせ管理"
@@ -375,8 +376,8 @@
       "indexContentDescription": "本文は保存済みの解釈から索引し直します。解釈が今のファイルに追いついていないリソースだけ、解釈からやり直します。",
       "indexButton": "再構築",
       "indexQueued": "再構築ジョブを投入しました。バックグラウンドで順次実行されます。インデックスの件数は更新ボタンで確認できます。",
-      "indexContentQueued": "本文の作り直しの進み具合は「リソースの処理状況」で確認できます。",
-      "contentMoved": "プレビューや解釈も作り直す全リソースの再処理は「リソースの処理状況」で行えます。",
+      "indexContentQueued": "本文の作り直しの進み具合は「リソース処理状況」で確認できます。",
+      "contentMoved": "プレビューや解釈も作り直す全リソースの再処理は「リソース処理状況」で行えます。",
       "embeddingsMoved": "埋め込みベクトルの再生成は「生成AI管理」で行えます。"
     },
     "adminAi": {
@@ -604,7 +605,7 @@
       "dataDelay": "GA4 のデータは最大48時間遅延する場合があります"
     },
     "adminJobs": {
-      "title": "リソースの処理状況",
+      "title": "リソース処理状況",
       "statsAll": "すべて",
       "statsQueued": "キュー待ち",
       "statsProcessing": "処理中",
@@ -690,9 +691,6 @@
     },
     "adminUsers": {
       "title": "ユーザー管理",
-      "statsSysadmin": "システム管理者",
-      "statsRegularUser": "一般ユーザー",
-      "statsDeleted": "削除済",
       "searchPlaceholder": "ユーザー名またはメールで検索...",
       "colUser": "利用者",
       "colRoleState": "役割・状態",
@@ -747,8 +745,11 @@
       "ssoLinkTitle": "{name} の SSO の紐づけ",
       "ssoLinked": "IdP と紐づいています。",
       "ssoReserved": "予約中：{email}（{expires} まで）",
+      "ssoIdpOffLinked": "SSO は今は無効です。有効にすると、この紐づけでログインできるようになります。",
+      "ssoIdpOffReserve": "SSO は今は無効です。有効にすると、ここでの予約が使われます。",
       "ssoNotLinked": "まだ IdP と紐づいていません。",
       "signInReserved": "予約中",
+      "signInUnavailable": "今はこの方法でログインできません",
       "ssoAutoLink": "次の SSO ログインで自動で紐づきます。予約は要りません。",
       "ssoAutoLinkCondition": "ただし、IdP がメールアドレスを確かめていることが条件です（Entra ID では、アプリの登録で email と xms_edov を ID トークンに追加します）。確かめていないと、自動でも予約でも紐づかないので、IdP の設定を見直してください。",
       "ssoNoAutoLink": "自動では紐づきません。{reason}下で紐づけを予約してください。",
@@ -767,7 +768,44 @@
       "ssoUnlink": "紐づけを外す",
       "ssoUnlinkWarning": "外すと、この人のセッションと API トークンも失効します。利用者と所属はそのまま残り、次の SSO ログインで名寄せか予約によって紐づけ直します。",
       "ssoLinkError": "操作できませんでした（{detail}）",
-      "signInSettings": "ログインの方法"
+      "signInSettings": "ログイン方法",
+      "viewsLabel": "表示するユーザー",
+      "view": {
+        "all": "すべて",
+        "sysadmin": "システム管理者",
+        "user": "一般ユーザー"
+      },
+      "includeDeleted": "削除済を含む ({count})",
+      "signInFilter": {
+        "password": {
+          "label": "パスワードログイン",
+          "any": "すべて",
+          "yes": "可",
+          "no": "不可"
+        },
+        "sso": {
+          "label": "SSO 紐づけ",
+          "any": "すべて",
+          "yes": "あり",
+          "no": "なし"
+        }
+      },
+      "colMemberships": "所属",
+      "membershipOrganizationCount": "組織 ({count})",
+      "membershipGroupCount": "カテゴリー ({count})",
+      "membershipNone": "所属なし",
+      "membershipOrganizations": "組織",
+      "membershipGroups": "カテゴリー",
+      "summaryMethods": "ログイン：{methods}",
+      "summarySeparator": "・",
+      "summaryPasswordSysadmins": "パスワード（システム管理者のみ）",
+      "summarySso": "SSO（{label}）",
+      "summaryRegistrationOn": "自己登録：許可",
+      "summaryRegistrationOff": "自己登録：不可",
+      "signInSettingsLink": "ログイン方法を変更",
+      "organizationFilter": "すべての組織",
+      "organizationSearch": "組織名で検索...",
+      "organizationNotFound": "該当する組織がありません"
     },
     "adminHealth": {
       "title": "ヘルスチェック",

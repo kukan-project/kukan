@@ -349,6 +349,7 @@
       "adminSearch": "Index Management",
       "adminAi": "AI Management",
       "adminUsers": "Users",
+      "adminSignIn": "Sign-in methods",
       "adminAnalytics": "Access Analytics",
       "adminSite": "Site Management",
       "adminAnnouncements": "Announcements"
@@ -690,9 +691,6 @@
     },
     "adminUsers": {
       "title": "User Management",
-      "statsSysadmin": "Sysadmin",
-      "statsRegularUser": "Regular Users",
-      "statsDeleted": "Deleted",
       "searchPlaceholder": "Search by username or email...",
       "colUser": "User",
       "colRoleState": "Role and state",
@@ -747,8 +745,11 @@
       "ssoLinkTitle": "SSO link for {name}",
       "ssoLinked": "Linked to the IdP.",
       "ssoReserved": "Reserved: {email} (until {expires})",
+      "ssoIdpOffLinked": "SSO is off now. Once it is turned on, this user can sign in through this link.",
+      "ssoIdpOffReserve": "SSO is off now. Once it is turned on, the reservation made here takes effect.",
       "ssoNotLinked": "Not linked to the IdP yet.",
       "signInReserved": "Reserved",
+      "signInUnavailable": "They cannot sign in this way now",
       "ssoAutoLink": "Linked automatically at the next SSO sign-in. No reservation needed.",
       "ssoAutoLinkCondition": "Provided the IdP has verified the email address (on Entra ID, add email and xms_edov to the ID token in the app registration). Without that, neither automatic linking nor a reservation links them, so check the IdP configuration.",
       "ssoNoAutoLink": "Not linked automatically: {reason} Reserve the link below.",
@@ -767,7 +768,44 @@
       "ssoUnlink": "Unlink",
       "ssoUnlinkWarning": "Unlinking also ends this user's sessions and API tokens. The user and their memberships stay; the next SSO sign-in links again by email or reservation.",
       "ssoLinkError": "Could not do that ({detail})",
-      "signInSettings": "Sign-in methods"
+      "signInSettings": "Sign-in methods",
+      "viewsLabel": "Users to show",
+      "view": {
+        "all": "All",
+        "sysadmin": "Sysadmins",
+        "user": "Regular users"
+      },
+      "includeDeleted": "Include deleted ({count})",
+      "signInFilter": {
+        "password": {
+          "label": "Password sign-in",
+          "any": "Any",
+          "yes": "Yes",
+          "no": "No"
+        },
+        "sso": {
+          "label": "SSO link",
+          "any": "Any",
+          "yes": "Linked",
+          "no": "Not linked"
+        }
+      },
+      "colMemberships": "Memberships",
+      "membershipOrganizationCount": "Orgs ({count})",
+      "membershipGroupCount": "Categories ({count})",
+      "membershipNone": "None",
+      "membershipOrganizations": "Organizations",
+      "membershipGroups": "Categories",
+      "summaryMethods": "Sign-in: {methods}",
+      "summarySeparator": ", ",
+      "summaryPasswordSysadmins": "Password (sysadmins only)",
+      "summarySso": "SSO ({label})",
+      "summaryRegistrationOn": "Self-registration: allowed",
+      "summaryRegistrationOff": "Self-registration: off",
+      "signInSettingsLink": "Change sign-in methods",
+      "organizationFilter": "All organizations",
+      "organizationSearch": "Search organizations...",
+      "organizationNotFound": "No matching organization"
     },
     "adminHealth": {
       "title": "Health Check",

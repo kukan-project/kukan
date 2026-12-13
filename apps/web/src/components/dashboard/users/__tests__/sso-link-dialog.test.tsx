@@ -23,10 +23,10 @@ function respond(data: unknown, status = 200) {
   return { ok: status < 400, status, json: async () => data } as Response
 }
 
-function renderDialog(target: SsoLinkTarget) {
+function renderDialog(target: SsoLinkTarget, idpOff = false) {
   const onClose = vi.fn()
   const onChanged = vi.fn()
-  render(<SsoLinkDialog target={target} onClose={onClose} onChanged={onChanged} />)
+  render(<SsoLinkDialog target={target} idpOff={idpOff} onClose={onClose} onChanged={onChanged} />)
   return { onClose, onChanged }
 }
 
@@ -47,6 +47,22 @@ describe('SsoLinkDialog', () => {
   function sent(method: string) {
     return mockClientFetch.mock.calls.find(([, init]) => init?.method === method)!
   }
+
+  it('says while SSO is off that what is set here waits for it', async () => {
+    renderDialog(TARO, true)
+    expect(await screen.findByText(/SSO is off now/)).toHaveTextContent(/the reservation/)
+  })
+
+  it('says while SSO is off that a link waits for it too', async () => {
+    renderDialog({ ...TARO, ssoLinked: true }, true)
+    expect(await screen.findByText(/SSO is off now/)).toHaveTextContent(/through this link/)
+  })
+
+  it('says nothing of it while SSO is on', async () => {
+    renderDialog(TARO)
+    await screen.findByText(/Not linked automatically/)
+    expect(screen.queryByText(/SSO is off now/)).not.toBeInTheDocument()
+  })
 
   it('says whether the next sign-in links by itself, and why the last was refused', async () => {
     status = {

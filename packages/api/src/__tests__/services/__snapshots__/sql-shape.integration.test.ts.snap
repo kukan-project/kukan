@@ -23,16 +23,42 @@ exports[`emitted SQL shape > GET /api/v1/admin/search/stats > pins the sysadmin 
 ]
 `;
 
+exports[`emitted SQL shape > GET /api/v1/admin/users > pins the filtered shape 1`] = `
+[
+  "select "user"."id", "user"."name", "user"."email", "user"."display_name", "user"."role", "user"."state", "user"."createdAt", exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $1)), false, (select count(*) from "user_org_membership" where ("user_org_membership"."user_id" = "user"."id" and exists (select  from "organization" where ("organization"."id" = "user_org_membership"."organization_id" and "organization"."state" = $2)))), (select count(*) from "user_group_membership" where ("user_group_membership"."user_id" = "user"."id" and exists (select  from "group" where ("group"."id" = "user_group_membership"."group_id" and "group"."state" = $3)))), "sso_link_reservation"."email", "sso_link_reservation"."expires", COUNT(*) OVER()::int as "total" from "user" left join "sso_link_reservation" on ("sso_link_reservation"."user_id" = "user"."id" and "sso_link_reservation"."expires" > now()) where (("user"."name" ilike $4 or "user"."email" ilike $5) and "user"."role" = $6 and exists (select  from "user_org_membership" inner join "organization" on "organization"."id" = "user_org_membership"."organization_id" where ("user_org_membership"."user_id" = "user"."id" and "organization"."name" = $7 and "organization"."state" = $8)) and ("user"."state" = $9 and exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $10))) and false) order by "user"."name" asc limit $11",
+]
+`;
+
 exports[`emitted SQL shape > GET /api/v1/admin/users > pins the list shape 1`] = `
 [
   "select "id", "issuer", "oidc_config", "saml_config", "user_id", "provider_id", "organization_id", "domain", "label", "enabled", "password_sysadmin_only", "link_domains", "created", "updated" from "sso_provider" order by "sso_provider"."created" asc limit $1",
-  "select "user"."id", "user"."name", "user"."email", "user"."display_name", "user"."role", "user"."state", "user"."createdAt", exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $1)), false, "sso_link_reservation"."email", "sso_link_reservation"."expires", COUNT(*) OVER()::int as "total" from "user" left join "sso_link_reservation" on ("sso_link_reservation"."user_id" = "user"."id" and "sso_link_reservation"."expires" > now()) order by "user"."createdAt" desc, "user"."id" desc limit $2",
+  "select "user"."id", "user"."name", "user"."email", "user"."display_name", "user"."role", "user"."state", "user"."createdAt", exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $1)), false, (select count(*) from "user_org_membership" where ("user_org_membership"."user_id" = "user"."id" and exists (select  from "organization" where ("organization"."id" = "user_org_membership"."organization_id" and "organization"."state" = $2)))), (select count(*) from "user_group_membership" where ("user_group_membership"."user_id" = "user"."id" and exists (select  from "group" where ("group"."id" = "user_group_membership"."group_id" and "group"."state" = $3)))), "sso_link_reservation"."email", "sso_link_reservation"."expires", COUNT(*) OVER()::int as "total" from "user" left join "sso_link_reservation" on ("sso_link_reservation"."user_id" = "user"."id" and "sso_link_reservation"."expires" > now()) where "user"."state" = $4 order by "user"."createdAt" desc, "user"."id" desc limit $5",
+]
+`;
+
+exports[`emitted SQL shape > GET /api/v1/admin/users/:userId/memberships > pins the shape 1`] = `
+[
+  "select "id" from "user" where "user"."id" = $1 limit $2",
+  "select "organization"."id", "organization"."name", "organization"."title", "user_org_membership"."role" from "user_org_membership" inner join "organization" on ("user_org_membership"."organization_id" = "organization"."id" and "organization"."state" = $1) where "user_org_membership"."user_id" = $2 order by "organization"."name" asc",
+  "select "group"."id", "group"."name", "group"."title", "user_group_membership"."role" from "user_group_membership" inner join "group" on ("user_group_membership"."group_id" = "group"."id" and "group"."state" = $1) where "user_group_membership"."user_id" = $2 order by "group"."name" asc",
+]
+`;
+
+exports[`emitted SQL shape > GET /api/v1/admin/users/stats > pins the filtered shape 1`] = `
+[
+  "select count(*) as count from "user" where (("user"."name" ilike $1 or "user"."email" ilike $2) and "user"."state" = $3 and exists (select  from "user_org_membership" inner join "organization" on "organization"."id" = "user_org_membership"."organization_id" where ("user_org_membership"."user_id" = "user"."id" and "organization"."name" = $4 and "organization"."state" = $5)) and not ("user"."state" = $6 and exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $7))) and not false);",
+  "select count(*) as count from "user" where ((("user"."name" ilike $1 or "user"."email" ilike $2) and "user"."state" = $3 and exists (select  from "user_org_membership" inner join "organization" on "organization"."id" = "user_org_membership"."organization_id" where ("user_org_membership"."user_id" = "user"."id" and "organization"."name" = $4 and "organization"."state" = $5)) and not ("user"."state" = $6 and exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $7))) and not false) and "user"."role" = $8);",
+  "select count(*) as count from "user" where ((("user"."name" ilike $1 or "user"."email" ilike $2) and "user"."state" = $3 and exists (select  from "user_org_membership" inner join "organization" on "organization"."id" = "user_org_membership"."organization_id" where ("user_org_membership"."user_id" = "user"."id" and "organization"."name" = $4 and "organization"."state" = $5)) and not ("user"."state" = $6 and exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $7))) and not false) and "user"."role" = $8);",
+  "select count(*) as count from "user" where ((("user"."name" ilike $1 or "user"."email" ilike $2) and exists (select  from "user_org_membership" inner join "organization" on "organization"."id" = "user_org_membership"."organization_id" where ("user_org_membership"."user_id" = "user"."id" and "organization"."name" = $3 and "organization"."state" = $4)) and not ("user"."state" = $5 and exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $6))) and not false) and "user"."state" = $7);",
 ]
 `;
 
 exports[`emitted SQL shape > GET /api/v1/admin/users/stats > pins the sysadmin shape 1`] = `
 [
-  "select "state", "role", count(*) from "user" group by "user"."state", "user"."role"",
+  "select count(*) as count from "user" where "user"."state" = $1;",
+  "select count(*) as count from "user" where ("user"."state" = $1 and "user"."role" = $2);",
+  "select count(*) as count from "user" where ("user"."state" = $1 and "user"."role" = $2);",
+  "select count(*) as count from "user" where "user"."state" = $1;",
 ]
 `;
 

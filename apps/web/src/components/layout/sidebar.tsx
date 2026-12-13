@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
@@ -8,6 +9,7 @@ import {
   ChartColumn,
   Database,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
   ListTodo,
   Megaphone,
@@ -34,6 +36,8 @@ interface SidebarItem {
   label: string
   icon: LucideIcon
   exact?: boolean
+  /** Pages under this one, listed indented beneath it while it is open */
+  children?: SidebarItem[]
 }
 
 export function Sidebar() {
@@ -51,7 +55,14 @@ export function Sidebar() {
   // People and notices first, then what is happening, what rebuilds derived
   // data, and the site's settings
   const adminItems: SidebarItem[] = [
-    { href: '/dashboard/admin/users', label: t('adminUsers'), icon: Users },
+    {
+      href: '/dashboard/admin/users',
+      label: t('adminUsers'),
+      icon: Users,
+      children: [
+        { href: '/dashboard/admin/users/sign-in', label: t('adminSignIn'), icon: KeyRound },
+      ],
+    },
     { href: '/dashboard/admin/announcements', label: t('adminAnnouncements'), icon: Megaphone },
     { href: '/dashboard/admin/health', label: t('adminHealth'), icon: HeartPulse },
     { href: '/dashboard/admin/jobs', label: t('adminJobs'), icon: Workflow },
@@ -67,11 +78,35 @@ export function Sidebar() {
     return pathname.startsWith(href)
   }
 
-  const linkClass = (href: string, exact?: boolean) =>
+  // A page with pages under it is the current one only when none of those is
+  const isCurrent = (item: SidebarItem) =>
+    isActive(item.href, item.exact) && !item.children?.some((child) => isActive(child.href))
+
+  const linkClass = (item: SidebarItem, nested = false) =>
     cn(
       'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
-      isActive(href, exact) && 'bg-accent text-accent-foreground'
+      nested && 'ml-6 py-1.5',
+      isCurrent(item) && 'bg-accent text-accent-foreground'
     )
+
+  const renderLink = (item: SidebarItem, nested = false) => (
+    <Link
+      key={item.href}
+      href={item.href}
+      className={linkClass(item, nested)}
+      aria-current={isCurrent(item) ? 'page' : undefined}
+    >
+      <item.icon aria-hidden className="h-4 w-4 shrink-0" />
+      {item.label}
+    </Link>
+  )
+
+  const renderItem = (item: SidebarItem) => (
+    <Fragment key={item.href}>
+      {renderLink(item)}
+      {isActive(item.href, item.exact) && item.children?.map((child) => renderLink(child, true))}
+    </Fragment>
+  )
 
   if (DATASET_EDITOR.test(pathname)) return null
 
@@ -79,23 +114,13 @@ export function Sidebar() {
     <>
       <aside className="hidden w-56 shrink-0 md:block">
         <nav className="flex flex-col gap-1 py-4">
-          {sidebarItems.map((item) => (
-            <Link key={item.href} href={item.href} className={linkClass(item.href, item.exact)}>
-              <item.icon aria-hidden className="h-4 w-4 shrink-0" />
-              {item.label}
-            </Link>
-          ))}
+          {sidebarItems.map(renderItem)}
           {user.sysadmin && (
             <>
               <div className="mt-4 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 {t('adminSection')}
               </div>
-              {adminItems.map((item) => (
-                <Link key={item.href} href={item.href} className={linkClass(item.href)}>
-                  <item.icon aria-hidden className="h-4 w-4 shrink-0" />
-                  {item.label}
-                </Link>
-              ))}
+              {adminItems.map(renderItem)}
             </>
           )}
         </nav>

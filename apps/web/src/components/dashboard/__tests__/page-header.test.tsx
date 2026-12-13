@@ -21,4 +21,11 @@ describe('PageHeader', () => {
     const { container } = render(<PageHeader title="Solo" />)
     expect(container.querySelector('h1')).toHaveTextContent('Solo')
   })
+
+  it('names the page above before the title, linking back to it', () => {
+    render(<PageHeader title="Sign-in methods" parent={{ href: '/users', label: 'Users' }} />)
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('UsersSign-in methods')
+    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/users')
+  })
 })

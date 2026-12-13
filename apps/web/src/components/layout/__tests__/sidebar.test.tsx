@@ -102,6 +102,47 @@ describe('Sidebar', () => {
     ])
   })
 
+  it('marks a page under another as the current one, not the page above it', () => {
+    mockUseUser.mockReturnValue({ sysadmin: true })
+    nav.pathname = '/dashboard/admin/users/sign-in'
+    render(<Sidebar />)
+
+    expect(screen.getByRole('link', { name: 'Sign-in methods' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(screen.getByRole('link', { name: 'Users' })).not.toHaveAttribute('aria-current')
+    nav.pathname = '/'
+  })
+
+  it('lists the pages under one only while it is open', () => {
+    mockUseUser.mockReturnValue({ sysadmin: true })
+    nav.pathname = '/dashboard/admin/health'
+    const { unmount } = render(<Sidebar />)
+    expect(screen.queryByRole('link', { name: 'Sign-in methods' })).not.toBeInTheDocument()
+    unmount()
+
+    nav.pathname = '/dashboard/admin/users'
+    render(<Sidebar />)
+    expect(screen.getByRole('link', { name: 'Sign-in methods' })).toHaveAttribute(
+      'href',
+      '/dashboard/admin/users/sign-in'
+    )
+    nav.pathname = '/'
+  })
+
+  it('marks the page above when it is the one open', () => {
+    mockUseUser.mockReturnValue({ sysadmin: true })
+    nav.pathname = '/dashboard/admin/users'
+    render(<Sidebar />)
+
+    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Sign-in methods' })).not.toHaveAttribute(
+      'aria-current'
+    )
+    nav.pathname = '/'
+  })
+
   describe('inside the dataset editor', () => {
     afterEach(() => {
       nav.pathname = '/'

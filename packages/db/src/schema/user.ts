@@ -16,14 +16,14 @@ export const user = pgTable(
     image: text('image'),
 
     // Better Auth admin plugin fields
-    role: varchar('role', { length: 20 }).default('user'),
+    role: varchar('role', { length: 20 }).default('user').notNull(),
     banned: boolean('banned').default(false),
     banReason: text('ban_reason'),
     banExpires: integer('ban_expires'),
 
     // KUKAN-specific fields
     displayName: text('display_name'),
-    state: varchar('state', { length: 20 }).default('active'),
+    state: varchar('state', { length: 20 }).default('active').notNull(),
 
     // Timestamps
     createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),

@@ -41,5 +41,8 @@ export function useSiteSettings() {
     // 'everyone' until known: the server refuses whoever it must either way
     passwordSignIn: data?.passwordSignIn ?? 'everyone',
     loading,
+    // For a caller that shows the settings as they are: the values above fall
+    // back on an error, and are then no report of them
+    error,
   }
 }

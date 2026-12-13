@@ -30,12 +30,9 @@ const mockPaginatedFetch = {
   totalPages: 0,
   currentPage: 1,
 }
-// The sign-in settings have tests of their own; here they only take up room
-vi.mock('@/components/dashboard/users/registration-card', () => ({
-  RegistrationCard: () => <section>registration</section>,
-}))
-vi.mock('@/components/dashboard/users/sso-card', () => ({
-  SsoCard: () => <section>sso</section>,
+// The summary has tests of its own, and its fetch would take the stats' answer
+vi.mock('@/components/dashboard/users/sign-in-summary', () => ({
+  SignInSummary: () => <p>sign-in summary</p>,
 }))
 vi.mock('@/hooks/use-paginated-fetch', () => ({
   usePaginatedFetch: vi.fn(() => mockPaginatedFetch),
@@ -56,7 +53,7 @@ describe('AdminUsersPage', () => {
     mockPaginatedFetch.error = null
     mockPaginatedFetch.total = 0
     mockClientFetch.mockResolvedValue(
-      mockFetchResponse({ total: 15, active: 12, sysadmin: 2, deleted: 3 })
+      mockFetchResponse({ all: 15, sysadmin: 2, user: 13, deleted: 3 })
     )
     mockUsePaginatedFetch.mockReturnValue(
       mockPaginatedFetch as ReturnType<typeof usePaginatedFetch>
@@ -68,15 +65,76 @@ describe('AdminUsersPage', () => {
     expect(screen.getByText('User Management')).toBeInTheDocument()
   })
 
-  it('displays stats cards when data loads', async () => {
+  it('counts each view on its tab, and the deleted by the checkbox', async () => {
     render(<AdminUsersPage />)
 
-    await waitFor(() => {
-      expect(screen.getByText('2')).toBeInTheDocument() // sysadmin
-    })
-    // Regular users = active - sysadmin = 12 - 2 = 10
-    expect(screen.getByText('10')).toBeInTheDocument()
-    expect(screen.getByText('3')).toBeInTheDocument() // deleted
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) })
+    await waitFor(() => expect(tab('All')).toHaveTextContent('15'))
+    expect(tab('Sysadmins')).toHaveTextContent('2')
+    expect(tab('Regular users')).toHaveTextContent('13')
+    expect(screen.getByText('Include deleted (3)')).toBeInTheDocument()
+  })
+
+  it('lists the view of the tab chosen', async () => {
+    render(<AdminUsersPage />)
+    const listUrl = () => mockUsePaginatedFetch.mock.lastCall?.[0]
+
+    expect(listUrl()).toBe('/api/v1/admin/users?sortOrder=desc')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Sysadmins/ }))
+    await waitFor(() => expect(listUrl()).toContain('role=sysadmin'))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Regular users/ }))
+    await waitFor(() => expect(listUrl()).toContain('role=user'))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^All/ }))
+    await waitFor(() => expect(listUrl()).not.toContain('role='))
+  })
+
+  it('takes in deleted users, in the list and in the counts, when asked', async () => {
+    render(<AdminUsersPage />)
+
+    fireEvent.click(screen.getByRole('checkbox'))
+
+    await waitFor(() =>
+      expect(mockUsePaginatedFetch.mock.lastCall?.[0]).toContain('includeDeleted=true')
+    )
+    expect(mockClientFetch).toHaveBeenLastCalledWith(
+      '/api/v1/admin/users/stats?includeDeleted=true'
+    )
+  })
+
+  it('sorts by the column clicked, turning it round on a second click', async () => {
+    // The headers show only over a list with someone in it
+    mockPaginatedFetch.items = [{ id: 'u2', name: 'john-doe', email: 'j@example.com' }] as never
+    mockPaginatedFetch.total = 1
+    render(<AdminUsersPage />)
+    const listUrl = () => mockUsePaginatedFetch.mock.lastCall?.[0]
+
+    fireEvent.click(screen.getByRole('button', { name: 'User' }))
+    await waitFor(() => expect(listUrl()).toContain('orderBy=name&sortOrder=asc'))
+    fireEvent.click(screen.getByRole('button', { name: 'User' }))
+    await waitFor(() => expect(listUrl()).toContain('orderBy=name&sortOrder=desc'))
+  })
+
+  it('opens the editor from the row, but not from the memberships cell', () => {
+    mockPaginatedFetch.items = [
+      {
+        id: 'u5',
+        name: 'saburo',
+        email: 'saburo@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-12-01',
+        organizationCount: 0,
+        groupCount: 0,
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+    render(<AdminUsersPage />)
+
+    fireEvent.click(screen.getByText('None'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('saburo'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('says how each user signs in', () => {
@@ -99,6 +157,134 @@ describe('AdminUsersPage', () => {
     const row = screen.getByText('hanako').closest('tr')!
     expect(within(row).getByText('Password')).toBeInTheDocument()
     expect(within(row).getByText('SSO')).toBeInTheDocument()
+  })
+
+  it('filters by SSO only while the site signs in through an IdP', async () => {
+    const withSso = async (ssoSignIn: unknown) => {
+      mockClientFetch.mockImplementation(async (url) =>
+        mockFetchResponse(
+          String(url).startsWith('/api/v1/site/settings')
+            ? { passwordSignIn: 'everyone', ssoSignIn }
+            : { all: 0, sysadmin: 0, user: 0, deleted: 0 }
+        )
+      )
+      const view = render(<AdminUsersPage />)
+      await waitFor(() =>
+        expect(screen.getByRole('radiogroup', { name: 'Password sign-in' })).toBeInTheDocument()
+      )
+      return view
+    }
+
+    mockPaginatedFetch.items = [
+      {
+        id: 'u8',
+        name: 'rokuro',
+        email: 'rokuro@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-12-01',
+        hasPassword: false,
+        ssoLinked: true,
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+    const off = await withSso(null)
+    // Once the settings are in, as the struck-out link shows
+    await waitFor(() => expect(screen.getByText('SSO')).toHaveClass('line-through'))
+    expect(screen.queryByRole('radiogroup', { name: 'SSO link' })).not.toBeInTheDocument()
+    off.unmount()
+
+    await withSso({ providerId: 'entra', label: 'Entra ID' })
+    expect(await screen.findByRole('radiogroup', { name: 'SSO link' })).toBeInTheDocument()
+  })
+
+  it('offers to link SSO only while an IdP is saved, on or off', async () => {
+    const withIdp = async (provider: unknown) => {
+      mockClientFetch.mockImplementation(async (url) =>
+        mockFetchResponse(
+          String(url).startsWith('/api/v1/admin/sso')
+            ? { provider }
+            : { all: 1, sysadmin: 0, user: 1, deleted: 0 }
+        )
+      )
+      return render(<AdminUsersPage />)
+    }
+    mockPaginatedFetch.items = [
+      {
+        id: 'u9',
+        name: 'shichiro',
+        email: 'shichiro@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-12-01',
+        hasPassword: true,
+        ssoLinked: false,
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+
+    const none = await withIdp(null)
+    await waitFor(() =>
+      expect(mockClientFetch.mock.calls.some(([url]) => url === '/api/v1/admin/sso')).toBe(true)
+    )
+    expect(screen.queryByTitle('SSO link')).not.toBeInTheDocument()
+    none.unmount()
+
+    await withIdp({ enabled: false })
+    expect(await screen.findByTitle('SSO link')).toBeInTheDocument()
+  })
+
+  it('strikes out a credential the site does not take now', async () => {
+    mockClientFetch.mockImplementation(async (url) =>
+      mockFetchResponse(
+        String(url).startsWith('/api/v1/site/settings')
+          ? { passwordSignIn: 'sysadmins', ssoSignIn: null }
+          : { all: 1, sysadmin: 0, user: 1, deleted: 0 }
+      )
+    )
+    mockPaginatedFetch.items = [
+      {
+        id: 'u6',
+        name: 'shiro',
+        email: 'shiro@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-12-01',
+        hasPassword: true,
+        ssoLinked: true,
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+    render(<AdminUsersPage />)
+
+    const row = screen.getByText('shiro').closest('tr')!
+    await waitFor(() => expect(within(row).getByText('Password')).toHaveClass('line-through'))
+    expect(within(row).getByText('SSO')).toHaveClass('line-through')
+  })
+
+  it('strikes out the credentials of a deleted user', () => {
+    mockPaginatedFetch.items = [
+      {
+        id: 'u7',
+        name: 'goro',
+        email: 'goro@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'deleted',
+        createdAt: '2026-12-01',
+        hasPassword: true,
+        ssoLinked: true,
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+    render(<AdminUsersPage />)
+
+    const row = screen.getByText('goro').closest('tr')!
+    expect(within(row).getByText('Password')).toHaveClass('line-through')
+    expect(within(row).getByText('SSO')).toHaveClass('line-through')
   })
 
   it('shows who has a reservation waiting', () => {

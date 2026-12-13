@@ -155,9 +155,16 @@ export class SsoProviderService {
     return provider?.enabled ? { providerId: provider.providerId, label: provider.label } : null
   }
 
-  /** The IdP's provider ID whether it is on or off: links survive turning it off */
-  async signInProviderId(): Promise<string | null> {
-    return (await this.current())?.providerId ?? null
+  /** How the site lets people sign in now, for the admin user list's filter */
+  async signInRules(): Promise<{
+    ssoProviderId: string | null
+    passwordSysadminOnly: boolean
+  }> {
+    const provider = await this.current()
+    return {
+      ssoProviderId: provider?.providerId ?? null,
+      passwordSysadminOnly: !!provider?.enabled && provider.passwordSysadminOnly,
+    }
   }
 
   /** What an SSO sign-in may be linked by (ADR-076 §4), or null without an IdP */

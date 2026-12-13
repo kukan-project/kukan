@@ -5,12 +5,24 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useLocale, useTranslations } from 'next-intl'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
-import { Trash2, RotateCcw, XCircle, KeyRound, Link2 } from 'lucide-react'
+import {
+  Trash2,
+  RotateCcw,
+  XCircle,
+  KeyRound,
+  Link2,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+} from 'lucide-react'
 import {
   Alert,
   AlertDescription,
   Badge,
   Button,
+  Checkbox,
+  RadioGroup,
+  RadioGroupItem,
   Input,
   Field,
   FieldControl,
@@ -35,12 +47,13 @@ import {
 } from '@kukan/ui'
 import { rowActivateProps } from '@/lib/row-activate'
 import { useUser } from '@/components/dashboard/user-provider'
-import { RegistrationCard } from '@/components/dashboard/users/registration-card'
-import { SsoCard } from '@/components/dashboard/users/sso-card'
+import { SignInSummary } from '@/components/dashboard/users/sign-in-summary'
 import { SsoLinkDialog, type SsoLinkTarget } from '@/components/dashboard/users/sso-link-dialog'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
-import { StatCard } from '@/components/dashboard/stat-card'
+import { CountTabs } from '@/components/dashboard/count-tabs'
+import { SearchableSelect } from '@/components/searchable-select'
+import { MembershipPopover } from '@/components/dashboard/users/membership-popover'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
 import {
   userNameSchema,
@@ -54,24 +67,45 @@ import { PasswordField } from '@/components/auth/password-field'
 import { PasswordStrengthMeter } from '@/components/auth/password-strength-meter'
 import { clientFetch, readProblem } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
+import { useFetch } from '@/hooks/use-fetch'
+import { useSiteSettings } from '@/hooks/use-site-settings'
 import { formatDate, formatTime } from '@/components/date-time'
 import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
 
+/** How many users each view shows, under the same filters as the list */
 interface UserStatsResponse {
-  total: number
-  active: number
+  all: number
   sysadmin: number
+  user: number
   deleted: number
 }
 
+/** The tabs: users by role */
+const VIEWS = ['all', 'sysadmin', 'user'] as const satisfies readonly ('all' | UserRole)[]
+type UserView = (typeof VIEWS)[number]
+
+/** The select's value for no filter: Radix refuses an empty one */
+const ANY = 'any'
+
+type SortKey = 'created' | 'name'
+interface Sort {
+  by: SortKey
+  order: 'asc' | 'desc'
+}
+/** Newest first, as the list has always opened */
+const DEFAULT_SORT: Sort = { by: 'created', order: 'desc' }
+
 interface UserItem extends SsoLinkTarget {
   displayName: string | null
-  role: string | null
-  state: string | null
+  role: UserRole
+  state: string
   createdAt: string
   /** How they can sign in (ADR-076) */
   hasPassword: boolean
+  /** Active organizations and groups they are in */
+  organizationCount: number
+  groupCount: number
 }
 
 const createUserSchema = z.object({
@@ -131,29 +165,110 @@ export default function AdminUsersPage() {
   const tp = useTranslations('password')
   const describeProblem = useProblemMessage()
 
-  // Stats
+  // What the site takes now, against which each user's credentials are shown
+  const site = useSiteSettings()
+  // Nothing is dimmed until the settings are known
+  const settingsKnown = !site.loading && !site.error
+
+  // Filters: the view's tab, and those the counts on the tabs follow too
+  const [view, setView] = useState<UserView>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const debouncedQuery = useDebouncedValue(searchQuery)
+  const [includeDeleted, setIncludeDeleted] = useState(false)
+  /** Can sign in with a password now, and is linked to the IdP; null takes either */
+  const [password, setPassword] = useState<boolean | null>(null)
+  const [ssoLinked, setSsoLinked] = useState<boolean | null>(null)
+  /** An organization's name: its members only */
+  const [organization, setOrganization] = useState<string | null>(null)
+  // Fetched once the filter is first opened, not with every visit to the list.
+  // A sysadmin's own memberships are every active organization.
+  const [organizationsWanted, setOrganizationsWanted] = useState(false)
+  // The IdP as saved, on or off: links and reservations can be made while it
+  // is off, ready for when it is turned on. Without one there are none.
+  const { data: ssoConfig } = useFetch<{ provider: { enabled: boolean } | null }>(
+    '/api/v1/admin/sso'
+  )
+  const idp = ssoConfig?.provider ?? null
+  const { data: organizationData, loading: organizationsLoading } = useFetch<{
+    items: { name: string; title?: string | null }[]
+  }>(organizationsWanted ? '/api/v1/users/me/organizations' : null)
+  const organizationOptions = useMemo(
+    () =>
+      (organizationData?.items ?? [])
+        .map((org) => ({ value: org.name, label: org.title || org.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, locale)),
+    [organizationData, locale]
+  )
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
+
+  const filterQuery = useMemo(() => {
+    const params = new URLSearchParams()
+    if (debouncedQuery) params.set('q', debouncedQuery)
+    if (includeDeleted) params.set('includeDeleted', 'true')
+    if (password !== null) params.set('password', String(password))
+    if (ssoLinked !== null) params.set('ssoLinked', String(ssoLinked))
+    if (organization) params.set('organization', organization)
+    return params
+  }, [debouncedQuery, includeDeleted, password, ssoLinked, organization])
+
+  const usersUrl = useMemo(() => {
+    const params = new URLSearchParams(filterQuery)
+    if (view !== 'all') params.set('role', view)
+    if (sort.by !== DEFAULT_SORT.by) params.set('orderBy', sort.by)
+    params.set('sortOrder', sort.order)
+    return `/api/v1/admin/users?${params}`
+  }, [filterQuery, view, sort])
+
+  // Counts for the tabs
+  const statsUrl = `/api/v1/admin/users/stats${filterQuery.size ? `?${filterQuery}` : ''}`
   const [stats, setStats] = useState<UserStatsResponse | null>(null)
+  const statsRequest = useRef(0)
 
   const fetchStats = useCallback(async () => {
-    const res = await clientFetch('/api/v1/admin/users/stats')
-    if (res.ok) setStats(await res.json())
-  }, [])
+    const id = ++statsRequest.current
+    try {
+      const res = await clientFetch(statsUrl)
+      if (!res.ok) return
+      const data: UserStatsResponse = await res.json()
+      // A filter changed meanwhile: the newer answer is the one to show
+      if (id === statsRequest.current) setStats(data)
+    } catch {
+      // The counts stay as they were; the list beside them says if it failed
+    }
+  }, [statsUrl])
 
   useEffect(() => {
     fetchStats()
   }, [fetchStats])
 
-  // Search
-  const [searchQuery, setSearchQuery] = useState('')
-  const debouncedQuery = useDebouncedValue(searchQuery)
+  /** Name A to Z, time newest first; clicking the current column turns it round */
+  const toggleSort = (by: SortKey) =>
+    setSort((current) =>
+      current.by === by
+        ? { by, order: current.order === 'asc' ? 'desc' : 'asc' }
+        : { by, order: by === 'name' ? 'asc' : 'desc' }
+    )
 
-  const usersUrl = useMemo(
-    () =>
-      debouncedQuery
-        ? `/api/v1/admin/users?q=${encodeURIComponent(debouncedQuery)}`
-        : '/api/v1/admin/users',
-    [debouncedQuery]
-  )
+  /** A column the list can be sorted by, its header the control that does it */
+  const sortableHead = (by: SortKey, label: string, className?: string) => {
+    const active = sort.by === by
+    const Icon = !active ? ArrowUpDown : sort.order === 'asc' ? ArrowUp : ArrowDown
+    return (
+      <TableHead
+        className={className}
+        aria-sort={!active ? undefined : sort.order === 'asc' ? 'ascending' : 'descending'}
+      >
+        <button
+          type="button"
+          onClick={() => toggleSort(by)}
+          className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground"
+        >
+          {label}
+          <Icon className={active ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5 opacity-40'} />
+        </button>
+      </TableHead>
+    )
+  }
 
   const { items, loading, error, fetchPage, offset, total, pageSize, totalPages, currentPage } =
     usePaginatedFetch<UserItem>(usersUrl)
@@ -210,7 +325,7 @@ export default function AdminUsersPage() {
       name: u.name,
       email: u.email,
       displayName: u.displayName ?? '',
-      role: (u.role ?? 'user') as UserRole,
+      role: u.role,
     })
     setEditTarget(u)
   }
@@ -332,15 +447,65 @@ export default function AdminUsersPage() {
     await Promise.all([fetchPage(offsetRef.current), fetchStats()])
   }
 
-  const roleBadge = (role: string | null) => {
+  /** A filter by a way in: either, yes, or no */
+  const signInRadios = (
+    method: 'password' | 'sso',
+    value: boolean | null,
+    onChange: (value: boolean | null) => void
+  ) => (
+    <div className="flex items-center gap-3">
+      <span className="text-sm" aria-hidden>
+        {t(`signInFilter.${method}.label`)}
+      </span>
+      <RadioGroup
+        aria-label={t(`signInFilter.${method}.label`)}
+        value={value === null ? ANY : String(value)}
+        onValueChange={(v) => onChange(v === ANY ? null : v === 'true')}
+        className="flex items-center gap-3"
+      >
+        {(
+          [
+            [ANY, 'any'],
+            ['true', 'yes'],
+            ['false', 'no'],
+          ] as const
+        ).map(([v, key]) => (
+          <Field key={v} orientation="horizontal" className="w-fit gap-1.5">
+            <FieldControl>
+              <RadioGroupItem value={v} />
+            </FieldControl>
+            <FieldLabel className="cursor-pointer font-normal">
+              {t(`signInFilter.${method}.${key}`)}
+            </FieldLabel>
+          </Field>
+        ))}
+      </RadioGroup>
+    </div>
+  )
+
+  /** A credential the user holds, struck out when the settings or the account's state refuse it now */
+  const credentialBadge = (label: string, usable: boolean) =>
+    usable ? (
+      <Badge variant="outline">{label}</Badge>
+    ) : (
+      <Badge
+        variant="outline"
+        className="text-muted-foreground line-through"
+        title={t('signInUnavailable')}
+      >
+        {label}
+      </Badge>
+    )
+
+  const roleBadge = (role: UserRole) => {
     if (role === 'sysadmin') return <Badge>{t('roleSysadmin')}</Badge>
     return <Badge variant="outline">{t('roleUser')}</Badge>
   }
 
-  const stateBadge = (state: string | null) => {
+  const stateBadge = (state: string) => {
     if (state === 'active') return <Badge variant="secondary">{t('stateActive')}</Badge>
     if (state === 'deleted') return <Badge variant="destructive">{t('stateDeleted')}</Badge>
-    return <Badge variant="destructive">{state ?? 'unknown'}</Badge>
+    return <Badge variant="destructive">{state}</Badge>
   }
 
   return (
@@ -357,23 +522,59 @@ export default function AdminUsersPage() {
         </Button>
       </PageHeader>
 
-      {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label={t('statsSysadmin')} value={stats?.sysadmin} />
-        <StatCard
-          label={t('statsRegularUser')}
-          value={stats ? stats.active - stats.sysadmin : undefined}
-        />
-        <StatCard label={t('statsDeleted')} value={stats?.deleted} />
-      </div>
+      {/* How people sign in (ADR-038, ADR-076), changed on a page of its own */}
+      <SignInSummary />
 
-      {/* Search */}
-      <Input
-        placeholder={t('searchPlaceholder')}
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        className="max-w-sm"
-      />
+      <div className="flex flex-col gap-3">
+        <CountTabs
+          label={t('viewsLabel')}
+          value={view}
+          onValueChange={setView}
+          tabs={VIEWS.map((v) => ({
+            value: v,
+            label: t(`view.${v}`),
+            count: stats?.[v],
+          }))}
+        />
+
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {signInRadios('password', password, setPassword)}
+          {/* Only while the site signs in through an IdP */}
+          {settingsKnown && site.ssoSignIn !== null && signInRadios('sso', ssoLinked, setSsoLinked)}
+          <Field orientation="horizontal" className="w-fit gap-1.5">
+            <FieldControl>
+              <Checkbox
+                checked={includeDeleted}
+                onCheckedChange={(checked) => setIncludeDeleted(checked === true)}
+              />
+            </FieldControl>
+            <FieldLabel className="cursor-pointer font-normal">
+              {t('includeDeleted', { count: stats?.deleted ?? '–' })}
+            </FieldLabel>
+          </Field>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            placeholder={t('searchPlaceholder')}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-80"
+            aria-label={t('searchPlaceholder')}
+          />
+          <SearchableSelect
+            value={organization}
+            onChange={setOrganization}
+            options={organizationOptions}
+            allLabel={t('organizationFilter')}
+            label={t('membershipOrganizations')}
+            searchPlaceholder={t('organizationSearch')}
+            emptyText={organizationsLoading ? tc('loading') : t('organizationNotFound')}
+            onOpen={() => setOrganizationsWanted(true)}
+            className="w-72"
+          />
+        </div>
+      </div>
 
       {/* Users Table */}
       {loading && !items.length ? (
@@ -389,13 +590,16 @@ export default function AdminUsersPage() {
         <p className="py-12 text-center text-muted-foreground">{t('noUsers')}</p>
       ) : (
         <>
-          <Table className="table-fixed">
+          {/* The fixed columns take 670px; below this the user column, the only
+              one left to give, would lose the email. The table scrolls instead. */}
+          <Table className="min-w-[900px] table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead>{t('colUser')}</TableHead>
+                {sortableHead('name', t('colUser'))}
                 <TableHead className="w-[140px]">{t('colRoleState')}</TableHead>
+                <TableHead className="w-[150px]">{t('colMemberships')}</TableHead>
                 <TableHead className="w-[120px]">{t('colSignIn')}</TableHead>
-                <TableHead className="w-[110px]">{t('colCreated')}</TableHead>
+                {sortableHead('created', t('colCreated'), 'w-[110px]')}
                 <TableHead className="w-[150px]">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
@@ -427,10 +631,30 @@ export default function AdminUsersPage() {
                       {stateBadge(u.state)}
                     </div>
                   </TableCell>
+                  {/* The cell is the popover's, opened by the counts: a click
+                      beside them, or on "none", does not open the editor either */}
+                  <TableCell className="cursor-default" data-row-activate="ignore">
+                    <MembershipPopover
+                      userId={u.id}
+                      organizationCount={u.organizationCount}
+                      groupCount={u.groupCount}
+                    />
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-col items-start gap-1">
-                      {u.hasPassword && <Badge variant="outline">{t('signInPassword')}</Badge>}
-                      {u.ssoLinked && <Badge variant="outline">{t('signInSso')}</Badge>}
+                      {u.hasPassword &&
+                        credentialBadge(
+                          t('signInPassword'),
+                          u.state === 'active' &&
+                            (!settingsKnown ||
+                              site.passwordSignIn === 'everyone' ||
+                              u.role === 'sysadmin')
+                        )}
+                      {u.ssoLinked &&
+                        credentialBadge(
+                          t('signInSso'),
+                          u.state === 'active' && (!settingsKnown || site.ssoSignIn !== null)
+                        )}
                       {u.ssoReservedEmail && (
                         <Badge variant="secondary">{t('signInReserved')}</Badge>
                       )}
@@ -443,7 +667,7 @@ export default function AdminUsersPage() {
                   <TableCell>
                     {/* Row click opens the edit dialog; these buttons act on their own. */}
                     <div className="flex items-center gap-1">
-                      {u.state === 'active' && (
+                      {u.state === 'active' && idp && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -523,13 +747,6 @@ export default function AdminUsersPage() {
           />
         </>
       )}
-
-      {/* Who can sign in and how (ADR-038, ADR-076), next to the people it is about */}
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">{t('signInSettings')}</h2>
-        <RegistrationCard />
-        <SsoCard />
-      </section>
 
       {/* Create User Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -713,9 +930,12 @@ export default function AdminUsersPage() {
       </Dialog>
 
       <SsoLinkDialog
+        idpOff={idp ? !idp.enabled : false}
         target={linkTarget}
         onClose={() => setLinkTarget(null)}
-        onChanged={() => fetchPage(offsetRef.current)}
+        onChanged={async () => {
+          await Promise.all([fetchPage(offsetRef.current), fetchStats()])
+        }}
       />
 
       {/* Delete User Dialog */}

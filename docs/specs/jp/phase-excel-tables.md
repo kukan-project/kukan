@@ -377,7 +377,7 @@ Excel では、`00123` のようなコードを文字列のセルとして入れ
 | 層 2 の定期再投入（`lakeLoadable`） | `lakeLoadable` に `xlsx`・`xls`（`WORKBOOK_FORMATS`）を足すと、スキーマの無い既存の Excel の版をすべて拾い、版の `schema` を書いて層 2 に入れる。**一時の Parquet を公開用に保存せず、`resource_pipeline` の `previewKey` とスキーマも更新しない** |
 | リソースの再処理                    | 最新の版について Interpret をやり直し、公開用の Parquet を保存して `resource_pipeline` を更新する。プレビュー・OData・MCP はこちらを読む                                                                                                           |
 
-- **最新の版は、管理者が形式を選んで再処理する。** 「リソースの処理状況」の再処理で形式を選べる
+- **最新の版は、管理者が形式を選んで再処理する。** 「リソース処理状況」の再処理で形式を選べる
   （既定はすべて、`POST /admin/jobs/enqueue-all` の `formats`）。Excel だけを選ぶと、Excel のリソースを
   保存済みのファイルから作り直し、検索の索引は空にしない。更新で自動には積まない。版は増えない
   （バイト列も確定した指示も変わらない、ADR-046）
