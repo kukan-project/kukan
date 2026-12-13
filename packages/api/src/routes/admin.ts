@@ -19,6 +19,7 @@ import {
   ilike,
   or,
   sql,
+  gt,
   desc,
 } from 'drizzle-orm'
 import {
@@ -29,6 +30,7 @@ import {
   packageTag,
   user,
   account,
+  ssoLinkReservation,
   type Database,
 } from '@kukan/db'
 import { embeddingKey } from '@kukan/ai-adapter'
@@ -1014,9 +1016,16 @@ adminRouter.get('/users', async (c) => {
       createdAt: user.createdAt,
       hasPassword: signsInWith('credential'),
       ssoLinked: sso ? signsInWith(sso) : sql<boolean>`false`,
+      ssoReservedEmail: ssoLinkReservation.email,
+      ssoReservationExpires: ssoLinkReservation.expires,
       total: sql<number>`COUNT(*) OVER()::int`.as('total'),
     })
     .from(user)
+    .leftJoin(
+      ssoLinkReservation,
+      // As the sign-in reads it: an expired one is no reservation
+      and(eq(ssoLinkReservation.userId, user.id), gt(ssoLinkReservation.expires, sql`now()`))
+    )
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(user.createdAt), desc(user.id))
     .limit(limit)
@@ -1051,8 +1060,13 @@ adminRouter.post(
         email: body.email,
         password: body.password,
         ...(body.role === 'sysadmin' && { role: 'sysadmin' as const }),
-        // Extra columns flow through Better Auth's `data` passthrough
-        ...(body.displayName && { data: { displayName: body.displayName } }),
+        // Extra columns flow through Better Auth's `data` passthrough. The
+        // sysadmin chose the address, so it counts as verified: linking this
+        // user to SSO keeps their password (ADR-076 §4)
+        data: {
+          emailVerified: true,
+          ...(body.displayName && { displayName: body.displayName }),
+        },
       },
     })
 

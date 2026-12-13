@@ -13,6 +13,7 @@ import { PACKAGE_NAME_MAX_LENGTH, PACKAGE_NAME_MIN_LENGTH } from '@kukan/shared'
 import { isBootstrapActive } from '../services/bootstrap'
 import { userNameTaken } from '../services/user-service'
 import type { SsoProviderService } from '../services/sso-provider-service'
+import type { SsoLinkService } from '../services/sso-link-service'
 
 /**
  * The one callback every IdP returns to, under Better Auth's base path. Shared
@@ -24,9 +25,11 @@ export const SSO_CALLBACK_PATH = '/sso/callback'
 /** Where an SSO sign-in starts and where it comes back, under the base path */
 export const SSO_PATHS: readonly string[] = ['/sign-in/sso', SSO_CALLBACK_PATH]
 
-export function ssoPlugin() {
+export function ssoPlugin(links: SsoLinkService) {
   return sso({
     redirectURI: SSO_CALLBACK_PATH,
+    // Who a first sign-in is: by email only where allowed, else a reservation (ADR-076 §4)
+    resolveUser: (input) => links.resolve(input),
     // KUKAN's organizations are its own tables, not the organization plugin's
     organizationProvisioning: { disabled: true },
   })

@@ -17,6 +17,9 @@ function isInactive(owner: object | null | undefined): owner is { id: string } {
   return !!owner && (owner as { state?: string | null }).state !== 'active'
 }
 
+/** The refusal code for a user who is not active, which the sign-in page explains */
+export const USER_INACTIVE = 'USER_INACTIVE'
+
 export function inactiveUser() {
   return {
     id: 'kukan-inactive-user',
@@ -34,7 +37,7 @@ export function inactiveUser() {
                   if (isInactive(owner)) {
                     throw new APIError('FORBIDDEN', {
                       message: 'This account is no longer active.',
-                      code: 'USER_INACTIVE',
+                      code: USER_INACTIVE,
                     })
                   }
                 },

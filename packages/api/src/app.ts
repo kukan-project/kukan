@@ -19,6 +19,7 @@ import { PostgresJobQueue, httpWake } from '@kukan/queue'
 import { createAdapters } from './adapters'
 import { AnalyticsService } from './services/analytics-service'
 import { createAuth } from './auth/auth'
+import { authAwareDb } from './auth/auth-transaction'
 import { SsoProviderService } from './services/sso-provider-service'
 import { isRegistrationAllowed } from './services/bootstrap'
 import { SystemSettingService } from './services/system-setting'
@@ -50,8 +51,9 @@ export async function createApp(): Promise<{
   })
 
   // The site's IdP (ADR-076), shared by Better Auth and the routes so a save
-  // clears the one cache both read
-  const ssoProviders = new SsoProviderService(db)
+  // clears the one cache both read. Through `authAwareDb`, so the SSO sign-in
+  // reads it on its transaction's connection
+  const ssoProviders = new SsoProviderService(authAwareDb(db))
 
   // Initialize Better Auth
   const auth = createAuth(db, env.CLIENT_IP_HEADER, ssoProviders)

@@ -913,6 +913,7 @@ bucket/
 |                     | `vocabulary`、`tag`、`package_tag`                              | `tag.ts`               | タグ                                                                                  |
 |                     | `user_org_membership`、`user_group_membership`、`package_group` | `membership.ts`        | メンバーシップとグループ所属（多態性を解消し用途別に分離）                            |
 | 認証（Better Auth） | `user`、`session`、`account`、`verification`、`rate_limit`      | `user.ts`・`auth.ts`   | ユーザー、セッション、資格情報、回数制限（§3.5）                                      |
+| SSO                 | `sso_provider`、`sso_link_reservation`、`sso_link_refusal`      | `auth.ts`              | サイトの IdP、SSO の紐づけの予約、紐づけを断った理由（ADR-076）                       |
 |                     | `api_token`                                                     | `api-token.ts`         | API トークン（SHA-256 のハッシュだけを保存）                                          |
 | パイプライン        | `job`                                                           | `job.ts`               | ジョブキュー（ADR-058）。終わったジョブは消す                                         |
 |                     | `resource_pipeline`、`resource_pipeline_step`                   | `resource-pipeline.ts` | パイプラインの実行記録                                                                |
@@ -943,8 +944,9 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `user`・`session`・`account`                        | text の id、`createdAt` / `updatedAt`      | Better Auth の表の形に合わせる    |
 | `verification`                                      | UUID の id、`createdAt` / `updatedAt`      | 同上（id だけ UUID）              |
 | `rate_limit`                                        | text の id、時刻列なし                     | Better Auth が期限切れを消す      |
-| `sso_provider`                                      | text の id、時刻列なし                     | SSO プラグインの表の形（ADR-076） |
+| `sso_provider`                                      | text の id、`created` / `updated`          | SSO プラグインの表の形（ADR-076） |
 | `fetch_rate_limit`、`orphaned_object`               | 自然キー（FQDN、オブジェクトキー）が主キー | 1 キー 1 行                       |
+| `sso_link_refusal`                                  | `user_id` が主キー、`refused` のみ         | 利用者ごとに最後の 1 件だけ       |
 | `audit_log`                                         | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録                    |
 | `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ              | 更新しない                        |
 | `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                 | 更新しない                        |

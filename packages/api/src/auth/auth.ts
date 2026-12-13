@@ -16,7 +16,10 @@ import { checkPasswordPolicy } from './password-policy'
 import { enforceSignUpName, refuseTakenName } from './sign-up-name'
 import { inactiveUser } from './inactive-user'
 import { SsoProviderService } from '../services/sso-provider-service'
-import { refusePasswordForNonSysadmins } from './password-sign-in'
+import { SsoLinkService } from '../services/sso-link-service'
+import { adapterDatabase, authAwareDb } from './auth-transaction'
+import { writeAudit } from '../services/audit'
+import { dropSessionWithoutPassword, refusePasswordForNonSysadmins } from './password-sign-in'
 import {
   refuseSsoDuringBootstrap,
   refuseSsoWhileOff,
@@ -32,7 +35,7 @@ const SSO_TRUSTING_PATHS = new Set(SSO_PATHS.map((path) => `/api/auth${path}`))
 export function createAuth(
   db: Database,
   clientIpHeader: Env['CLIENT_IP_HEADER'],
-  ssoProviders: SsoProviderService = new SsoProviderService(db)
+  ssoProviders: SsoProviderService = new SsoProviderService(authAwareDb(db))
 ) {
   const staticOrigins = [
     ...trustedOrigins(process.env.TRUSTED_ORIGINS),
@@ -42,9 +45,13 @@ export function createAuth(
   // Links the before-hook promotion decision to the after-hook audit write.
   // Safe as a closure flag: bootstrap promotes at most one user per process.
   let bootstrapPromotion = false
+  // For the hooks that run inside the adapter's transactions
+  const txDb = authAwareDb(db)
   return betterAuth({
-    database: drizzleAdapter(db, {
+    database: drizzleAdapter(adapterDatabase(db), {
       provider: 'pg',
+      // The SSO plugin's resolveUser runs only inside a real transaction (ADR-076 §3)
+      transaction: true,
     }),
     emailAndPassword: {
       enabled: true,
@@ -89,13 +96,13 @@ export function createAuth(
             // slug. No bootstrap claim: SSO never makes the first sysadmin.
             // The plugin's callback, the one path where it creates users
             if (ctx?.path === SSO_CALLBACK_PATH) {
-              await refuseSsoDuringBootstrap(db)
-              const name = await ssoUserName(db, userData.email)
+              await refuseSsoDuringBootstrap(txDb)
+              const name = await ssoUserName(txDb, userData.email)
               return { data: { ...userData, name, displayName: userData.name || null } }
             }
             // Ahead of the claim: a refused creation must not hold it until it goes stale
-            await refuseTakenName(db, userData.name)
-            const claim = await claimBootstrapPromotion(db)
+            await refuseTakenName(txDb, userData.name)
+            const claim = await claimBootstrapPromotion(txDb)
             if (claim === 'claimed') {
               bootstrapPromotion = true
               return { data: { ...userData, role: 'sysadmin' } }
@@ -110,7 +117,20 @@ export function createAuth(
             }
             return undefined
           },
-          after: async (createdUser) => {
+          after: async (createdUser, ctx) => {
+            if (ctx?.path === SSO_CALLBACK_PATH) {
+              // After the sign-in's transaction commits, so the row is there to refer to
+              await writeAudit(
+                db,
+                { id: createdUser.id, authMethod: 'sso' },
+                {
+                  entityType: 'user',
+                  action: 'create',
+                  changes: { userId: createdUser.id, role: 'user', sso: true },
+                }
+              )
+              return
+            }
             // The role check keeps a concurrent non-promoted creation from
             // consuming the flag before the promoted user's hook runs
             if (!bootstrapPromotion || createdUser.role !== 'sysadmin') return
@@ -124,6 +144,11 @@ export function createAuth(
               changes: { userId: createdUser.id, role: 'sysadmin', bootstrap: true },
             })
           },
+        },
+      },
+      session: {
+        create: {
+          after: async (created, ctx) => dropSessionWithoutPassword(db, ctx?.path, created),
         },
       },
     },
@@ -166,7 +191,7 @@ export function createAuth(
         },
       }),
       inactiveUser(),
-      ssoPlugin(),
+      ssoPlugin(new SsoLinkService(txDb, ssoProviders, db)),
     ],
   })
 }

@@ -101,6 +101,27 @@ describe('AdminUsersPage', () => {
     expect(within(row).getByText('SSO')).toBeInTheDocument()
   })
 
+  it('shows who has a reservation waiting', () => {
+    mockPaginatedFetch.items = [
+      {
+        id: 'u4',
+        name: 'jiro',
+        email: 'jiro@example.org',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-12-01',
+        ssoReservedEmail: 'jiro@corp.example.org',
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+    render(<AdminUsersPage />)
+
+    expect(
+      within(screen.getByText('jiro').closest('tr')!).getByText('Reserved')
+    ).toBeInTheDocument()
+  })
+
   it('displays table items when data loads', () => {
     mockPaginatedFetch.items = [
       {

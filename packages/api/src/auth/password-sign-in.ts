@@ -5,10 +5,10 @@
  * isRegistrationAllowed.
  */
 
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { BASE_ERROR_CODES } from 'better-auth'
 import { APIError } from 'better-auth/api'
-import { user, type Database } from '@kukan/db'
+import { account, session, user, type Database } from '@kukan/db'
 import type { SsoProviderService } from '../services/sso-provider-service'
 
 export async function refusePasswordForNonSysadmins(
@@ -33,4 +33,27 @@ export async function refusePasswordForNonSysadmins(
   if (found?.role !== 'sysadmin') {
     throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD)
   }
+}
+
+/**
+ * Drop a password sign-in's new session when its password went meanwhile: an
+ * SSO link of an unverified address ends the password, then the sessions
+ * (ADR-076 §4), and a sign-in checked against the password before may create
+ * its session after both. Locking the password's row waits out a link that
+ * is deleting it; a link that deletes it later ends this session too.
+ */
+export async function dropSessionWithoutPassword(
+  db: Database,
+  path: string | undefined,
+  created: { id: string; userId: string }
+): Promise<void> {
+  if (path !== '/sign-in/email') return
+  const [credential] = await db
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.userId, created.userId), eq(account.providerId, 'credential')))
+    .for('share')
+  if (credential) return
+  await db.delete(session).where(eq(session.id, created.id))
+  throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD)
 }

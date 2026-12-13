@@ -49,6 +49,14 @@ export function formatDate(
   return d.toLocaleDateString(locale, { ...options, timeZone })
 }
 
+/** The clock alone, to the second, for a list that puts it under the date */
+export function formatTime(isoString: string, locale: string): string {
+  const d = new Date(isoString)
+  if (isNaN(d.getTime())) return ''
+
+  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
 export function formatDateTimeCompact(isoString: string, locale: string): string {
   const d = new Date(isoString)
   if (isNaN(d.getTime())) return ''

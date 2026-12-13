@@ -49,7 +49,11 @@ export const account = pgTable(
     createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updatedAt', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('idx_account_userId').on(table.userId)]
+  (table) => [
+    index('idx_account_userId').on(table.userId),
+    // How every SSO sign-in finds its identity's user
+    index('idx_account_provider_account').on(table.providerId, table.accountId),
+  ]
 )
 
 export const verification = pgTable('verification', {
@@ -100,6 +104,41 @@ export const ssoProvider = pgTable('sso_provider', {
   // KUKAN's own: password sign-in for sysadmins only, in effect only while SSO
   // is on so that turning SSO off never locks everyone out (ADR-076 §8)
   passwordSysadminOnly: boolean('password_sysadmin_only').notNull().default(false),
+  // KUKAN's own: email domains whose verified addresses may sign in to the
+  // local user with that email (ADR-076 §4). Empty: no linking by email
+  linkDomains: text('link_domains').array().notNull().default([]),
   created: timestamp('created', { withTimezone: true }).defaultNow().notNull(),
   updated: timestamp('updated', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
+ * A sysadmin's word that the next SSO sign-in returning `email`, verified by the
+ * IdP, is this local user (ADR-076 §4). Consumed by that sign-in; one per user
+ * and one per email, so a sign-in never has two to choose from.
+ */
+export const ssoLinkReservation = pgTable('sso_link_reservation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id')
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  email: text('email').notNull().unique(),
+  expires: timestamp('expires', { withTimezone: true }).notNull(),
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  created: timestamp('created', { withTimezone: true }).defaultNow().notNull(),
+  updated: timestamp('updated', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
+ * Why the user's last SSO sign-in was not linked to them (ADR-076 §7), for the
+ * user list to show. One row per user, replaced by the next refusal and
+ * cleared by a link. The refused person is not this user, so not audit_log,
+ * which names who acted.
+ */
+export const ssoLinkRefusal = pgTable('sso_link_refusal', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  reason: text('reason').notNull(),
+  refused: timestamp('refused', { withTimezone: true }).defaultNow().notNull(),
 })

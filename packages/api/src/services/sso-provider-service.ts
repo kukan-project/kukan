@@ -43,6 +43,20 @@ export const ssoProviderInputSchema = z.object({
    * endpoints decide by whether a UserInfo endpoint was entered.
    */
   claimsFromUserInfo: z.boolean().default(false),
+  /**
+   * Email domains whose IdP-verified addresses sign in to the local user with
+   * that email (ADR-076 §4). Empty: nobody is linked by email.
+   */
+  linkDomains: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+    )
+    .max(50)
+    .default([]),
   /** For an IdP discovery cannot reach (ADR-076 §2); null runs discovery */
   endpoints: z
     .object({
@@ -81,6 +95,7 @@ interface StoredProvider {
   label: string
   enabled: boolean
   passwordSysadminOnly: boolean
+  linkDomains: string[]
   config: OidcConfig
 }
 
@@ -93,6 +108,7 @@ export interface SsoProviderView {
   /** Saving does not turn SSO on; the sysadmin does (ADR-076 §1) */
   enabled: boolean
   passwordSysadminOnly: boolean
+  linkDomains: string[]
   scopes: string[]
   emailClaim: string
   /** Whether the claims are read from UserInfo rather than the ID token */
@@ -103,14 +119,21 @@ export interface SsoProviderView {
   endpointsEntered: boolean
 }
 
+/** What the sign-in needs to link a user (ADR-076 §4) */
+export interface SsoLinking {
+  providerId: string
+  linkDomains: string[]
+}
+
+/**
+ * @param db The app's `authAwareDb`, so the SSO sign-in reads the IdP on its
+ *   transaction's connection
+ */
 export class SsoProviderService {
-  private db: Database
   /** { value } wrapper so "no IdP" is cached too */
   private cache = createCache({ max: 1, ttlMs: SYSTEM_SETTING_CACHE_TTL_MS })
 
-  constructor(db: Database) {
-    this.db = db
-  }
+  constructor(private db: Database) {}
 
   private async current(): Promise<StoredProvider | null> {
     const cached = this.cache.get('provider') as { value: StoredProvider | null } | undefined
@@ -135,6 +158,12 @@ export class SsoProviderService {
   /** The IdP's provider ID whether it is on or off: links survive turning it off */
   async signInProviderId(): Promise<string | null> {
     return (await this.current())?.providerId ?? null
+  }
+
+  /** What an SSO sign-in may be linked by (ADR-076 §4), or null without an IdP */
+  async linking(): Promise<SsoLinking | null> {
+    const provider = await this.current()
+    return provider && { providerId: provider.providerId, linkDomains: provider.linkDomains }
   }
 
   /**
@@ -213,6 +242,7 @@ export class SsoProviderService {
       label: input.label,
       enabled: input.enabled,
       passwordSysadminOnly: input.passwordSysadminOnly,
+      linkDomains: [...new Set(input.linkDomains)],
       // Required by the plugin's table; used only to route a sign-in that names
       // an email instead of a provider, which KUKAN never makes
       domain: new URL(input.issuer).hostname,
@@ -358,6 +388,7 @@ function toStored(row: typeof ssoProvider.$inferSelect): StoredProvider {
     label: row.label,
     enabled: row.enabled,
     passwordSysadminOnly: row.passwordSysadminOnly,
+    linkDomains: row.linkDomains,
     config: JSON.parse(row.oidcConfig!) as OidcConfig,
   }
 }
@@ -371,6 +402,7 @@ function toView(provider: StoredProvider): SsoProviderView {
     label: provider.label,
     enabled: provider.enabled,
     passwordSysadminOnly: provider.passwordSysadminOnly,
+    linkDomains: provider.linkDomains,
     scopes: config.scopes,
     emailClaim: config.mapping.email,
     claimsFromUserInfo: !!config.userInfoEndpoint,
@@ -392,6 +424,7 @@ function auditFields(input: z.output<typeof ssoProviderInputSchema>) {
     label: input.label,
     enabled: input.enabled,
     passwordSysadminOnly: input.passwordSysadminOnly,
+    linkDomains: input.linkDomains,
     scopes: input.scopes,
     emailClaim: input.emailClaim,
     claimsFromUserInfo: input.claimsFromUserInfo,

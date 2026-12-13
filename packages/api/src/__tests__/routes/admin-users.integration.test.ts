@@ -316,6 +316,7 @@ describe('Admin Users API', () => {
           name: 'new-user',
           email: 'new@example.com',
           password: 'harbor-lantern-quiet-42',
+          data: { emailVerified: true },
         },
       })
     })
@@ -350,7 +351,7 @@ describe('Admin Users API', () => {
           name: 'new-user',
           email: 'new@example.com',
           password: 'harbor-lantern-quiet-42',
-          data: { displayName: '新規 太郎' },
+          data: { emailVerified: true, displayName: '新規 太郎' },
         },
       })
     })
@@ -368,6 +369,7 @@ describe('Admin Users API', () => {
           email: 'new@example.com',
           password: 'harbor-lantern-quiet-42',
           role: 'sysadmin',
+          data: { emailVerified: true },
         },
       })
     })
@@ -591,7 +593,7 @@ describe('Admin Users API', () => {
       expect((await res.json()).email).toBe('moved@example.com')
 
       const row = await db.execute(sql`SELECT "emailVerified" FROM "user" WHERE id = ${targetId}`)
-      expect((row.rows[0] as { emailVerified: boolean }).emailVerified).toBe(false)
+      expect((row.rows[0] as { emailVerified: boolean }).emailVerified).toBe(true)
       const audit = await db.execute(
         sql`SELECT action, changes FROM audit_log WHERE changes->>'userId' = ${targetId}`
       )

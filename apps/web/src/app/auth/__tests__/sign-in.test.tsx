@@ -64,7 +64,7 @@ describe('SignInPage', () => {
   })
 
   it('says why when the SSO callback came back refusing an existing email', async () => {
-    window.history.replaceState(null, '', '/auth/sign-in?error=account%20not%20linked')
+    window.history.replaceState(null, '', '/auth/sign-in?error=SSO_LINK_REQUIRED')
 
     render(<SignInPage />)
 

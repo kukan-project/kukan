@@ -5,7 +5,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useLocale, useTranslations } from 'next-intl'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
-import { Trash2, RotateCcw, XCircle, KeyRound } from 'lucide-react'
+import { Trash2, RotateCcw, XCircle, KeyRound, Link2 } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -37,6 +37,7 @@ import { rowActivateProps } from '@/lib/row-activate'
 import { useUser } from '@/components/dashboard/user-provider'
 import { RegistrationCard } from '@/components/dashboard/users/registration-card'
 import { SsoCard } from '@/components/dashboard/users/sso-card'
+import { SsoLinkDialog, type SsoLinkTarget } from '@/components/dashboard/users/sso-link-dialog'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
 import { StatCard } from '@/components/dashboard/stat-card'
@@ -53,7 +54,7 @@ import { PasswordField } from '@/components/auth/password-field'
 import { PasswordStrengthMeter } from '@/components/auth/password-strength-meter'
 import { clientFetch, readProblem } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
-import { formatDateTimeCompact } from '@/components/date-time'
+import { formatDate, formatTime } from '@/components/date-time'
 import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
 
@@ -64,17 +65,13 @@ interface UserStatsResponse {
   deleted: number
 }
 
-interface UserItem {
-  id: string
-  name: string
-  email: string
+interface UserItem extends SsoLinkTarget {
   displayName: string | null
   role: string | null
   state: string | null
   createdAt: string
   /** How they can sign in (ADR-076) */
   hasPassword: boolean
-  ssoLinked: boolean
 }
 
 const createUserSchema = z.object({
@@ -271,6 +268,8 @@ export default function AdminUsersPage() {
     setPasswordTarget(null)
   }
 
+  // SSO link dialog (ADR-076 §4)
+  const [linkTarget, setLinkTarget] = useState<UserItem | null>(null)
   // Delete user dialog
   const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -393,14 +392,11 @@ export default function AdminUsersPage() {
           <Table className="table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[15%]">{t('colName')}</TableHead>
-                <TableHead className="w-[22%]">{t('colEmail')}</TableHead>
-                <TableHead className="w-[13%]">{t('colDisplayName')}</TableHead>
-                <TableHead className="w-[110px]">{t('colRole')}</TableHead>
-                <TableHead className="w-[80px]">{t('colState')}</TableHead>
-                <TableHead className="w-[130px]">{t('colSignIn')}</TableHead>
-                <TableHead className="w-[120px]">{t('colCreated')}</TableHead>
-                <TableHead className="w-[120px]">{t('colActions')}</TableHead>
+                <TableHead>{t('colUser')}</TableHead>
+                <TableHead className="w-[140px]">{t('colRoleState')}</TableHead>
+                <TableHead className="w-[120px]">{t('colSignIn')}</TableHead>
+                <TableHead className="w-[110px]">{t('colCreated')}</TableHead>
+                <TableHead className="w-[150px]">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -412,29 +408,52 @@ export default function AdminUsersPage() {
                     className: u.state !== 'active' ? 'opacity-50' : undefined,
                   })}
                 >
-                  <TableCell className="truncate font-medium" title={u.name}>
-                    {u.name}
+                  <TableCell>
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span className="shrink-0 font-medium">{u.name}</span>
+                      {u.displayName && (
+                        <span className="truncate text-sm" title={u.displayName}>
+                          {u.displayName}
+                        </span>
+                      )}
+                    </div>
+                    <div className="truncate text-sm text-muted-foreground" title={u.email}>
+                      {u.email}
+                    </div>
                   </TableCell>
-                  <TableCell className="truncate" title={u.email}>
-                    {u.email}
+                  <TableCell>
+                    <div className="flex flex-col items-start gap-1">
+                      {roleBadge(u.role)}
+                      {stateBadge(u.state)}
+                    </div>
                   </TableCell>
-                  <TableCell className="truncate" title={u.displayName ?? undefined}>
-                    {u.displayName ?? '-'}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{roleBadge(u.role)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{stateBadge(u.state)}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <div className="flex gap-1">
+                  <TableCell>
+                    <div className="flex flex-col items-start gap-1">
                       {u.hasPassword && <Badge variant="outline">{t('signInPassword')}</Badge>}
                       {u.ssoLinked && <Badge variant="outline">{t('signInSso')}</Badge>}
+                      {u.ssoReservedEmail && (
+                        <Badge variant="secondary">{t('signInReserved')}</Badge>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                    {formatDateTimeCompact(u.createdAt, locale)}
+                    <div>{formatDate(u.createdAt, locale)}</div>
+                    <div>{formatTime(u.createdAt, locale)}</div>
                   </TableCell>
                   <TableCell>
                     {/* Row click opens the edit dialog; these buttons act on their own. */}
                     <div className="flex items-center gap-1">
+                      {u.state === 'active' && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => setLinkTarget(u)}
+                          title={t('ssoLink')}
+                        >
+                          <Link2 className="h-4 w-4" />
+                        </Button>
+                      )}
                       {u.id !== user.id && u.state === 'active' && (
                         <>
                           <Button
@@ -692,6 +711,12 @@ export default function AdminUsersPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <SsoLinkDialog
+        target={linkTarget}
+        onClose={() => setLinkTarget(null)}
+        onChanged={() => fetchPage(offsetRef.current)}
+      />
 
       {/* Delete User Dialog */}
       <DeleteConfirmDialog

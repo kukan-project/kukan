@@ -8,8 +8,14 @@ import type { Database, Transaction } from '@kukan/db'
 import { auditLog } from '@kukan/db'
 import type { AppContext } from '../context'
 
-/** Who made the change and how they signed in: the request's user, passed as is */
-export type AuditActor = Pick<NonNullable<AppContext['user']>, 'id' | 'authMethod'>
+/**
+ * Who made the change and how they signed in: the request's user, passed as
+ * is, or `sso` for what an SSO sign-in does by itself (ADR-076 §7)
+ */
+export type AuditActor = {
+  id: string
+  authMethod: NonNullable<AppContext['user']>['authMethod'] | 'sso'
+}
 
 export interface AuditEntry {
   entityType: string

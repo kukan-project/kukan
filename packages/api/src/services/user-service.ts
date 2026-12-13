@@ -48,7 +48,7 @@ async function userHolds(db: Database, condition: SQL, exceptUserId?: string): P
 }
 
 /** End everything that lets the user act without signing in again */
-async function revokeAccess(tx: Transaction, userId: string) {
+export async function revokeAccess(tx: Database | Transaction, userId: string) {
   await tx.delete(session).where(eq(session.userId, userId))
   await tx.delete(apiToken).where(eq(apiToken.userId, userId))
 }
@@ -85,8 +85,8 @@ export class UserService {
       const emailChanged = updates.email !== undefined && updates.email !== before.email
       const [updated] = await tx
         .update(user)
-        // An address nobody has confirmed: the old one's verification does not carry over
-        .set({ ...updates, ...(emailChanged && { emailVerified: false }), updatedAt: new Date() })
+        // Only a sysadmin changes an address, and one they set counts as verified (ADR-076 §4)
+        .set({ ...updates, ...(emailChanged && { emailVerified: true }), updatedAt: new Date() })
         .where(eq(user.id, userId))
         .returning({
           id: user.id,

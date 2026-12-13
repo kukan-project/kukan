@@ -1,9 +1,16 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { APIError } from 'better-auth/api'
-import { auditLog, ssoProvider } from '@kukan/db'
+import { account, auditLog, ssoLinkReservation, ssoProvider } from '@kukan/db'
 import { createTestApp, defaultTestUser } from '../test-helpers/test-app'
-import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../test-helpers/test-db'
+import {
+  getTestDb,
+  cleanDatabase,
+  closeTestDb,
+  ensureTestUser,
+  ensureOutsiderUser,
+  OUTSIDER_USER_ID,
+} from '../test-helpers/test-db'
 import type { Auth } from '../../auth/auth'
 
 const db = getTestDb()
@@ -133,5 +140,61 @@ describe('DELETE /api/v1/admin/sso', () => {
 
     expect(res.status).toBe(204)
     expect(await db.select().from(ssoProvider)).toEqual([])
+  })
+})
+
+describe('linking users to the IdP', () => {
+  function send(method: string, path: string, body?: object, target = app) {
+    return target.request(`/api/v1/admin${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(body && { body: JSON.stringify(body) }),
+    })
+  }
+
+  beforeEach(async () => {
+    await ensureOutsiderUser()
+    await put(app, { ...IDP, currentPassword: PASSWORD })
+  })
+
+  it('reserves and withdraws a link, audited, by session only', async () => {
+    const path = `/sso/reservations/${OUTSIDER_USER_ID}`
+    expect((await send('PUT', path, { email: 'Taro@Example.org' }, tokenApp)).status).toBe(403)
+
+    const res = await send('PUT', path, { email: 'Taro@Example.org' })
+    expect(res.status).toBe(204)
+
+    const list = await (await app.request('/api/v1/admin/users')).json()
+    const row = list.items.find((u: { id: string }) => u.id === OUTSIDER_USER_ID)
+    expect(row).toMatchObject({ ssoReservedEmail: 'taro@example.org' })
+
+    // An expired one is no reservation, as at sign-in
+    await db.update(ssoLinkReservation).set({ expires: new Date(Date.now() - 1000) })
+    const expired = await (await app.request('/api/v1/admin/users')).json()
+    expect(expired.items.find((u: { id: string }) => u.id === OUTSIDER_USER_ID)).toMatchObject({
+      ssoReservedEmail: null,
+    })
+
+    expect((await send('DELETE', path)).status).toBe(204)
+    expect((await send('DELETE', path)).status).toBe(404)
+    expect(await db.select().from(ssoLinkReservation)).toEqual([])
+    const actions = (await db.select().from(auditLog)).map((a) => a.action)
+    expect(actions).toEqual(expect.arrayContaining(['sso-reserve', 'sso-reserve-cancel']))
+  })
+
+  it('unlinks a user from the IdP', async () => {
+    const [{ providerId }] = await db.select().from(ssoProvider)
+    await db.insert(account).values({
+      id: 'acc-1',
+      accountId: 'sub-1',
+      providerId,
+      userId: OUTSIDER_USER_ID,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+
+    expect((await send('DELETE', `/sso/links/${OUTSIDER_USER_ID}`)).status).toBe(204)
+    expect(await db.select().from(account).where(eq(account.userId, OUTSIDER_USER_ID))).toEqual([])
+    expect((await send('DELETE', `/sso/links/${OUTSIDER_USER_ID}`)).status).toBe(404)
   })
 })

@@ -34,6 +34,7 @@ interface Provider {
   label: string
   enabled: boolean
   passwordSysadminOnly: boolean
+  linkDomains: string[]
   scopes: string[]
   emailClaim: string
   claimsFromUserInfo: boolean
@@ -48,6 +49,7 @@ interface Form {
   label: string
   enabled: boolean
   passwordSysadminOnly: boolean
+  linkDomains: string
   scopes: string
   emailClaim: string
   claimsFromUserInfo: boolean
@@ -65,6 +67,7 @@ const EMPTY: Form = {
   label: '',
   enabled: false,
   passwordSysadminOnly: false,
+  linkDomains: '',
   scopes: 'openid email profile',
   emailClaim: 'email',
   claimsFromUserInfo: false,
@@ -97,6 +100,7 @@ function toForm(provider: Provider | null): Form {
     label: provider.label,
     enabled: provider.enabled,
     passwordSysadminOnly: provider.passwordSysadminOnly,
+    linkDomains: provider.linkDomains.join(' '),
     scopes: provider.scopes.join(' '),
     emailClaim: provider.emailClaim,
     claimsFromUserInfo: provider.claimsFromUserInfo,
@@ -194,6 +198,7 @@ export function SsoCard() {
       label: form.label.trim(),
       enabled: form.enabled,
       passwordSysadminOnly: form.passwordSysadminOnly,
+      linkDomains: form.linkDomains.split(/[\s,]+/).filter(Boolean),
       scopes: form.scopes.split(/\s+/).filter(Boolean),
       emailClaim: form.emailClaim.trim(),
       claimsFromUserInfo: form.claimsFromUserInfo,
@@ -271,6 +276,7 @@ export function SsoCard() {
             {text('label', t('ssoLabel'), t('ssoLabelHelp'))}
             {text('scopes', t('ssoScopes'))}
             {text('emailClaim', t('ssoEmailClaim'))}
+            {text('linkDomains', t('ssoLinkDomains'), t('ssoLinkDomainsHelp'))}
 
             <SwitchField
               label={t('ssoEnterEndpoints')}

@@ -25,8 +25,8 @@ exports[`emitted SQL shape > GET /api/v1/admin/search/stats > pins the sysadmin 
 
 exports[`emitted SQL shape > GET /api/v1/admin/users > pins the list shape 1`] = `
 [
-  "select "id", "issuer", "oidc_config", "saml_config", "user_id", "provider_id", "organization_id", "domain", "label", "enabled", "password_sysadmin_only", "created", "updated" from "sso_provider" order by "sso_provider"."created" asc limit $1",
-  "select "id", "name", "email", "display_name", "role", "state", "createdAt", exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $1)), false, COUNT(*) OVER()::int as "total" from "user" order by "user"."createdAt" desc, "user"."id" desc limit $2",
+  "select "id", "issuer", "oidc_config", "saml_config", "user_id", "provider_id", "organization_id", "domain", "label", "enabled", "password_sysadmin_only", "link_domains", "created", "updated" from "sso_provider" order by "sso_provider"."created" asc limit $1",
+  "select "user"."id", "user"."name", "user"."email", "user"."display_name", "user"."role", "user"."state", "user"."createdAt", exists (select  from "account" where ("account"."userId" = "user"."id" and "account"."providerId" = $1)), false, "sso_link_reservation"."email", "sso_link_reservation"."expires", COUNT(*) OVER()::int as "total" from "user" left join "sso_link_reservation" on ("sso_link_reservation"."user_id" = "user"."id" and "sso_link_reservation"."expires" > now()) order by "user"."createdAt" desc, "user"."id" desc limit $2",
 ]
 `;
 

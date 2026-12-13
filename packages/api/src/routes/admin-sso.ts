@@ -6,12 +6,13 @@
  * change takes a session, not a token, and the password entered again.
  */
 
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { publicOrigin } from '@kukan/shared'
+import { NotFoundError, publicOrigin, userEmailSchema } from '@kukan/shared'
 import { zValidator } from '../middleware/validator'
 import { sessionOnly } from '../middleware/auth'
 import { ssoProviderInputSchema } from '../services/sso-provider-service'
+import { SsoLinkService } from '../services/sso-link-service'
 import { SSO_CALLBACK_PATH } from '../auth/sso'
 import type { AppContext } from '../context'
 
@@ -52,3 +53,39 @@ ssoAdminRouter.delete(
     return c.body(null, 204)
   }
 )
+
+const links = (c: Context<{ Variables: AppContext }>) =>
+  new SsoLinkService(c.get('db'), c.get('ssoProviders'))
+
+// GET /api/v1/admin/sso/links/:userId — Whether the user links by email, and why the last sign-in was refused
+ssoAdminRouter.get('/links/:userId', async (c) => {
+  return c.json(await links(c).status(c.req.param('userId')))
+})
+
+// PUT /api/v1/admin/sso/reservations/:userId — Link the next SSO sign-in returning this email to the user (ADR-076 §4)
+ssoAdminRouter.put(
+  '/reservations/:userId',
+  sessionOnly,
+  zValidator('json', z.object({ email: userEmailSchema })),
+  async (c) => {
+    const { email } = c.req.valid('json')
+    await links(c).reserve(c.req.param('userId'), email, c.get('user')!)
+    return c.body(null, 204)
+  }
+)
+
+// DELETE /api/v1/admin/sso/reservations/:userId — Withdraw the user's reservation
+ssoAdminRouter.delete('/reservations/:userId', sessionOnly, async (c) => {
+  if (!(await links(c).cancelReservation(c.req.param('userId'), c.get('user')!))) {
+    throw new NotFoundError('Reservation')
+  }
+  return c.body(null, 204)
+})
+
+// DELETE /api/v1/admin/sso/links/:userId — Undo a wrong link, ending the user's sessions and API tokens
+ssoAdminRouter.delete('/links/:userId', sessionOnly, async (c) => {
+  if (!(await links(c).unlink(c.req.param('userId'), c.get('user')!))) {
+    throw new NotFoundError('SSO link')
+  }
+  return c.body(null, 204)
+})

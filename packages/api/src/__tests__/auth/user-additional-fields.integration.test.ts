@@ -65,6 +65,20 @@ describe('user additional fields', () => {
     expect(row.displayName).toBe('表示 太郎')
   })
 
+  it('keeps emailVerified handed to createUser, as the admin route sets it', async () => {
+    const auth = createAuth(db, 'x-forwarded-for')
+    await auth.api.createUser({
+      body: {
+        name: 'vouched-user',
+        email: 'vouched@example.com',
+        password: 'harbor-lantern-quiet-42',
+        data: { emailVerified: true },
+      },
+    })
+    const [row] = await db.select().from(user).where(eq(user.email, 'vouched@example.com'))
+    expect(row.emailVerified).toBe(true)
+  })
+
   it('refuses a displayName a user sets on themselves', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
     const signUp = await auth.api.signUpEmail({

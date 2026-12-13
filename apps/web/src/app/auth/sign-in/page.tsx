@@ -36,7 +36,7 @@ type SignInValues = z.infer<typeof signInSchema>
 
 /** Error codes the SSO callback redirects with that the person can act on */
 const SSO_ERRORS: Record<string, 'ssoAccountNotLinked' | 'ssoBootstrapPending' | 'ssoInactive'> = {
-  'account not linked': 'ssoAccountNotLinked',
+  SSO_LINK_REQUIRED: 'ssoAccountNotLinked',
   SSO_BOOTSTRAP_PENDING: 'ssoBootstrapPending',
   USER_INACTIVE: 'ssoInactive',
 }
