@@ -431,17 +431,18 @@ describe('linking an SSO sign-in to a local user', () => {
       expect(audits[0].changes).toMatchObject({ userId: localId, by: 'email' })
     })
 
-    it('ends the access of an address registered without being verified', async () => {
+    it("does not link a self-registered user, whose address may be someone else's", async () => {
       localId = await localUser()
       claims.email_verified = true
 
-      expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
+      const { location } = await signInWithSso()
 
+      expect(new URL(location).searchParams.get('error')).toBe('SSO_LINK_REQUIRED')
+      expect(await linkedTo(localId)).toEqual([])
+      // Nothing ended: a reservation decides that
       const left = await db.select().from(account).where(eq(account.userId, localId))
-      expect(left.map((a) => a.providerId)).toEqual([providerId])
-      expect(await db.select().from(apiToken).where(eq(apiToken.userId, localId))).toEqual([])
-      const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, 'sso-link'))
-      expect(audit.changes).toMatchObject({ by: 'email', accessRevoked: true })
+      expect(left.map((a) => a.providerId)).toEqual(['credential'])
+      expect(await db.select().from(apiToken).where(eq(apiToken.userId, localId))).toHaveLength(1)
     })
 
     it("drops a password sign-in's session when a link ended its password meanwhile", async () => {
@@ -488,10 +489,17 @@ describe('linking an SSO sign-in to a local user', () => {
     })
 
     it.each([
-      ['idp-unverified', { idp: false, domains: ['example.org'] }],
-      ['domain-not-listed', { idp: true, domains: ['example.com'] }],
+      ['idp-unverified', { idp: false, domains: ['example.org'], local: true, auto: null }],
+      [
+        'domain-not-listed',
+        { idp: true, domains: ['example.com'], local: true, auto: 'domain-not-listed' },
+      ],
+      [
+        'local-unverified',
+        { idp: true, domains: ['example.org'], local: false, auto: 'local-unverified' },
+      ],
     ])('records why it refused (%s) for the user list to show', async (reason, c) => {
-      localId = await localUser({ emailVerified: true })
+      localId = await localUser({ emailVerified: c.local })
       if (c.idp) claims.email_verified = true
       await providers.save(input({ clientSecret: undefined, linkDomains: c.domains }), ADMIN)
 
@@ -501,7 +509,7 @@ describe('linking an SSO sign-in to a local user', () => {
       await vi.waitFor(async () =>
         expect((await links.status(localId)).lastRefusal).toMatchObject({ reason })
       )
-      expect((await links.status(localId)).autoLink).toBe(c.domains.includes('example.org'))
+      expect((await links.status(localId)).autoLinkRefusal).toBe(c.auto)
     })
 
     it('does not take a verified flag that belongs to another claim', async () => {
@@ -626,7 +634,7 @@ describe('linking an SSO sign-in to a local user', () => {
 
   describe('undoing a link', () => {
     it('drops the link, the sessions and the API tokens, and keeps the user', async () => {
-      localId = await localUser()
+      localId = await localUser({ emailVerified: true })
       claims.email_verified = true
       await links.reserve(localId, EMAIL, ADMIN)
       await signInWithSso()
@@ -642,6 +650,27 @@ describe('linking an SSO sign-in to a local user', () => {
       expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
       expect(await linkedTo(localId)).toHaveLength(1)
     })
+  })
+
+  it.each([
+    ['links again by email an address the IdP vouched for', true],
+    ['asks for a reservation for an address the IdP did not vouch for', false],
+  ])('once the link of a user it created is gone, %s', async (_, vouched) => {
+    if (vouched) claims.email_verified = true
+    await signInWithSso()
+    const created = await userByEmail(EMAIL)
+    expect(created.emailVerified).toBe(vouched)
+    await new SsoLinkService(db, providers).unlink(created.id, ADMIN)
+
+    claims.email_verified = true
+    const { location } = await signInWithSso()
+
+    if (vouched) {
+      expect(location).toBe(`${SITE}/dashboard`)
+      expect(await linkedTo(created.id)).toHaveLength(1)
+    } else {
+      expect(new URL(location).searchParams.get('error')).toBe('SSO_LINK_REQUIRED')
+    }
   })
 
   it('audits a user created through SSO', async () => {

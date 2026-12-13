@@ -35,7 +35,7 @@ describe('SsoLinkDialog', () => {
   let answer: Response
 
   beforeEach(() => {
-    status = { autoLink: false, revokesAccess: true, lastRefusal: null }
+    status = { autoLinkRefusal: 'domain-not-listed', revokesAccess: true, lastRefusal: null }
     answer = respond({})
     mockClientFetch.mockReset()
     // The status the dialog asks for on opening, then whatever the test acts on
@@ -50,7 +50,7 @@ describe('SsoLinkDialog', () => {
 
   it('says whether the next sign-in links by itself, and why the last was refused', async () => {
     status = {
-      autoLink: true,
+      autoLinkRefusal: null,
       revokesAccess: false,
       lastRefusal: { at: '2026-12-12T06:30:00Z', reason: 'idp-unverified' },
     }
@@ -62,9 +62,13 @@ describe('SsoLinkDialog', () => {
     expect(screen.getByText(/the IdP did not mark the address as verified/)).toBeInTheDocument()
   })
 
-  it('asks for a reservation where the domain is not listed', async () => {
+  it.each([
+    ['the domain is not listed', 'domain-not-listed', /domain is not among those to link by/],
+    ['the address is not verified in KUKAN', 'local-unverified', /not verified in KUKAN/],
+  ])('asks for a reservation where %s', async (_, reason, why) => {
+    status = { ...status, autoLinkRefusal: reason }
     renderDialog(TARO)
-    expect(await screen.findByText(/Not linked automatically/)).toBeInTheDocument()
+    expect(await screen.findByText(/Not linked automatically/)).toHaveTextContent(why)
   })
 
   it('reserves the link for the address the IdP returns, warning what it ends', async () => {
@@ -85,7 +89,7 @@ describe('SsoLinkDialog', () => {
   })
 
   it('does not warn where the server says the access stays', async () => {
-    status = { autoLink: false, revokesAccess: false, lastRefusal: null }
+    status = { autoLinkRefusal: 'domain-not-listed', revokesAccess: false, lastRefusal: null }
     renderDialog(TARO)
     expect(await screen.findByText(/Not linked automatically/)).toBeInTheDocument()
     expect(screen.queryByText(/ends this user's password/)).not.toBeInTheDocument()

@@ -17,6 +17,8 @@ interface OpenTransaction {
   tx: Transaction
   /** Cleared on commit or rollback: an after-commit hook must not use it */
   open: boolean
+  /** The address the IdP vouched for in this SSO sign-in, for the user it may create */
+  idpVerifiedEmail?: string
 }
 
 const current = new AsyncLocalStorage<OpenTransaction>()
@@ -51,4 +53,18 @@ export function authAwareDb(db: Database): Database {
       return Reflect.get(source, prop, source)
     },
   })
+}
+
+/**
+ * Keep the address the IdP vouched for in this SSO sign-in, so the user the
+ * sign-in creates counts as verified only then (ADR-076 §4)
+ */
+export function noteIdpVerifiedEmail(email: string): void {
+  const state = current.getStore()
+  if (state) state.idpVerifiedEmail = email
+}
+
+/** Whether the IdP vouched for `email` in the SSO sign-in this transaction is */
+export function idpVerifiedInTransaction(email: string): boolean {
+  return current.getStore()?.idpVerifiedEmail === email.toLowerCase()
 }

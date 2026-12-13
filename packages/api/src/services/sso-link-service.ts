@@ -18,6 +18,7 @@ import {
   type Transaction,
 } from '@kukan/db'
 import { ConflictError, NotFoundError, ValidationError } from '@kukan/shared'
+import { noteIdpVerifiedEmail } from '../auth/auth-transaction'
 import { USER_INACTIVE } from '../auth/inactive-user'
 import { writeAudit, type AuditActor } from './audit'
 import type { SsoLinking, SsoProviderService } from './sso-provider-service'
@@ -36,9 +37,18 @@ const reject = (code: string, message: string): SSOUserResolution => ({
 const linkRequired = reject('SSO_LINK_REQUIRED', 'A sysadmin needs to link this account')
 const inactive = reject(USER_INACTIVE, 'This account is not active')
 
-/** Whether a sign-in returning `email` links to the local user with it, unreserved */
-function linksByEmail(linking: SsoLinking | null, email: string): boolean {
-  return !!linking?.linkDomains.includes(email.split('@')[1] ?? '')
+/**
+ * Why a sign-in returning the local user's email would not link to them
+ * without a reservation, or null when it would: the domain must be listed,
+ * and the user's own address known to be theirs, since a self-registered one
+ * may be someone else's (ADR-076 §4)
+ */
+function emailLinkRefusal(
+  linking: SsoLinking | null,
+  local: { email: string; emailVerified: boolean }
+): Extract<SsoRefusalReason, 'domain-not-listed' | 'local-unverified'> | null {
+  if (!linking?.linkDomains.includes(local.email.split('@')[1] ?? '')) return 'domain-not-listed'
+  return local.emailVerified ? null : 'local-unverified'
 }
 
 /**
@@ -65,7 +75,8 @@ function isTrue(value: unknown): boolean {
 }
 
 /** Why a sign-in was not linked to a local user, for the sysadmin to see (ADR-076 §7) */
-type SsoRefusalReason = 'idp-unverified' | 'domain-not-listed' | 'linked-to-another' | 'inactive'
+type SsoRefusalReason =
+  'idp-unverified' | 'domain-not-listed' | 'local-unverified' | 'linked-to-another' | 'inactive'
 
 export class SsoLinkService {
   /**
@@ -102,6 +113,8 @@ export class SsoLinkService {
     const verified =
       idpVerifiedEmail(input.verifiedIdTokenClaims, email) ||
       idpVerifiedEmail(input.providerClaims, email)
+    // For the user this sign-in creates, if it does
+    if (verified) noteIdpVerifiedEmail(email)
 
     const [reservation] = await this.db
       .select({ userId: ssoLinkReservation.userId, createdBy: ssoLinkReservation.createdBy })
@@ -109,7 +122,7 @@ export class SsoLinkService {
       .where(and(eq(ssoLinkReservation.email, email), gt(ssoLinkReservation.expires, sql`now()`)))
       .limit(1)
     const [local] = await this.db
-      .select({ id: user.id })
+      .select({ id: user.id, email: user.email, emailVerified: user.emailVerified })
       .from(user)
       .where(eq(user.email, email))
       .limit(1)
@@ -136,7 +149,9 @@ export class SsoLinkService {
         reservedBy: reservation.createdBy,
       })
     }
-    if (!linksByEmail(linking, email)) return this.refuse(target, 'domain-not-listed')
+    // No reservation, so the target is `local`
+    const refusal = emailLinkRefusal(linking, local!)
+    if (refusal) return this.refuse(target, refusal)
     return this.link(target, input.providerId, { by: 'email' })
   }
 
@@ -210,9 +225,9 @@ export class SsoLinkService {
   }
 
   /**
-   * What the user list says about a user's next SSO sign-in: whether it links
-   * by email without a reservation, whether linking ends the access the user
-   * has now, and why the last one was refused, if it was
+   * What the user list says about a user's next SSO sign-in: why it would not
+   * link by email without a reservation (null: it would), whether linking ends
+   * the access the user has now, and why the last one was refused, if it was
    */
   async status(userId: string) {
     const linking = await this.ssoProviders.linking()
@@ -230,7 +245,7 @@ export class SsoLinkService {
       .limit(1)
     if (!target) throw new NotFoundError('User', userId)
     return {
-      autoLink: linksByEmail(linking, target.email),
+      autoLinkRefusal: emailLinkRefusal(linking, target),
       revokesAccess: revokesAccess(target),
       lastRefusal: target.refused
         ? { at: target.refused, reason: target.reason as SsoRefusalReason }

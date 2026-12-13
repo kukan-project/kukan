@@ -34,13 +34,15 @@ export interface SsoLinkTarget {
 const REFUSAL_KEYS = {
   'idp-unverified': 'ssoRefusalIdpUnverified',
   'domain-not-listed': 'ssoRefusalDomainNotListed',
+  'local-unverified': 'ssoRefusalLocalUnverified',
   'linked-to-another': 'ssoRefusalLinkedToAnother',
   inactive: 'ssoRefusalInactive',
 } as const
 
 /** What the server can tell before the person signs in, and what the last try showed */
 interface LinkStatus {
-  autoLink: boolean
+  /** Why the next sign-in would not link by email; null: it would */
+  autoLinkRefusal: 'domain-not-listed' | 'local-unverified' | null
   /** Linking ends the user's password, sessions and API tokens (ADR-076 §4) */
   revokesAccess: boolean
   lastRefusal: { at: string; reason: keyof typeof REFUSAL_KEYS } | null
@@ -139,10 +141,14 @@ export function SsoLinkDialog({ target, onClose, onChanged }: Props) {
                 {status && (
                   <div className="flex flex-col gap-1 text-sm">
                     <p className="font-medium">
-                      {status.autoLink ? t('ssoAutoLink') : t('ssoNoAutoLink')}
+                      {status.autoLinkRefusal
+                        ? t('ssoNoAutoLink', { reason: t(REFUSAL_KEYS[status.autoLinkRefusal]) })
+                        : t('ssoAutoLink')}
                     </p>
                     <p className="text-muted-foreground">
-                      {status.autoLink ? t('ssoAutoLinkCondition') : t('ssoNoAutoLinkCondition')}
+                      {status.autoLinkRefusal
+                        ? t('ssoNoAutoLinkCondition')
+                        : t('ssoAutoLinkCondition')}
                     </p>
                   </div>
                 )}

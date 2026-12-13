@@ -17,7 +17,7 @@ import { enforceSignUpName, refuseTakenName } from './sign-up-name'
 import { inactiveUser } from './inactive-user'
 import { SsoProviderService } from '../services/sso-provider-service'
 import { SsoLinkService } from '../services/sso-link-service'
-import { adapterDatabase, authAwareDb } from './auth-transaction'
+import { adapterDatabase, authAwareDb, idpVerifiedInTransaction } from './auth-transaction'
 import { writeAudit } from '../services/audit'
 import { dropSessionWithoutPassword, refusePasswordForNonSysadmins } from './password-sign-in'
 import {
@@ -98,14 +98,25 @@ export function createAuth(
             if (ctx?.path === SSO_CALLBACK_PATH) {
               await refuseSsoDuringBootstrap(txDb)
               const name = await ssoUserName(txDb, userData.email)
-              return { data: { ...userData, name, displayName: userData.name || null } }
+              // An address the IdP vouched for, not one a self-registrant chose:
+              // SSO matches it by email again once the link is gone (ADR-076 §4)
+              return {
+                data: {
+                  ...userData,
+                  name,
+                  displayName: userData.name || null,
+                  emailVerified: idpVerifiedInTransaction(userData.email),
+                },
+              }
             }
             // Ahead of the claim: a refused creation must not hold it until it goes stale
             await refuseTakenName(txDb, userData.name)
             const claim = await claimBootstrapPromotion(txDb)
             if (claim === 'claimed') {
               bootstrapPromotion = true
-              return { data: { ...userData, role: 'sysadmin' } }
+              // ADR-038 trusts the first registrant, their address included:
+              // SSO matches it by email (ADR-076 §4)
+              return { data: { ...userData, role: 'sysadmin', emailVerified: true } }
             }
             // While a fresh claim is in flight, creating this user would end
             // bootstrap without a sysadmin if the claim holder died mid-creation.

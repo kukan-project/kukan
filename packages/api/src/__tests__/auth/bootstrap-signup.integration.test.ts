@@ -29,6 +29,8 @@ describe('first-user bootstrap', () => {
     })
     const [first] = await db.select().from(user).where(eq(user.email, 'first@example.com'))
     expect(first.role).toBe('sysadmin')
+    // Trusted with their address too, for SSO to link them by email (ADR-076 §4)
+    expect(first.emailVerified).toBe(true)
 
     // The audit write runs in an after-transaction hook — allow it to flush
     let logs: (typeof auditLog.$inferSelect)[] = []
@@ -52,6 +54,7 @@ describe('first-user bootstrap', () => {
     })
     const [second] = await db.select().from(user).where(eq(user.email, 'second@example.com'))
     expect(second.role).toBe('user')
+    expect(second.emailVerified).toBe(false)
   })
 
   it('promotes exactly one user under concurrent sign-ups', async () => {
