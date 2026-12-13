@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import AdminUsersPage from '../page'
@@ -30,6 +30,13 @@ const mockPaginatedFetch = {
   totalPages: 0,
   currentPage: 1,
 }
+// The sign-in settings have tests of their own; here they only take up room
+vi.mock('@/components/dashboard/users/registration-card', () => ({
+  RegistrationCard: () => <section>registration</section>,
+}))
+vi.mock('@/components/dashboard/users/sso-card', () => ({
+  SsoCard: () => <section>sso</section>,
+}))
 vi.mock('@/hooks/use-paginated-fetch', () => ({
   usePaginatedFetch: vi.fn(() => mockPaginatedFetch),
 }))
@@ -70,6 +77,28 @@ describe('AdminUsersPage', () => {
     // Regular users = active - sysadmin = 12 - 2 = 10
     expect(screen.getByText('10')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument() // deleted
+  })
+
+  it('says how each user signs in', () => {
+    mockPaginatedFetch.items = [
+      {
+        id: 'u3',
+        name: 'hanako',
+        email: 'hanako@example.com',
+        displayName: null,
+        role: 'user',
+        state: 'active',
+        createdAt: '2026-12-01T00:00:00Z',
+        hasPassword: true,
+        ssoLinked: true,
+      },
+    ] as never
+    mockPaginatedFetch.total = 1
+    render(<AdminUsersPage />)
+
+    const row = screen.getByText('hanako').closest('tr')!
+    expect(within(row).getByText('Password')).toBeInTheDocument()
+    expect(within(row).getByText('SSO')).toBeInTheDocument()
   })
 
   it('displays table items when data loads', () => {

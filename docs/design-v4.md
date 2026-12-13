@@ -938,15 +938,16 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 
 次は形が違う。理由があって違う。
 
-| 表                                                  | 形                                         | 理由                           |
-| --------------------------------------------------- | ------------------------------------------ | ------------------------------ |
-| `user`・`session`・`account`                        | text の id、`createdAt` / `updatedAt`      | Better Auth の表の形に合わせる |
-| `verification`                                      | UUID の id、`createdAt` / `updatedAt`      | 同上（id だけ UUID）           |
-| `rate_limit`                                        | text の id、時刻列なし                     | Better Auth が期限切れを消す   |
-| `fetch_rate_limit`、`orphaned_object`               | 自然キー（FQDN、オブジェクトキー）が主キー | 1 キー 1 行                    |
-| `audit_log`                                         | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録                 |
-| `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ              | 更新しない                     |
-| `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                 | 更新しない                     |
+| 表                                                  | 形                                         | 理由                              |
+| --------------------------------------------------- | ------------------------------------------ | --------------------------------- |
+| `user`・`session`・`account`                        | text の id、`createdAt` / `updatedAt`      | Better Auth の表の形に合わせる    |
+| `verification`                                      | UUID の id、`createdAt` / `updatedAt`      | 同上（id だけ UUID）              |
+| `rate_limit`                                        | text の id、時刻列なし                     | Better Auth が期限切れを消す      |
+| `sso_provider`                                      | text の id、時刻列なし                     | SSO プラグインの表の形（ADR-076） |
+| `fetch_rate_limit`、`orphaned_object`               | 自然キー（FQDN、オブジェクトキー）が主キー | 1 キー 1 行                       |
+| `audit_log`                                         | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録                    |
+| `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ              | 更新しない                        |
+| `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                 | 更新しない                        |
 
 **`state` の値**（`varchar`。enum や CHECK 制約は使わない。値の型は `package` が `packages/shared/src/types.ts`、`resource_version` が `packages/shared/src/version-views.ts`、`job` が `packages/db/src/schema/job.ts` にあり、ほかは書き込むサービスのリテラル）:
 

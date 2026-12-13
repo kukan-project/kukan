@@ -5,7 +5,7 @@
 
 import { Hono, type Context } from 'hono'
 import { zValidator } from '../middleware/validator'
-import { refuseApiToken } from '../middleware/auth'
+import { sessionOnly } from '../middleware/auth'
 import { z } from 'zod'
 import {
   eq,
@@ -28,6 +28,7 @@ import {
   tag,
   packageTag,
   user,
+  account,
   type Database,
 } from '@kukan/db'
 import { embeddingKey } from '@kukan/ai-adapter'
@@ -108,6 +109,7 @@ import {
 import { classifyCompletionError } from '../services/suggest/diagnose'
 import { resolveEffectiveModel } from '../services/suggest/availability'
 import type { AppContext } from '../context'
+import { ssoAdminRouter } from './admin-sso'
 
 export const adminRouter = new Hono<{ Variables: AppContext }>()
 
@@ -129,12 +131,8 @@ adminRouter.use('*', async (c, next) => {
   await next()
 })
 
-/**
- * For user management and the catalog wipe. A leaked sysadmin token could
- * otherwise create a sysadmin account that outlives the token, or erase the
- * catalog; the dashboard calls these with a session.
- */
-const sessionOnly = refuseApiToken('This operation is available only from a signed-in session')
+// The site's IdP (ADR-076): its own file, behind the sysadmin check above
+adminRouter.route('/sso', ssoAdminRouter)
 
 const DEFAULT_PAGE_LIMIT = 20
 const MAX_PAGE_LIMIT = 100
@@ -989,6 +987,15 @@ adminRouter.get('/users', async (c) => {
   const db = c.get('db')
   const { offset, limit } = parsePaginatedQuery(c)
   const q = c.req.query('q')
+  // How each one can sign in (ADR-076): a password, and a link to the site's IdP
+  const sso = await c.get('ssoProviders').signInProviderId()
+  const signsInWith = (providerId: string) =>
+    exists(
+      db
+        .select({})
+        .from(account)
+        .where(and(eq(account.userId, user.id), eq(account.providerId, providerId)))
+    )
 
   const conditions = []
   if (q) {
@@ -1005,6 +1012,8 @@ adminRouter.get('/users', async (c) => {
       role: user.role,
       state: user.state,
       createdAt: user.createdAt,
+      hasPassword: signsInWith('credential'),
+      ssoLinked: sso ? signsInWith(sso) : sql<boolean>`false`,
       total: sql<number>`COUNT(*) OVER()::int`.as('total'),
     })
     .from(user)

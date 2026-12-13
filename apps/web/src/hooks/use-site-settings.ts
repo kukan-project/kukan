@@ -13,6 +13,10 @@ interface SiteSettings {
   passwordMinScore: number
   /** This deployment writes AI abstracts (ADR-053) */
   resourceSummaryEnabled: boolean
+  /** The site's IdP for the sign-in button (ADR-076); null without one */
+  ssoSignIn: { providerId: string; label: string } | null
+  /** Who may sign in with a password (ADR-076 §8) */
+  passwordSignIn: 'everyone' | 'sysadmins'
 }
 
 export function useSiteSettings() {
@@ -32,6 +36,10 @@ export function useSiteSettings() {
     // null until known: the meter judges nothing rather than judging by a
     // default the server may not share
     passwordMinScore: data?.passwordMinScore ?? null,
+    // null while loading and on error: no button for an IdP not known to exist
+    ssoSignIn: data?.ssoSignIn ?? null,
+    // 'everyone' until known: the server refuses whoever it must either way
+    passwordSignIn: data?.passwordSignIn ?? 'everyone',
     loading,
   }
 }

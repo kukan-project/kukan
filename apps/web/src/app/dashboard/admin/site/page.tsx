@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { DataResetCard } from '@/components/dashboard/site/data-reset-card'
-import { RegistrationCard } from '@/components/dashboard/site/registration-card'
 import { SearchExamplesCard } from '@/components/dashboard/site/search-examples-card'
 import { SiteMetadataCard } from '@/components/dashboard/site/site-metadata-card'
 import { SystemInfoCard } from '@/components/dashboard/site/system-info-card'
@@ -39,9 +38,6 @@ export default async function AdminSitePage() {
 
       {/* Example Query Chips */}
       <SearchExamplesCard />
-
-      {/* Self-Registration */}
-      <RegistrationCard />
 
       <DataResetCard />
     </div>

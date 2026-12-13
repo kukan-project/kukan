@@ -9,6 +9,7 @@ import type { Database } from '@kukan/db'
 import { systemSetting, user } from '@kukan/db'
 import { BOOTSTRAP_CLAIM_STALE_MS } from '../config'
 import { REGISTRATION_ENABLED_KEY, type SystemSettingService } from './system-setting'
+import type { SsoProviderService } from './sso-provider-service'
 
 /** Sentinel row key marking the sysadmin promotion as consumed (not a registry setting) */
 const BOOTSTRAP_CLAIM_KEY = 'bootstrap-completed'
@@ -68,9 +69,13 @@ export async function claimBootstrapPromotion(db: Database): Promise<BootstrapCl
 /** Effective registration flag: forced on while bootstrapping, otherwise the runtime setting. */
 export async function isRegistrationAllowed(
   db: Database,
-  settings: SystemSettingService
+  settings: SystemSettingService,
+  ssoProviders?: Pick<SsoProviderService, 'passwordSysadminOnly'>
 ): Promise<boolean> {
-  return (await isBootstrapActive(db)) || settings.getSetting(REGISTRATION_ENABLED_KEY)
+  if (await isBootstrapActive(db)) return true
+  // Closed while password sign-in is for sysadmins (ADR-076 §8)
+  if (await ssoProviders?.passwordSysadminOnly()) return false
+  return settings.getSetting(REGISTRATION_ENABLED_KEY)
 }
 
 /** Drop the cached state (tests). */

@@ -32,11 +32,29 @@ const BLOCKED = [
   '/admin/stop-impersonating',
   '/admin/unban-user',
   '/admin/update-user',
+  '/sso/callback/:providerId',
+  '/sso/delete-provider',
+  '/sso/get-provider',
+  '/sso/providers',
+  '/sso/register',
+  '/sso/saml2/logout/:providerId',
+  '/sso/saml2/sp/acs/:providerId',
+  '/sso/saml2/sp/metadata',
+  '/sso/saml2/sp/slo/:providerId',
+  '/sso/update-provider',
   '/update-user',
 ]
 
 /** KUKAN's sign-in, sign-up and password-change flows call these over HTTP. */
-const IN_USE = ['/change-password', '/get-session', '/sign-in/email', '/sign-up/email', '/sign-out']
+const IN_USE = [
+  '/change-password',
+  '/get-session',
+  '/sign-in/email',
+  '/sign-in/sso',
+  '/sign-up/email',
+  '/sign-out',
+  '/sso/callback',
+]
 
 /** Mounted, but the configuration leaves them nothing to do — each refuses
  *  before it touches anything:
@@ -88,7 +106,7 @@ const ACCEPTED = [
 const CLASSIFIED = [...BLOCKED, ...IN_USE, ...INERT, ...ACCEPTED]
 
 // A dummy database is enough: building the instance reads the route table and
-// runs no query
+// runs no query.
 const auth = createAuth({} as never, 'x-forwarded-for')
 
 /** The paths Better Auth mounts. Server-only endpoints (setPassword) carry no

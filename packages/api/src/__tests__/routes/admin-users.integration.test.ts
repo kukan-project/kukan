@@ -12,6 +12,8 @@ import { pagedField, rankedId } from '../test-helpers/paging'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { PASSWORD_MIN_SCORE } from '@kukan/shared'
 import type { Auth } from '../../auth/auth'
+import { account } from '@kukan/db'
+import { SsoProviderService } from '../../services/sso-provider-service'
 
 const db = getTestDb()
 
@@ -161,6 +163,61 @@ describe('Admin Users API', () => {
       expect(body.items[0]).toHaveProperty('role')
       expect(body.items[0]).toHaveProperty('state')
       expect(body.items[0]).toHaveProperty('createdAt')
+    })
+
+    it('says how each user signs in: a password, the IdP, or both', async () => {
+      const providers = new SsoProviderService(db)
+      const { providerId } = await providers.save(
+        {
+          issuer: 'https://idp.example.com',
+          clientId: 'kukan',
+          clientSecret: 'secret',
+          label: 'IdP',
+          endpoints: {
+            authorization: 'https://idp.example.com/auth',
+            token: 'https://idp.example.com/token',
+            jwks: 'https://idp.example.com/jwks',
+          },
+        },
+        { id: TEST_USER_ID, authMethod: 'session' }
+      )
+      await insertUser('00000000-0000-0000-0000-000000000010', 'alice', 'alice@example.com')
+      await insertUser('00000000-0000-0000-0000-000000000011', 'bob', 'bob@example.com')
+      await db.insert(account).values([
+        {
+          id: 'a1',
+          userId: '00000000-0000-0000-0000-000000000010',
+          accountId: 'alice',
+          providerId: 'credential',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: 'a2',
+          userId: '00000000-0000-0000-0000-000000000010',
+          accountId: 'sub-a',
+          providerId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: 'a3',
+          userId: '00000000-0000-0000-0000-000000000011',
+          accountId: 'sub-b',
+          providerId: 'oidc-old',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ])
+
+      const res = await createTestApp(db, { auth: mockAuth }).request('/api/v1/admin/users')
+
+      const byName = Object.fromEntries(
+        (await res.json()).items.map((u: { name: string }) => [u.name, u])
+      )
+      expect(byName.alice).toMatchObject({ hasPassword: true, ssoLinked: true })
+      // A link to an IdP the site no longer has is no link
+      expect(byName.bob).toMatchObject({ hasPassword: false, ssoLinked: false })
     })
 
     it('should search by name', async () => {

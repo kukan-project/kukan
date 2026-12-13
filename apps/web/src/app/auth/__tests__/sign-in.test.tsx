@@ -1,16 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-const { mockSignInEmail } = vi.hoisted(() => ({
+const { mockSignInEmail, mockSignInSso, siteSettings } = vi.hoisted(() => ({
   mockSignInEmail: vi.fn(),
+  mockSignInSso: vi.fn(),
+  siteSettings: {
+    registrationEnabled: true,
+    loading: false,
+    ssoSignIn: null as { providerId: string; label: string } | null,
+    passwordSignIn: 'everyone' as 'everyone' | 'sysadmins',
+  },
 }))
 
 vi.mock('@/lib/auth-client', () => ({
-  signIn: { email: mockSignInEmail },
+  signIn: { email: mockSignInEmail, sso: mockSignInSso },
 }))
 
 vi.mock('@/hooks/use-site-settings', () => ({
-  useSiteSettings: () => ({ registrationEnabled: true, loading: false }),
+  useSiteSettings: () => siteSettings,
 }))
 
 import SignInPage from '../sign-in/page'
@@ -18,6 +25,54 @@ import SignInPage from '../sign-in/page'
 describe('SignInPage', () => {
   beforeEach(() => {
     mockSignInEmail.mockReset()
+    mockSignInSso.mockReset()
+    siteSettings.ssoSignIn = null
+    siteSettings.passwordSignIn = 'everyone'
+    window.history.replaceState(null, '', '/auth/sign-in')
+  })
+
+  it('keeps the password form behind a link when only sysadmins use it', () => {
+    siteSettings.ssoSignIn = { providerId: 'oidc', label: 'Contoso' }
+    siteSettings.passwordSignIn = 'sysadmins'
+    render(<SignInPage />)
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /as an administrator/ }))
+
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+  })
+
+  it('offers no SSO button on a site without an IdP', () => {
+    render(<SignInPage />)
+    expect(screen.queryByRole('button', { name: /Sign in with/ })).not.toBeInTheDocument()
+  })
+
+  it('starts SSO with the site provider, returning to the dashboard', async () => {
+    siteSettings.ssoSignIn = { providerId: 'oidc', label: 'Contoso' }
+    mockSignInSso.mockResolvedValue({ error: null })
+
+    render(<SignInPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Contoso' }))
+
+    await waitFor(() => {
+      expect(mockSignInSso).toHaveBeenCalledWith({
+        providerId: 'oidc',
+        callbackURL: `${window.location.origin}/dashboard`,
+        errorCallbackURL: `${window.location.origin}/auth/sign-in`,
+      })
+    })
+  })
+
+  it('says why when the SSO callback came back refusing an existing email', async () => {
+    window.history.replaceState(null, '', '/auth/sign-in?error=account%20not%20linked')
+
+    render(<SignInPage />)
+
+    expect(
+      await screen.findByText(
+        'An account with this email already exists. Ask an administrator to link it to SSO.'
+      )
+    ).toBeInTheDocument()
   })
 
   it('should render sign-in form', () => {

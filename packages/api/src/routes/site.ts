@@ -27,13 +27,17 @@ siteRouter.get('/settings', publicCache(), async (c) => {
     searchExampleQueries,
     suggestAvailability,
     siteMetadata,
+    ssoSignIn,
+    passwordSysadminOnly,
   ] = await Promise.all([
     // Effective value: forced on while the user table is empty (ADR-038)
-    isRegistrationAllowed(c.get('db'), settings),
+    isRegistrationAllowed(c.get('db'), settings, c.get('ssoProviders')),
     settings.getSetting(SEMANTIC_SEARCH_ENABLED_KEY),
     settings.getSetting(SEARCH_EXAMPLE_QUERIES_KEY),
     getSuggestAvailability(c.get('ai'), settings),
     settings.getSetting(SITE_METADATA_KEY),
+    c.get('ssoProviders').signIn(),
+    c.get('ssoProviders').passwordSysadminOnly(),
   ])
   // Lets the search UI hide semantic-search affordances (toggle, natural-
   // language placeholder) when the vector leg cannot or must not run
@@ -51,6 +55,8 @@ siteRouter.get('/settings', publicCache(), async (c) => {
   const resourceSummaryEnabled = getSummaryModel(c.get('env'), c.get('ai')) !== null
   return c.json({
     registrationEnabled,
+    // The sign-in screen hides the password form behind a link for sysadmins
+    passwordSignIn: passwordSysadminOnly ? 'sysadmins' : 'everyone',
     semanticSearchEnabled,
     searchExampleQueries,
     metadataSuggestEnabled,
@@ -62,5 +68,7 @@ siteRouter.get('/settings', publicCache(), async (c) => {
     passwordMinScore: passwordMinScore(),
     // Values by key without their types (ADR-064 §3); dates as ISO strings
     metadata: toSiteMetadataValues(siteMetadata),
+    // The sign-in screen's SSO button (ADR-076); null when the site has no IdP
+    ssoSignIn,
   })
 })

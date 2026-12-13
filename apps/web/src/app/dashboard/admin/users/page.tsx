@@ -35,6 +35,8 @@ import {
 } from '@kukan/ui'
 import { rowActivateProps } from '@/lib/row-activate'
 import { useUser } from '@/components/dashboard/user-provider'
+import { RegistrationCard } from '@/components/dashboard/users/registration-card'
+import { SsoCard } from '@/components/dashboard/users/sso-card'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
 import { StatCard } from '@/components/dashboard/stat-card'
@@ -70,6 +72,9 @@ interface UserItem {
   role: string | null
   state: string | null
   createdAt: string
+  /** How they can sign in (ADR-076) */
+  hasPassword: boolean
+  ssoLinked: boolean
 }
 
 const createUserSchema = z.object({
@@ -393,6 +398,7 @@ export default function AdminUsersPage() {
                 <TableHead className="w-[13%]">{t('colDisplayName')}</TableHead>
                 <TableHead className="w-[110px]">{t('colRole')}</TableHead>
                 <TableHead className="w-[80px]">{t('colState')}</TableHead>
+                <TableHead className="w-[130px]">{t('colSignIn')}</TableHead>
                 <TableHead className="w-[120px]">{t('colCreated')}</TableHead>
                 <TableHead className="w-[120px]">{t('colActions')}</TableHead>
               </TableRow>
@@ -417,6 +423,12 @@ export default function AdminUsersPage() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{roleBadge(u.role)}</TableCell>
                   <TableCell className="whitespace-nowrap">{stateBadge(u.state)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex gap-1">
+                      {u.hasPassword && <Badge variant="outline">{t('signInPassword')}</Badge>}
+                      {u.ssoLinked && <Badge variant="outline">{t('signInSso')}</Badge>}
+                    </div>
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                     {formatDateTimeCompact(u.createdAt, locale)}
                   </TableCell>
@@ -492,6 +504,13 @@ export default function AdminUsersPage() {
           />
         </>
       )}
+
+      {/* Who can sign in and how (ADR-038, ADR-076), next to the people it is about */}
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">{t('signInSettings')}</h2>
+        <RegistrationCard />
+        <SsoCard />
+      </section>
 
       {/* Create User Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

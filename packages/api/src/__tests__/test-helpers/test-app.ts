@@ -17,6 +17,7 @@ import type { JobQueue } from '@kukan/queue'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { AnalyticsService } from '../../services/analytics-service'
 import { SystemSettingService } from '../../services/system-setting'
+import { SsoProviderService } from '../../services/sso-provider-service'
 import { errorHandler } from '../../middleware/error-handler'
 import { retireConnection } from '../../middleware/retire-connection'
 import { limitBody } from '../../middleware/body-limit'
@@ -244,6 +245,7 @@ export function createTestApp(db: Database, overrides?: TestAppOverrides) {
 
   // Fresh instance per app so the read cache never leaks across test files
   const settings = new SystemSettingService(db)
+  const ssoProviders = new SsoProviderService(db)
 
   // Inject context
   app.use('*', async (c, next) => {
@@ -261,6 +263,7 @@ export function createTestApp(db: Database, overrides?: TestAppOverrides) {
     c.set('logger', testLogger)
     c.set('analytics', overrides?.analytics ?? null)
     c.set('settings', settings)
+    c.set('ssoProviders', ssoProviders)
     c.set('requestId', 'test-request-id')
     if (testUser) c.set('user', { displayName: null, authMethod: 'session', ...testUser })
     await next()

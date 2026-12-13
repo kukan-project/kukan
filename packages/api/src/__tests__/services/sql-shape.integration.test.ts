@@ -157,6 +157,14 @@ describe('emitted SQL shape', () => {
     })
   })
 
+  // The sign-in methods are correlated subqueries in the projection, the shape
+  // this file exists for
+  describe('GET /api/v1/admin/users', () => {
+    it('pins the list shape', async () => {
+      expect(await sqlFor(sysadminApp, '/api/v1/admin/users')).toMatchSnapshot()
+    })
+  })
+
   describe('GET /api/v1/users/me/organizations', () => {
     it('pins the sysadmin shape', async () => {
       expect(await sqlFor(sysadminApp, '/api/v1/users/me/organizations')).toMatchSnapshot()

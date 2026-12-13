@@ -124,6 +124,14 @@ export function refuseApiToken(detail: string): MiddlewareHandler {
 }
 
 /**
+ * For what a leaked token must not do: user management, the catalog wipe, the
+ * IdP. The dashboard calls these with a session.
+ */
+export const sessionOnly = refuseApiToken(
+  'This operation is available only from a signed-in session'
+)
+
+/**
  * Required authentication - returns 401 if not authenticated
  */
 export function requireAuth(auth: Auth) {

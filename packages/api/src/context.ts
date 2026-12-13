@@ -12,6 +12,7 @@ import type { Env, Logger } from '@kukan/shared'
 import type { Auth } from './auth/auth'
 import type { AnalyticsService } from './services/analytics-service'
 import type { SystemSettingService } from './services/system-setting'
+import type { SsoProviderService } from './services/sso-provider-service'
 
 export interface AppContext {
   db: Database
@@ -29,6 +30,8 @@ export interface AppContext {
   analytics: AnalyticsService | null
   /** DB-backed runtime settings (ADR-036) */
   settings: SystemSettingService
+  /** The site's OIDC IdP (ADR-076) */
+  ssoProviders: SsoProviderService
   // Better Auth session will be added by middleware
   user?: {
     id: string
@@ -58,6 +61,8 @@ declare module 'hono' {
     analytics: AnalyticsService | null
     /** DB-backed runtime settings (ADR-036) */
     settings: SystemSettingService
+    /** The site's OIDC IdP (ADR-076) */
+    ssoProviders: SsoProviderService
     user?: AppContext['user']
   }
 }

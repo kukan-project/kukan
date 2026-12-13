@@ -3,7 +3,16 @@
  * session, account, verification, rate_limit tables for Better Auth + admin plugin
  */
 
-import { pgTable, uuid, text, timestamp, index, integer, bigint } from 'drizzle-orm/pg-core'
+import {
+  pgTable,
+  uuid,
+  text,
+  timestamp,
+  index,
+  integer,
+  bigint,
+  boolean,
+} from 'drizzle-orm/pg-core'
 import { user } from './user'
 
 export const session = pgTable('session', {
@@ -64,4 +73,33 @@ export const rateLimit = pgTable('rate_limit', {
   count: integer('count').notNull(),
   // Epoch milliseconds, as Better Auth compares them
   lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
+})
+
+/**
+ * The site's IdP, in the SSO plugin's shape (ADR-076 §1). KUKAN writes the one
+ * row itself from the admin screens: the plugin's own endpoints, blocked in
+ * auth-surface.ts, let only the registering user change a provider. `userId`
+ * stays null so the row belongs to no particular sysadmin. `oidc_config` is
+ * the plugin's JSON, client secret included in plain text.
+ */
+export const ssoProvider = pgTable('sso_provider', {
+  id: text('id').primaryKey(),
+  issuer: text('issuer').notNull(),
+  oidcConfig: text('oidc_config'),
+  samlConfig: text('saml_config'),
+  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+  providerId: text('provider_id').notNull().unique(),
+  organizationId: text('organization_id'),
+  domain: text('domain').notNull(),
+  // KUKAN's own: what the sign-in button names ("Sign in with <label>"). The
+  // default is for Better Auth, which refuses a required column it never writes
+  label: text('label').notNull().default('SSO'),
+  // KUKAN's own: saving does not turn SSO on; the sysadmin does, once the IdP
+  // has the redirect URI (ADR-076 §1)
+  enabled: boolean('enabled').notNull().default(false),
+  // KUKAN's own: password sign-in for sysadmins only, in effect only while SSO
+  // is on so that turning SSO off never locks everyone out (ADR-076 §8)
+  passwordSysadminOnly: boolean('password_sysadmin_only').notNull().default(false),
+  created: timestamp('created', { withTimezone: true }).defaultNow().notNull(),
+  updated: timestamp('updated', { withTimezone: true }).defaultNow().notNull(),
 })

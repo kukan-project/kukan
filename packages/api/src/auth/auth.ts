@@ -3,7 +3,7 @@
  */
 
 import { sql } from 'drizzle-orm'
-import { betterAuth } from 'better-auth'
+import { betterAuth, generateId } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { admin } from 'better-auth/plugins'
@@ -15,8 +15,30 @@ import { claimBootstrapPromotion } from '../services/bootstrap'
 import { checkPasswordPolicy } from './password-policy'
 import { enforceSignUpName, refuseTakenName } from './sign-up-name'
 import { inactiveUser } from './inactive-user'
+import { SsoProviderService } from '../services/sso-provider-service'
+import { refusePasswordForNonSysadmins } from './password-sign-in'
+import {
+  refuseSsoDuringBootstrap,
+  refuseSsoWhileOff,
+  SSO_CALLBACK_PATH,
+  SSO_PATHS,
+  ssoPlugin,
+  ssoUserName,
+} from './sso'
 
-export function createAuth(db: Database, clientIpHeader: Env['CLIENT_IP_HEADER']) {
+// Better Auth's default base path, which KUKAN mounts at (app.ts)
+const SSO_TRUSTING_PATHS = new Set(SSO_PATHS.map((path) => `/api/auth${path}`))
+
+export function createAuth(
+  db: Database,
+  clientIpHeader: Env['CLIENT_IP_HEADER'],
+  ssoProviders: SsoProviderService = new SsoProviderService(db)
+) {
+  const staticOrigins = [
+    ...trustedOrigins(process.env.TRUSTED_ORIGINS),
+    // Auto-trust Vercel preview URLs (*.vercel.app)
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ]
   // Links the before-hook promotion decision to the after-hook audit write.
   // Safe as a closure flag: bootstrap promotes at most one user per process.
   let bootstrapPromotion = false
@@ -36,6 +58,8 @@ export function createAuth(db: Database, clientIpHeader: Env['CLIENT_IP_HEADER']
       before: createAuthMiddleware(async (ctx) => {
         enforceSignUpName(ctx.path, ctx.body)
         await checkPasswordPolicy(ctx)
+        await refusePasswordForNonSysadmins(db, ssoProviders, ctx.path, ctx.body)
+        await refuseSsoWhileOff(ssoProviders, ctx.path)
       }),
     },
     user: {
@@ -60,7 +84,15 @@ export function createAuth(db: Database, clientIpHeader: Env['CLIENT_IP_HEADER']
           // the claim's unique key makes this race-safe under concurrent
           // sign-ups. The admin plugin's before hook merges with priority to
           // incoming data, so this wins regardless of hook execution order.
-          before: async (userData) => {
+          before: async (userData, ctx) => {
+            // The IdP's `name` is a display name; KUKAN's `name` is a unique
+            // slug. No bootstrap claim: SSO never makes the first sysadmin.
+            // The plugin's callback, the one path where it creates users
+            if (ctx?.path === SSO_CALLBACK_PATH) {
+              await refuseSsoDuringBootstrap(db)
+              const name = await ssoUserName(db, userData.email)
+              return { data: { ...userData, name, displayName: userData.name || null } }
+            }
             // Ahead of the claim: a refused creation must not hold it until it goes stale
             await refuseTakenName(db, userData.name)
             const claim = await claimBootstrapPromotion(db)
@@ -99,11 +131,13 @@ export function createAuth(db: Database, clientIpHeader: Env['CLIENT_IP_HEADER']
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
     },
-    trustedOrigins: [
-      ...trustedOrigins(process.env.TRUSTED_ORIGINS),
-      // Auto-trust Vercel preview URLs (*.vercel.app)
-      ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
-    ],
+    // The IdP's origins only where the plugin checks (sign-in) and fetches
+    // (callback) the token, keys and user info: the same list also decides
+    // redirect targets and the Origin check elsewhere (ADR-076 §2)
+    trustedOrigins: async (request) =>
+      request && SSO_TRUSTING_PATHS.has(new URL(request.url).pathname)
+        ? [...staticOrigins, ...(await ssoProviders.origins())]
+        : staticOrigins,
     rateLimit: {
       enabled: true,
       // Process memory would give each web task (or Web Functions environment)
@@ -113,6 +147,12 @@ export function createAuth(db: Database, clientIpHeader: Env['CLIENT_IP_HEADER']
     advanced: {
       // EDGE_CLIENT_IP_HEADER (@kukan/shared) behind CloudFront
       ipAddress: { ipAddressHeaders: [clientIpHeader] },
+      database: {
+        // verification.id is a uuid column, unlike the other auth tables. Nothing
+        // wrote to it until the SSO plugin kept its OAuth state there.
+        generateId: ({ model, size }) =>
+          model === 'verification' ? crypto.randomUUID() : generateId(size),
+      },
     },
     plugins: [
       // Used for its schema fields (role/banned) and defaultRole only; the
@@ -126,6 +166,7 @@ export function createAuth(db: Database, clientIpHeader: Env['CLIENT_IP_HEADER']
         },
       }),
       inactiveUser(),
+      ssoPlugin(),
     ],
   })
 }

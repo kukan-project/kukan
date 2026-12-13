@@ -19,6 +19,7 @@ import { PostgresJobQueue, httpWake } from '@kukan/queue'
 import { createAdapters } from './adapters'
 import { AnalyticsService } from './services/analytics-service'
 import { createAuth } from './auth/auth'
+import { SsoProviderService } from './services/sso-provider-service'
 import { isRegistrationAllowed } from './services/bootstrap'
 import { SystemSettingService } from './services/system-setting'
 import { optionalAuth } from './middleware/auth'
@@ -48,8 +49,12 @@ export async function createApp(): Promise<{
     connectionTimeoutMillis: env.WEB_DB_POOL_CONNECTION_TIMEOUT_MS,
   })
 
+  // The site's IdP (ADR-076), shared by Better Auth and the routes so a save
+  // clears the one cache both read
+  const ssoProviders = new SsoProviderService(db)
+
   // Initialize Better Auth
-  const auth = createAuth(db, env.CLIENT_IP_HEADER)
+  const auth = createAuth(db, env.CLIENT_IP_HEADER, ssoProviders)
 
   // Initialize adapters
   const baseLogger = createLogger({ name: 'api', level: env.LOG_LEVEL })
@@ -98,6 +103,7 @@ export async function createApp(): Promise<{
     c.set('env', env)
     c.set('analytics', analytics)
     c.set('settings', settings)
+    c.set('ssoProviders', ssoProviders)
     c.set('logger', baseLogger.child({ requestId: c.get('requestId') }))
     await next()
   })
@@ -122,7 +128,7 @@ export async function createApp(): Promise<{
     // Block self-registration when disabled — forced on while the user table
     // is empty so the first sign-up can bootstrap the instance (ADR-038)
     if (c.req.path.endsWith('/sign-up/email')) {
-      if (!(await isRegistrationAllowed(db, settings))) {
+      if (!(await isRegistrationAllowed(db, settings, ssoProviders))) {
         return c.json(
           {
             type: 'about:blank',

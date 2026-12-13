@@ -23,6 +23,12 @@ import { KukanError } from '@kukan/shared'
  *    surfaces as a 500 from the unique constraint. Renaming is sysadmin's call,
  *    through PATCH /api/v1/admin/users/:userId. If self-service profile editing
  *    is wanted later, it belongs on a KUKAN route that validates.
+ *  - sso/* other than the shared OIDC callback: the SSO plugin's endpoints
+ *    that register, read, update or delete an IdP at runtime (only the
+ *    registering user could change it), verify a domain, serve SAML, and take
+ *    the per-provider callback KUKAN does not use. KUKAN writes the IdP from
+ *    its admin API (ADR-076 §1), and SAML is not offered yet. /sign-in/sso
+ *    stays open.
  *
  *  Better Auth's own `disabledPaths` option was the alternative. It matches
  *  exact paths only, so it would need all 15 admin routes named and would miss
@@ -34,7 +40,11 @@ import { KukanError } from '@kukan/shared'
  *  for. A path added here belongs in that file's `BLOCKED` too.
  */
 function isBlocked(path: string): boolean {
-  return path.startsWith('/api/auth/admin/') || path === '/api/auth/update-user'
+  return (
+    path.startsWith('/api/auth/admin/') ||
+    path === '/api/auth/update-user' ||
+    (path.startsWith('/api/auth/sso/') && path !== '/api/auth/sso/callback')
+  )
 }
 
 export const authSurface: MiddlewareHandler = async (c, next) => {
