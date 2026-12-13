@@ -3,9 +3,10 @@
  */
 
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test'
+import { E2E_ENV, postgresUrl } from './e2e-env'
 
-export const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000'
-export const DB_URL = process.env.DATABASE_URL || 'postgresql://kukan:kukan@localhost:5432/kukan'
+export const BASE_URL = E2E_ENV.BETTER_AUTH_URL
+export const DB_URL = postgresUrl(E2E_ENV.POSTGRES_DB)
 export const USER_FILE = 'apps/web/src/__tests__/.auth/user.json'
 export const ADMIN_FILE = 'apps/web/src/__tests__/.auth/admin.json'
 export const TEST_PASSWORD = 'e2e-password-12345678'
@@ -87,7 +88,7 @@ export async function cleanupE2eData(request: APIRequestContext) {
 // --- Data seeding ---
 
 export async function seedOrganization(request: APIRequestContext) {
-  const name = `e2e-org-${Date.now()}`
+  const name = `e2e-org-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
   const res = await request.post('/api/v1/organizations', {
     data: { name, title: `E2E Org` },
   })

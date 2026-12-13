@@ -83,6 +83,12 @@ branch.
 - Tests are type-checked like the code they test.
 - `pnpm test` runs the unit and integration suites (integration needs the
   Docker Compose services); `pnpm test:coverage` adds coverage.
+- `pnpm test:e2e` runs the end-to-end suite against its own copy of the
+  app: it recreates the `kukan_e2e` database, the `kukan-e2e` bucket and
+  search indices, builds the web app and serves it on port 3100 with a
+  worker on 3101, so it does not touch your dev data or need `pnpm dev`.
+  It needs the Docker Compose services; the SSO tests also need Keycloak
+  (`docker compose --profile sso up -d keycloak`) and are skipped without it.
 
 機能を足したり変えたりするプルリクエストは、同じプルリクエストでテストを
 足すか直します。CI はコードを変えるすべてのプルリクエストで全テストを走らせ、
@@ -95,6 +101,11 @@ branch.
 - `pnpm test` でユニットテストと統合テストを走らせます（統合テストには
   Docker Compose のサービスが要ります）。`pnpm test:coverage` でカバレッジも
   取ります。
+- `pnpm test:e2e` は E2E テスト専用のアプリに対して走ります。`kukan_e2e`
+  データベース、`kukan-e2e` のバケットと検索の索引を作り直し、web をビルドして
+  3100 番で、worker を 3101 番で動かします。開発用のデータには触れず、
+  `pnpm dev` も要りません。Docker Compose のサービスは要ります。SSO のテストには
+  Keycloak も要り（`docker compose --profile sso up -d keycloak`）、無ければ飛ばします。
 
 ## Database Migrations / データベースのマイグレーション
 

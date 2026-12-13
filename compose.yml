@@ -205,6 +205,25 @@ services:
           ollama pull "$$model"
         done
 
+  keycloak:
+    # A local OIDC IdP for SSO (ADR-076), for development and E2E only: start it
+    # with `docker compose --profile sso up -d keycloak`. The realm `kukan` has a
+    # client for http://localhost:3000 (dev) and :3100 (E2E) and test users
+    # (docker/keycloak). Admin console: http://localhost:8180 (admin / admin).
+    profiles: [sso]
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0
+    container_name: kukan-keycloak
+    command: [start-dev, --import-realm]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # The issuer KUKAN and the browser both reach it at
+      KC_HOSTNAME: http://localhost:8180
+    ports:
+      - '127.0.0.1:8180:8080'
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+
   # ===== Production stack (--profile prod) =====
 
   web:

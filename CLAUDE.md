@@ -122,7 +122,7 @@ pnpm format        # Prettier フォーマット
 - 統合テスト: Vitest + テスト用DB（`*.integration.test.ts`）
 - E2Eテスト: Playwright（`*.e2e.ts`、`apps/web/src/__tests__/e2e/`）
 - テストファイルは `__tests__/` サブディレクトリに配置（例: `src/__tests__/errors.test.ts`）
-- E2Eテストは dev サーバー + Docker Compose サービス起動中に実行
+- E2Eテストは Docker Compose サービス起動中に実行（dev サーバーは不要。専用の `kukan_e2e` DB・3100 番の web・3101 番の worker を Playwright が用意する。SSO のテストは `--profile sso` の Keycloak が要る）
 - **テストも型検査する。** `dist` へ emit するパッケージはビルド設定から `src/__tests__` を
   除外する必要があるため、`src/__tests__/tsconfig.json`（`noEmit`）を置き、`typecheck`
   スクリプトの追加パスとして実行する。型検査していないテストは、本番の型が変わっても
@@ -225,7 +225,7 @@ Interpret のみフォーマット別処理を行う。JSON/GeoJSON はレコー
 ## よく使うコマンド（セットアップ後）
 
 ```bash
-pnpm test:e2e                   # E2Eテスト実行（Playwright、要 dev サーバー）
+pnpm test:e2e                   # E2Eテスト実行（Playwright、要 Docker Compose）
 pnpm --filter @kukan/db db:generate   # Drizzle マイグレーション生成
 pnpm --filter @kukan/db db:migrate    # マイグレーション実行
 pnpm db:create-user             # ユーザー作成（初期 sysadmin 作成等）

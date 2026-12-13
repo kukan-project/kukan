@@ -10,13 +10,15 @@ test.use({ storageState: ADMIN_FILE })
 
 let adminRequest: APIRequestContext
 let orgId: string
+/** A second organization, so the form does not pick the only one for the draft */
+let otherOrgId: string
 let draftId: string
 const datasetName = `e2e-draft-${Date.now()}`
 
 test.beforeAll(async () => {
   adminRequest = await createAdminRequest()
-  const org = await seedOrganization(adminRequest)
-  orgId = org.id
+  orgId = (await seedOrganization(adminRequest)).id
+  otherOrgId = (await seedOrganization(adminRequest)).id
 })
 
 test.afterAll(async () => {
@@ -25,9 +27,9 @@ test.afterAll(async () => {
   await adminRequest.delete(`/api/v1/packages/${datasetName}`).catch(() => {})
   await adminRequest.post(`/api/v1/packages/${datasetName}/purge`).catch(() => {})
   if (draftId) await adminRequest.delete(`/api/v1/packages/${draftId}`).catch(() => {})
-  if (orgId) {
-    await adminRequest.delete(`/api/v1/organizations/${orgId}`).catch(() => {})
-    await adminRequest.post(`/api/v1/organizations/${orgId}/purge`).catch(() => {})
+  for (const id of [orgId, otherOrgId].filter(Boolean)) {
+    await adminRequest.delete(`/api/v1/organizations/${id}`).catch(() => {})
+    await adminRequest.post(`/api/v1/organizations/${id}/purge`).catch(() => {})
   }
   await adminRequest.dispose()
 })

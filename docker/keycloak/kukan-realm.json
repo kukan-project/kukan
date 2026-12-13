@@ -1,0 +1,89 @@
+{
+  "realm": "kukan",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "kukan",
+      "name": "KUKAN (local)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "kukan-local-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/sso/callback",
+        "http://localhost:3100/api/auth/sso/callback"
+      ],
+      "webOrigins": ["http://localhost:3000", "http://localhost:3100"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "e2e-alice",
+      "email": "e2e-alice@example.org",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "E2E",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "e2e-bob",
+      "email": "e2e-bob@example.org",
+      "emailVerified": false,
+      "firstName": "Bob",
+      "lastName": "E2E",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "e2e-carol",
+      "email": "e2e-carol@example.org",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "E2E",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "e2e-dave",
+      "email": "e2e-dave@example.org",
+      "emailVerified": true,
+      "firstName": "Dave",
+      "lastName": "E2E",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "e2e-password",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

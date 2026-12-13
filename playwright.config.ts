@@ -1,7 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
-import { USER_FILE } from './apps/web/src/__tests__/e2e/helpers'
-
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000'
+import { BASE_URL as baseURL, USER_FILE } from './apps/web/src/__tests__/e2e/helpers'
+import { E2E_ENV, E2E_PORT, E2E_WORKER_PORT } from './apps/web/src/__tests__/e2e/e2e-env'
 
 export default defineConfig({
   testDir: './apps/web/src/__tests__/e2e',
@@ -35,10 +34,27 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: 'pnpm --filter @kukan/web dev',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  // A server and a worker of their own, beside the development ones
+  // (e2e-env.ts), started in this order: the first recreates the database. The
+  // server is built rather than run with `next dev`, which runs only once per
+  // directory; `next start` warns about the standalone output but serves it.
+  webServer: [
+    {
+      command: [
+        'tsx apps/web/src/__tests__/e2e/prepare.ts',
+        `pnpm --filter @kukan/web start -p ${E2E_PORT}`,
+      ].join(' && '),
+      env: E2E_ENV,
+      url: baseURL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 300_000,
+    },
+    {
+      command: 'pnpm --filter @kukan/worker exec tsx src/index.ts',
+      env: E2E_ENV,
+      url: `http://localhost:${E2E_WORKER_PORT}/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
 })
