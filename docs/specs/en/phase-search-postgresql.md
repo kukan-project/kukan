@@ -82,6 +82,20 @@ flips the default and removes the variable.
 They stack 1 → 2 → 3 and 4 (independent of each other) → 5 → 6 → 7. Of PR 8, matching `_explain` comes
 after 6 and the rest after 7. Measurement (§9) follows 8, on an environment with plenty of text.
 
+### 2.1 How it is released
+
+The stages divide a decision, not each site's releases.
+
+- **Stage 1 is a measurement that decides pass or fail.** PRs 1–8 go out in ordinary releases. A site
+  without the flag sees no change. The flag is set on one measuring environment with plenty of text and on
+  no other site. Skipping the measurement to go to stage 2 would leave nowhere to return to if quality or
+  speed fell short, and nothing to choose the retreat (ADR-061's A') on
+- **Stage 2 is one release for each site.** Deploy the new version, queue the rebuild (§6.3) from the
+  admin screens, and it is done once filled. By default the site switches to PostgreSQL on deploy and
+  answers with incomplete search until the rebuild finishes (as content indexing already fills in after
+  the pipeline; tens of minutes for a small site). For large sites, a switch to keep answering from
+  OpenSearch until filled remains; it is the stage-1 flag again
+
 ## 3. Analyser (`@kukan/text-analysis`)
 
 A new package at `packages/text-analysis`. Its only dependencies are `lindera-wasm-ipadic-nodejs` and
@@ -264,6 +278,18 @@ OpenSearch.
 - ADR-061 §Decision 6's "written in the same transaction as the source data" comes in at stage 2, when the
   sync machinery goes. In stage 1, writing at the same moment as the sync keeps the conditions of the
   parallel comparison (when visibility takes effect) equal
+- **A failed write does not stop the sync.** The writes run in a savepoint inside the sync's transaction;
+  a failure is logged and only the savepoint rolls back (an analyser that will not build means nothing is
+  written, and the sync goes on). A write made for the stage-1 comparison must not keep the marks of the
+  documents OpenSearch took from clearing. What was missed, the rebuild (§6.3) puts right
+- The dataset's and resources' terms are made from the very documents sent to OpenSearch (`DatasetDoc`,
+  `ResourceDoc`). The union columns of the resources' values are gathered from what the same
+  `buildResourceDoc` makes
+- Gathering again reads every resource's terms and every section's terms of the dataset. Editing one
+  resource of a dataset with many still reads them all, inside a web request holding the sync's lock.
+  How heavy that is gets measured in stage 1 (§9); if it matters, an incremental form is considered.
+  The analysis is synchronous too: 200 resources (one batch) with long abstracts hold the web's event
+  loop for about 1.7 s (publishing or restoring a large dataset)
 
 ### 5.2 Content sections
 

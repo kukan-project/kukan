@@ -48,6 +48,11 @@ describe('termIds', () => {
     expect(again.get('面積')).toBe(Math.max(...known.values()) + 1)
   })
 
+  it('gives no ID to a lexeme too long for the dictionary', async () => {
+    const ids = await termIds(db, ['a'.repeat(3000), '人口'])
+    expect([...ids.keys()]).toEqual(['人口'])
+  })
+
   it('asks nothing of the database for no terms', async () => {
     expect((await termIds(db, [])).size).toBe(0)
   })

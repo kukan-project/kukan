@@ -68,7 +68,7 @@ export function extrasPair(key: string, value: string): string {
 }
 
 /** Every pair an `extras` object is matched by, each once. */
-function extrasPairs(extras: Record<string, unknown> | null | undefined): string[] {
+export function extrasPairs(extras: Record<string, unknown> | null | undefined): string[] {
   if (!extras) return []
   const pairs = Object.entries(extras).flatMap(([key, value]) =>
     extrasMatchValues(value).map((v) => extrasPair(key, v))

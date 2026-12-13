@@ -25,7 +25,16 @@ export default defineConfig({
   // @opensearch-project/opensearch uses CommonJS require('events') etc.
   // @duckdb/node-api (via @kukan/lake) loads a platform-specific .node binding
   // at runtime; bundling it makes esbuild resolve every platform's binary.
-  external: ['pino', 'pino-pretty', 'croner', '@opensearch-project/opensearch', /^@duckdb\/node-/],
+  // lindera-wasm-ipadic-nodejs (via @kukan/text-analysis) reads its .wasm
+  // beside itself through __dirname, which an ESM bundle has not got (ADR-061).
+  external: [
+    'pino',
+    'pino-pretty',
+    'croner',
+    '@opensearch-project/opensearch',
+    /^@duckdb\/node-/,
+    'lindera-wasm-ipadic-nodejs',
+  ],
   splitting: false,
   clean: true,
   sourcemap: true,

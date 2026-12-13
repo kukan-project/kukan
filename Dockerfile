@@ -188,6 +188,9 @@ USER appuser
 # no egress, and even with egress the first ingest would stall on the download.
 ENV DUCKDB_EXTENSION_DIRECTORY=/app/duckdb-extensions
 RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/node-api'); const i = await DuckDBInstance.create(':memory:', {extension_directory: process.env.DUCKDB_EXTENSION_DIRECTORY}); const c = await i.connect(); for (const e of ['httpfs','aws','sqlite','ducklake']) { await c.run('INSTALL ' + e); await c.run('LOAD ' + e) }"
+# The analyser of PostgreSQL search (ADR-061) resolves beside the bundle and
+# finds its .wasm: checked here, as only a site with PG_SEARCH_PARALLEL loads it
+RUN node -e "const l = require('lindera-wasm-ipadic-nodejs'); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 ENV NODE_ENV=production HEALTH_PORT=8080
 EXPOSE 8080
 CMD ["node", "apps/worker/dist/index.js"]

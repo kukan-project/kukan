@@ -475,7 +475,7 @@ function parseJobPayload<T>(
 // dataset, whatever the payload names.
 const syncSearchDocsJob = async (job: Job) => {
   if (!parseJobPayload(job, syncSearchDocsJobSchema)) return
-  const { synced, refused } = await syncDueSearchDocs(db, docSearch)
+  const { synced, refused } = await syncDueSearchDocs(db, docSearch, { log })
   if (synced > 0) log.info({ jobId: job.id, type: job.type, synced }, 'Search documents synced')
   // Not thrown: every other mark was cleared, and a retry would refuse the
   // same documents. Their marks stay, so the sweep keeps asking.

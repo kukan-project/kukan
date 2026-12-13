@@ -271,6 +271,9 @@ importers:
       hono:
         specifier: ^5.0.1
         version: 5.0.1
+      lindera-wasm-ipadic-nodejs:
+        specifier: 2.3.4
+        version: 2.3.4
       officeparser:
         specifier: ^8.1.0
         version: 8.1.0(patch_hash=b2fe84a9c8cc667f67fae1430e1dd48c91631238f82de478984226fa061181bf)(pdf-lib@1.17.1)
@@ -474,6 +477,9 @@ importers:
       '@kukan/storage-adapter':
         specifier: workspace:*
         version: link:../adapters/storage
+      '@kukan/text-analysis':
+        specifier: workspace:*
+        version: link:../text-analysis
       '@kukan/vocabulary':
         specifier: workspace:*
         version: link:../vocabulary

@@ -19,27 +19,28 @@ import {
   packageTag,
   tag,
   resourcePipeline,
-  profileVocabularies,
-  schemaColumnNames,
 } from '@kukan/db'
-import {
-  BulkIndexError,
-  type SearchAdapter,
-  type DatasetDoc,
-  type ResourceDoc,
-} from '@kukan/search-adapter'
+import { BulkIndexError, type SearchAdapter, type DatasetDoc } from '@kukan/search-adapter'
 import type { JobQueue } from '@kukan/queue'
 import type { AIAdapter } from '@kukan/ai-adapter'
-import {
-  SYNC_SEARCH_DOCS_JOB_TYPE,
-  isUuid,
-  vocabularySearchFields,
-  type JobPriority,
-  type Logger,
-} from '@kukan/shared'
-import { ResourceService, resourceDocColumns } from '../resource-service'
+import { SYNC_SEARCH_DOCS_JOB_TYPE, isUuid, type JobPriority, type Logger } from '@kukan/shared'
+import { ResourceService } from '../resource-service'
 import { PipelineService } from '../pipeline/pipeline-service'
 import { enqueueResourceEmbedsIfDue } from './resource-embedding'
+import {
+  activeResourceDocRows,
+  buildResourceDoc,
+  indexedResource,
+  resourceDocSelect,
+} from './resource-docs'
+import {
+  pgSearchWrites,
+  pruneInactivePackageSearch,
+  removePackageSearch,
+  writePackageSearch,
+  writeResourceTerms,
+  type PgSearchWrites,
+} from './pg-search-write'
 import {
   SEARCH_DOC_SYNC_LOCK,
   lockInTransaction,
@@ -208,9 +209,6 @@ const DOC_SYNC_ROW_LOCK_WAIT_MS = 10_000
 const lockTimeout = (tx: Transaction, ms: number) =>
   tx.execute(sql`SELECT set_config('lock_timeout', ${`${ms}ms`}, true)`)
 
-/** A resource the index holds a document for: live, of a published dataset (ADR-039) */
-const indexedResource = () => and(eq(resource.state, 'active'), eq(packageTable.state, 'active'))
-
 /**
  * Bring the documents of the marked resources `where` selects in line with
  * their rows, oldest mark first, and clear each mark only if it is still the
@@ -238,15 +236,12 @@ const indexedResource = () => and(eq(resource.state, 'active'), eq(packageTable.
 async function syncMarkedDocs(
   tx: Transaction,
   search: SearchAdapter,
+  pg: PgSearchWrites | null,
   where?: SQL
 ): Promise<SyncBatch> {
   const rows = await tx
     .select({
-      ...resourceDocColumns,
-      // The pipeline row is joined so the document carries the table's column
-      // names (ADR-063) and what their vocabulary says (ADR-073)
-      columns: schemaColumnNames(resourcePipeline.metadata),
-      vocabularies: profileVocabularies(resourcePipeline.profile),
+      ...resourceDocSelect(),
       action: sql<'write' | 'remove' | 'clear'>`CASE
         WHEN ${packageTable.state} = 'draft' THEN 'clear'
         WHEN ${indexedResource()} THEN 'write'
@@ -263,18 +258,21 @@ async function syncMarkedDocs(
     .limit(DOC_SYNC_BATCH)
   if (rows.length === 0) return { read: 0, cleared: 0, refused: [] }
 
-  const written = rows.filter((r) => r.action === 'write')
-  const gone = rows.filter((r) => r.action === 'remove').map((r) => r.id)
-  return settleBatch(tx, 'resource', rows, [
-    written.length > 0 && search.bulkIndexResources(written.map(buildResourceDoc)),
-    gone.length > 0 && search.deleteResources(gone),
+  const written = rows.filter((r) => r.action === 'write').map(buildResourceDoc)
+  const gone = rows.filter((r) => r.action === 'remove')
+  const sent = Promise.allSettled([
+    written.length > 0 && search.bulkIndexResources(written),
+    gone.length > 0 && search.deleteResources(gone.map((r) => r.id)),
   ])
+  if (pg) await writeResourceTerms(tx, pg, written, gone)
+  return settleBatch(tx, 'resource', rows, await sent)
 }
 
 /**
- * A batch's writes and removals, then the marks of what landed. Written before
- * the marks are cleared, so a write that fails leaves them; side by side, as
- * each waits on the index and the lock is held throughout. A document the
+ * The marks of what a batch's writes and removals landed, given how they went.
+ * Sent before the marks are cleared, so a write that fails leaves them; side by
+ * side, and alongside the search tables' writes (ADR-061), as each waits and
+ * the lock is held throughout. A document the
  * index refuses keeps its mark; a removal failing is the index's failure, not
  * one document's, and is thrown for the retry, as a bulk request refused whole is.
  */
@@ -282,9 +280,8 @@ async function settleBatch(
   tx: Transaction,
   table: 'resource' | 'package',
   rows: { id: string; dueAt: string }[],
-  [writing, removing]: [Promise<unknown> | false, Promise<unknown> | false]
+  [write, removal]: PromiseSettledResult<unknown>[]
 ): Promise<SyncBatch> {
-  const [write, removal] = await Promise.allSettled([writing, removing])
   if (removal.status === 'rejected') throw removal.reason
   const refused = new Set<string>()
   if (write.status === 'rejected') {
@@ -340,6 +337,7 @@ async function clearMarks(
 async function syncMarkedPackageDocs(
   tx: Transaction,
   search: SearchAdapter,
+  pg: PgSearchWrites | null,
   where?: SQL
 ): Promise<SyncBatch> {
   const rows = await tx
@@ -360,13 +358,18 @@ async function syncMarkedPackageDocs(
     rows.filter((r) => r.action === 'write').map((r) => r.id)
   )
   const gone = rows.filter((r) => r.action === 'remove').map((r) => r.id)
-  return settleBatch(tx, 'package', rows, [
+  const sent = Promise.allSettled([
     search.bulkIndexPackages(docs),
     // One at a time: each is a delete-by-query that refreshes the index
     (async () => {
       for (const id of gone) await search.deletePackage(id)
     })(),
   ])
+  if (pg) {
+    await writePackageSearch(tx, pg, docs)
+    await removePackageSearch(tx, pg, gone)
+  }
+  return settleBatch(tx, 'package', rows, await sent)
 }
 
 /** What one batch of a sync did: rows read, marks cleared, documents refused */
@@ -394,8 +397,9 @@ const drained = (batch: SyncBatch) =>
 export async function syncDueSearchDocs(
   db: Database,
   search: SearchAdapter,
-  { rowLockWaitMs = DOC_SYNC_ROW_LOCK_WAIT_MS }: { rowLockWaitMs?: number } = {}
+  { rowLockWaitMs = DOC_SYNC_ROW_LOCK_WAIT_MS, log }: { rowLockWaitMs?: number; log?: Logger } = {}
 ): Promise<{ synced: number; refused: string[] }> {
+  const pg = await pgSearchWrites(db, log)
   const kinds = [
     { id: resource.id, sync: syncMarkedDocs },
     { id: packageTable.id, sync: syncMarkedPackageDocs },
@@ -413,7 +417,7 @@ export async function syncDueSearchDocs(
       const batch = await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
         // After the lock, not before: waiting a rebuild's batch out is expected
         await lockTimeout(tx, rowLockWaitMs)
-        return sync(tx, search, skip.length > 0 ? notInArray(id, skip) : undefined)
+        return sync(tx, search, pg, skip.length > 0 ? notInArray(id, skip) : undefined)
       })
       synced += batch.cleared
       for (const r of batch.refused) refused[i].add(r)
@@ -454,8 +458,9 @@ export async function writeMarkedResourceDocs(
     'packageId' in scope
       ? eq(resource.packageId, scope.packageId)
       : inArray(resource.id, scope.resourceIds)
+  const pg = await pgSearchWrites(db, deps.logger)
   await writeMarkedUnderLock(db, deps, resource, where, (tx) =>
-    syncMarkedDocs(tx, deps.search, where)
+    syncMarkedDocs(tx, deps.search, pg, where)
   )
 }
 
@@ -472,6 +477,7 @@ export async function writeMarkedPackageDoc(
   { hides = false }: { hides?: boolean } = {}
 ): Promise<void> {
   const where = eq(packageTable.id, packageId)
+  const pg = await pgSearchWrites(db, deps.logger)
   const waits = hides && hidingWaiters === 0
   if (waits) hidingWaiters++
   try {
@@ -480,7 +486,7 @@ export async function writeMarkedPackageDoc(
       deps,
       packageTable,
       where,
-      (tx) => syncMarkedPackageDocs(tx, deps.search, where),
+      (tx) => syncMarkedPackageDocs(tx, deps.search, pg, where),
       waits ? { lockWaitMs: DOC_SYNC_HIDING_LOCK_WAIT_MS, packageId } : {}
     )
   } finally {
@@ -608,38 +614,6 @@ async function buildDatasetDocs(q: Database | Transaction, ids: string[]): Promi
   }))
 }
 
-/** Resource rows the index may hold: active, under an active package (ADR-039). */
-function activeResourceDocRows(db: Database | Transaction, where: SQL | undefined) {
-  return db
-    .select({
-      ...resourceDocColumns,
-      columns: schemaColumnNames(resourcePipeline.metadata),
-      vocabularies: profileVocabularies(resourcePipeline.profile),
-    })
-    .from(resource)
-    .innerJoin(packageTable, eq(packageTable.id, resource.packageId))
-    .leftJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
-    .where(and(indexedResource(), where))
-}
-
-/** What a ResourceDoc is built from — the shape resourceDocColumns selects. */
-type ResourceRowForDoc = Awaited<ReturnType<typeof activeResourceDocRows>>[number]
-
-function buildResourceDoc(row: ResourceRowForDoc): ResourceDoc {
-  return {
-    id: row.id,
-    packageId: row.packageId,
-    name: row.name ?? undefined,
-    description: row.description ?? undefined,
-    format: row.format ?? undefined,
-    section: row.section ?? undefined,
-    summary: row.summary ?? undefined,
-    ...(row.columns?.length && { columns: row.columns }),
-    ...vocabularySearchFields(row.vocabularies),
-    extras: row.extras,
-  }
-}
-
 /**
  * Sync a package after its arrangement changed (ADR-050). The order is in
  * neither the resource documents nor the vectors; the section labels are in
@@ -727,6 +701,7 @@ export async function rebuildMetadataIndex(
   log: Logger
 ): Promise<RebuildMetadataResult> {
   log.info('Starting metadata index rebuild')
+  const pg = await pgSearchWrites(db, log)
 
   const packages = await db
     .select({ id: packageTable.id })
@@ -754,7 +729,10 @@ export async function rebuildMetadataIndex(
         )
           .orderBy(asc(resource.id))
           .limit(DOC_SYNC_BATCH)
-        if (rows.length > 0) await search.bulkIndexResources(rows.map(buildResourceDoc))
+        const docs = rows.map(buildResourceDoc)
+        if (docs.length > 0) await search.bulkIndexResources(docs)
+        // Gathered once per dataset, by the dataset pass below
+        if (pg) await writeResourceTerms(tx, pg, docs, [], { regather: false })
         return rows
       })
       resourcesIndexed += written.length
@@ -765,6 +743,7 @@ export async function rebuildMetadataIndex(
     packagesIndexed += await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
       const docs = await buildDatasetDocs(tx, batchIds)
       await search.bulkIndexPackages(docs)
+      if (pg) await writePackageSearch(tx, pg, docs)
       return docs.length
     })
   }
@@ -794,6 +773,8 @@ export async function rebuildMetadataIndex(
     (ids) => search.deleteResources(ids),
     underLock
   )
+
+  if (pg) await pruneInactivePackageSearch(pg)
 
   const result = { packagesIndexed, resourcesIndexed, packagesRemoved, resourcesRemoved }
   log.info(result, 'Metadata index rebuild complete')
