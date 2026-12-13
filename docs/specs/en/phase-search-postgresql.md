@@ -1,0 +1,480 @@
+> **Note**: This is a machine-translated version of the original Japanese implementation spec for reference purposes. The authoritative version is [`jp/phase-search-postgresql.md`](../jp/phase-search-postgresql.md).
+
+# Phase Search-PostgreSQL: Moving Search to PostgreSQL — Implementation Spec
+
+> **Goal**: Run dataset and resource search, and the search for passages in documents, in parallel on
+> PostgreSQL's three tables, and compare them with today's OpenSearch on the golden sets (stage 1). If
+> they pass, switch over and retire OpenSearch (stage 2). **In stage 1, users are still answered by
+> OpenSearch; PostgreSQL search is called only by evaluation and measurement.** ADR-061 is
+> authoritative for design decisions.
+
+This spec covers stage 1. Sections for stage 2 are added after stage 1 is judged.
+
+## 0. What this spec decides
+
+ADR-061 decides the shape of the tables, the paths, the scoring formula and the pass criteria of
+stage 1. This spec holds only what has to agree across PRs once that is split into packages and PRs.
+Initial values of thresholds and column details close within one PR, so they go in the PR description
+and tests.
+
+| Question                                    | Answer                                                                                                     | Section |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------- |
+| Which sites write in stage 1                | Only sites with the environment variable `PG_SEARCH_PARALLEL`. Off by default                              | §2      |
+| Where the analyser lives                    | A new package, `@kukan/text-analysis`, used by both web and worker                                         | §3      |
+| The three uses of analysis                  | Index, metadata query, content query — matching today's three kuromoji analyzers                           | §3      |
+| Which terms count toward document length    | Only decompose's terms; compounds overlaid from normal are not counted (Lucene's `discountOverlaps`)       | §3      |
+| Recording the analyser version              | `analyzer_version` per row. Query terms are analysed with the version in force                             | §3      |
+| How metadata terms are written              | Inside today's search document sync (`syncMarkedPackageDocs` / `syncMarkedDocs`), analysed in that process | §5.1    |
+| How content sections are written            | In the Index step; analysed in the heavy child process (ADR-059)                                           | §5.2    |
+| The rule for gathering `term_set` and kin   | Take the layer-1 row `FOR UPDATE` first, then gather in a separate statement                               | §4.3    |
+| Deleting a dataset                          | Where the dataset is deleted from OpenSearch, its layer 1–3 rows are deleted too                           | §5.3    |
+| A section's address                         | A pair: position of the indexed line and character position within that line                               | §4.4    |
+| Field numbers and tags                      | Matching today's `cross_fields` fields. Tags are not analysed; one tag is one term                         | §4.2    |
+| Terms for layer 1's AND and relaxation      | The terms of the metadata query analysis                                                                   | §7.1    |
+| Where statistics (df, avgdl) live           | Two tables, recounted by a periodic job. Refilling and trimming layer 3 is the same job                    | §6      |
+| Rebuilding existing data                    | A job for everything, queued by an administrator; progress and completion on the admin search index page   | §6.3    |
+| Entry point for search (stage 1)            | `engine=postgres` on `/api/v1/packages` and `/api/v1/passages`, sysadmin only                              | §8.1    |
+| Variables held equal, and those that change | Fusion window and others stay at today's values. The AND unit and the index unit change (ADR decisions)    | §7.1    |
+| What the second stage covers                | As today, only resources with a document artifact                                                          | §7.4    |
+| HNSW index on vectors                       | Created only for measurement, by the measurement procedure. Whether to keep one is decided in stage 2      | §8.4    |
+| How speed is measured                       | Time measured inside the API, carried in the response, collected by the evaluation harness                 | §8      |
+| Highlights (search result pages)            | Not built in stage 1; built in stage 2                                                                     | §7.3    |
+| Recording the verdict                       | Figures and verdict go in ADR-061 as "the verdict of stage 1"                                              | §10     |
+
+## 1. Premises
+
+- **Stage 0 passed conditionally.** The conditions to check in stage 1 are in ADR-061's stage 0 verdict
+  and §Stage 1. The paths and table shapes measured with `spike/adr-061/bench-units.mjs` are carried over
+  to the production tables
+- **ADR-058**: jobs go through `@kukan/queue`; periodic work is the worker's `startCronJob`
+- **ADR-059**: heavy work runs in the worker's child process. A request passes files and returns files or
+  JSON. The child does not connect to the DB. There is one per worker, and requests run one at a time
+- **ADR-046**: interpretation artifacts (`text.ndjson.zst`, `profile.ndjson.zst`) are made
+  deterministically from a version
+- **ADR-054**: a resource's embedding is `resource.embedding` (a `vector` of no fixed dimension, no HNSW
+  index)
+- **ADR-063**: tabular files are indexed by their table profile. Free-text sentences are one line each of
+  the profile artifact
+- Today's search lives in `packages/adapters/search` (`OpenSearchAdapter`, `PostgresSearchAdapter`) and
+  `packages/api/src/services/search` (`hybridSearch`, `runPassageSearch`, `search-index.ts`).
+  `PostgresSearchAdapter`'s keyword match is ILIKE; stage 1 leaves it alone
+
+## 2. Steps and PRs
+
+Stage 1's writes use DB size, worker CPU and memory (the analyser's dictionary). Put on every site, they
+would first fill small DBs without much text (demo's t4g.micro, for instance). So **only sites with the
+environment variable `PG_SEARCH_PARALLEL=true` write, and only they accept `engine=postgres`.** The
+default is `false`; such sites keep the tables empty (the migrations reach every site). In infra, a field
+is added to the site settings in `infra/config/environments.ts` and passed to web and worker. Stage 2
+flips the default and removes the variable.
+
+| PR  | Contents                                                                                                     | Visible to users    |
+| --- | ------------------------------------------------------------------------------------------------------------ | ------------------- |
+| 1   | `@kukan/text-analysis` (§3). Moves the `ja_request_words` list to `@kukan/shared`                            | No                  |
+| 2   | Tables and migrations (§4), adding terms to the dictionary, `PG_SEARCH_PARALLEL` (env and infra)             | No                  |
+| 3   | Writing metadata terms (§5.1), deleting datasets (§5.3)                                                      | No                  |
+| 4   | Writing content sections (§5.2); heavy kind `analyse-units`; resource deletion, version replacement, layer 3 | No                  |
+| 5   | Periodic job for statistics and layer 3, the job that rebuilds everything, the parallel index status (§6)    | Sysadmin admin page |
+| 6   | First-stage search (§7) and `engine=postgres` (§8.1); a test that analysis runs in the web image             | No                  |
+| 7   | Second stage (§7.4) and `engine=postgres` on `/api/v1/passages`                                              | No                  |
+| 8   | Side-by-side comparison in the evaluation harnesses, matching `_explain`, synthetic measurement (§8.2–8.4)   | No                  |
+
+They stack 1 → 2 → 3 and 4 (independent of each other) → 5 → 6 → 7. Of PR 8, matching `_explain` comes
+after 6 and the rest after 7. Measurement (§9) follows 8, on an environment with plenty of text.
+
+## 3. Analyser (`@kukan/text-analysis`)
+
+A new package at `packages/text-analysis`. Its only dependencies are `lindera-wasm-ipadic-nodejs` and
+`@kukan/shared`; it touches neither the DB nor storage.
+
+```typescript
+export type AnalyzerRole = 'index' | 'metadata-query' | 'content-query'
+
+export interface Analysis {
+  /** Terms: decompose's terms, overlaid with the terms only normal emits (a multiset) */
+  terms: string[]
+  /** Document length: the number of decompose's terms (overlaid terms not counted) */
+  length: number
+}
+
+export const ANALYZER_VERSION: number // raised when the rules or dictionary change
+
+export function createAnalyzer(): Promise<(text: string, role: AnalyzerRole) => Analysis>
+```
+
+- **The three roles match today's three OpenSearch analyzers** (`KUROMOJI_ANALYSIS` in `opensearch.ts`).
+  `index` is `kuromoji_analyzer` (base forms, part-of-speech removal, `ja_prefix`, lowercasing);
+  `metadata-query` adds `ja_stop` and `ja_request_words`; `content-query` adds `ja_request_words` only.
+  The part-of-speech list is Lucene's default `stoptags.txt`; `ja_stop` copies Lucene's `stopwords.txt`
+  (Apache License 2.0, source noted at the top of the file). The `ja_request_words` list moves to
+  `@kukan/shared`, which the OpenSearch settings also read
+- **decompose ∪ normal** (ADR-061 §Decision 1). Document length is the number of decompose's terms.
+  Lucene's search mode emits the whole compound over its parts with a position increment of 0 and does
+  not count it toward document length (`discountOverlaps` by default). The terms overlaid from normal are
+  those whole compounds. This settles the first item of ADR-061 §Open issues
+- **`ANALYZER_VERSION`** is recorded on every row holding terms made by analysis. Re-analysis after
+  raising the version is the rebuild of §6.3. While versions are mixed, only terms whose split changed
+  miss (ADR-061 §Decision 6)
+- One analyser per process, built when first needed and reused (building the dictionary takes
+  0.3–1.2 s, RSS +140MB). Sites without `PG_SEARCH_PARALLEL` never build it
+- Tests take the local OpenSearch's `_analyze` output as expected values. Known differences
+  (「令和」, katakana compounds; ADR-061 §Open issues) are pinned as differences, so a change on either
+  side shows. Lindera's wasm build cannot read files, so adding 「令和」 by a user dictionary
+  (`setUserDictionary`) is not available. Stage 1 measures with the difference in place
+
+## 4. Tables
+
+The tables of ADR-061 §Decision 2 in production form. Only the differences from the ADR's SQL are
+written here.
+
+### 4.1 Dictionary and statistics
+
+```sql
+CREATE TABLE search_term (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, lexeme text NOT NULL UNIQUE);
+
+-- df per field. field is the statistics number of §4.2
+CREATE TABLE search_term_df (term_id int NOT NULL, field int2 NOT NULL, df int NOT NULL,
+                             PRIMARY KEY (field, term_id));
+-- Row count and mean length per field
+CREATE TABLE search_field_stats (field int2 PRIMARY KEY, n int NOT NULL, avgdl float4 NOT NULL,
+                                 updated timestamptz NOT NULL);
+```
+
+- Terms are added by sorting them, then `INSERT … ON CONFLICT DO NOTHING`, then reading the IDs back
+  (ADR-061 §Decision 2). One function in `@kukan/db`; every write goes through it
+- A query term not in the dictionary is treated as matching nothing (0 results under AND; a "missing
+  word" under word-count relaxation). Searches never add terms to the dictionary
+- `search_term_df` and `search_field_stats` are rebuilt by the periodic job of §6, not on each write
+
+### 4.2 Field numbers
+
+These follow today's `cross_fields` fields and boosts (`packageMatch` and `resourceMatch` in
+`opensearch.ts`). They are embedded in term IDs as `term ID × 8 + field number` (ADR-061 §Decision 3).
+Datasets and resources hold separate arrays, so each numbers from 0. The df and statistics tables use
+separate numbers so they do not overlap.
+
+| Target           | Field number (in array) | Statistics number | Field       | Boost |
+| ---------------- | ----------------------: | ----------------: | ----------- | ----: |
+| Dataset          |                       0 |                 0 | title       |     3 |
+|                  |                       1 |                 1 | name        |     2 |
+|                  |                       2 |                 2 | notes       |     1 |
+|                  |                       3 |                 3 | tags        |     1 |
+| Resource         |                       0 |                 8 | name        |     3 |
+|                  |                       1 |                 9 | description |     2 |
+|                  |                       2 |                10 | section     |     1 |
+|                  |                       3 |                11 | summary     |     1 |
+|                  |                       4 |                12 | columns     |     2 |
+| Content sections |                       — |                15 | —           |     — |
+
+- Boosts are code constants, not table data. Changing today's values waits until stage 1's comparison is
+  done
+- **Tags are not analysed.** Today's OpenSearch `tags` is a `keyword` field; within `cross_fields` it
+  forms a group apart from the other fields and matches only when the whole query equals a tag. So each
+  tag becomes one term, the string as is, in field 3. Search looks up the whole query (trimmed) as one
+  term and, on a match, adds to the dataset leg's score. How it adds is matched to today's scores by the
+  `_explain` comparison of §8.3. Tag terms are not put in `term_set`; they are looked up in layer 1's
+  `tags` column (with a GIN index). A dataset with a tag equal to the whole query matches even without the
+  other words (§7.1; today's OpenSearch matches on the tags group alone too)
+
+### 4.3 Layer 1, `package_search`, and the resource columns
+
+- Rows exist only for datasets that today get a parent document in OpenSearch (the same condition as
+  `buildDatasetDocs`)
+- Filter and facet columns cover every field today's `buildFilterClauses` uses. To the ADR's columns add
+  `organization` (the organization's name; today's filters and facets work by name), `creator_user_id`,
+  `updated`, `created`, `name` (for sorting) and `resource_extras_pairs` (the `extras` of any resource).
+  `groups` is held by name too. `formats`, `vocab_meanings`, `area_roots` and `area_places` mean "some
+  resource holds it", as today's `has_child` does, and are the union of the resources' values
+- `term_set` is the union (term IDs without field numbers, ascending; no tag terms) of the dataset's
+  metadata, all its resources' metadata and all its sections' terms
+- **`term_set` and the resource-union columns are gathered again for that dataset in SQL on every write.
+  To gather, first take the layer-1 row with `SELECT … FOR UPDATE`, then gather and write in a separate
+  statement.** With a single `UPDATE … SET term_set = (SELECT …)`, when another resource of the same
+  dataset is written concurrently (routine during a rebuild), the side that waited for the row lock
+  evaluates its subquery on the old snapshot and the other side's terms are lost. When the row does not
+  exist yet (before the dataset's metadata is written), nothing is gathered; the metadata write gathers
+  the sections' terms present at the time it creates the row
+- A resource's metadata terms are columns added to `resource` (`search_terms int4[]`,
+  `search_tfs int2[]`, `search_dl int2[]` (length per field), `search_analyzer_version int2`)
+
+### 4.4 Layer 2, `content_unit`
+
+Add the following to the ADR's SQL.
+
+```sql
+  source int2 NOT NULL,        -- 0: document artifact, 1: table profile, 2: text format, 3: ZIP listing
+  line_from int NOT NULL, char_from int NOT NULL,   -- start of the address: which character of which indexed line
+  line_to int NOT NULL, char_to int NOT NULL,       -- end of the address (exclusive)
+  analyzer_version int2 NOT NULL
+```
+
+- **An address is a pair of "position of the indexed line" and "character position within that line".**
+  For documents (source 0) it is the position of a block in `text.ndjson.zst` (line number, counting from
+  0 after the header). Blocks have no ID; their identity is their position. Sections are cut at 4,000
+  characters, so they can end inside one block (a page, for instance), and a line position alone is not
+  enough. These four columns replace the ADR's `block_from` / `block_to`
+- For sources 1–3, lines are those today's Index step sends to OpenSearch (`profileLines`, HTML lines
+  with tags stripped, the head of an unprofiled table, the ZIP listing). They do not correspond to the
+  lines of the version file. Stage 1's second stage returns documents only (§7.4), so these addresses are
+  not used; they are redefined when the second stage takes them on
+- `page_from` / `page_to` / `heading` stay as in the ADR, for citations
+- The artifact's key is not stored. Reading uses `resource_pipeline`'s key as today. The Index step
+  always rewrites the sections when it writes content chunks, and when it does not (nothing interpreted
+  in that run) the key does not change either
+- `version` is `resource_version.version`. `resource_id` has a foreign key to `resource`
+  (`ON DELETE CASCADE`); so does `unit_term_top`
+- The `embedding` column is created but not written in stage 1 (ADR-061 §Decision 5)
+
+### 4.5 Layer 3, `unit_term_top`
+
+As in the ADR's SQL. The per-resource cap (3), the per-term target (max(1,000, 1% of df)) and the df
+threshold for having layer-3 rows (5,000) are constants in `@kukan/shared`, read by both search and the
+periodic job.
+
+## 5. Writes
+
+### 5.1 Metadata (datasets and resources)
+
+**Written inside today's search document sync.** After `syncMarkedPackageDocs` and `syncMarkedDocs`
+(`search-index.ts`) build the documents they write to OpenSearch, terms are made from the same documents,
+and `package_search` and the resource columns are written. Both are called from the worker's
+`sync-search-docs` job and from API routes (`writeMarkedPackageDoc`, `writeMarkedResourceDocs`), and both
+go as far as clearing the marks. Since either caller writes, PostgreSQL is updated at the same moment as
+OpenSearch.
+
+- **Analysis runs in the calling process** (web for the API, the worker's main process for the job).
+  Metadata is short; analysis takes milliseconds. Passing it to the heavy child would mean waiting, while
+  holding the sync's advisory lock, behind the interpretation of a large document queued ahead (and the
+  lock wait when making a dataset private would time out)
+- The analyser's dictionary (+140MB) sits in web and the worker's main process on `PG_SEARCH_PARALLEL`
+  sites. ADR-061 §Decision 1's "the worker analyses in the child process" is limited to content analysis
+  (§5.2)
+- ADR-061 §Decision 6's "written in the same transaction as the source data" comes in at stage 2, when the
+  sync machinery goes. In stage 1, writing at the same moment as the sync keeps the conditions of the
+  parallel comparison (when visibility takes effect) equal
+
+### 5.2 Content sections
+
+**Written in the Index step.** In the same run in which `indexDocument`, `indexTableProfile`,
+`indexTextStream` and `indexManifest` send chunks to OpenSearch, the same lines are passed to the heavy
+child process and the returned sections are written. One kind is added to the child, `analyse-units`:
+its input is a file of lines (for documents the artifact itself, otherwise the lines the Index step
+assembled), its output the sections (address, page, heading, terms with tf, length) as JSON lines. The
+child returns terms as strings; replacing them with term IDs and writing to the DB is done by the
+worker's main process.
+
+One transaction does the following.
+
+1. Delete that resource's `content_unit` and `unit_term_top` rows
+2. Add the sections' terms to the dictionary, turn them into IDs, insert into `content_unit`
+3. For the sections' terms that have layer-3 rows, compute scores with the current avgdl from
+   `search_field_stats` and insert into `unit_term_top` within the per-resource cap (ADR-061 §Decision 4)
+4. Gather that dataset's `term_set` again under the rule of §4.3
+
+Sections follow the rule of ADR-061 §Decision 2. A boundary is where the innermost heading, the page or
+the sheet changes; a section under 400 characters joins the next; one over 4,000 characters is cut at a
+line break (or at 4,000 characters if there is none). For a table profile, each free-text sentence is one
+section, and each value line (a column name and its values) is one section too. The upper and lower
+bounds are decided in stage 1 from the distribution (§9).
+
+Deletion happens where `deleteContent` is called today (deleting a resource, replacing or purging a
+version, discarding a retraction, deleting the content index), under the same conditions: layer-2 and
+layer-3 rows are deleted and `term_set` is gathered again. Deleting from the API process needs no
+analysis, so it happens inside that transaction.
+
+### 5.3 Deleting a dataset
+
+Today's sync deletes a deleted dataset from OpenSearch with its children through `deletePackage`, without
+going through `deleteContent`. In the same places (the sync's `remove` rows and the clean-up in
+`rebuildMetadataIndex`), the `package_search` row and the `content_unit` and `unit_term_top` rows of all
+the dataset's resources are deleted. When a dataset is restored, its sections are rewritten by the route
+that re-runs the pipeline (`rebuildPackageSearch`), as today. Purging a resource removes its rows through
+the foreign keys of §4.4.
+
+## 6. Statistics, layer 3, rebuilds
+
+### 6.1 Statistics
+
+A periodic job `refresh-search-stats` (worker cron, once a day at night) does the following.
+
+- Rebuild `search_term_df` and `search_field_stats` (`unnest` and `GROUP BY`; ADR-061 §Decision 3)
+- Recompute layer-3 scores only for fields whose avgdl moved several percent or more since last time
+  (ADR-061 §Decision 4)
+
+The cron is not registered on sites without `PG_SEARCH_PARALLEL`.
+
+### 6.2 Refilling and trimming layer 3
+
+Continuing in the same job, only the two kinds of term in ADR-061 §Decision 4 are rebuilt from layer 2:
+terms below target, and terms whose df crossed the threshold but have no rows. Other terms are only
+trimmed to the target count.
+
+### 6.3 Rebuilding everything
+
+A job `rebuild-search-terms` (queued by an administrator) does §5.2 for every resource and §5.1 for
+every dataset. It is used the first time a site starts stage 1, and when `ANALYZER_VERSION` is raised.
+
+- It is split into child jobs per resource. Artifacts are not reinterpreted; of the Index step, only the
+  section writes run (OpenSearch is not touched). At the end, §6.1 and §6.2 run once
+- Content analysis runs in one heavy child per worker, one request at a time, so parallelism is the
+  number of worker tasks. On ADR-061 §Decision 6's estimate (over 14 hours for 150k resources on one
+  thread), fitting in a night takes 2–3 workers. The worker count is raised only for the rebuild; §9
+  measures the speed per task and estimates the time for 150k resources
+- A card for the parallel index's status is added to the admin search index page
+  (`dashboard/admin/search`), with the button that queues the rebuild (sysadmin only, `PG_SEARCH_PARALLEL`
+  sites only). It shows the datasets in layer 1 against those to index, the resources with sections against
+  those with content, rows with an old `analyzer_version`, rebuild child jobs waiting, and when statistics
+  were last recounted. When the counts agree and no jobs wait, the rebuild is done. Writes after
+  `PG_SEARCH_PARALLEL` is set (§5.1, §5.2) pick up only what something touches, so queue it once right after
+  setting it (§9)
+- **A rebuild records its own end.** Comparing counts alone cannot tell "still running" from "finished but
+  some did not go in" when some resources failed or have content but no sections (extracted text that is
+  only whitespace, for instance). So for the last rebuild, the time it was queued, the time it finished,
+  its child jobs (done, failed, remaining) and the failed resources (dataset and resource names, reason) are
+  recorded and shown on the card. Each child advances the counts when it finishes or fails; the last one
+  queues §6.1 and §6.2, and when they finish the finish time is written. A finish time means it is done;
+  failed resources are reprocessed one by one. The count comparison is for progress, and for checking
+  nothing is missing after a rebuild
+
+Whether a rebuild fits in one night (8 hours) is one of stage 1's pass criteria (§9).
+
+## 7. Search
+
+Lives in `packages/api/src/services/search/pg/`. It does not implement `SearchAdapter`. Stage 2 removes
+the search adapter boundary (ADR-061 §Stage 2), so it is built as service functions.
+
+### 7.1 First-stage flow
+
+1. Analyse the query with `metadata-query` and `content-query`, and turn it into term IDs with the
+   dictionary
+2. Count the matching datasets on layer 1, in a transaction with `SET LOCAL enable_seqscan = off`.
+   **The AND (`term_set @>`) uses the `metadata-query` terms.** Today's OpenSearch accepts a match on any
+   leg, and its dataset leg does not require stop words, so this must not be narrower. A match is
+   `term_set @> terms` OR `tags @> ARRAY[the whole query]` (§4.2). A dataset matched by a tag counts as
+   holding every word under word-count relaxation
+3. Choose the path by count × mean sections (ADR-061 §Decision 3): score everything, or score candidates
+   from layer 3
+4. A dataset's score is the weighted sum of its metadata score, the maximum of its resources' scores and
+   the maximum of its sections' scores. Weights are today's (resources 0.4, content 0.15). Metadata is
+   scored with the `metadata-query` terms, sections with the `content-query` terms
+5. Facets are counted over layer 1's matched set
+
+A "word" for word-count relaxation (`minWords`) is, as today, a whitespace-separated unit
+(`queryTerms`). One unit can become several term IDs; a unit is "held" when all of its term IDs are in
+`term_set`. A unit whose terms are all dropped by analysis (stop words only) counts as held.
+
+Variables held equal in stage 1 follow. All stay at today's OpenSearch configuration values. Changing
+them would make it impossible to tell whether a quality difference came from the storage shape or from
+the changed value.
+
+- The fusion window (`FUSION_WINDOW = 50`), RRF constants, vector weight and ramp
+- The word-count relaxation rule (`relaxedSteps`)
+- Facet semantics (all BM25 matches plus the vector window)
+
+Two variables change by ADR-061's decisions, and quality differences are read as coming from them.
+
+- The unit of AND. Today every word is required per leg (the dataset, one resource, one chunk).
+  PostgreSQL requires every word across the whole dataset and scores sections with OR (ADR-061
+  §Decision 2)
+- The unit of the content index: from 64KB chunks to sections at heading boundaries
+
+Comparisons such as a window of 200 or a linear combination of scores come after stage 1 passes, on the
+same harness.
+
+### 7.2 Fusion
+
+BM25 and vector fusion is one SQL statement (ADR-061 §Decision 4). The vector leg uses today's
+`resource.embedding`, with the same `embedding_model` condition. Visibility and filters are applied once
+on layer 1. The term side and the fusion are separate functions; the fusion statement embeds the term
+side's CTEs.
+
+### 7.3 What it returns
+
+The same shape as `hybridSearch` (`HybridSearchResult`); the route returns `semantic` and `minWords` as
+today. `matchedResources` holds the resources owning the best-scoring sections and those matched by
+metadata. **Highlights (`highlightedTitle` and so on) are not returned in stage 1.** The evaluation
+metrics do not use them, so they are built in stage 2 (the app-side highlighting of ADR-061 §Decision 4).
+
+### 7.4 Second stage
+
+`runPassageSearch` gains a path that picks passages from section rows. It reads the candidate
+resources' sections from layer 2 (`resource_id = ANY(candidates) AND terms && query terms`), scores them
+with the same formula as the first stage, reads the artifact at the best sections' addresses and
+returns their text. The result's `via` is `'units'`.
+
+- It covers, as today, only resources with a document artifact (`getDocumentTexts`). Adding tables and
+  text formats would change what is compared. Only section rows with `source = 0` are read
+- The first stage is §7.1's result (OpenSearch's results are not used as candidates)
+- The artifact is read from the start with today's `readDocumentBlocks`, advancing to the section's
+  address and cutting there. Whether the later sections of a long PDF exceed 500 ms is measured in §9.
+  Changing the artifact's format if they do (one zstd frame per block) is decided in a separate PR
+- Per-resource counts, neighbouring windows, the character budget, citations and the cursor
+  (`encodeSectionCursor`) are shared with today's path
+
+## 8. Parallel comparison
+
+### 8.1 Entry point
+
+`engine=postgres` is added to `GET /api/v1/packages` and `GET /api/v1/passages`.
+
+- Accepted only with a sysadmin token or session. Otherwise `403` (`SysadminRequiredError`); on sites
+  without `PG_SEARCH_PARALLEL`, `400` (`ValidationError`)
+- The response shape is unchanged, with `engine`, `tookMs` (time inside the API from entering the search
+  function to leaving it) and `route` (score everything or score candidates) added. Responses to today's
+  calls without `engine` do not change
+- Not exposed on MCP
+
+### 8.2 Evaluation harnesses
+
+`eval:search` and `eval:passages` gain `--engine opensearch,postgres`, send the same queries to both and
+print them side by side. The token is `KUKAN_TOKEN` (as in `eval:suggest`).
+
+- Output: overall (nDCG@10, Recall@10) and per type for each engine with AI off and on, p50 / p95 of
+  `tookMs` (per route), and the difference between them (points)
+- `eval:passages` sorts missed queries into "missed in the first stage", "ranking in the second stage"
+  and "term mismatch" (ADR-061 §Stage 1), and prints the first-stage miss rate separately
+
+### 8.3 Matching `_explain`
+
+`packages/api/scripts/compare-explain.ts`. For the golden set's queries, it takes per-term, per-field
+scores of the dataset leg from OpenSearch's `_explain` of the top datasets, and lines them up against the
+breakdown of PostgreSQL's metadata score. Lucene's rounding of document length to one byte is not
+reproduced; the resulting difference is tolerated (the tolerance is a constant in the script). How the
+tags group adds to the score (§4.2) is matched here too.
+
+### 8.4 Synthetic data and the vector index
+
+`packages/api/scripts/seed-synthetic-search.ts` loads synthetic data for 150k resources (the same
+distribution as the spike's `units.mjs`) into an empty DB in the production table shapes.
+`bench-pg-search.ts` calls the functions of §7 directly and takes p50 / p95 per path, layer 3's
+recall@20 (against exact scoring) and `EXPLAIN` under the CM condition. The spike harness is not kept in
+step with the production tables.
+
+ADR-061's stage 1 conditions include "fusion within p95 500 ms with an HNSW index on the vectors".
+`resource.embedding` has no fixed dimension, so HNSW cannot be built on it as is. For measurement, a
+partial expression index cast to the site's model dimension (filtered by `embedding_model`) is created by
+the procedure in `bench-pg-search.ts`. Whether to keep a permanent index (including rebuilding it when
+the model changes) is decided in stage 2.
+
+## 9. Measurement and pass criteria
+
+The pass criteria are those of ADR-061 §Stage 1. This spec adds only where they are measured.
+
+- **Real data**: on an environment with plenty of text, set `PG_SEARCH_PARALLEL`, rebuild with §6.3, confirm
+  on the card that it finished, then measure. Whether the working set fits in the ACUs (or the instance's memory) is checked by
+  `pg_statio_*` hit rates and the sizes of tables and indexes. That site's web and worker memory is
+  sized with the dictionary (+140MB) in mind
+- **Synthetic data**: §8.4 on a temporary DB. If measured on Aurora, create the temporary resources with
+  stage 0's `aurora.sh` and delete them afterwards
+- **Analyser startup**: on web (Lambda Web Function, and ECS with 1024MB or more), the time and RSS of the
+  first `engine=postgres` call. Small ECS (512MB) does not build the dictionary (ADR-061's stage 0
+  verdict)
+- **Rebuild**: measure the speed per task and estimate the time for 150k resources (§6.3)
+- **Section boundaries**: the distribution of section lengths on real data, to decide the upper and lower
+  bounds
+
+## 10. Recording the verdict
+
+The figures and verdict are added to ADR-061 as "the verdict of stage 1" (written like stage 0's). If it
+fails, follow ADR-061 §If it fails and write there what happens to the tables and writes added in
+stage 1 (the analyser and dictionary used by A' stay). If it passes, add stage 2's sections to this spec.

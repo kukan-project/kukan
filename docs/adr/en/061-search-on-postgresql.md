@@ -17,6 +17,10 @@ for them (Decision §5). A stage 0, measured on Aurora, precedes stage 1 (Stages
 
 2026-12-12: stage 0 passes with conditions, and the work moves on to stage 1 (Stage 0, verdict).
 
+2026-12-13: revised to match stage 1's implementation spec (`docs/specs/en/phase-search-postgresql.md`):
+how a section's address is held, where and when stage 1 writes (Stage 1), and how document length is
+counted (Open issues).
+
 Keyword search moves from OpenSearch to PostgreSQL. Japanese morphological analysis is done in the
 application. Words are replaced by IDs from a dictionary table and held as arrays of term IDs and term
 frequencies, with a built-in GIN index. Ranking is BM25 written in SQL. Nothing depends on an extension
@@ -315,7 +319,9 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
   about 2KB goes to TOAST, and reading one candidate touches four pages, heap and TOAST (on synthetic data
   heap 6.3GB + TOAST 3.9GB; with `MAIN`, 9.8GB + 0). Reading candidate rows is this shape's main cost, so
   the pages are kept few
-- A row carries its place on the artifact (`text.ndjson.zst`): pages, heading and block range. The text
+- A row carries its place on the artifact (`text.ndjson.zst`): pages, heading and block range. Since a
+  section can end inside a block, the block range is held as pairs of block position and character position
+  within the block (implementation spec §4.4). The text
   itself is not held in the database: the Interpret artifact is the source for documents, the version's
   file for text formats. Stage 2 replaces today's 64KB chunks with this table
 - Positions are not kept: neither BM25 nor AND needs them. A phrase search with `"..."` takes candidates by
@@ -682,7 +688,12 @@ OpenSearch kept) is decided again at that point
 
 ### Stage 1: run dataset and resource search on PostgreSQL alongside
 
-The search columns and tables start being written in the same transaction as their source. Responses to
+The search columns and tables start being written, only on sites chosen for measurement (the environment
+variable `PG_SEARCH_PARALLEL`): written on every site, they would first fill small databases without much
+text. Metadata is written at the same moment as today's search document sync; writing in the same
+transaction as the source (§Decision 6) comes in stage 2, when the sync machinery goes. Writing with the
+sync keeps the moment visibility takes effect the same as OpenSearch's, so the parallel comparison is
+fair (implementation spec §5.1). Responses to
 users stay on OpenSearch; the PostgreSQL search is called only from evaluation and measurement. The
 baseline is today's OpenSearch itself, so no separate index is built for the comparison.
 
@@ -1064,8 +1075,10 @@ p50 / p95 follow.
 
 ## Open issues
 
-- The analyser's remaining differences: a user dictionary entry for "令和", katakana joined by "・", and
-  not counting the overlapping words from decompose ∪ normal in the document length (Lucene does not)
+- The analyser's remaining differences: "令和" (Lindera's wasm build cannot read a user dictionary file)
+  and katakana joined by "・". The words overlaid by decompose ∪ normal are now not counted in the document
+  length (Lucene's search mode overlays the whole compound with a position increment of 0 and
+  `discountOverlaps` leaves it out; implementation spec §3)
 - How compounds are split. Lindera's decompose splits less than kuromoji's search mode: "厚生労働省" becomes
   厚生 / 労働省, and "日本経済新聞" and katakana compounds stay whole, where kuromoji emits the parts
   alongside every one of them. It barely shows in agreement counted by words, but a search for a part
