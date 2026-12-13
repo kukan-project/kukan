@@ -58,7 +58,7 @@ const t = {
       'つなぐ：列の語彙を増やす（年度・郵便番号・地域メッシュ、組織独自のコード、ほかの国、標準データモデル）、ほかのシステムからの取り込みと変換（ETL）',
       '整える：値の書き方の揺れを自動で整えるクリーニング、BI ツールで開ける表の拡大',
       'AI の土台：MCP の機能の充実など、AI のバックエンドとしての足回り',
-      '運用：更新が止まったデータの通知、データの使われ方の分析、SSO（OIDC）など、運用を助ける機能',
+      '運用：更新が止まったデータの通知、データの使われ方の分析など、運用を助ける機能',
     ],
     learnMore: '詳しく見る',
     techTitle: '技術スタック',
@@ -73,6 +73,7 @@ const t = {
     diary: { guide: 'dev-diary' },
     releaseNotes: 'リリースノート',
     recent: [
+      { title: '組織の ID 基盤（Entra ID・Keycloak など）で SSO ログイン', doc: { guide: 'system-admin-guide/sso' } },
       { title: 'GeoJSON の図形を表の列に、大きな地図もすぐ表示', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
       { title: 'Excel ファイルからテーブルを自動抽出、CSV と同じように使える', doc: { guide: 'data-admin-guide', hash: 'excel-の表' } },
       { title: '推定された列の型を固定、適用前に読めない値の見込みも分かる', doc: { guide: 'data-admin-guide', hash: '列の型を確定する' } },
@@ -84,7 +85,6 @@ const t = {
       { title: '生成 AI の利用料がわかる、用途別や月末の見込みもわかる', doc: { guide: 'system-admin-guide', hash: 'ai-の使用量と費用' } },
       { title: '一太郎・Markdown をプレビュー・全文検索、JSON も表で聞ける', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
       { title: 'Excel・Power BI・Tableau から直接つないで、集計・可視化できる', doc: { guide: 'user-guide', hash: 'bi-ツールで開く' } },
-      { title: 'ファイルをアップロードするだけで、AI の説明が自動でできる', doc: { guide: 'data-admin-guide', hash: 'ai-による説明抄録' } },
     ],
     pillars: [
       {
@@ -215,7 +215,7 @@ const t = {
       "Connect: more column vocabularies (fiscal years, postal codes, mesh codes, your own codes, other countries, standard data models), and loading and transforming data from other systems (ETL)",
       'Tidy: automatic cleanup of inconsistently written values, and more tables that open in BI tools',
       'AI foundation: a richer MCP server and the groundwork for serving as an AI backend',
-      'Run: alerts when data stops being updated, analysis of how data is used, SSO (OIDC) sign-in, and other help with running a site',
+      'Run: alerts when data stops being updated, analysis of how data is used, and other help with running a site',
     ],
     learnMore: 'Learn more',
     techTitle: 'Tech Stack',
@@ -230,6 +230,7 @@ const t = {
     diary: { guide: 'dev-diary' },
     releaseNotes: 'Release Notes',
     recent: [
+      { title: "Sign In with SSO Through Your Organization's IdP (Entra ID, Keycloak and More)", doc: { guide: 'system-admin-guide/sso' } },
       { title: 'Keep GeoJSON Shapes as a Table Column, and Open Large Maps Fast', doc: { guide: 'user-guide', hash: 'resource-preview' } },
       { title: 'Extract Tables from Excel Files, Ready to Use Like a CSV', doc: { guide: 'data-admin-guide', hash: 'excel-tables' } },
       { title: 'Pin Inferred Column Types and Preview Values That Won\'t Convert', doc: { guide: 'data-admin-guide', hash: 'settling-column-types' } },
@@ -241,7 +242,6 @@ const t = {
       { title: 'See AI Usage and Cost by Purpose, with a Month-End Projection', doc: { guide: 'system-admin-guide', hash: 'ai-usage-and-cost' } },
       { title: 'Query JSON as Tables; Full-Text Search Ichitaro and Markdown', doc: { guide: 'user-guide', hash: 'resource-preview' } },
       { title: 'Analyze in Excel, Power BI or Tableau over a Direct Connection', doc: { guide: 'user-guide', hash: 'opening-the-table-in-a-bi-tool' } },
-      { title: 'Upload a File and Get an AI Description Automatically', doc: { guide: 'data-admin-guide', hash: 'ai-written-descriptions' } },
     ],
     pillars: [
       {
@@ -354,6 +354,7 @@ const icons: Record<string, string> = {
   'files': '<path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/>',
   'plug': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
   'sparkles': '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  'log-in': '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
   'map': '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
 }
 
@@ -368,6 +369,7 @@ const baseIcons = [
 const baseFormats = ['CSV', 'Excel', 'PDF', 'Word', 'PowerPoint', 'GeoJSON', 'JSON', 'Markdown', 'ZIP']
 
 const recentMeta = [
+  { icon: 'log-in', version: 'v0.57.0', date: '2026-12-13' },
   { icon: 'map', version: 'v0.51.0', date: '2026-11-30' },
   { icon: 'sheet', version: 'v0.47.0', date: '2026-11-23' },
   { icon: 'hash', version: 'v0.46.0', date: '2026-11-22' },
@@ -379,7 +381,6 @@ const recentMeta = [
   { icon: 'coins', version: 'v0.34.0', date: '2026-10-11' },
   { icon: 'files', version: 'v0.34.0', date: '2026-10-11' },
   { icon: 'plug', version: 'v0.31.0', date: '2026-09-24' },
-  { icon: 'sparkles', version: 'v0.30.0', date: '2026-09-18' },
 ]
 // Cards within 30 days of the newest release (first in the list) are marked NEW.
 // Measured from that release, not the build date, so a rebuild does not change it.

@@ -1,0 +1,183 @@
+---
+title: Sign in with SSO (OIDC)
+description: Let people sign in through Entra ID or Keycloak, and move existing users over to SSO
+sidebar:
+  order: 6
+---
+
+Let people sign in to KUKAN through your organization's identity provider (IdP). The protocol is OIDC,
+with one IdP per site. The design is in the repository's `docs/adr/en/076-sso-oidc-sign-in.md` (ADR-076).
+
+A sysadmin sets it up in the admin dashboard (User Management → Sign-in methods). It needs no deployment
+and no environment variables. In a multi-site environment, each site is set up on its own.
+
+## Overview
+
+1. Register an app (client) at the IdP ([Entra ID](#registering-the-app-in-entra-id), [Keycloak](#a-keycloak-client))
+2. Set up the IdP in KUKAN and turn SSO on ([KUKAN settings](#kukan-settings))
+3. Link existing users to SSO ([Moving existing users to SSO](#moving-existing-users-to-sso))
+4. Once they are moved, allow password sign-in for sysadmins only
+
+:::caution[Keep at least one sysadmin who signs in with a password]
+When the IdP is down or its settings are wrong, only a sysadmin signing in with a password can get in.
+SSO never makes anyone a sysadmin, and a site with no users refuses to create one through SSO. The first
+sysadmin is created as before, by signing up with a password or with `pnpm db:create-user`.
+:::
+
+## Registering the app in Entra ID
+
+This is done in the Microsoft Entra admin center.
+
+1. Register it under **App registrations → New registration**.
+   - Supported account types: "Accounts in this organizational directory only"
+   - Redirect URI: choose the "Web" platform and enter `https://<site domain>/api/auth/sso/callback`
+     (the KUKAN settings screen shows it too)
+2. Note the **Application (client) ID** and the **Directory (tenant) ID** on the overview.
+3. Create a secret under **Certificates & secrets → New client secret** and note its value.
+   It lasts at most two years. Before it expires, create a new one and replace it in the KUKAN settings.
+   Once an SSO sign-in works with the new value, delete the old secret (it keeps working until deleted or expired).
+4. Under **Token configuration → Add optional claim**, choose the "ID" token type and add **`email`** and
+   **`xms_edov`**. Grant the Microsoft Graph permission if asked.
+   If `xms_edov` is not in the list, open the app registration's **Manifest** and add
+   `{ "name": "xms_edov", "essential": false }` to `idToken` under `optionalClaims`, then save.
+   - Entra ID does not put the email address in the ID token by default. Without `email`, no one can sign in.
+   - `xms_edov` marks that the tenant has verified the domain of the address. Without it, both automatic
+     linking to existing users and linking by reservation are refused because the IdP did not mark the address
+     as verified. `xms_edov` is true only for addresses in domains the tenant has verified.
+   - `email` carries the user's "Mail" attribute. Users with an empty one cannot sign in.
+5. **Limit who can sign in.** KUKAN does not limit it: anyone the IdP lets through is created as a user at
+   their first sign-in. Open the same app under **Enterprise applications**, set **Properties → Assignment
+   required?** to "Yes", and assign the people who use it under **Users and groups** (assigning groups needs
+   Microsoft Entra ID P1 or above).
+6. **Grant admin consent.** Under **API permissions** in the app registration, choose "Grant admin consent for
+   〈tenant name〉". With assignment required, users cannot consent for themselves, and without consent even those
+   assigned cannot finish their first sign-in.
+
+The issuer for KUKAN is `https://login.microsoftonline.com/<tenant ID>/v2.0`.
+
+## A Keycloak client
+
+On a closed network, the IdP is often Keycloak.
+
+1. In the realm to use, open **Clients → Create client**.
+   - Client type: OpenID Connect, Client ID: any (for example `kukan`)
+   - Client authentication: on (a confidential client), Authentication flow: Standard flow only
+   - Valid redirect URIs: `https://<site domain>/api/auth/sso/callback`
+2. Note the client secret on the **Credentials** tab.
+3. A Keycloak user's **Email verified** is the mark that the address was verified. Automatic linking and
+   reservations link only users who have it on.
+4. **Limit who can sign in.** By default, any user of a realm can sign in to any of its clients. Give KUKAN
+   a realm of its own, or refuse those without a client role in an authentication flow (a conditional
+   subflow and "Deny access").
+
+The issuer for KUKAN is `https://<Keycloak host>/realms/<realm name>`.
+
+### On a closed network
+
+- The IdP may be at a private address. KUKAN trusts only the origins of the issuer and the endpoints you enter.
+- When discovery (`/.well-known/openid-configuration`) points at another internal host, or the KUKAN server
+  cannot reach the issuer's discovery document, turn on "Enter the endpoints" in the settings and enter:
+  - authorization: `https://<host>/realms/<realm name>/protocol/openid-connect/auth` (a URL the browser reaches)
+  - token: `…/protocol/openid-connect/token` (a URL the KUKAN server reaches)
+  - JWKS: `…/protocol/openid-connect/certs` (likewise)
+  - UserInfo: optional. Enter it only to read the claims from UserInfo
+- The only outbound connections KUKAN makes for this are to the IdP.
+
+## KUKAN settings
+
+As a sysadmin, open **User Management → Sign-in methods** and turn on "Turn SSO on" to show the settings.
+
+| Field                                     | What to enter                                                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Redirect URI                              | Shown only. Register this URI in the IdP's app registration                                                                                 |
+| Issuer                                    | See the Entra ID and Keycloak sections                                                                                                      |
+| Client ID                                 | The value noted at the IdP                                                                                                                  |
+| Client secret                             | The value noted at the IdP. Not shown once saved; saving it empty keeps the saved one                                                       |
+| Button label                              | The sign-in screen shows "Sign in with 〈label〉" (for example `Entra ID`)                                                                  |
+| Scopes                                    | The default `openid email profile` is enough                                                                                                |
+| Email claim name                          | The default `email` is enough                                                                                                               |
+| Email domains to link by                  | Domains of addresses that may link to existing users automatically (space separated). See [the next section](#moving-existing-users-to-sso) |
+| Read the claims from UserInfo             | Usually off (claims are read from the signature-checked ID token). Leave it off for Entra ID: `xms_edov` is in the ID token only            |
+| Allow password sign-in for sysadmins only | Turn on once the move is done ([below](#finishing-the-move))                                                                                |
+
+Saving asks for your own password again. On saving, KUKAN checks the endpoints by discovery and shows the
+ones it will use, and the SSO button appears on the sign-in screen.
+
+- Saving with "Turn SSO on" off removes the button, and the server refuses SSO sign-ins. The settings and links
+  stay, and turning it back on restores them.
+- "Delete the IdP" removes the settings and every link.
+- **Changing the issuer or the client ID counts as another app registration.** Every link is removed, and
+  users link again at their next SSO sign-in, automatically or by reservation. Changing the secret, the scopes or
+  the label keeps them.
+- **Reservations stay when you switch IdPs or delete the settings, and the new IdP's sign-ins use them.** If the new
+  IdP gives the same address to someone else, that person is linked to the reserved user. Before switching, check the
+  reservations left (the "Reserved" badge in the user list) and withdraw those no longer wanted. A reservation lasts 14 days.
+- Changes to the settings, links, reservations and unlinking are in the audit log (for the secret, only that it
+  changed, not its value).
+
+:::caution[The client secret is stored in the database in plain text]
+The SSO plugin offers no way to encrypt it, so database backups and dumps carry it too. Before handing a backup
+to anyone, or if the secret may have leaked, create a new secret at the IdP and replace it in the KUKAN settings.
+Once an SSO sign-in works with the new value, delete the old secret at the IdP: it keeps working until you do.
+:::
+
+## Moving existing users to SSO
+
+Someone signing in through SSO for the first time is handled in this order:
+
+1. **Reservation**: if the address the IdP returns has a live reservation, they are linked to the reserved user
+   (below), even when another user has that address.
+2. **Automatic linking**: if the domain of the address the IdP returns is among the "Email domains to link by"
+   and the IdP verified the address (`email_verified`, or `xms_edov` in Entra ID), they are linked to the active
+   user with the same address. Only users whose address KUKAN counts as verified are linked this way: users created
+   by an admin, the first sysadmin, and users from before SSO was set up. Their password, sessions and API tokens stay.
+3. **A new user**: with no user at that address, a user without a password is created. The user name is made from
+   the local part of the address (before the `@`), numbered `-2`, `-3` … when taken. The IdP's name becomes the
+   display name.
+4. If a user with that address exists but neither 1 nor 2 applies, the sign-in is refused.
+
+### Linking by reservation
+
+For those not linked automatically (users who registered themselves, people whose IdP address differs from
+their KUKAN address, and sites that list no domains to link by), reserve from the chain icon in the user list.
+
+- Enter the address the IdP returns when that person signs in, and reserve. They are linked at their next SSO
+  sign-in. A reservation lasts 14 days. KUKAN sends no email.
+- A reservation too needs the IdP to have verified the address.
+- **Linking by reservation a user whose address KUKAN does not count as verified ends their password, sessions
+  and API tokens.** Someone else may have registered with that address first. If it was the person themselves,
+  they issue their API tokens again. Sysadmins are spared this.
+- The dialog shows whether the next sign-in links automatically, and the last refused sign-in with its reason.
+  If the reason is that the IdP did not mark the address as verified, check the IdP's settings (`xms_edov` in
+  Entra ID, Email verified in Keycloak).
+- Reservations can be made while SSO is off. Once it is turned on, they take effect.
+
+### Undoing a wrong link
+
+Choose "Unlink" from the chain icon in the user list. The user and their memberships stay; their sessions and
+API tokens end, so that nothing issued by whoever got in by mistake can be used. They link again at their next
+SSO sign-in, automatically or by reservation.
+
+### Following the move
+
+"SSO link: Not linked" in the user list shows who is not linked yet. Those with a reservation have a "Reserved" badge.
+
+### Finishing the move
+
+Once the move is done, turn on "Allow password sign-in for sysadmins only" in the settings.
+
+- No one but sysadmins can sign in with a password or sign up. The password fields on the sign-in screen move
+  behind a link for administrators.
+- Left off, people disabled at the IdP can still sign in with their KUKAN password, if they have one.
+- Turning SSO off or deleting its settings makes this setting ineffective, and everyone can sign in with a password.
+
+## People who leave or move
+
+Disabling someone at the IdP reaches KUKAN only at their next sign-in.
+
+- A KUKAN session lasts 7 days and is extended with use. While they keep using it, they stay signed in to KUKAN
+  even after being disabled at the IdP.
+- API tokens keep working without any sign-in.
+
+So delete those who leave from KUKAN too: their sessions and API tokens end at once. Giving API tokens an expiry
+is recommended.

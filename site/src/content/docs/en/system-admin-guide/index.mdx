@@ -389,6 +389,7 @@ This is the only place the release shows. Nothing an anonymous caller reaches (p
 
 System administrators (sysadmin) can manage users from the admin dashboard.
 The worker deletes expired sessions every hour.
+For signing in through your organization's identity provider (Entra ID, Keycloak and others), see [Sign in with SSO (OIDC)](/en/system-admin-guide/sso/).
 
 ### User list & editing
 
@@ -414,8 +415,8 @@ The key icon in the list resets another user's password (other sysadmins include
 
 ### Self-registration control
 
-Toggle new user self-registration from the admin dashboard (Site
-Management → User Self-Registration; default: disabled). While disabled,
+Toggle new user self-registration from the admin dashboard (User
+Management → Sign-in methods; default: disabled). While disabled,
 system administrators create users from the admin dashboard. While no
 users exist, self-registration is enabled regardless of the setting so the
 instance can be bootstrapped.
@@ -427,6 +428,7 @@ Even a sysadmin's API token cannot do the following (403). This keeps a leaked t
 - Create, change, delete, restore or purge users, or reset their passwords
 - Data reset (deleting all data)
 - Turn user self-registration on or off
+- Save or delete the SSO IdP settings, or reserve, withdraw or undo a link
 - Issue, list or revoke API tokens
 
 Listing users and their statistics, rebuilding the index, the other settings, job operations and the rest still take a token as before.
