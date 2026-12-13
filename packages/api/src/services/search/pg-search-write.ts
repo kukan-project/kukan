@@ -39,12 +39,17 @@ export interface PgSearchWrites {
 
 let analyzer: Promise<Analyze> | undefined
 
+/** Whether this site writes PostgreSQL's search tables beside OpenSearch (spec §2) */
+export function pgSearchEnabled(): boolean {
+  return pgSearchParallelSchema.parse(process.env.PG_SEARCH_PARALLEL)
+}
+
 /**
  * The writes' tools on a site that asked for them, else null. A failed build
  * of the analyser leaves the sync to go on without these writes.
  */
 export async function pgSearchWrites(db: Database, given?: Logger): Promise<PgSearchWrites | null> {
-  if (!pgSearchParallelSchema.parse(process.env.PG_SEARCH_PARALLEL)) return null
+  if (!pgSearchEnabled()) return null
   const log = given ?? createLogger({ name: 'pg-search' })
   analyzer ??= createAnalyzer()
   try {
@@ -61,7 +66,7 @@ const DATASET_FIELDS = { title: 0, name: 1, notes: 2, tags: 3 } as const
 const RESOURCE_FIELDS = { name: 0, description: 1, section: 2, summary: 3, columns: 4 } as const
 
 /** The ceiling of the int2 columns (tf, per-field length) */
-const INT2_MAX = 32_767
+export const INT2_MAX = 32_767
 
 /** One field's terms, and the length BM25 normalises it by */
 interface FieldTerms {

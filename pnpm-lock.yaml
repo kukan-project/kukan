@@ -253,6 +253,9 @@ importers:
       '@kukan/storage-adapter':
         specifier: workspace:*
         version: link:../../packages/adapters/storage
+      '@kukan/text-analysis':
+        specifier: workspace:*
+        version: link:../../packages/text-analysis
       '@kukan/vocabulary':
         specifier: workspace:*
         version: link:../../packages/vocabulary

@@ -44,6 +44,12 @@ vi.mock('drizzle-orm', () => ({
   sql: Object.assign((strings: TemplateStringsArray) => strings.join(''), { raw: vi.fn() }),
 }))
 
+// Its writes are the integration tests' (ADR-061 stage 1)
+vi.mock('@kukan/api/services/search/pg-content-units', () => ({
+  pgSearchEnabled: () => false,
+  replaceContentUnits: vi.fn(),
+}))
+
 // The statements these issue are pinned by the integration tests; here they
 // are the answers the context decides on
 vi.mock('@kukan/api/services/resource-version-service', () => ({

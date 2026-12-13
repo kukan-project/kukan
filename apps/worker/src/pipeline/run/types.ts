@@ -17,6 +17,7 @@ import type { PublishedContent } from '@kukan/api/services/pipeline/storage-poin
 import type { IngestResult } from '@kukan/lake'
 import type { LakeIngestRow } from '@kukan/api/services/lake/lake-catalog'
 import type { ResourceClaim } from '@kukan/api/services/pipeline/pipeline-claim'
+import type { ContentUnitsTarget } from '@kukan/api/services/search/pg-content-units'
 import type { VersionResult } from './version-gate'
 import type { SummaryDeps } from '../steps/summarize'
 import type { SettledReading } from '../interpret/table/settled-types'
@@ -106,9 +107,19 @@ export interface PipelineContext {
    *  searchable unless told not to (see `SearchAdapter.indexContent`).
    *  No-op when OpenSearch is not configured. */
   indexContent(doc: ContentDoc, options?: IndexContentOptions): Promise<void>
-  /** Delete all content chunks for a resource.
-   *  No-op when OpenSearch is not configured. */
+  /** Delete all content chunks for a resource, and its sections where
+   *  {@link writeContentUnits} writes them. No-op when OpenSearch is not configured. */
   deleteContent(resourceId: string): Promise<void>
+  /**
+   * Replace the resource's sections in PostgreSQL's search tables with those
+   * of `inputPath` (ADR-061 stage 1): a document's text artifact, or the lines
+   * the content index took, one JSON string each. Absent on a site that writes
+   * none. A failure is logged rather than thrown, short of the run losing its
+   * claim: stage 1 compares the two indexes, and the rebuild puts it right.
+   */
+  writeContentUnits?(
+    input: ContentUnitsTarget & { inputPath: string; keepHeld?: () => Promise<void> }
+  ): Promise<void>
   /**
    * Create the resource's current file as its next version (ADR-043 layer 1).
    *

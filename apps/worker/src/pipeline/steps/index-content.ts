@@ -17,14 +17,17 @@
 import {
   contentTypeOf,
   type ContentType,
+  type ContentUnitSource,
   type TableProfile,
   type TableProfileLine,
 } from '@kukan/shared'
 import type { ContentDoc } from '@kukan/search-adapter'
+import { createReadStream } from 'node:fs'
 import type { PipelineContext } from '../run/types'
 import type { InterpretedDocument, InterpretResult } from './interpret'
 import { documentTextLines } from '../interpret/document/document-text-lines'
-import { streamLines, streamToBuffer, zstdLines } from '../node-utils'
+import { cleanupTempFile, streamLines, streamToBuffer, zstdLines } from '../node-utils'
+import { keptArtifact, sectionsFor, withLineFile, type WriteSections } from './index-units'
 import { bufferToUtf8, stripTrailingReplacementChar } from '@kukan/shared/encoding-node'
 import { ContentChunkCutter } from '@kukan/shared/content-chunks'
 import { UNPROFILED_TABLE_HEAD_SIZE } from '@/config'
@@ -42,6 +45,9 @@ export interface IndexContentResult {
  * Extract text from the resource and index it into the search engine.
  * Text formats are streamed line-by-line to avoid loading the entire file into memory.
  * Returns metadata about the indexing, or null if the format is not indexable.
+ *
+ * @param version - the version the content is, which the sections of keyword
+ *   search on PostgreSQL record (ADR-061 stage 1); none are written without it.
  */
 export async function executeIndexContent(
   resourceId: string,
@@ -49,9 +55,14 @@ export async function executeIndexContent(
   storageKey: string,
   format: string | null,
   interpretResult: InterpretResult | null,
-  ctx: PipelineContext
+  ctx: PipelineContext,
+  version?: number
 ): Promise<IndexContentResult | null> {
   const normalizedFormat = format?.toLowerCase() ?? null
+  const sections = sectionsFor(
+    ctx,
+    version === undefined ? null : { resourceId, packageId, version }
+  )
 
   // Draft packages stay out of the content index until publish (ADR-039), and
   // deleted/purging ones must not be re-indexed. A draft document's text and
@@ -76,11 +87,18 @@ export async function executeIndexContent(
   if (!res) return null
 
   if (contentType === 'manifest') {
-    return indexManifest(resourceId, packageId, contentType, interpretResult, ctx)
+    return indexManifest(resourceId, packageId, contentType, interpretResult, ctx, sections)
   }
 
   if (contentType === 'document') {
-    return indexDocument(resourceId, packageId, contentType, interpretResult?.documentText, ctx)
+    return indexDocument(
+      resourceId,
+      packageId,
+      contentType,
+      interpretResult?.documentText,
+      ctx,
+      sections
+    )
   }
 
   // A table by its profile (ADR-063 §決定 7). One the interpretation made no
@@ -89,7 +107,9 @@ export async function executeIndexContent(
   // counts, which search has no use for.
   if (contentType === 'tabular') {
     const profile = interpretResult?.profile
-    if (profile && !profile.error) return indexTableProfile(resourceId, packageId, profile, ctx)
+    if (profile && !profile.error) {
+      return indexTableProfile(resourceId, packageId, profile, ctx, sections)
+    }
     const head = await indexTextStream(
       resourceId,
       packageId,
@@ -98,6 +118,7 @@ export async function executeIndexContent(
       contentType,
       interpretResult,
       ctx,
+      sections,
       UNPROFILED_TABLE_HEAD_SIZE
     )
     return head.contentTruncated && res.size ? { ...head, contentOriginalSize: res.size } : head
@@ -110,7 +131,8 @@ export async function executeIndexContent(
     normalizedFormat!,
     contentType,
     interpretResult,
-    ctx
+    ctx,
+    sections
   )
 }
 
@@ -128,7 +150,8 @@ async function indexTableProfile(
   resourceId: string,
   packageId: string,
   profile: TableProfile,
-  ctx: PipelineContext
+  ctx: PipelineContext,
+  sections: WriteSections | null
 ): Promise<IndexContentResult> {
   await ctx.deleteContent(resourceId)
   const written = profile.key
@@ -137,7 +160,8 @@ async function indexTableProfile(
         packageId,
         'tabular',
         profileLines(zstdLines(await ctx.storage.download(profile.key))),
-        ctx
+        ctx,
+        sections && { write: sections, source: 'profile' }
       )
     : { chunks: 0, indexedBytes: 0, originalBytes: 0 }
   return {
@@ -192,14 +216,16 @@ async function indexManifest(
   packageId: string,
   contentType: ContentType,
   interpretResult: InterpretResult | null,
-  ctx: PipelineContext
+  ctx: PipelineContext,
+  sections: WriteSections | null
 ): Promise<IndexContentResult | null> {
   if (!interpretResult?.previewKey) return null
 
   const manifestStream = await ctx.storage.download(interpretResult.previewKey)
   const manifestBuf = await streamToBuffer(manifestStream)
   const manifest = JSON.parse(manifestBuf.toString('utf-8'))
-  const paths = (manifest.entries ?? []).map((e: { path: string }) => e.path).join('\n')
+  const entries: string[] = (manifest.entries ?? []).map((e: { path: string }) => e.path)
+  const paths = entries.join('\n')
 
   const originalSize = Buffer.byteLength(paths, 'utf-8')
 
@@ -214,6 +240,11 @@ async function indexManifest(
     chunkSize: originalSize,
   }
   await ctx.indexContent(doc)
+  if (sections) {
+    await withLineFile(sections, 'manifest', async (keep) => {
+      for (const entry of entries) await keep(entry)
+    })
+  }
 
   return {
     contentIndexed: true,
@@ -238,7 +269,8 @@ async function indexDocument(
   packageId: string,
   contentType: ContentType,
   text: InterpretedDocument | undefined,
-  ctx: PipelineContext
+  ctx: PipelineContext,
+  sections: WriteSections | null
 ): Promise<IndexContentResult | null> {
   if (!text) return null
   if (text.bytes === 0) {
@@ -252,13 +284,23 @@ async function indexDocument(
     }
   }
   await ctx.deleteContent(resourceId)
-  const written = await writeChunks(
-    resourceId,
-    packageId,
-    contentType,
-    documentTextLines(await ctx.storage.download(text.key)),
-    ctx
-  )
+  // The sections are read from the artifact itself, so it is fetched once for both
+  const artifact = sections && (await keptArtifact(ctx, text.key))
+  let written: WrittenChunks
+  try {
+    written = await writeChunks(
+      resourceId,
+      packageId,
+      contentType,
+      documentTextLines(
+        artifact ? createReadStream(artifact) : await ctx.storage.download(text.key)
+      ),
+      ctx
+    )
+    if (sections && artifact) await sections('document', artifact)
+  } finally {
+    if (artifact) await cleanupTempFile(artifact)
+  }
   return {
     contentIndexed: written.chunks > 0,
     contentType,
@@ -296,6 +338,7 @@ async function indexTextStream(
   contentType: ContentType,
   interpretResult: InterpretResult | null,
   ctx: PipelineContext,
+  sections: WriteSections | null,
   maxBytes?: number
 ): Promise<IndexContentResult> {
   const stream = await ctx.storage.download(storageKey)
@@ -329,7 +372,8 @@ async function indexTextStream(
     packageId,
     contentType,
     isHtml ? withoutTags(lines) : lines,
-    ctx
+    ctx,
+    sections && { write: sections, source: 'text' }
   )
   return {
     contentIndexed: written.chunks > 0,
@@ -387,14 +431,31 @@ interface WrittenChunks {
 
 /**
  * Index `lines` in chunks of up to MAX_CONTENT_CHUNK_SIZE, split at line
- * boundaries; a longer line is cut to a chunk of its own.
+ * boundaries; a longer line is cut to a chunk of its own. With `into`,
+ * the same lines are then written as sections too.
  */
 async function writeChunks(
   resourceId: string,
   packageId: string,
   contentType: ContentType,
   lines: AsyncIterable<string> | Iterable<string>,
-  ctx: PipelineContext
+  ctx: PipelineContext,
+  into?: { write: WriteSections; source: ContentUnitSource } | null
+): Promise<WrittenChunks> {
+  if (!into) return writeChunksOf(resourceId, packageId, contentType, lines, ctx)
+  return withLineFile(into.write, into.source, (keep) =>
+    writeChunksOf(resourceId, packageId, contentType, lines, ctx, keep)
+  )
+}
+
+/** @param keep - each line as a chunk holds it, for the sections */
+async function writeChunksOf(
+  resourceId: string,
+  packageId: string,
+  contentType: ContentType,
+  lines: AsyncIterable<string> | Iterable<string>,
+  ctx: PipelineContext,
+  keep?: (line: string) => Promise<void>
 ): Promise<WrittenChunks> {
   let chunkLines: string[] = []
   let chunkIndex = 0
@@ -430,6 +491,7 @@ async function writeChunks(
 
     if (breakBefore) await flushChunk()
     chunkLines.push(kept)
+    if (keep) await keep(kept)
     if (alone) await flushChunk()
   }
 

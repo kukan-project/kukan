@@ -89,6 +89,12 @@ export function heldContext(
       await assertHeld()
       return ctx.deleteContent(resourceId)
     },
+    ...(ctx.writeContentUnits && {
+      async writeContentUnits(input) {
+        await assertHeld()
+        return ctx.writeContentUnits!(input)
+      },
+    }),
     async ingestLakeVersion(row) {
       await assertHeld()
       // Carried to the commit, which is conditioned on it

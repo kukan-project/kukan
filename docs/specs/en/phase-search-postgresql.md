@@ -312,14 +312,33 @@ the following.
 
 Sections follow the rule of ADR-061 §Decision 2. A boundary is where the innermost heading, the page or
 the sheet changes; a section under 400 characters joins the next; one over 4,000 characters is cut at a
-line break (or at 4,000 characters if there is none). For a table profile, each free-text sentence is one
-section, and each value line (a column name and its values) is one section too. The upper and lower
-bounds are decided in stage 1 from the distribution (§9).
+line break. A line is cut inside only where it alone exceeds 4,000 characters (when the next line does not
+fit after a short section, the section ends rather than the line being split). A table profile, a text
+format and a ZIP listing gather the lines the content index takes by the same rule (with line breaks as
+the only boundaries). The upper and lower bounds are decided in stage 1 from the distribution (§9).
+
+- A document section's `page_from` / `page_to` is the page, slide or sheet number (whichever the block's
+  `loc` holds). `heading` is the heading path joined with `>` (a space on each side), taken from the
+  section's first block (the same form as MCP's `get_document_outline`)
+- A last section under 400 characters joins the one before it (unless together they exceed 4,000)
+- A section with no terms at all (a line of symbols, say) is not written
+- A section's lines are those the content chunks hold (a line over 64 KB keeps only its head, as in the
+  chunk). Building sections from whole lines would put words into PostgreSQL that OpenSearch never got
+  from a single-line huge JSON, skewing the comparison
+- Sections are written only when the run knows the content's version (`resource_version.version`). When
+  it does not (a run whose version creation failed, say), the previous sections stay deleted by
+  `deleteContent`
+- A document's artifact is fetched once into a temporary file, and both the OpenSearch chunks and the
+  sections are read from it
+- A write failure is logged and the Index step goes on, as in §5.1 (a run that lost its resource stops,
+  as today's writes do)
 
 Deletion happens where `deleteContent` is called today (deleting a resource, replacing or purging a
 version, discarding a retraction, deleting the content index), under the same conditions: layer-2 and
-layer-3 rows are deleted and `term_set` is gathered again. Deleting from the API process needs no
-analysis, so it happens inside that transaction.
+layer-3 rows are deleted and `term_set` is gathered again. Rather than at each call site, the search
+adapter's `deleteContent` is wrapped: right after the OpenSearch chunks are deleted, one transaction
+deletes the rows and gathers again (the same in the API and the worker). No analysis is needed. A failure
+is logged, and the chunks' deletion still succeeds.
 
 ### 5.3 Deleting a dataset
 
@@ -511,7 +530,17 @@ The pass criteria are those of ADR-061 §Stage 1. This spec adds only where they
   verdict)
 - **Rebuild**: measure the speed per task and estimate the time for 150k resources (§6.3)
 - **Section boundaries**: the distribution of section lengths on real data, to decide the upper and lower
-  bounds
+  bounds. Documents and tables (source 1) are compared separately, by characters, by term count (`dl`) and
+  by distinct terms per section. A table section's characters include the column name a value line
+  repeats every 120 characters and the separators between values. Which columns go in is decided by their
+  roles: none but names, categories and free text (no numbers, identifiers, dates and so on; ADR-063). So
+  the same 4,000 characters hold a different amount of content and a different spread of terms than in a
+  document, and depend on how well the roles were inferred. The ranks of the golden set's table-finding queries are compared with OpenSearch's too. If
+  tables alone are off, their upper bound is set again, or they are cut by term count instead of
+  characters
+- **Analysis process**: loading the dictionary adds about 200MB to the heavy process. Measure how often,
+  and how long, it reloads the dictionary after a large table's interpretation takes it past the restart
+  threshold (`HEAVY_RESTART_MB`)
 
 ## 10. Recording the verdict
 

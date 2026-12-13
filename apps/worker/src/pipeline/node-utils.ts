@@ -196,9 +196,21 @@ export function removeStaleWorkerTemp(olderThanMs: number): Promise<number> {
   return removeStaleTempDirs(tmpdir(), WORKER_TEMP_PREFIXES, olderThanMs)
 }
 
+/** The values of an NDJSON file, its blank lines skipped */
+export async function* ndjsonValues<T>(path: string): AsyncGenerator<T> {
+  for await (const line of streamLines(createReadStream(path))) {
+    if (line) yield JSON.parse(line) as T
+  }
+}
+
+/** A new temporary directory of the worker's, for its caller to remove */
+export function workerTempDir(): Promise<string> {
+  return mkdtemp(join(tmpdir(), FILE_TEMP_PREFIX))
+}
+
 /** Write a Readable stream to a temp file and return its path */
 export async function streamToTempFile(stream: Readable, ext?: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), FILE_TEMP_PREFIX))
+  const dir = await workerTempDir()
   const safeExt = ext?.replace(/[^a-zA-Z0-9]/g, '')
   const filePath = join(dir, safeExt ? `data.${safeExt}` : 'data')
   try {

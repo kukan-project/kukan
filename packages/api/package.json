@@ -33,6 +33,7 @@
     "./services/search/content-index-record": "./dist/services/search/content-index-record.js",
     "./services/search/content-reindex": "./dist/services/search/content-reindex.js",
     "./services/search/content-index-sweep": "./dist/services/search/content-index-sweep.js",
+    "./services/search/pg-content-units": "./dist/services/search/pg-content-units.js",
     "./services/suggest/materials": "./dist/services/suggest/materials.js",
     "./services/suggest/prompt": "./dist/services/suggest/prompt.js",
     "./services/suggest/summary-prompt": "./dist/services/suggest/summary-prompt.js",

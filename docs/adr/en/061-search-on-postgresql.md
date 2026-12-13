@@ -21,6 +21,9 @@ for them (Decision §5). A stage 0, measured on Aurora, precedes stage 1 (Stages
 how a section's address is held, where and when stage 1 writes (Stage 1), and how document length is
 counted (Open issues).
 
+2026-12-14: tabular sections changed from one per profile line to lines gathered into sections at line
+breaks (Decision §2).
+
 Keyword search moves from OpenSearch to PostgreSQL. Japanese morphological analysis is done in the
 application. Words are replaced by IDs from a dictionary table and held as arrays of term IDs and term
 frequencies, with a built-in GIN index. Ranking is BM25 written in SQL. Nothing depends on an extension
@@ -305,8 +308,13 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
 
 - The unit of the text index is a section cut at heading boundaries, at most 4,000 characters and at
   least 400 (small sections are merged with their neighbours). Documents without headings are cut by page;
-  text formats at line breaks. Tabular files are not cut into sections (ADR-063; each free-text sentence
-  becomes one unit row)
+  text formats at line breaks. Tabular files are sectioned by their profile (ADR-063), not their contents:
+  its lines (value lines and free-text sentences) are gathered into sections at line breaks, as text
+  formats are. One section per line would give a table with tens of thousands of name values tens of
+  thousands of sections (a document has 20–40), and sections of ten or so words would tend to rank above
+  document sections under BM25's length normalisation
+- In every format a section ends at a line break. A line is cut inside only where it alone exceeds the
+  upper limit
 - Three reasons for sections. BM25's length normalisation over a whole document sinks a word that occurs
   once in a long annual report (today's 64KB chunks catch it). Rows are small (about 2KB on synthetic data),
   so reading candidate rows is cheap even on Aurora. A row is the size of a citation, so **the row is
@@ -1117,7 +1125,7 @@ p50 / p95 follow.
 - Prefix search. What `tsquery`'s `:*` does becomes two steps: look up `lexeme LIKE '…%'` in the
   dictionary to collect term IDs, then match them. Autocomplete needs its own design
 - Handing over the table profile (ADR-063 Decision §8). Column names go into a metadata field, categorical
-  values into layer 1's word set, and each free-text sentence into a layer 2 row
+  values into layer 1's word set, and the value lines and free-text sentences into layer 2's sections
 - The CKAN-compatible API's `q` (still treated as keywords; unchanged)
 - Cost estimates per scale
 - Whether large sites get their own database (ADR-041)

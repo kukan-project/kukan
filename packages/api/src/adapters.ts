@@ -18,6 +18,7 @@ import {
   meterAI,
 } from '@kukan/ai-adapter'
 import { createAiUsageRecorder, type AiUsageRecorder } from './services/ai/ai-usage-recorder'
+import { withContentUnitDeletes } from './services/search/pg-content-units'
 
 const globalForSearch = globalThis as unknown as {
   __kukanOpenSearchAdapter?: OpenSearchAdapter
@@ -129,5 +130,6 @@ export async function createAdapters(env: Env, db: Database, logger: Logger) {
     throw new Error(`Unknown search type: ${env.SEARCH_TYPE}`)
   }
 
-  return { storage, search, dbSearch, ai }
+  // Removing a resource's content chunks removes its sections too (ADR-061 stage 1)
+  return { storage, search: withContentUnitDeletes(search, db), dbSearch, ai }
 }

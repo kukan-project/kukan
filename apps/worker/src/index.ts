@@ -56,6 +56,7 @@ import {
 } from '@kukan/api/services/search/resource-embedding'
 import { markContentUnindexed } from '@kukan/api/services/search/content-index-record'
 import { requestContentReindex } from '@kukan/api/services/search/content-reindex'
+import { withContentUnitDeletes } from '@kukan/api/services/search/pg-content-units'
 import { PipelineService } from '@kukan/api/services/pipeline/pipeline-service'
 import { pruneExpiredAuthRows } from '@kukan/api/services/auth-cleanup'
 import { recordMissingRowGroups } from '@kukan/api/services/odata/row-group-backfill'
@@ -346,15 +347,19 @@ const resourceDocSweepLog = log.child({ component: 'resource-doc-sweep' })
 
 // --- Search adapter (optional, for content indexing) ---
 const osLogger = log.child({ component: 'opensearch' })
+// Removing a resource's content chunks removes its sections too (ADR-061 stage 1)
 const search =
   env.SEARCH_TYPE === 'opensearch'
-    ? new OpenSearchAdapter({
-        endpoint: env.OPENSEARCH_URL,
-        indexPrefix: env.OPENSEARCH_INDEX_PREFIX,
-        replicas: env.OPENSEARCH_REPLICAS,
-        awsRegion: env.OPENSEARCH_AWS_REGION,
-        logger: osLogger,
-      })
+    ? withContentUnitDeletes(
+        new OpenSearchAdapter({
+          endpoint: env.OPENSEARCH_URL,
+          indexPrefix: env.OPENSEARCH_INDEX_PREFIX,
+          replicas: env.OPENSEARCH_REPLICAS,
+          awsRegion: env.OPENSEARCH_AWS_REGION,
+          logger: osLogger,
+        }),
+        db
+      )
     : undefined
 // What the document sync writes to. Without an index the marks are cleared all
 // the same, through an adapter that writes nothing: a mark nobody clears is

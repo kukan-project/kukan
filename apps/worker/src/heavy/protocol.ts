@@ -10,6 +10,7 @@ import type { CsvOptions } from '../pipeline/interpret/table/csv'
 import type { InterpretedWorkbook } from '../pipeline/interpret/table/workbook'
 import type { ExtractedText } from '../pipeline/interpret/document/document-text'
 import type { ReadPdf } from '../summary/material-files'
+import type { ContentUnitSource } from '@kukan/shared'
 
 /** Files in, files and JSON out: the process holds no connection of any kind. */
 export type HeavyRequest =
@@ -38,6 +39,8 @@ export type HeavyRequest =
   | { kind: 'extract-text'; documentPath: string; format: string; artifactPath: string }
   | { kind: 'read-pdf'; pdfPath: string; cutTo: number; cutPast: number; outPath: string }
   | { kind: 'downscale-image'; imagePath: string; outPath: string }
+  /** A resource's sections and their terms, for keyword search on PostgreSQL (ADR-061) */
+  | { kind: 'analyse-units'; source: ContentUnitSource; inputPath: string; outPath: string }
 
 interface HeavyResults {
   'interpret-csv': InterpretedTableFile
@@ -47,6 +50,7 @@ interface HeavyResults {
   'read-pdf': ReadPdf
   /** False for an image whose header claims more pixels than the limit */
   'downscale-image': { written: boolean }
+  'analyse-units': { units: number }
 }
 
 export type HeavyResult<R extends HeavyRequest> = HeavyResults[R['kind']]

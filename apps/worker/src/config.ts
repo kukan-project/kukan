@@ -205,6 +205,11 @@ export const HEAVY_INTERPRET_TIMEOUT_MS = 15 * 60_000
  * queue behind it.
  */
 export const HEAVY_SUMMARY_TIMEOUT_MS = 2 * 60_000
+/**
+ * The analysis of a resource's sections (ADR-061): the text the content index
+ * takes, which a document's extraction has already bounded by its own limit.
+ */
+export const HEAVY_ANALYSE_TIMEOUT_MS = 10 * 60_000
 
 /**
  * How many columns one per-column statistics query covers (ADR-046).
