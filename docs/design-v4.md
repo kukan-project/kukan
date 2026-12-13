@@ -922,6 +922,7 @@ bucket/
 |                     | `fetch_rate_limit`                                              | `fetch-rate-limit.ts`  | 外部 URL 取得のホストごとの間隔                                                       |
 | 検索（段階 1）      | `search_term`、`search_term_df`、`search_field_stats`           | `search.ts`            | 語の辞書と項目ごとの統計（ADR-061。`docs/specs/jp/phase-search-postgresql.md` §4）    |
 |                     | `package_search`、`content_unit`、`unit_term_top`               | `search.ts`            | 語 ID の配列による検索の 3 層。メタデータと解釈の成果物から作り直せる派生のテーブル   |
+|                     | `search_rebuild`、`search_rebuild_failure`                      | `search.ts`            | 管理者が積んだ検索のテーブルの作り直し（最後の 1 回）と、書けなかったリソース         |
 | 記録                | `audit_log`                                                     | `audit.ts`             | 監査ログ（`*_revision` の代替）                                                       |
 |                     | `activity`                                                      | `activity.ts`          | アクティビティストリーム                                                              |
 |                     | `ai_usage`                                                      | `ai-usage.ts`          | AI の呼び出しと利用量                                                                 |
@@ -953,6 +954,7 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ                                               | 更新しない                          |
 | `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                                                  | 更新しない                          |
 | 検索のテーブル（`search_term` ほか）                | UUID の id を持たない。`package_search` 以外は `created` / `updated` もない | 作り直せる派生のテーブル（ADR-061） |
+| `search_rebuild`                                    | `created` と `finished` のみ                                                | 最後の 1 回だけを持つ実行の記録     |
 
 **`state` の値**（`varchar`。enum や CHECK 制約は使わない。値の型は `package` が `packages/shared/src/types.ts`、`resource_version` が `packages/shared/src/version-views.ts`、`job` が `packages/db/src/schema/job.ts` にあり、ほかは書き込むサービスのリテラル）:
 

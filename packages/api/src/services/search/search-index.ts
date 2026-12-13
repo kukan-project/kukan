@@ -702,51 +702,7 @@ export async function rebuildMetadataIndex(
 ): Promise<RebuildMetadataResult> {
   log.info('Starting metadata index rebuild')
   const pg = await pgSearchWrites(db, log)
-
-  const packages = await db
-    .select({ id: packageTable.id })
-    .from(packageTable)
-    .where(eq(packageTable.state, 'active'))
-
-  let packagesIndexed = 0
-  let resourcesIndexed = 0
-
-  for (let i = 0; i < packages.length; i += BATCH_SIZE) {
-    const batch = packages.slice(i, i + BATCH_SIZE)
-    const batchIds = batch.map((p) => p.id)
-
-    // The resources' documents a batch at a time, each read and written under
-    // the sync's lock: a resource edited between the read and the write would
-    // otherwise get the older document back after its own write had cleared
-    // its mark. Held per batch — holding it longer would only keep the others
-    // waiting. The datasets' go the same way, below.
-    let after: string | undefined
-    for (;;) {
-      const written = await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
-        const rows = await activeResourceDocRows(
-          tx,
-          and(inArray(resource.packageId, batchIds), after ? gt(resource.id, after) : undefined)
-        )
-          .orderBy(asc(resource.id))
-          .limit(DOC_SYNC_BATCH)
-        const docs = rows.map(buildResourceDoc)
-        if (docs.length > 0) await search.bulkIndexResources(docs)
-        // Gathered once per dataset, by the dataset pass below
-        if (pg) await writeResourceTerms(tx, pg, docs, [], { regather: false })
-        return rows
-      })
-      resourcesIndexed += written.length
-      if (written.length < DOC_SYNC_BATCH) break
-      after = written[written.length - 1].id
-    }
-
-    packagesIndexed += await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
-      const docs = await buildDatasetDocs(tx, batchIds)
-      await search.bulkIndexPackages(docs)
-      if (pg) await writePackageSearch(tx, pg, docs)
-      return docs.length
-    })
-  }
+  const { packagesIndexed, resourcesIndexed } = await writeMetadataDocs(db, search, pg)
 
   // Packages first: deleting one takes its children with it, so the resource
   // pass does not find them again.
@@ -778,6 +734,79 @@ export async function rebuildMetadataIndex(
 
   const result = { packagesIndexed, resourcesIndexed, packagesRemoved, resourcesRemoved }
   log.info(result, 'Metadata index rebuild complete')
+  return result
+}
+
+/**
+ * Every live dataset's and resource's document, a batch at a time: to
+ * OpenSearch where `search` is given, and to PostgreSQL's search tables where
+ * `pg` is — the rebuild of those tables alone passes no `search` (spec §6.3).
+ */
+async function writeMetadataDocs(
+  db: Database,
+  search: SearchAdapter | null,
+  pg: PgSearchWrites | null
+): Promise<{ packagesIndexed: number; resourcesIndexed: number }> {
+  const packages = await db
+    .select({ id: packageTable.id })
+    .from(packageTable)
+    .where(eq(packageTable.state, 'active'))
+
+  let packagesIndexed = 0
+  let resourcesIndexed = 0
+
+  for (let i = 0; i < packages.length; i += BATCH_SIZE) {
+    const batch = packages.slice(i, i + BATCH_SIZE)
+    const batchIds = batch.map((p) => p.id)
+
+    // The resources' documents a batch at a time, each read and written under
+    // the sync's lock: a resource edited between the read and the write would
+    // otherwise get the older document back after its own write had cleared
+    // its mark. Held per batch — holding it longer would only keep the others
+    // waiting. The datasets' go the same way, below.
+    let after: string | undefined
+    for (;;) {
+      const written = await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
+        const rows = await activeResourceDocRows(
+          tx,
+          and(inArray(resource.packageId, batchIds), after ? gt(resource.id, after) : undefined)
+        )
+          .orderBy(asc(resource.id))
+          .limit(DOC_SYNC_BATCH)
+        const docs = rows.map(buildResourceDoc)
+        if (search && docs.length > 0) await search.bulkIndexResources(docs)
+        // Gathered once per dataset, by the dataset pass below
+        if (pg) await writeResourceTerms(tx, pg, docs, [], { regather: false })
+        return rows
+      })
+      resourcesIndexed += written.length
+      if (written.length < DOC_SYNC_BATCH) break
+      after = written[written.length - 1].id
+    }
+
+    packagesIndexed += await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
+      const docs = await buildDatasetDocs(tx, batchIds)
+      if (search) await search.bulkIndexPackages(docs)
+      if (pg) await writePackageSearch(tx, pg, docs)
+      return docs.length
+    })
+  }
+  return { packagesIndexed, resourcesIndexed }
+}
+
+/**
+ * Write every live dataset's and resource's terms to PostgreSQL's search
+ * tables, OpenSearch untouched: the first half of their rebuild (spec §6.3).
+ * The datasets no longer live are swept as the metadata rebuild sweeps them.
+ */
+export async function rebuildMetadataTerms(
+  db: Database,
+  log: Logger
+): Promise<{ packagesIndexed: number; resourcesIndexed: number } | null> {
+  const pg = await pgSearchWrites(db, log)
+  if (!pg) return null
+  const result = await writeMetadataDocs(db, null, pg)
+  await pruneInactivePackageSearch(pg)
   return result
 }
 

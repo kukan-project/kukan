@@ -12,8 +12,6 @@ import { sql } from 'drizzle-orm'
 import { contentUnit, termIds, type Database, type Transaction } from '@kukan/db'
 import type { SearchAdapter } from '@kukan/search-adapter'
 import {
-  BM25_B,
-  BM25_K1,
   CONTENT_UNIT_SOURCES,
   CONTENT_UNIT_STATS_FIELD,
   UNIT_TOP_PER_RESOURCE,
@@ -22,6 +20,7 @@ import {
 } from '@kukan/shared'
 import { ANALYZER_VERSION } from '@kukan/text-analysis'
 import { INT2_MAX, pgSearchEnabled, regather } from './pg-search-write'
+import { unitImpact } from './pg-search-stats'
 
 export { pgSearchEnabled }
 
@@ -49,6 +48,14 @@ export interface ContentUnitsTarget {
   source: ContentUnitSource
 }
 
+/**
+ * `regather: false` is for the rebuild, whose resources' jobs would each
+ * gather their whole dataset again: it gathers every dataset once at its end.
+ */
+export interface GatherOption {
+  regather?: boolean
+}
+
 /** Rows a statement inserts at most */
 const INSERT_BATCH = 500
 
@@ -65,7 +72,8 @@ const log = createLogger({ name: 'pg-search' })
 export async function replaceContentUnits(
   db: Database,
   target: ContentUnitsTarget,
-  units: () => AsyncIterable<AnalysedUnit>
+  units: () => AsyncIterable<AnalysedUnit>,
+  { regather: gather = true }: GatherOption = {}
 ): Promise<number> {
   const lexemes = new Set<string>()
   for await (const unit of units()) for (const t of unit.terms) lexemes.add(t)
@@ -103,7 +111,7 @@ export async function replaceContentUnits(
     }
     await flush()
     await insertTopRows(tx, target.resourceId, [...ids.values()])
-    await regather(tx, [target.packageId])
+    if (gather) await regather(tx, [target.packageId])
     return seq
   })
 }
@@ -138,8 +146,7 @@ async function insertTopRows(tx: Transaction, resourceId: string, terms: number[
         row_number() OVER (PARTITION BY term_id ORDER BY impact DESC) AS rank
       FROM (
         SELECT u.term_id, cu.id AS unit_id,
-          u.tf / (u.tf + ${BM25_K1}::real * (1 - ${BM25_B}::real + ${BM25_B}::real * cu.dl / s.avgdl))
-            AS impact
+          ${unitImpact(sql`u.tf`, sql`cu.dl`, sql`s.avgdl`)} AS impact
         FROM content_unit cu
         CROSS JOIN LATERAL unnest(cu.terms, cu.tfs::real[]) AS u(term_id, tf)
         JOIN search_field_stats s ON s.field = ${CONTENT_UNIT_STATS_FIELD}
@@ -150,6 +157,18 @@ async function insertTopRows(tx: Transaction, resourceId: string, terms: number[
       ) scored
     ) ranked
     WHERE rank <= ${UNIT_TOP_PER_RESOURCE}`)
+}
+
+/** Remove the resource's sections, for a rebuild that found it has none to write */
+export async function removeContentUnits(
+  db: Database,
+  resourceId: string,
+  { regather: gather = true }: GatherOption = {}
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const packageIds = await dropUnits(tx, [resourceId])
+    if (gather) await regather(tx, packageIds)
+  })
 }
 
 /** Delete the resources' sections and layer-3 rows; returns the datasets they were in */
@@ -174,9 +193,7 @@ export function withContentUnitDeletes<T extends SearchAdapter>(search: T, db: D
   const deleteContent = async (resourceId: string) => {
     await search.deleteContent(resourceId)
     try {
-      await db.transaction(async (tx) => {
-        await regather(tx, await dropUnits(tx, [resourceId]))
-      })
+      await removeContentUnits(db, resourceId)
     } catch (err) {
       log.error(
         { err, resourceId },

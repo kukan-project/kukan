@@ -38,6 +38,13 @@ export interface ResourceForPipeline {
   storageKey: string | null
 }
 
+/** What a resource's sections are written from (ADR-061 stage 1) */
+export interface ContentUnitsInput extends ContentUnitsTarget {
+  /** A document's text artifact, or the lines the content index took, one JSON string each */
+  inputPath: string
+  keepHeld?: () => Promise<void>
+}
+
 export interface PipelineContext {
   /**
    * What the Summarize step needs, or null where this deployment writes no
@@ -117,9 +124,7 @@ export interface PipelineContext {
    * none. A failure is logged rather than thrown, short of the run losing its
    * claim: stage 1 compares the two indexes, and the rebuild puts it right.
    */
-  writeContentUnits?(
-    input: ContentUnitsTarget & { inputPath: string; keepHeld?: () => Promise<void> }
-  ): Promise<void>
+  writeContentUnits?(input: ContentUnitsInput): Promise<void>
   /**
    * Create the resource's current file as its next version (ADR-043 layer 1).
    *
@@ -204,7 +209,7 @@ export interface PipelineContext {
   derivativesDescribe(resourceId: string, contentHash: string, version: number): Promise<boolean>
   /**
    * What the last interpretation of `version` left, as Index reads it: the
-   * preview key, a document's text, a table's profile and the text encoding —
+   * preview key, a document's text, a table's schema and profile and the text encoding —
    * or null where the row does not describe it, and only interpreting the
    * bytes again can say. For a run that indexes the content again without
    * interpreting it (`indexOnly`).
@@ -217,7 +222,10 @@ export interface PipelineContext {
     resourceId: string,
     contentHash: string,
     version: number
-  ): Promise<Pick<InterpretResult, 'previewKey' | 'encoding' | 'profile' | 'documentText'> | null>
+  ): Promise<Pick<
+    InterpretResult,
+    'previewKey' | 'encoding' | 'schema' | 'profile' | 'documentText'
+  > | null>
   /**
    * Record what Interpret made of a version (ADR-046).
    *

@@ -32,3 +32,9 @@ export const UNIT_TOP_MIN_PER_TERM = 1_000
 export const UNIT_TOP_DF_SHARE = 0.01
 /** Layer 3: only a term in more sections than this has rows */
 export const UNIT_TOP_DF_THRESHOLD = 5_000
+/**
+ * Layer 3's scores are worked out again when the sections' mean length has
+ * moved by this share since they were: every row is rewritten, so not for
+ * the drift a day's writes make (ADR-061 §決定 4)
+ */
+export const UNIT_TOP_AVGDL_DRIFT = 0.05

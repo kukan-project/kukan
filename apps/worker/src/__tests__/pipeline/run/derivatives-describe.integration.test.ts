@@ -219,6 +219,21 @@ describe('storedInterpretation', () => {
     expect(await stored()).toBeNull()
   })
 
+  it('gives back the schema of a table, which says a JSON is indexed as one', async () => {
+    const schema = {
+      columns: [{ name: 'a', type: 'string', nullable: false, nullCount: 0 }],
+      rowCount: 1,
+    }
+    const profile = { columns: [], key: 'previews/pkg/res.tok.profile.ndjson.zst' }
+    await rowSays({ sourceHash: HASH, encoding: 'UTF8', schema })
+    await db
+      .update(resourcePipeline)
+      .set({ profile: profile as never })
+      .where(sql`${resourcePipeline.resourceId} = ${resourceId}`)
+
+    expect(await stored()).toEqual({ previewKey: PREVIEW_KEY, encoding: 'UTF8', schema, profile })
+  })
+
   it('gives back how a CSV that made no table was read', async () => {
     // Too wide, or short of memory: interpreted, with nothing to profile
     await rowSays(

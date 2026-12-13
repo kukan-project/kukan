@@ -31,11 +31,7 @@ import {
   publishLiveContent,
   reserveObject,
 } from '@kukan/api/services/pipeline/storage-pointer'
-import {
-  pgSearchEnabled,
-  replaceContentUnits,
-  type AnalysedUnit,
-} from '@kukan/api/services/search/pg-content-units'
+import { pgSearchEnabled } from '@kukan/api/services/search/pg-content-units'
 import type { PackageDbState, ResourceSchema } from '@kukan/shared'
 import {
   getStorageKey,
@@ -49,8 +45,7 @@ import {
 import { decideVersionCreate } from './version-gate'
 import { versionReading } from '../interpret/table/settled-types'
 import { heavySection } from '@/heavy-section'
-import { runHeavy } from '@/heavy'
-import { ndjsonValues, siblingTempPath } from '../node-utils'
+import { analyseAndWriteUnits } from '../../search/write-units'
 import { RunCancelledError } from './step-tracker'
 import type { PipelineContext, ResourceForPipeline } from './types'
 import type { SummaryDeps } from '../steps/summarize'
@@ -202,19 +197,13 @@ export function buildPipelineContext(
     },
 
     ...(pgSearchEnabled() && {
-      async writeContentUnits({ inputPath, keepHeld, ...target }) {
-        // Beside its input, in the directory the caller removes
-        const outPath = siblingTempPath(inputPath, 'units.ndjson')
+      async writeContentUnits(input) {
         try {
-          await runHeavy(
-            { kind: 'analyse-units', source: target.source, inputPath, outPath },
-            keepHeld
-          )
-          await replaceContentUnits(db, target, () => ndjsonValues<AnalysedUnit>(outPath))
+          await analyseAndWriteUnits(db, input)
         } catch (err) {
           if (err instanceof RunCancelledError) throw err
           pgSearchLog.error(
-            { err, resourceId: target.resourceId },
+            { err, resourceId: input.resourceId },
             'PostgreSQL search tables: writing sections failed; a rebuild puts it right'
           )
         }
@@ -482,10 +471,14 @@ export function buildPipelineContext(
       // only once it is interpreted again. A CSV that made no table keeps an
       // empty schema, which says it was read, and has no profile to wait for
       const profile = parseTableProfile(row.profile)
-      if (parseResourceSchema(metadata)?.columns.length && !profile) return null
+      const schema = parseResourceSchema(metadata)
+      const table = !!schema?.columns.length
+      if (table && !profile) return null
       return {
         previewKey: row.previewKey,
         ...(encoding && { encoding }),
+        // What says a JSON is indexed as a table, its format saying text (ADR-063 §決定 10)
+        ...(table && { schema }),
         ...(profile && { profile }),
         ...(documentText && { documentText }),
       }

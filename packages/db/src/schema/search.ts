@@ -56,6 +56,8 @@ export const searchFieldStats = pgTable('search_field_stats', {
   n: integer('n').notNull(),
   avgdl: real('avgdl').notNull(),
   updated: timestamp('updated', { withTimezone: true }).notNull(),
+  /** The sections' mean length layer 3's scores were last worked out with (spec §6.1) */
+  scoredAvgdl: real('scored_avgdl'),
 })
 
 /**
@@ -168,4 +170,35 @@ export const unitTermTop = pgTable(
     // A resource's rows are replaced with its sections, and the foreign key cascades through it
     index('idx_unit_term_top_resource').on(table.resourceId),
   ]
+)
+
+/**
+ * The rebuild of the search tables an administrator asked for (spec §6.3):
+ * the last one only, each replacing the one before. Its per-resource jobs
+ * count themselves off here, and the one that brings the count to the total
+ * queues the statistics, which write `finished`. A rebuild then says it ended,
+ * and which resources it could not write, rather than leaving the counts to
+ * be compared.
+ */
+export const searchRebuild = pgTable('search_rebuild', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  created: timestamp('created', { withTimezone: true }).defaultNow().notNull(),
+  /** Set when the per-resource jobs are queued; null until then */
+  total: integer('total'),
+  done: integer('done').notNull().default(0),
+  failed: integer('failed').notNull().default(0),
+  finished: timestamp('finished', { withTimezone: true }),
+})
+
+/** A resource the rebuild could not write, and why; named through the resource while it lasts */
+export const searchRebuildFailure = pgTable(
+  'search_rebuild_failure',
+  {
+    rebuildId: uuid('rebuild_id')
+      .notNull()
+      .references(() => searchRebuild.id, { onDelete: 'cascade' }),
+    resourceId: uuid('resource_id').notNull(),
+    reason: text('reason').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.rebuildId, table.resourceId] })]
 )

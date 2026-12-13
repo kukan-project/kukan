@@ -64,6 +64,11 @@ export async function pgSearchWrites(db: Database, given?: Logger): Promise<PgSe
 // Field numbers within each array (spec §4.2). Weights live with the query.
 const DATASET_FIELDS = { title: 0, name: 1, notes: 2, tags: 3 } as const
 const RESOURCE_FIELDS = { name: 0, description: 1, section: 2, summary: 3, columns: 4 } as const
+/** The fields each array holds, for the statistics counted per field */
+export const DATASET_FIELD_COUNT = Object.keys(DATASET_FIELDS).length
+export const RESOURCE_FIELD_COUNT = Object.keys(RESOURCE_FIELDS).length
+/** The statistics number of a resource's field 0; datasets' fields keep their own (spec §4.2) */
+export const RESOURCE_STATS_FIELD_BASE = 8
 
 /** The ceiling of the int2 columns (tf, per-field length) */
 export const INT2_MAX = 32_767

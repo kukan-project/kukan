@@ -568,6 +568,13 @@ export const RESOURCE_EMBED_SWEEP_CRON = '52 * * * *'
 export const CONTENT_INDEX_SWEEP_CRON = '57 * * * *'
 
 /**
+ * Count keyword search's statistics on PostgreSQL again (ADR-061 stage 1,
+ * spec §6.1): once a day, off the hourly sweeps' minutes. In UTC, as the
+ * containers keep time — the small hours in East Asia.
+ */
+export const SEARCH_STATS_CRON = '23 18 * * *'
+
+/**
  * When the mark sweeps run once after the worker starts. Long enough for a
  * rolling deploy to have stopped the previous version's tasks, which would
  * take a job of a type they do not know and delete it.

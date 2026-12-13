@@ -445,6 +445,7 @@ describe('buildPipelineContext — storedInterpretation', () => {
     expect(await stored({ ...row, profile })).toEqual({
       previewKey: 'p',
       encoding: 'UTF8',
+      schema: tableMeta.schema,
       profile,
     })
   })

@@ -41,6 +41,12 @@ import {
   syncSearchDocsJobSchema,
   REANALYSE_INDEX_JOB_TYPE,
   reanalyseIndexJobSchema,
+  REFRESH_SEARCH_STATS_JOB_TYPE,
+  REBUILD_SEARCH_TERMS_JOB_TYPE,
+  REBUILD_SEARCH_UNITS_JOB_TYPE,
+  refreshSearchStatsJobSchema,
+  rebuildSearchTermsJobSchema,
+  rebuildSearchUnitsJobSchema,
 } from '@kukan/shared'
 import { eq } from 'drizzle-orm'
 import { packageTable } from '@kukan/db'
@@ -56,7 +62,14 @@ import {
 } from '@kukan/api/services/search/resource-embedding'
 import { markContentUnindexed } from '@kukan/api/services/search/content-index-record'
 import { requestContentReindex } from '@kukan/api/services/search/content-reindex'
-import { withContentUnitDeletes } from '@kukan/api/services/search/pg-content-units'
+import {
+  pgSearchEnabled,
+  withContentUnitDeletes,
+} from '@kukan/api/services/search/pg-content-units'
+import {
+  fanOutSearchRebuild,
+  refreshSearchStatsAfter,
+} from '@kukan/api/services/search/pg-search-rebuild'
 import { PipelineService } from '@kukan/api/services/pipeline/pipeline-service'
 import { pruneExpiredAuthRows } from '@kukan/api/services/auth-cleanup'
 import { recordMissingRowGroups } from '@kukan/api/services/odata/row-group-backfill'
@@ -75,6 +88,7 @@ import {
 import { requestVocabularyRefresh } from '@kukan/api/services/pipeline/vocabulary-refresh'
 import { registryFor } from '@kukan/vocabulary'
 import { reanalyseSearchIndex } from './search/reanalyse-index'
+import { rebuildSearchUnits } from './search/rebuild-units'
 import type { SummaryDeps } from './pipeline/steps/summarize'
 import { enqueueSummarizePackages, summarizeNextInPackage } from './summary/backfill'
 import { createDb, runMigrations } from '@kukan/db'
@@ -113,6 +127,7 @@ import {
   RESOURCE_DOC_SWEEP_CRON,
   RESOURCE_EMBED_SWEEP_CRON,
   CONTENT_INDEX_SWEEP_CRON,
+  SEARCH_STATS_CRON,
   START_SWEEP_DELAY_MS,
 } from '@/config'
 import { checkBatch } from './cron/health-check/check-batch'
@@ -181,6 +196,8 @@ const queue = new PostgresJobQueue({
     [REINDEX_JOB_TYPE]: LONG_JOB_MAX_HOLD_MS,
     [SUMMARIZE_ALL_JOB_TYPE]: LONG_JOB_MAX_HOLD_MS,
     [RECORD_ROW_GROUPS_JOB_TYPE]: LONG_JOB_MAX_HOLD_MS,
+    [REBUILD_SEARCH_TERMS_JOB_TYPE]: LONG_JOB_MAX_HOLD_MS,
+    [REFRESH_SEARCH_STATS_JOB_TYPE]: LONG_JOB_MAX_HOLD_MS,
   },
   logger: log.child({ component: 'job-queue' }),
   // The other tasks, told when a job this one runs writes another
@@ -406,6 +423,20 @@ const contentIndexSweepJob = startCronJob({
   },
 })
 
+// --- Keyword search on PostgreSQL (ADR-061 stage 1): the statistics, daily ---
+// Queued rather than run here: every task has this cron, and one job does it
+const searchStatsLog = log.child({ component: 'search-stats' })
+const searchStatsJob = pgSearchEnabled()
+  ? startCronJob({
+      name: 'Search statistics',
+      cronExpression: SEARCH_STATS_CRON,
+      log: searchStatsLog,
+      run: async () => {
+        await queue.enqueue(REFRESH_SEARCH_STATS_JOB_TYPE, {}, { unlessWaiting: true })
+      },
+    })
+  : null
+
 // The sweeps once after start, without the grace period: a job queued for
 // marks can be lost across a deploy — taken by a worker of the previous
 // version, which has no handler for it and deletes it — and a migration that
@@ -517,6 +548,42 @@ await queue.process({
   [REANALYSE_INDEX_JOB_TYPE]: async (job: Job) => {
     if (!parseJobPayload(job, reanalyseIndexJobSchema)) return
     await reanalyseSearchIndex(db, search, queue, log.child({ jobId: job.id, type: job.type }))
+  },
+
+  // Keyword search on PostgreSQL (ADR-061 stage 1; spec §6): the statistics
+  // and layer 3, daily and at a rebuild's end, which this then records
+  [REFRESH_SEARCH_STATS_JOB_TYPE]: async (job: Job) => {
+    const data = parseJobPayload(job, refreshSearchStatsJobSchema)
+    if (!data) return
+    const start = performance.now()
+    const result = await refreshSearchStatsAfter(db, data.rebuildId)
+    const elapsed = Math.round(performance.now() - start)
+    log.info(
+      { jobId: job.id, type: job.type, ...data, ...result, elapsed },
+      'Search statistics counted'
+    )
+  },
+  // The rebuild of those tables: the metadata's terms, then a job per resource
+  [REBUILD_SEARCH_TERMS_JOB_TYPE]: async (job: Job) => {
+    const data = parseJobPayload(job, rebuildSearchTermsJobSchema)
+    if (!data) return
+    const jobLog = log.child({ jobId: job.id, type: job.type })
+    const result = await fanOutSearchRebuild(db, queue, data.rebuildId, jobLog)
+    jobLog.info(
+      { ...data, ...result },
+      result ? 'Search tables rebuild fanned out' : 'Search tables rebuild skipped'
+    )
+  },
+  [REBUILD_SEARCH_UNITS_JOB_TYPE]: async (job: Job) => {
+    const data = parseJobPayload(job, rebuildSearchUnitsJobSchema)
+    if (!data) return
+    await rebuildSearchUnits(data, {
+      ctx,
+      db,
+      queue,
+      log: log.child({ jobId: job.id, type: job.type }),
+      attempts: job.attempts,
+    })
   },
 
   // One-time migration: give previews written before it the figure a feed pages
@@ -824,6 +891,7 @@ const shutdown = async () => {
   resourceDocSweepJob.stop()
   resourceEmbedSweepJob.stop()
   contentIndexSweepJob.stop()
+  searchStatsJob?.stop()
   clearTimeout(startSweep)
   if (indexCheckTimer) clearInterval(indexCheckTimer)
   if (waitingMetricTimer) clearInterval(waitingMetricTimer)

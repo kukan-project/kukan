@@ -151,7 +151,7 @@ CREATE TABLE search_term_df (term_id int NOT NULL, field int2 NOT NULL, df int N
                              PRIMARY KEY (field, term_id));
 -- Row count and mean length per field
 CREATE TABLE search_field_stats (field int2 PRIMARY KEY, n int NOT NULL, avgdl float4 NOT NULL,
-                                 updated timestamptz NOT NULL);
+                                 scored_avgdl float4, updated timestamptz NOT NULL);
 ```
 
 - Terms are added by looking them up first, then sorting the missing ones into
@@ -353,11 +353,19 @@ the foreign keys of §4.4.
 
 ### 6.1 Statistics
 
-A periodic job `refresh-search-stats` (worker cron, once a day at night) does the following.
+A periodic job `refresh-search-stats` (worker cron, daily at 18:23 UTC, the small hours in East Asia)
+does the following.
 
-- Rebuild `search_term_df` and `search_field_stats` (`unnest` and `GROUP BY`; ADR-061 §Decision 3)
-- Recompute layer-3 scores only for fields whose avgdl moved several percent or more since last time
-  (ADR-061 §Decision 4)
+- Rebuild `search_term_df` and `search_field_stats` (`unnest` and `GROUP BY`; ADR-061 §Decision 3). Only
+  what a search reads is counted: the datasets in layer 1, their live resources, and those resources'
+  sections (as `term_set` is gathered). The rows are replaced by delete and insert rather than TRUNCATE,
+  so searches' reads are not held, under an advisory lock so that two runs do not overlap. A field's row
+  count and mean length count only the rows that have it (a dataset with empty `notes` is not in `notes`'
+  n, as with Lucene's docCount). A field with no length (no dataset has `notes`, say) gets no row, since a
+  score divides by the mean length
+- Recompute layer-3 scores only when the sections' avgdl moved 5% or more from its value when layer 3 was
+  last scored (`scored_avgdl`; ADR-061 §Decision 4). Compared with the day before, a slow daily drift would
+  never trigger it. Layer 3 holds sections only, so only their avgdl matters
 
 The cron is not registered on sites without `PG_SEARCH_PARALLEL`.
 
@@ -367,23 +375,47 @@ Continuing in the same job, only the two kinds of term in ADR-061 §Decision 4 a
 terms below target, and terms whose df crossed the threshold but have no rows. Other terms are only
 trimmed to the target count.
 
+- Terms are rebuilt 1,000 at a time, deleting and inserting their rows in one statement. One term at a time
+  would read layer 2 once per term over the threshold on the first run (when layer 3 is empty). One
+  statement uses one snapshot, so its rows do not overlap those of a run writing sections at the same time
+- Refilling and trimming take the same advisory lock as the recount: two jobs refilling one term would
+  duplicate its rows
+- With the cap of 3 per resource, a term concentrated in few resources never reaches its target and is
+  rebuilt every time. The cost is fetching its sections through GIN and ordering them, which fits a
+  nightly job. Nothing remembers such terms
+
 ### 6.3 Rebuilding everything
 
 A job `rebuild-search-terms` (queued by an administrator) does §5.2 for every resource and §5.1 for
 every dataset. It is used the first time a site starts stage 1, and when `ANALYZER_VERSION` is raised.
 
-- It is split into child jobs per resource. Artifacts are not reinterpreted; of the Index step, only the
-  section writes run (OpenSearch is not touched). At the end, §6.1 and §6.2 run once
+- It is split into child jobs per resource (`rebuild-search-units`). Artifacts are not reinterpreted; of
+  the Index step, only the section writes run (OpenSearch is not touched). At the end, §6.1 and §6.2 run
+  once
+- A child takes the Index step's own path with only the content chunks' writes and deletes taken out. It
+  uses the interpretation the row keeps (what an `indexOnly` run reads); a resource with none kept is
+  recorded as failed (reprocessing it fixes that). The kept interpretation now includes the schema, so a
+  JSON table is indexed as a table (`indexOnly` runs too; until now they re-indexed a JSON table as text)
+- A child takes the resource's claim, so that it cannot write a run's sections back from an older
+  interpretation. If the claim is held it requeues itself with a delay and counts nothing
+- Children do not regather their dataset's `term_set`: that would read the dataset's every section again
+  once per resource. Every dataset is gathered once before §6.1 at the end
+- The parent job writes the metadata (§5.1) first: the PostgreSQL half of `reindex-metadata`'s dataset and
+  resource writes
 - Content analysis runs in one heavy child per worker, one request at a time, so parallelism is the
   number of worker tasks. On ADR-061 §Decision 6's estimate (over 14 hours for 150k resources on one
   thread), fitting in a night takes 2–3 workers. The worker count is raised only for the rebuild; §9
   measures the speed per task and estimates the time for 150k resources
+- The parent job fails when the PostgreSQL search tables cannot be written (the analyser cannot be read, or
+  `PG_SEARCH_PARALLEL` was removed). Ending quietly would leave the rebuild "preparing" with no children
 - A card for the parallel index's status is added to the admin search index page
   (`dashboard/admin/search`), with the button that queues the rebuild (sysadmin only, `PG_SEARCH_PARALLEL`
   sites only). It shows the datasets in layer 1 against those to index, the resources with sections against
-  those with content, rows with an old `analyzer_version`, rebuild child jobs waiting, when statistics
+  those with content, datasets and resources with an old `analyzer_version` (sections are not counted: that would read all of
+  layer 2), rebuild child jobs waiting, when statistics
   were last recounted, and the dictionary's size and highest ID (metadata terms put `term ID × 8 + field`
-  in an int4, so the limit is about 270 million). When the counts agree and no jobs wait, the rebuild is done. Writes after
+  in an int4, so the limit is about 270 million). When the counts agree and no jobs wait, the rebuild is done. The card rereads its status only
+  while a rebuild is running. Writes after
   `PG_SEARCH_PARALLEL` is set (§5.1, §5.2) pick up only what something touches, so queue it once right after
   setting it (§9)
 - **A rebuild records its own end.** Comparing counts alone cannot tell "still running" from "finished but
@@ -394,6 +426,12 @@ every dataset. It is used the first time a site starts stage 1, and when `ANALYZ
   queues §6.1 and §6.2, and when they finish the finish time is written. A finish time means it is done;
   failed resources are reprocessed one by one. The count comparison is for progress, and for checking
   nothing is missing after a rebuild
+- The record is kept in `search_rebuild` (the last one only) and `search_rebuild_failure`. The total is
+  written before the children are queued; written after, the last child could arrive before it. Queuing a
+  rebuild before the previous one ends removes the previous record, and its children write sections but
+  count nothing. A shortage of memory is left to the queue's retries and counted as a failure only on the
+  last attempt. A child that goes dead because its worker died is never counted, and no finish time
+  appears; that is rare, and queuing the rebuild again fixes it
 
 Whether a rebuild fits in one night (8 hours) is one of stage 1's pass criteria (§9).
 
