@@ -1,0 +1,30 @@
+{
+  "name": "@kukan/text-analysis",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "KUKAN Japanese text analysis for PostgreSQL search: Lindera over IPADIC with today's kuromoji rules (ADR-061)",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/__tests__",
+    "lint": "oxlint src",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@kukan/shared": "workspace:*",
+    "lindera-wasm-ipadic-nodejs": "2.3.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  }
+}

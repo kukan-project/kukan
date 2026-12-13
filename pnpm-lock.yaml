@@ -667,6 +667,19 @@ importers:
         specifier: ^13.2.0
         version: 13.2.0
 
+  packages/text-analysis:
+    dependencies:
+      '@kukan/shared':
+        specifier: workspace:*
+        version: link:../shared
+      lindera-wasm-ipadic-nodejs:
+        specifier: 2.3.4
+        version: 2.3.4
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   packages/ui:
     dependencies:
       class-variance-authority:
@@ -5269,6 +5282,9 @@ packages:
   lilconfig@3.1.4:
     resolution: {integrity: sha512-zJZyBmQhArDRefuWTypZxwDpFDIYmrj8ypSBvwGD5P13Y95s6DjzKgu4DVdGbeQa5PDEsAOCAPNk4X+QOR006w==}
     engines: {node: '>=14'}
+
+  lindera-wasm-ipadic-nodejs@2.3.4:
+    resolution: {integrity: sha512-9O3CWiFIivF61dFjtcNdwtNvtQGnlYtdIcZPGrdmCEANAt8KN2wVHCtWeGU9JuXT802qkCYrz2lUX5PkiSFdwg==}
 
   lines-and-columns@1.2.4:
     resolution: {integrity: sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==}
@@ -11019,6 +11035,8 @@ snapshots:
       lightningcss-win32-x64-msvc: 1.33.0
 
   lilconfig@3.1.4: {}
+
+  lindera-wasm-ipadic-nodejs@2.3.4: {}
 
   lines-and-columns@1.2.4: {}
 

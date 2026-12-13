@@ -17,6 +17,7 @@ import {
   createLogger,
   DEFAULT_OPENSEARCH_INDEX_PREFIX,
   expandMeanings,
+  JA_REQUEST_WORDS,
   ServiceUnavailableError,
   type Logger,
 } from '@kukan/shared'
@@ -625,10 +626,6 @@ export class OpenSearchAdapter implements SearchAdapter {
   private static readonly KUROMOJI_ANALYSIS = {
     analysis: {
       filter: {
-        // Request boilerplate in question-form queries ("〜が欲しい", "〜を教えて").
-        // Listed as kuromoji_baseform output. Applied query-side only (metadata
-        // fields' search_analyzer) so these terms never become required matches
-        // under operator:'and', while indexed documents keep their full text.
         // Honorific prefixes:「お」年寄り,「ご」案内. kuromoji tags them
         // 接頭詞-名詞接続 and the default stoptags do not drop them, so they
         // reach the index as terms of their own — and under operator:'and' they
@@ -654,27 +651,10 @@ export class OpenSearchAdapter implements SearchAdapter {
           type: 'kuromoji_part_of_speech' as const,
           stoptags: ['接頭詞-名詞接続'],
         },
+        // Query side only: see JA_REQUEST_WORDS
         ja_request_words: {
           type: 'stop' as const,
-          stopwords: [
-            '欲しい',
-            'ほしい',
-            '教える',
-            'くださる',
-            'ください',
-            '下さい',
-            '知る',
-            '分かる',
-            'わかる',
-            '調べる',
-            '探す',
-            '見る',
-            'お願い',
-            '願う',
-            'もらう',
-            'いただく',
-            '頂く',
-          ],
+          stopwords: [...JA_REQUEST_WORDS],
         },
       },
       analyzer: {

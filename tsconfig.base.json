@@ -24,6 +24,7 @@
       "@kukan/search-adapter": ["../packages/adapters/search/src"],
       "@kukan/queue": ["../packages/queue/src"],
       "@kukan/vocabulary": ["../packages/vocabulary/src"],
+      "@kukan/text-analysis": ["../packages/text-analysis/src"],
       "@kukan/ai-adapter": ["../packages/adapters/ai/src"],
       "@kukan/ui": ["../packages/ui/src"]
     }
