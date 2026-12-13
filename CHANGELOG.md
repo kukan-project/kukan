@@ -6,6 +6,76 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.57.0] - 2026-12-13
+
+**Breaking Changes**
+
+- **The admin user API answers differently.** `GET /api/v1/admin/users` leaves deleted users out unless asked for with `includeDeleted=true`, and `GET /api/v1/admin/users/stats` now returns `{ all, sysadmin, user, deleted }` (counts under the same filters as the list) instead of `{ total, active, sysadmin, deleted }`. Scripts that read either with a sysadmin's API token need updating (#1446).
+
+**Highlights**
+
+- **Sign in with your organization's identity provider (SSO).** A sysadmin sets up one OIDC IdP per site, such as Entra ID or Keycloak, under **User Management → Sign-in methods**, with no deployment: the sign-in screen then shows a "Sign in with …" button. On a closed network, the endpoints can be entered by hand instead of discovered. Saving or deleting the settings asks for the sysadmin's password again and is audit-logged; the client secret is never shown again once saved (#1431).
+- **Existing users keep their accounts.** At a first SSO sign-in, someone is linked to the user with the same address when the IdP verified it and its domain is among those the site lists; their password, sessions and API tokens stay. Everyone else can be linked by a sysadmin's reservation from the user list (14 days), and a wrong link can be undone. Why a sign-in was not linked shows on that user's link dialog. People not known to KUKAN are created at their first sign-in, never as sysadmins (#1433, #1442).
+- **Passwords for sysadmins only.** Once everyone signs in through the IdP, password sign-in can be limited to sysadmins, who keep it as the way in should the IdP fail (#1431).
+- **A new user list.** Tabs by role with counts in place of the cards at the top, filters by password sign-in, SSO link, organization (with a search box) and deleted users, sorting by name or creation date, and each user's organizations and categories, opened from their counts. The sign-in settings moved to a page of their own under User Management (#1446).
+- **A guide to setting up SSO**, with Entra ID and Keycloak, moving existing users over, and what to do for people who leave, is in the System Admin Guide (#1447).
+
+**Bug Fixes**
+
+- **Sign-in allows 10 tries in 10 seconds per IP address**, up from 3, for passwords and SSO alike, so staff behind one shared address are no longer turned away (#1444).
+
+**Documentation**
+
+- ADR-076 records the design of SSO sign-in (#1430). ADR-061 sets out searching PostgreSQL by term-ID arrays and indexing text by section, to be measured on Aurora first (#818).
+
+**Maintenance**
+
+- Overrode `css-what` to 8.1.0 for three advisories; it is used only when building the website (#1426).
+- The end-to-end tests run on an environment of their own and sign in through a local Keycloak (`docker compose --profile sso`) (#1445).
+
+**Upgrade Notes** (for system administrators)
+
+- **Migrations `0064`–`0066` run on their own; no reindex and no reprocessing are needed.** They add the SSO tables, mark every existing user's address as verified (most were created by a sysadmin, and the records from before v0.43.0 cannot tell them apart), and make `user.role` and `user.state` required. They only add, so a v0.56.0 image still runs against the upgraded database.
+- SSO is off until a sysadmin sets it up. Before turning on "Allow password sign-in for sysadmins only", keep at least one sysadmin who signs in with a password.
+- The self-registration switch moved from Site Management to **User Management → Sign-in methods**.
+- The client secret is stored in the database in plain text, so database backups and dumps carry it too; see the SSO guide.
+- While a rolling deploy replaces the tasks, a user list served by the old version may show some of its count cards empty and no deleted users; this ends once the deploy does.
+
+---
+
+**破壊的変更**
+
+- **管理者向けのユーザーの API の答え方が変わりました。** `GET /api/v1/admin/users` は、`includeDeleted=true` を付けない限り削除済みのユーザーを返しません。`GET /api/v1/admin/users/stats` は `{ total, active, sysadmin, deleted }` の代わりに `{ all, sysadmin, user, deleted }`（一覧と同じ絞り込みでの件数）を返します。sysadmin の API トークンでこれらを読んでいるスクリプトは直してください（#1446）。
+
+**ハイライト**
+
+- **組織の ID 基盤（IdP）でログインできるようになりました（SSO）。** sysadmin が **ユーザー管理 → ログイン方法** で、Entra ID や Keycloak などの OIDC の IdP をサイトに 1 つ設定します。デプロイは要らず、ログイン画面に「〈表示名〉でログイン」のボタンが出ます。閉域網では、discovery の代わりにエンドポイントを手で入れられます。設定の保存と削除には sysadmin のパスワードの再入力が要り、監査ログに残ります。クライアントシークレットは保存後に表示されません（#1431）。
+- **今の利用者は、そのままのアカウントで SSO に移れます。** 初回の SSO ログインで、IdP がアドレスを確かめていて、そのドメインがサイトの挙げたものなら、同じアドレスの利用者に紐づきます。パスワード・セッション・API トークンはそのまま残ります。それ以外の人は、sysadmin がユーザー一覧から予約して紐づけられ（14 日）、誤った紐づけは外せます。紐づかなかった理由は、その利用者の紐づけのダイアログに出ます。KUKAN にいない人は初回のログインで作られ、sysadmin にはなりません（#1433、#1442）。
+- **パスワードでのログインを sysadmin だけにできます。** 全員が IdP でログインするようになったら、パスワードを sysadmin だけに限れます。IdP が止まったときは、sysadmin がパスワードで入れます（#1431）。
+- **ユーザー一覧を作り直しました。** 上部の件数カードを役割のタブ（件数付き）に替え、パスワードログイン・SSO の紐づけ・組織（文字で絞り込める）・削除済みで絞り込み、名前か作成日時で並べ替えられます。各ユーザーの組織とカテゴリーは件数から開けます。ログイン方法の設定は、ユーザー管理の下の専用のページに移しました（#1446）。
+- **SSO の手順書**を、システム管理者ガイドに足しました。Entra ID・Keycloak の設定、今の利用者を移す手順、退職者の扱いを書いています（#1447）。
+
+**バグ修正**
+
+- **ログインの回数制限を、IP アドレスごとに 10 秒に 3 回から 10 回に上げました。** パスワードでも SSO でも同じです。出口の IP アドレスを共有する職場でも、正当な利用者が止められなくなります（#1444）。
+
+**ドキュメント**
+
+- SSO のログインの設計を ADR-076 にまとめました（#1430）。ADR-061 に、PostgreSQL での検索を語の ID の配列で行い、本文を節ごとに索引にする設計と、まず Aurora で測る段取りを書きました（#818）。
+
+**保守**
+
+- `css-what` を overrides で 8.1.0 に上げ、3 件の脆弱性の勧告を解消しました。公式サイトのビルドでだけ使われます（#1426）。
+- E2E テストを専用の環境で走らせ、ローカルの Keycloak（`docker compose --profile sso`）で SSO のログインも確かめるようにしました（#1445）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーション `0064`〜`0066` は自動で当たります。索引の作り直しも再処理も不要です。** SSO の表を足し、今いる利用者全員のメールアドレスを確認済みにし（ほとんどが sysadmin の作成で、v0.43.0 より前の記録では見分けられないため）、`user.role` と `user.state` を必須にします。足すだけなので、v0.56.0 のイメージも更新後の DB でそのまま動きます。
+- SSO は、sysadmin が設定するまで無効です。「パスワードでのログインを sysadmin だけにする」をオンにする前に、パスワードで入れる sysadmin を最低 1 人残してください。
+- ユーザー自己登録の切り替えは、サイト管理から **ユーザー管理 → ログイン方法** に移りました。
+- クライアントシークレットは DB に平文で入るため、DB のバックアップやダンプにも載ります。SSO の手順書を見てください。
+- ローリングデプロイでタスクが入れ替わる間は、旧版が出すユーザー一覧で件数カードの一部が空になり、削除済みが出ないことがあります。デプロイが終われば直ります。
+
 ## [0.56.0] - 2026-12-11
 
 **Breaking Changes**
