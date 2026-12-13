@@ -4701,6 +4701,10 @@ function expandV6(addr) {
                   ],
                 },
               },
+              {
+                "Name": "PG_SEARCH_PARALLEL",
+                "Value": "true",
+              },
             ],
             "Essential": true,
             "HealthCheck": {
@@ -5732,6 +5736,10 @@ function expandV6(addr) {
                     ],
                   ],
                 },
+              },
+              {
+                "Name": "PG_SEARCH_PARALLEL",
+                "Value": "true",
               },
               {
                 "Name": "USER_AGENT_URL",

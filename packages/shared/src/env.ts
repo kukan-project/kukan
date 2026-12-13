@@ -162,6 +162,10 @@ const envObject = z.object({
   // Sign requests with SigV4 for this region, as the task's IAM role (Amazon
   // OpenSearch Service). Unset → unsigned, for a self-hosted cluster
   OPENSEARCH_AWS_REGION: z.preprocess(emptyAsUndefined, z.string().optional()),
+  // Write PostgreSQL's search tables alongside OpenSearch, and accept
+  // `engine=postgres` from sysadmins, to compare the two (ADR-061 stage 1).
+  // Off → the tables stay empty and the analyser is never built.
+  PG_SEARCH_PARALLEL: booleanString.default(false),
   // Minimum cosine similarity for vector-search hits. Omit → the embedding
   // model's measured recommendation (EmbeddingInfo.recommendedMinSimilarity),
   // falling back to 0.45 for unmeasured models

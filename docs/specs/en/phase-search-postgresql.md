@@ -140,8 +140,20 @@ CREATE TABLE search_field_stats (field int2 PRIMARY KEY, n int NOT NULL, avgdl f
                                  updated timestamptz NOT NULL);
 ```
 
-- Terms are added by sorting them, then `INSERT … ON CONFLICT DO NOTHING`, then reading the IDs back
-  (ADR-061 §Decision 2). One function in `@kukan/db`; every write goes through it
+- Terms are added by looking them up first, then sorting the missing ones into
+  `INSERT … ON CONFLICT DO NOTHING`, then reading the IDs back (ADR-061 §Decision 2). Offering known
+  terms to the INSERT would draw a sequence value for each conflict too, using up hundreds of millions
+  of int4 IDs per full rebuild. One function in `@kukan/db` (`termIds`); every write goes through it
+- Terms are added before, and outside, the writing transaction. Added inside it, a new term's row
+  would make other writers adding the same term wait until the commit. A term left unused does no harm
+- No term is removed from the dictionary. A writer may hold an ID it has not written yet, so removing a
+  term judged unused would let an ID that points nowhere be written. A term nothing uses any more drops
+  out of `search_term_df` and matches nothing; what remains is its row and index entries
+- Terms over 255 characters are dropped, in writes and in searches alike. A long unbroken run of
+  letters or digits becomes one term, and over 2,704 bytes it does not fit the dictionary's unique
+  index, so that resource's write would fail every time
+- The int2 columns (tf and the per-field lengths) are capped at 32,767. `notes` and the text have no
+  length limit
 - A query term not in the dictionary is treated as matching nothing (0 results under AND; a "missing
   word" under word-count relaxation). Searches never add terms to the dictionary
 - `search_term_df` and `search_field_stats` are rebuilt by the periodic job of §6, not on each write
@@ -263,10 +275,11 @@ assembled), its output the sections (address, page, heading, terms with tf, leng
 child returns terms as strings; replacing them with term IDs and writing to the DB is done by the
 worker's main process.
 
-One transaction does the following.
+After the sections' terms are added to the dictionary and turned into IDs (§4.1), one transaction does
+the following.
 
 1. Delete that resource's `content_unit` and `unit_term_top` rows
-2. Add the sections' terms to the dictionary, turn them into IDs, insert into `content_unit`
+2. Insert the sections into `content_unit`
 3. For the sections' terms that have layer-3 rows, compute scores with the current avgdl from
    `search_field_stats` and insert into `unit_term_top` within the per-resource cap (ADR-061 §Decision 4)
 4. Gather that dataset's `term_set` again under the rule of §4.3
@@ -323,8 +336,9 @@ every dataset. It is used the first time a site starts stage 1, and when `ANALYZ
 - A card for the parallel index's status is added to the admin search index page
   (`dashboard/admin/search`), with the button that queues the rebuild (sysadmin only, `PG_SEARCH_PARALLEL`
   sites only). It shows the datasets in layer 1 against those to index, the resources with sections against
-  those with content, rows with an old `analyzer_version`, rebuild child jobs waiting, and when statistics
-  were last recounted. When the counts agree and no jobs wait, the rebuild is done. Writes after
+  those with content, rows with an old `analyzer_version`, rebuild child jobs waiting, when statistics
+  were last recounted, and the dictionary's size and highest ID (metadata terms put `term ID × 8 + field`
+  in an int4, so the limit is about 270 million). When the counts agree and no jobs wait, the rebuild is done. Writes after
   `PG_SEARCH_PARALLEL` is set (§5.1, §5.2) pick up only what something touches, so queue it once right after
   setting it (§9)
 - **A rebuild records its own end.** Comparing counts alone cannot tell "still running" from "finished but

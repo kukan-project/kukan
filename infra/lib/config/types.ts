@@ -289,6 +289,14 @@ export interface EnvironmentConfig {
    */
   hstsIncludeSubDomains?: boolean
   /**
+   * Write PostgreSQL's search tables alongside OpenSearch and accept
+   * `engine=postgres` from sysadmins (env `PG_SEARCH_PARALLEL`, ADR-061 stage 1).
+   * Omit → off: the tables grow with the site's text and the web and worker
+   * carry the analyser's dictionary (about 140MB), so only sites chosen for
+   * measurement turn it on.
+   */
+  pgSearchParallel?: boolean
+  /**
    * Bedrock embedding for semantic search (ADR-034). Omit → enabled with Titan v2
    * defaults; `false` → AI disabled (AI_TYPE=none). No console setup needed —
    * serverless foundation models auto-enable on first invocation; the task-role
@@ -460,6 +468,14 @@ export interface SiteConfig {
    */
   hstsIncludeSubDomains?: boolean
   /**
+   * Write PostgreSQL's search tables alongside OpenSearch and accept
+   * `engine=postgres` from sysadmins (env `PG_SEARCH_PARALLEL`, ADR-061 stage 1).
+   * Omit → off: the tables grow with the site's text and the web and worker
+   * carry the analyser's dictionary (about 140MB), so only sites chosen for
+   * measurement turn it on.
+   */
+  pgSearchParallel?: boolean
+  /**
    * Listener rule priority on the environment's shared ALB (ADR-049). Omit →
    * derived from the site name (a stable hash in 1000–49999), so removing or
    * reordering sites never renumbers the others. Set it (1–999 — the derived
@@ -529,6 +545,8 @@ export interface KukanConfig extends ScaleComputed {
   cspMode: CspMode
   /** Whether the HSTS header carries includeSubDomains. */
   hstsIncludeSubDomains: boolean
+  /** Whether the site writes PostgreSQL's search tables (PG_SEARCH_PARALLEL). */
+  pgSearchParallel: boolean
   domainName?: string
   /** More names the site answers on (resolveAdditionalDomainNames); [] when none. */
   additionalDomainNames: string[]

@@ -30,6 +30,8 @@ x-app-environment: &app-environment
   SEARCH_TYPE: ${SEARCH_TYPE:-opensearch}
   OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
   OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-kukan}
+  # true = write PostgreSQL's search tables alongside OpenSearch (ADR-061 stage 1)
+  PG_SEARCH_PARALLEL: ${PG_SEARCH_PARALLEL:-false}
   AI_TYPE: ${AI_TYPE:-none}
   # Empty = adapter defaults (env.ts treats '' as unset). ollama-init pulls the
   # same vars, so the pulled models stay in sync with what the app uses.

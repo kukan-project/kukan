@@ -316,6 +316,10 @@ export function composeSite(
     web.addEnvironment('OFFICE_PREVIEW_VIEWER', config.officePreviewViewer)
   }
   if (config.cspMode !== DEFAULT_CSP_MODE) web.addEnvironment('CSP_MODE', config.cspMode)
+  if (config.pgSearchParallel) {
+    web.addEnvironment('PG_SEARCH_PARALLEL', 'true')
+    workerService.addEnvironment('PG_SEARCH_PARALLEL', 'true')
+  }
 
   if (config.nameSiteInUserAgent) {
     workerService.addEnvironment(

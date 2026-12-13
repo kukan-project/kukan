@@ -9,5 +9,8 @@ export * from './client'
 // All schema tables
 export * from './schema'
 
+// Keyword search dictionary
+export { termIds } from './search-terms'
+
 // Migration utility
 export { runMigrations, isLockTimeout, MIGRATIONS_FOLDER } from './migrate'

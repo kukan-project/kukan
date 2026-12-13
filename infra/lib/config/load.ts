@@ -514,6 +514,7 @@ export function loadConfig(
     throw new Error(`cspMode "${cspMode}" is not one of ${CSP_MODES.join(', ')}`)
   }
   const hstsIncludeSubDomains = flag('hstsIncludeSubDomains') ?? env.hstsIncludeSubDomains ?? false
+  const pgSearchParallel = flag('pgSearchParallel') ?? env.pgSearchParallel ?? false
   const domainName = ctx<string>('domainName') ?? env.domainName
   const hostedZoneId = ctx<string>('hostedZoneId') ?? env.hostedZoneId
   const hostedZoneName = ctx<string>('hostedZoneName') ?? env.hostedZoneName
@@ -602,6 +603,7 @@ export function loadConfig(
     officePreviewViewer,
     cspMode,
     hstsIncludeSubDomains,
+    pgSearchParallel,
     domainName,
     additionalDomainNames,
     timeZone,
