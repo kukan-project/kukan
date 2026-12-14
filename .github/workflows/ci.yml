@@ -935,6 +935,12 @@ jobs:
             const c = await i.connect();
             for (const e of ['httpfs', 'sqlite', 'ducklake']) await c.run('LOAD ' + e);
             console.log('web-function: DuckDB loaded its extensions')"
+          # The analyser of PostgreSQL search (ADR-061), through the alias the bundle requires it by
+          run -w /var/task/apps/web/.next/node_modules "$image" node -e "
+            const n = require('fs').readdirSync('.').find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-'));
+            const l = require('./' + n);
+            const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build();
+            console.log('web-function: the analyser built its dictionary')"
           run -w /var/task -e AWS_LAMBDA_HTTP_ENDPOINT=127.0.0.1:3000 -e NODE_ENV=production "$image" sh -c '
             node apps/web/start.mjs & server=$!
             for i in $(seq 60); do

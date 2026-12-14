@@ -10,7 +10,7 @@ export * from './client'
 export * from './schema'
 
 // Keyword search dictionary
-export { MAX_TERM_CHARS, termIds } from './search-terms'
+export { MAX_TERM_CHARS, knownTermIds, termIds } from './search-terms'
 
 // Migration utility
 export { runMigrations, isLockTimeout, MIGRATIONS_FOLDER } from './migrate'

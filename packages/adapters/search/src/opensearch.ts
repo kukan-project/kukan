@@ -539,8 +539,8 @@ function isAlreadyExists(err: unknown): boolean {
  * answer: `sum` drops `exact` to 87%, because a long document that repeats a
  * name outscores the dataset that carries it.
  */
-const RESOURCE_LEG_WEIGHT = 0.4
-const CONTENT_LEG_WEIGHT = 0.15
+export const RESOURCE_LEG_WEIGHT = 0.4
+export const CONTENT_LEG_WEIGHT = 0.15
 
 /** What a dataset's own fields must hold: every word of `text`, across them */
 function packageMatch(text: string): Record<string, unknown> {

@@ -136,6 +136,10 @@ ENV DUCKDB_EXTENSION_DIRECTORY=/app/duckdb-extensions
 WORKDIR /app/node_modules/.pnpm/node_modules
 RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/node-api'); const i = await DuckDBInstance.create(':memory:', {extension_directory: process.env.DUCKDB_EXTENSION_DIRECTORY}); const c = await i.connect(); for (const e of ['httpfs','aws','sqlite','ducklake']) { await c.run('INSTALL ' + e); await c.run('LOAD ' + e) }"
 WORKDIR /app
+# The analyser of PostgreSQL search (ADR-061), through the alias the bundle
+# requires it by, finding its .wasm: checked here, as only a site with
+# PG_SEARCH_PARALLEL loads it
+RUN node -e "const d = 'apps/web/.next/node_modules'; const n = require('fs').readdirSync(d).find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-')); const l = require('/app/' + d + '/' + n); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 EXPOSE 3000
 # start.mjs decides where Next listens (0.0.0.0 here)
 CMD ["node", "apps/web/start.mjs"]

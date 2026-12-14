@@ -61,9 +61,15 @@ export async function pgSearchWrites(db: Database, given?: Logger): Promise<PgSe
   }
 }
 
-// Field numbers within each array (spec §4.2). Weights live with the query.
-const DATASET_FIELDS = { title: 0, name: 1, notes: 2, tags: 3 } as const
-const RESOURCE_FIELDS = { name: 0, description: 1, section: 2, summary: 3, columns: 4 } as const
+// Field numbers within each array (spec §4.2). Weights live with the query (pg/query-terms.ts).
+export const DATASET_FIELDS = { title: 0, name: 1, notes: 2, tags: 3 } as const
+export const RESOURCE_FIELDS = {
+  name: 0,
+  description: 1,
+  section: 2,
+  summary: 3,
+  columns: 4,
+} as const
 /** The fields each array holds, for the statistics counted per field */
 export const DATASET_FIELD_COUNT = Object.keys(DATASET_FIELDS).length
 export const RESOURCE_FIELD_COUNT = Object.keys(RESOURCE_FIELDS).length
@@ -121,6 +127,9 @@ function resourceFields(analyze: Analyze, doc: ResourceDoc): FieldTerms[] {
 }
 
 /** Every document's fields as term IDs: one trip to the dictionary for the lot */
+/** A term in a field, as the fielded arrays hold it: up to 8 fields */
+export const termKey = (termId: number, field: number) => termId * 8 + field
+
 async function encodeAll(db: Database, docs: FieldTerms[][]): Promise<EncodedTerms[]> {
   const ids = await termIds(
     db,
@@ -132,7 +141,7 @@ async function encodeAll(db: Database, docs: FieldTerms[][]): Promise<EncodedTer
       for (const t of f.terms) {
         const id = ids.get(t)
         if (id === undefined) continue
-        const key = id * 8 + f.field
+        const key = termKey(id, f.field)
         tf.set(key, (tf.get(key) ?? 0) + 1)
       }
     }

@@ -485,6 +485,14 @@ BM25 and vector fusion is one SQL statement (ADR-061 §Decision 4). The vector l
 on layer 1. The term side and the fusion are separate functions; the fusion statement embeds the term
 side's CTEs.
 
+- One statement returns the term side's top 50 and the vector side's top 50; the RRF sum is added in the
+  application by `fuseRrf`, as `hybridSearch` does. It is arithmetic over 100 rows, no faster in SQL, and
+  this keeps the formula and its tie order in one place
+- Facets are counted over everything layer 1 matched, plus what only the vector window found (the same sum
+  as today). The places below an area are counted over every resource of the datasets holding the area
+  chosen, since layer 1's columns are unions per dataset; today's OpenSearch counts only the resources that
+  hold it
+
 ### 7.3 What it returns
 
 The same shape as `hybridSearch` (`HybridSearchResult`); the route returns `semantic` and `minWords` as
@@ -519,6 +527,9 @@ returns their text. The result's `via` is `'units'`.
 - The response shape is unchanged, with `engine`, `tookMs` (time inside the API from entering the search
   function to leaving it) and `route` (score everything or score candidates) added. Responses to today's
   calls without `engine` do not change
+- `engine=opensearch` is accepted too, adding the same fields to today's search, so that the evaluation
+  harness (§8.2) collects both `tookMs` measured alike
+- Not with `my_org` (`400`): layer 1 holds published datasets only
 - Not exposed on MCP
 
 ### 8.2 Evaluation harnesses

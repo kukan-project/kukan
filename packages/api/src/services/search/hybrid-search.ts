@@ -67,7 +67,7 @@ const queryEmbedCache = createCache({
 
 /** Embed the query text, bounded by a short timeout. Returns null on any
  *  failure so the caller degrades to keyword-only search. */
-async function embedQuery(
+export async function embedQuery(
   ai: MeteredAI,
   modelKey: string,
   text: string,
@@ -94,7 +94,10 @@ async function embedQuery(
 
 /** Fetch minimal DatasetDocs for vector-only hits (BM25 knows nothing about
  *  them, and MCP renders search items without further enrichment). */
-async function fetchSemanticDocs(db: Database, ids: string[]): Promise<Map<string, DatasetDoc>> {
+export async function fetchSemanticDocs(
+  db: Database,
+  ids: string[]
+): Promise<Map<string, DatasetDoc>> {
   const rows = await db
     .select({
       id: packageTable.id,
@@ -123,7 +126,7 @@ async function fetchSemanticDocs(db: Database, ids: string[]): Promise<Map<strin
 }
 
 /** The resources the vector leg named, as the card shows a matched resource */
-async function fetchNamedResources(
+export async function fetchNamedResources(
   db: Database,
   ids: string[]
 ): Promise<Map<string, MatchedResource>> {
@@ -253,6 +256,26 @@ export function fuseRrf(bm25Ids: string[], vectorHits: WeightedId[]): string[] {
 }
 
 /**
+ * The keyword window and the vector window fused: the order, the ids only the
+ * vector leg found, and each hit's vote. An adapter that cannot say where its
+ * floor is gets the old full vote.
+ */
+export function fuseWindows(
+  bm25Ids: string[],
+  vectorHits: { id: string; similarity: number }[],
+  floor: number | undefined
+): { fusedIds: string[]; vectorOnly: Set<string>; voteWeight: (similarity: number) => number } {
+  const voteWeight = (similarity: number) =>
+    floor === undefined ? 1 : vectorVoteWeight(similarity, floor)
+  const fusedIds = fuseRrf(
+    bm25Ids,
+    vectorHits.map((hit) => ({ id: hit.id, weight: voteWeight(hit.similarity) }))
+  )
+  const inBm25 = new Set(bm25Ids)
+  return { fusedIds, vectorOnly: new Set(fusedIds.filter((id) => !inBm25.has(id))), voteWeight }
+}
+
+/**
  * How many of n words to require on each retry of a keyword search that found
  * nothing: one fewer, then half, then any one — so a query of many words does
  * not cost a request a word. Nothing for a query of one word, nor for one of
@@ -281,55 +304,70 @@ async function keywordSearch(
   return all
 }
 
-/**
- * Search datasets, fusing BM25 and vector similarity when possible.
- * Falls back to plain keyword search when any of these hold:
- * - semantic=false, empty query, or an explicit sort (relevance-only feature)
- * - no embedding capability (NoOp) or no vector support on the DB adapter
- * - the requested page starts beyond the fused list (keyword-order paging)
- * - query embedding or vector search fails (never fails the request)
- */
-export async function hybridSearch(
-  deps: HybridSearchDeps,
-  query: HybridSearchQuery
-): Promise<HybridSearchResult> {
-  const { db, search, dbSearch, ai, logger } = deps
-  const { semantic, relax, ...searchQuery } = query
-  const q = query.q.trim()
-  const offset = query.offset ?? 0
-  const limit = query.limit ?? 20
-  const info = ai.getEmbeddingInfo()
-  const searchByVector = dbSearch.searchByVector?.bind(dbSearch)
+/** What the vector leg runs with: the vector space, and the admin's shift of its floor */
+export interface VectorLegPlan {
+  /** The embedding key (model@dimension); also namespaces the query-embedding cache */
+  key: string
+  similarityOffset?: number
+}
 
+/**
+ * Whether a search runs the vector leg, and with what; null where it runs on
+ * keywords alone:
+ * - semantic=false, empty query, or an explicit sort (relevance-only feature)
+ * - no embedding capability (NoOp)
+ * - the requested page starts beyond the fused list (keyword-order paging)
+ * - the admin's kill switch (ADR-036)
+ */
+export async function vectorLegPlan(
+  deps: Pick<HybridSearchDeps, 'ai' | 'settings'>,
+  query: HybridSearchQuery
+): Promise<VectorLegPlan | null> {
+  const info = deps.ai.getEmbeddingInfo()
   if (
-    semantic === false ||
-    q.length === 0 ||
+    query.semantic === false ||
+    query.q.trim().length === 0 ||
     query.sortBy !== undefined ||
     info === null ||
-    searchByVector === undefined ||
     // The fused list holds at most FUSION_WINDOW ids per leg
-    offset >= FUSION_WINDOW * 2
-  ) {
-    return { ...(await keywordSearch(search, searchQuery, relax)), semantic: 'off' }
-  }
-
-  // Admin runtime settings (ADR-036) — read after the cheap synchronous
-  // degrades. The kill switch also skips the query embedding and its cost.
+    (query.offset ?? 0) >= FUSION_WINDOW * 2
+  )
+    return null
+  // Read after the cheap synchronous degrades: the kill switch also skips the
+  // query embedding and its cost
   let similarityOffset: number | undefined
   if (deps.settings) {
     const [semanticEnabled, notches] = await Promise.all([
       deps.settings.getSetting(SEMANTIC_SEARCH_ENABLED_KEY),
       deps.settings.getSetting(VECTOR_SIMILARITY_NOTCHES_KEY),
     ])
-    if (!semanticEnabled) {
-      return { ...(await keywordSearch(search, searchQuery, relax)), semantic: 'off' }
-    }
+    if (!semanticEnabled) return null
     similarityOffset = notches * VECTOR_SIMILARITY_STEP || undefined
   }
+  return { key: embeddingKey(info), similarityOffset }
+}
 
-  // Also namespaces the query-embedding cache — a dimension change must not
-  // serve vectors cached under the old dimension.
-  const key = embeddingKey(info)
+/**
+ * Search datasets, fusing BM25 and vector similarity when possible.
+ * Falls back to plain keyword search where {@link vectorLegPlan} says so, where
+ * the DB adapter has no vector support, and where the query embedding or the
+ * vector search fails (never fails the request).
+ */
+export async function hybridSearch(
+  deps: HybridSearchDeps,
+  query: HybridSearchQuery
+): Promise<HybridSearchResult> {
+  const { db, search, dbSearch, ai, logger } = deps
+  const { semantic: _semantic, relax, ...searchQuery } = query
+  const q = query.q.trim()
+  const offset = query.offset ?? 0
+  const limit = query.limit ?? 20
+  const searchByVector = dbSearch.searchByVector?.bind(dbSearch)
+
+  const plan = searchByVector && (await vectorLegPlan(deps, query))
+  if (!plan) return { ...(await keywordSearch(search, searchQuery, relax)), semantic: 'off' }
+  const { key, similarityOffset } = plan
+
   const bm25Promise = keywordSearch(
     search,
     { ...searchQuery, offset: 0, limit: FUSION_WINDOW },
@@ -359,15 +397,15 @@ export async function hybridSearch(
 
   const bm25ById = new Map(bm25.items.map((item) => [item.id, item]))
   const hitById = new Map(vectorHits.map((hit) => [hit.id, hit]))
-  // An adapter that cannot say where its floor is gets the old full vote
-  const floor = dbSearch.vectorFloor?.(similarityOffset)
-  const voteWeight = (similarity: number) =>
-    floor === undefined ? 1 : vectorVoteWeight(similarity, floor)
-  const fusedIds = fuseRrf(
+  const {
+    fusedIds,
+    vectorOnly: windowSemanticIds,
+    voteWeight,
+  } = fuseWindows(
     bm25.items.map((item) => item.id),
-    vectorHits.map((hit) => ({ id: hit.id, weight: voteWeight(hit.similarity) }))
+    vectorHits,
+    dbSearch.vectorFloor?.(similarityOffset)
   )
-  const windowSemanticIds = fusedIds.filter((id) => !bm25ById.has(id))
 
   // A page past the fused list but within the keyword total must keep paging in
   // keyword order — reporting total=max(bm25, fused) on earlier pages and then
@@ -381,7 +419,7 @@ export async function hybridSearch(
 
   // Enrich only the requested page — semantic docs outside it would be discarded
   const pageIds = fusedIds.slice(offset, offset + limit)
-  const pageSemanticIds = pageIds.filter((id) => !bm25ById.has(id))
+  const pageSemanticIds = pageIds.filter((id) => windowSemanticIds.has(id))
   // The resource each vector hit on this page is about (ADR-054): for a
   // semantic-only package it is the whole explanation of why it is here, and
   // for a keyword package it is one more resource worth naming — unless the
@@ -404,9 +442,9 @@ export async function hybridSearch(
     // (zero everywhere when only vector hits exist) — count the vector-only
     // window hits too. The vector leg already applied the same visibility
     // filters. Window-limited, the same asymmetry as `total`.
-    query.facets && windowSemanticIds.length > 0 && dbSearch.facetsForIds
+    query.facets && windowSemanticIds.size > 0 && dbSearch.facetsForIds
       ? dbSearch.facetsForIds(
-          windowSemanticIds,
+          [...windowSemanticIds],
           query.vocabularyFacets
             ? { areas: query.filters?.areas, places: query.filters?.areaPlaces }
             : undefined

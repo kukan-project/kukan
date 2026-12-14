@@ -20,6 +20,7 @@ import {
   UnauthorizedError,
   ValidationError,
   ServiceUnavailableError,
+  SysadminRequiredError,
   PACKAGE_STATES,
   SEARCH_QUERY_MAX_CHARS,
   SEARCH_RESULT_WINDOW,
@@ -42,7 +43,9 @@ import {
   settleResourceWrites,
 } from '../services/search/search-index'
 import { markContentUnindexed } from '../services/search/content-index-record'
-import { hybridSearch } from '../services/search/hybrid-search'
+import { hybridSearch, type HybridSearchQuery } from '../services/search/hybrid-search'
+import { pgSearch } from '../services/search/pg/search'
+import { pgSearchEnabled, pgSearchWrites } from '../services/search/pg-search-write'
 import { nameVocabularyFacets, readAreas, siteRegistry } from '../services/search/vocabulary-facets'
 import { enqueueResourceEmbedsIfDue } from '../services/search/resource-embedding'
 import { MetadataSuggestService } from '../services/suggest/metadata-suggest-service'
@@ -86,6 +89,19 @@ function extrasFilters(queries: Record<string, string[] | undefined>): ExtrasFil
     for (const value of values) addExtrasCondition(filters, field, value, refuse)
   }
   return filters
+}
+
+/**
+ * The analyser `engine=postgres` searches with: only where the site writes the
+ * search tables (spec §8.1)
+ */
+async function pgSearchEngine(c: Context<{ Variables: AppContext }>) {
+  const pg = await pgSearchWrites(c.get('db'))
+  if (pg) return pg.analyze
+  // Enabled and still none: the analyser failed to build, and the log says why
+  if (pgSearchEnabled())
+    throw new ServiceUnavailableError('The search tables cannot be read: no analyser')
+  throw new ValidationError('engine=postgres needs PG_SEARCH_PARALLEL on this site')
 }
 
 // GET /api/v1/packages - List packages with pagination and search
@@ -136,11 +152,22 @@ packagesRouter.get(
         .transform((val) => val !== 'false'),
       // match=relaxed: where no dataset holds every word of q, settle for fewer
       match: z.enum(['all', 'relaxed']).default('all'),
+      // Which keyword search answers, for the comparison of ADR-061 stage 1 (sysadmin only)
+      engine: z.enum(['opensearch', 'postgres']).optional(),
     })
   ),
   async (c) => {
-    const { my_org, tags, res_format, include_facets, state, sort_by, sort_order, ...rest } =
-      c.req.valid('query')
+    const {
+      my_org,
+      tags,
+      res_format,
+      include_facets,
+      state,
+      sort_by,
+      sort_order,
+      engine,
+      ...rest
+    } = c.req.valid('query')
     const extras = extrasFilters(c.req.queries())
     const db = c.get('db')
     const service = new PackageService(db)
@@ -165,6 +192,7 @@ packagesRouter.get(
         creator_user_id: rest.creator_user_id,
         my_org,
         include_facets,
+        engine,
       })
         .filter(([, used]) => used)
         .map(([key]) => key)
@@ -193,6 +221,12 @@ packagesRouter.get(
       })
       return c.json(result)
     }
+
+    if (engine) {
+      if (!user?.sysadmin) throw new SysadminRequiredError('Only sysadmin can choose the engine')
+      if (my_org) throw new ValidationError('engine is not supported with my_org')
+    }
+    const pg = engine === 'postgres' ? await pgSearchEngine(c) : undefined
 
     // OpenSearch refuses a page past its result window; the dashboard's my_org
     // listing reads PostgreSQL, which has none
@@ -249,23 +283,29 @@ packagesRouter.get(
     // A search-backend outage surfaces as ServiceUnavailableError (503) from the
     // OpenSearch adapter; DB errors propagate as 500. See SearchAdapter for the mapping.
     const search = my_org ? c.get('dbSearch') : c.get('search')
-    const searchResult = await hybridSearch(
-      { ...c.var, search },
-      {
-        q: rest.q ?? '',
-        offset: rest.offset,
-        limit: rest.limit,
-        filters,
-        facets: include_facets,
-        // On every site: a location is the core's, read with no pack enabled (ADR-073 §10)
-        vocabularyFacets: include_facets,
-        sortBy: sort_by,
-        sortOrder: sort_order,
-        // Dashboard filtering (my_org) must stay deterministic — no fusion there
-        semantic: rest.semantic && !my_org,
-        relax: rest.match === 'relaxed' && !my_org,
-      }
-    )
+    const searchQuery = {
+      q: rest.q ?? '',
+      offset: rest.offset,
+      limit: rest.limit,
+      filters,
+      facets: include_facets,
+      // On every site: a location is the core's, read with no pack enabled (ADR-073 §10)
+      vocabularyFacets: include_facets,
+      sortBy: sort_by,
+      sortOrder: sort_order,
+      // Dashboard filtering (my_org) must stay deterministic — no fusion there
+      semantic: rest.semantic && !my_org,
+      relax: rest.match === 'relaxed' && !my_org,
+    } satisfies HybridSearchQuery
+    const started = performance.now()
+    const pgResult = pg && (await pgSearch({ ...c.var, analyze: pg }, searchQuery))
+    const searchResult = pgResult || (await hybridSearch({ ...c.var, search }, searchQuery))
+    // What the comparison reads: which engine, how long, and the route PostgreSQL took (spec §8.1)
+    const measured = engine && {
+      engine,
+      tookMs: Math.round(performance.now() - started),
+      route: pgResult ? pgResult.route : null,
+    }
 
     // Build matchedResources + highlights lookup from search results
     const searchMatchedResources: Record<string, MatchedResource[]> = {}
@@ -332,9 +372,9 @@ packagesRouter.get(
         area: areaReading?.codes ?? [],
         area_place: placeReading?.codes ?? [],
       }
-      return c.json({ ...result, facets, semantic, minWords, vocabularyFilters })
+      return c.json({ ...result, facets, semantic, minWords, vocabularyFilters, ...measured })
     }
-    return c.json({ ...result, semantic, minWords })
+    return c.json({ ...result, semantic, minWords, ...measured })
   }
 )
 

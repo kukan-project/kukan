@@ -53,6 +53,16 @@ export async function termIds(
   return ids
 }
 
+/** The IDs of the lexemes the dictionary has, adding none: what a search reads (spec §4.1) */
+export async function knownTermIds(
+  db: Database | Transaction,
+  lexemes: Iterable<string>
+): Promise<Map<string, number>> {
+  const all = [...new Set(lexemes)].filter((t) => t.length <= MAX_TERM_CHARS)
+  if (all.length === 0) return new Map()
+  return new Map((await lookUp(db, all)).map((row) => [row.lexeme, row.id]))
+}
+
 async function lookUp(db: Database | Transaction, lexemes: string[]): Promise<Row[]> {
   const { rows } = await db.execute<Row>(sql`
     SELECT id, lexeme FROM search_term WHERE lexeme = ANY(${sql.param(lexemes)}::text[])`)
