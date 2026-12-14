@@ -1,6 +1,7 @@
 /**
  * Dataset search on PostgreSQL's search tables (ADR-061 stage 1; spec §7, §8.1).
  */
+import { Readable } from 'node:stream'
 import { describe, it, expect, beforeEach, afterAll, afterEach, vi } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
 import {
@@ -14,7 +15,8 @@ import {
 } from '@kukan/db'
 import { NoOpAIAdapter, meterAI, type MeteredAI } from '@kukan/ai-adapter'
 import { PostgresSearchAdapter } from '@kukan/search-adapter'
-import { createLogger, problemTypeUri } from '@kukan/shared'
+import { createLogger, problemTypeUri, type DocumentTextBlock } from '@kukan/shared'
+import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { Analyze } from '@kukan/text-analysis'
 import { replaceContentUnits, type AnalysedUnit } from '../../../services/search/pg-content-units'
 import { refreshSearchStats } from '../../../services/search/pg-search-stats'
@@ -33,6 +35,7 @@ import { prepareQuery } from '../../../services/search/pg/query-terms'
 import type { HybridSearchQuery } from '../../../services/search/hybrid-search'
 import { getTestDb, cleanDatabase, closeTestDb } from '../../test-helpers/test-db'
 import { createTestApp } from '../../test-helpers/test-app'
+import { artifactOf } from '../../test-helpers/document-text'
 
 const db = getTestDb()
 const log = createLogger({ name: 'test', level: 'silent' })
@@ -355,6 +358,79 @@ describe('GET /api/v1/packages?engine=', () => {
     const body = await (await app.request('/api/v1/packages?q=観光')).json()
 
     expect(body.items).toHaveLength(1)
+    for (const key of ['engine', 'tookMs', 'route']) expect(body).not.toHaveProperty(key)
+  })
+})
+
+describe('GET /api/v1/passages?engine=', () => {
+  const report: DocumentTextBlock[] = [
+    { loc: { page: 1 }, headings: ['目次'], text: '第1章 概要\n第2章 宿泊' },
+    { loc: { page: 2 }, headings: ['第2章 宿泊'], text: '宿泊者数は増えている。\n観光客も多い。' },
+  ]
+  const storage = {
+    download: async (key: string) => {
+      if (key !== 'k/report') throw Object.assign(new Error(`no ${key}`), { name: 'NoSuchKey' })
+      return Readable.from([artifactOf(report)])
+    },
+  } as unknown as StorageAdapter
+
+  it('cuts the sections PostgreSQL scored out of the text, best first', async () => {
+    const pkg = await dataset('pkg', { title: '観光統計' })
+    const res = await withResource(pkg, { name: '報告書' }, [
+      {
+        lineFrom: 0,
+        charFrom: 0,
+        lineTo: 0,
+        charTo: 13,
+        dl: 2,
+        terms: ['概要', '宿泊'],
+        tfs: [1, 1],
+      },
+      {
+        lineFrom: 1,
+        charFrom: 0,
+        lineTo: 1,
+        charTo: 19,
+        dl: 3,
+        terms: ['宿泊', '観光'],
+        tfs: [2, 1],
+      },
+    ])
+    const metadata = JSON.stringify({ documentTextKey: 'k/report', documentTextBytes: 100 })
+    await db.execute(sql`
+      INSERT INTO resource_pipeline (resource_id, status, metadata)
+      VALUES (${res}, 'complete', ${metadata}::jsonb)`)
+    await index()
+    const app = createTestApp(db, { storage })
+
+    const response = await app.request(
+      `/api/v1/passages?q=${encodeURIComponent('宿泊')}&engine=postgres`
+    )
+
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body).toMatchObject({ engine: 'postgres', route: 'full', via: 'units' })
+    expect(typeof body.tookMs).toBe('number')
+    expect(
+      body.passages.map((p: { text: string; first: object; words: string[] }) => [
+        p.text,
+        p.first,
+        p.words,
+      ])
+    ).toEqual([
+      ['宿泊者数は増えている。\n観光客も多い。', { page: 2 }, ['宿泊']],
+      ['第1章 概要\n第2章 宿泊', { page: 1 }, ['宿泊']],
+    ])
+  })
+
+  it('is for a sysadmin, and leaves the answer without engine as it was', async () => {
+    const member = createTestApp(db, {
+      storage,
+      user: { id: 'u', name: 'member', email: 'm@example.com', sysadmin: false },
+    })
+    expect((await member.request('/api/v1/passages?q=x&engine=postgres')).status).toBe(403)
+
+    const body = await (await createTestApp(db, { storage }).request('/api/v1/passages?q=x')).json()
     for (const key of ['engine', 'tookMs', 'route']) expect(body).not.toHaveProperty(key)
   })
 })

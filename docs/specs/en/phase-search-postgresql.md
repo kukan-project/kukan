@@ -515,6 +515,14 @@ returns their text. The result's `via` is `'units'`.
   Changing the artifact's format if they do (one zstd frame per block) is decided in a separate PR
 - Per-resource counts, neighbouring windows, the character budget, citations and the cursor
   (`encodeSectionCursor`) are shared with today's path
+- Each resource's best sections are read, up to the per-resource count. A passage's text is the whole
+  section, cut to the character budget (the same `cutAt` as today's path)
+- Passages are ranked, as on today's path, by the RRF of the passage's score rank and its resource's rank
+  in the first stage. The passage's score is the section's BM25 as it is (today's `passageScores` is not
+  used)
+- A passage's `words` (the matched words as written) are found as today's letter-scanning path finds
+  them: the query's words (`queryWords`) looked for in the section's text by their letters. Highlighting
+  by the analyser comes in stage 2 (§7.3)
 
 ## 8. Parallel comparison
 

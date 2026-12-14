@@ -51,7 +51,7 @@ const K1 = sql.raw(String(BM25_K1))
 const B = sql.raw(String(BM25_B))
 const num = (x: number) => sql.raw(String(x))
 
-const ints = (xs: number[]) => sql`${sql.param(xs)}::int[]`
+export const ints = (xs: number[]) => sql`${sql.param(xs)}::int[]`
 const floats = (xs: number[]) => sql`${sql.param(xs)}::float8[]`
 const texts = (xs: string[]) => sql`${sql.param(xs)}::text[]`
 

@@ -17,9 +17,10 @@ import {
   RESOURCE_LEG_WEIGHT,
 } from '@kukan/search-adapter'
 import type { DatasetDoc, MatchedResource, SearchFacets, SearchQuery } from '@kukan/search-adapter'
-import { EMPTY_FACETS, type SemanticState } from '@kukan/shared'
+import { CONTENT_UNIT_SOURCES, EMPTY_FACETS, type SemanticState } from '@kukan/shared'
 import type { Analyze } from '@kukan/text-analysis'
 import { FUSION_WINDOW } from '../../../config'
+import type { UnitAddress } from '../passage-text'
 import {
   embedQuery,
   fetchNamedResources,
@@ -39,6 +40,7 @@ import {
   filterClauses,
   holds,
   inSearchTx,
+  ints,
   rankedCtes,
   resourceScore,
   tagClause,
@@ -58,6 +60,8 @@ export type PgSearchDeps = Pick<
 export interface PgSearchResult extends HybridSearchResult {
   /** How the sections were scored; null for a listing or a sorted search, which score nothing */
   route: PgRoute | null
+  /** q as it was read: the passages' second stage scores the sections with it */
+  query: PgQuery | null
 }
 
 interface VectorHitRow {
@@ -199,6 +203,7 @@ export async function pgSearch(
     minWords,
     semantic,
     route,
+    query: q,
   }
 }
 
@@ -296,7 +301,7 @@ async function matchedResources(
   }>(sql`
     SELECT r.package_id, r.id, ${resourceScore(q)} AS meta,
       coalesce((SELECT max(${unitScore(q)}) FROM content_unit cu
-        WHERE cu.resource_id = r.id AND cu.terms && ${sql.param(q.content.ids)}::int[]), 0) AS content
+        WHERE cu.resource_id = r.id AND cu.terms && ${ints(q.content.ids)}), 0) AS content
     FROM resource r
     WHERE r.package_id = ANY(${sql.param(packageIds)}::uuid[]) AND r.state = 'active'`)
   const hit = rows
@@ -341,4 +346,46 @@ async function missingWords(
       r.tag ? [] : q.words.filter((_, i) => !r.held[i]).map((w) => w.word),
     ])
   )
+}
+
+/**
+ * The best `perResource` document sections of each resource, scored as the
+ * first stage scores them (spec §7.4). Tables and text formats are left out,
+ * as today's passages leave them.
+ */
+export async function bestUnits(
+  db: PgSearchDeps['db'],
+  q: PgQuery | null,
+  resourceIds: string[],
+  perResource: number
+): Promise<Map<string, UnitAddress[]>> {
+  if (!q || resourceIds.length === 0 || q.content.ids.length === 0) return new Map()
+  const { rows } = await db.execute<{
+    resource_id: string
+    line_from: number
+    char_from: number
+    line_to: number
+    char_to: number
+    score: number
+  }>(sql`
+    SELECT resource_id, line_from, char_from, line_to, char_to, score FROM (
+      SELECT cu.resource_id, cu.line_from, cu.char_from, cu.line_to, cu.char_to, s.score,
+        row_number() OVER (PARTITION BY cu.resource_id ORDER BY s.score DESC, cu.seq) AS rn
+      FROM content_unit cu CROSS JOIN LATERAL (SELECT ${unitScore(q)} AS score) s
+      WHERE cu.resource_id = ANY(${sql.param(resourceIds)}::uuid[])
+        AND cu.source = ${CONTENT_UNIT_SOURCES.document} AND cu.terms && ${ints(q.content.ids)}) x
+    WHERE rn <= ${perResource}`)
+  const byResource = new Map<string, UnitAddress[]>()
+  for (const r of rows) {
+    const units = byResource.get(r.resource_id) ?? []
+    units.push({
+      lineFrom: r.line_from,
+      charFrom: r.char_from,
+      lineTo: r.line_to,
+      charTo: r.char_to,
+      score: r.score,
+    })
+    byResource.set(r.resource_id, units)
+  }
+  return byResource
 }

@@ -3,6 +3,7 @@ import { MAX_CONTENT_CHUNK_SIZE, type DocumentTextBlock } from '@kukan/shared'
 import { PASSAGE_MARK } from '@kukan/search-adapter'
 import {
   FragmentFinder,
+  UnitFinder,
   WordFinder,
   cutPassages,
   passageScores,
@@ -234,6 +235,46 @@ describe('cutPassages with the query words found in the text', () => {
     )
     expect(cut).toHaveLength(3)
     expect(cut.some((p) => p.words.includes('target'))).toBe(true)
+  })
+})
+
+describe('cutPassages with the sections the database scored', () => {
+  it('cuts each at its address, across blocks, keeping its score and marking the words', async () => {
+    // Block 1 has no text; the section runs from block 2's second line into block 3
+    const cut = await cutPassages(
+      blocksOf(report),
+      new UnitFinder(
+        [{ lineFrom: 2, charFrom: 18, lineTo: 3, charTo: 12, score: 1.5 }],
+        ['処理'],
+        5
+      ),
+      0
+    )
+
+    expect(cut).toHaveLength(1)
+    expect(cut[0]).toMatchObject({
+      text: '焼却灰は資源化する。\n処理量は年々増えている。',
+      score: 1.5,
+      words: ['処理'],
+    })
+    expect(cut[0]!.blocks.map((b) => b.index)).toEqual([2, 3])
+  })
+
+  it('stops reading after the last section, and gives up one the text does not hold', async () => {
+    const cut = await cutPassages(
+      blocksOf(report, 1),
+      new UnitFinder(
+        [
+          { lineFrom: 0, charFrom: 0, lineTo: 0, charTo: 10, score: 1 },
+          // Past the end of its block: the sections of an older text
+          { lineFrom: 0, charFrom: 0, lineTo: 0, charTo: 99, score: 2 },
+        ],
+        []
+      ),
+      0
+    )
+
+    expect(cut.map((p) => p.text)).toEqual(['計画の目的を述べる。'])
   })
 })
 

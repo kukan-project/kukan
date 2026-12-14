@@ -10,6 +10,7 @@ import { resolveUserOrgIds, buildVisibilityFilters } from '../auth/permissions'
 import { searchPassages } from '../services/search/passage-search'
 import { textVersions } from '../services/document-text'
 import { callerOf } from '../middleware/client-ip'
+import { engineAnalyzer, engineParam, measured } from './search-engine'
 import { MCP_SECTION_MAX_CHARS, PASSAGE_MAX_K, PASSAGE_QUERY_MAX_CHARS } from '../config'
 import type { AppContext } from '../context'
 
@@ -33,15 +34,19 @@ passagesRouter.get(
         .enum(['true', 'false'])
         .default('true')
         .transform((v) => v === 'true'),
+      // Which keyword search answers, for the comparison of ADR-061 stage 1 (sysadmin only)
+      engine: engineParam,
     })
   ),
   async (c) => {
     const query = c.req.valid('query')
-    const { q, organization, k, per_resource, max_chars, semantic } = query
+    const { q, organization, k, per_resource, max_chars, semantic, engine } = query
     const tags = [...(query.tags ?? []), ...(query['tags[]'] ?? [])]
     const db = c.get('db')
     const user = c.get('user')
+    const pgAnalyze = await engineAnalyzer(c, engine)
     const userOrgIds = await resolveUserOrgIds(db, user)
+    const started = performance.now()
     const result = await searchPassages(c.var, {
       q,
       filters: {
@@ -55,7 +60,9 @@ passagesRouter.get(
       maxChars: max_chars,
       semantic,
       caller: callerOf(c),
+      pgAnalyze,
     })
+    const timing = measured(engine, started, result.route)
     return c.json({
       passages: result.passages.map((passage) => {
         const source = result.sources.get(passage.resourceId)!
@@ -73,6 +80,7 @@ passagesRouter.get(
       via: result.via,
       truncated: result.truncated,
       more: result.more,
+      ...timing,
     })
   }
 )

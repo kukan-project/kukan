@@ -14,6 +14,7 @@ import { packageTable, resource, type Database } from '@kukan/db'
 import type { SearchFilters } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { DocumentTextLoc, SemanticState } from '@kukan/shared'
+import type { Analyze } from '@kukan/text-analysis'
 import type { AuthUser } from '../../auth/permissions'
 import { ResourceService, latestLiveVersionAgg } from '../resource-service'
 import { PipelineService, type DocumentTextTarget } from '../pipeline/pipeline-service'
@@ -27,9 +28,10 @@ import {
 import { Semaphore } from '../concurrency/semaphore'
 import { CallerLimit, type Caller } from '../concurrency/caller-limit'
 import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
-import { hybridSearch, type HybridSearchDeps } from './hybrid-search'
+import { hybridSearch, type HybridSearchDeps, type HybridSearchQuery } from './hybrid-search'
 import {
   FragmentFinder,
+  UnitFinder,
   WordFinder,
   cutPassages,
   passageScores,
@@ -37,6 +39,8 @@ import {
   type CutPassage,
   type PassageFinder,
 } from './passage-text'
+import type { PgRoute } from './pg/keyword'
+import { bestUnits, pgSearch } from './pg/search'
 import {
   PASSAGE_CALLER_MAX,
   PASSAGE_CANDIDATE_RESOURCES,
@@ -78,6 +82,11 @@ export interface PassageSearchQuery {
   semantic?: boolean
   /** Who is asking, for their share of the searches in flight (none: uncapped) */
   caller?: Caller
+  /**
+   * Search PostgreSQL's tables with this analyser, both stages (ADR-061 stage 1,
+   * spec §7.4): only for the comparison with OpenSearch
+   */
+  pgAnalyze?: Analyze
 }
 
 /** A resource a passage is from, with what a citation of it needs. */
@@ -116,8 +125,13 @@ export interface PassageSearchResult {
   semantic: SemanticState
   /** How many of q's words the first stage settled for, where no dataset held them all */
   minWords?: number
-  /** Where the passages were cut: by the search backend, or by reading the text for the query's words */
-  via: 'index' | 'scan'
+  /**
+   * Where the passages were cut: by the search backend, by reading the text for
+   * the query's words, or as the sections PostgreSQL scored
+   */
+  via: 'index' | 'scan' | 'units'
+  /** How the first stage scored the sections on PostgreSQL; none on OpenSearch */
+  route?: PgRoute | null
   /** Whether passages were cut or left out to keep to `maxChars` */
   truncated: boolean
   /** Whether more passages were found than `k` let through */
@@ -239,7 +253,7 @@ async function runPassageSearch(
   const k = query.k ?? PASSAGE_DEFAULT_K
   const perResource = query.perResource ?? PASSAGE_PER_RESOURCE
   const maxChars = query.maxChars ?? MCP_SECTION_DEFAULT_CHARS
-  const found = await hybridSearch(deps, {
+  const firstStage: HybridSearchQuery = {
     q: query.q,
     offset: 0,
     limit: PASSAGE_DATASETS,
@@ -247,7 +261,10 @@ async function runPassageSearch(
     semantic: query.semantic,
     // Not a list to answer with but the documents to read: finding none reads nothing
     relax: true,
-  })
+  }
+  const analyze = query.pgAnalyze
+  const pg = analyze && (await pgSearch({ ...deps, analyze }, firstStage))
+  const found = pg || (await hybridSearch(deps, firstStage))
   // The resources as the datasets matched them: dataset by dataset, each one's best first
   const candidates = [
     ...new Set(found.items.flatMap((item) => (item.matchedResources ?? []).map((r) => r.id))),
@@ -255,8 +272,8 @@ async function runPassageSearch(
 
   // The index cuts its fragments while the database says which candidates may be
   // read; a fragment of one that may not is dropped with it
-  const fetchPassages = search.fetchContentPassages?.bind(search)
-  const [sources, hits] = await Promise.all([
+  const fetchPassages = analyze ? undefined : search.fetchContentPassages?.bind(search)
+  const [sources, hits, units] = await Promise.all([
     loadSources(db, candidates, query.viewer),
     fetchPassages?.(
       candidates,
@@ -268,9 +285,15 @@ async function runPassageSearch(
       },
       query.filters
     ),
+    // The second stage scores the sections as the first did, with q as it read it
+    pg ? bestUnits(db, pg.query, candidates, perResource) : undefined,
   ])
   const words = hits ? [] : queryWords(query.q, PASSAGE_QUERY_MAX_WORDS)
   const finderFor = (source: PassageSource): PassageFinder | null => {
+    if (units) {
+      const mine = units.get(source.id)
+      return mine ? new UnitFinder(mine, words, PASSAGE_MAX_MARKS) : null
+    }
     if (!hits) {
       return words.length > 0
         ? new WordFinder(words, PASSAGE_FRAGMENT_CHARS, PASSAGE_MAX_MARKS)
@@ -293,10 +316,13 @@ async function runPassageSearch(
   const all = perSource.flatMap((passages, rank) =>
     passages.map((passage) => ({ passage, source: sources[rank]!, resourceRank: rank }))
   )
-  const scores = passageScores(
-    all.map((a) => a.passage),
-    query.q
-  )
+  // A section keeps the score it ranked by in the first stage
+  const scores = units
+    ? all.map((a) => a.passage.score ?? 0)
+    : passageScores(
+        all.map((a) => a.passage),
+        query.q
+      )
   const scoreRank = new Array<number>(all.length)
   all
     .map((_, i) => i)
@@ -353,7 +379,8 @@ async function runPassageSearch(
     sources: new Map(sources.map((s) => [s.id, s])),
     semantic: found.semantic,
     minWords: found.minWords,
-    via: hits ? 'index' : 'scan',
+    via: units ? 'units' : hits ? 'index' : 'scan',
+    route: pg ? pg.route : undefined,
     truncated,
     more,
   }
