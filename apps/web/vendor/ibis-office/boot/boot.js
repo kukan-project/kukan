@@ -67,9 +67,18 @@ globalThis.ibisOfficeLocalFontFace = () => Promise.resolve(null)
 // The document it was given could not be opened (an old format it does not read,
 // or a damaged file): it says so once, and the window stays blank
 globalThis.ibisOfficeOpenFailed = () => tell('error')
+// The document's first view is drawn (a workbook's first sheet: the others are
+// read after, in steps that leave the frame free). Progress and the end of the
+// reading are not shown: the loading is gone by then
+let rendered = false
+let drawn = false
+globalThis.ibisOfficeLoadNotice = (kind) => {
+  if (kind !== 'rendered' || rendered) return
+  rendered = true
+  if (drawn) tell('ready')
+}
 
 let opened = false
-let drawn = false
 addEventListener('message', async (e) => {
   // Only a message the parent posted, once: a script here could dispatch a
   // synthetic one with its source set to the parent
@@ -96,38 +105,19 @@ addEventListener('message', async (e) => {
       e.data.name,
       new Uint8Array(e.data.bytes)
     )
-    // Shortly after: ibisOffice opens its window and draws once this has returned
+    // Shortly after: ibisOffice opens its window and draws once this has returned.
+    // 'ready' follows 'running', even for a document drawn before that
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         drawn = true
         tell('running')
-        whenSteady(() => tell('ready'))
+        if (rendered) tell('ready')
       })
     )
   } catch {
     tell('error')
   }
 })
-/**
- * Calls `then` once frames come steadily. ibisOffice draws its empty window
- * first and reads the document after, in one task that holds the frame for as
- * long as that takes (a minute for a workbook of 600,000 cells): the document is
- * on screen once frames flow again.
- */
-const STEADY_FRAMES = 10
-const STEADY_GAP_MS = 100
-function whenSteady(then) {
-  let last
-  let steady = 0
-  const tick = (now) => {
-    steady = last !== undefined && now - last < STEADY_GAP_MS ? steady + 1 : 0
-    last = now
-    if (steady >= STEADY_FRAMES) then()
-    else requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
-}
-
 // The parent shows its message even after 'ready'
 const stopped = (err) => {
   if (stopsIbisOffice(err, drawn)) tell('error')

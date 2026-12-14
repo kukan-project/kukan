@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** — 2026-11-28 (proposed 2026-10-11), implemented (option I added on 2026-10-27, measured on 2026-10-29, and the
-decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document)
+decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document; on 2026-12-14 raised to 0.8.12, whose word that the first view is drawn ends the loading)
 
 Make Office documents (XLSX, XLS, DOCX, PPTX, PPT) viewable without relying on Microsoft's Office
 Online Viewer. **Bundle ibisOffice (an office suite written in Rust and compiled to WebAssembly)
@@ -599,7 +599,12 @@ without `eval`. The defence therefore rests not on a short import list but on th
     more (posting again would let compromised code navigate repeatedly and take the document out bit
     by bit)
   - The parent accepts messages only from its own iframe's `source`, and drops everything except
-    `boot`, `ready` and `error`
+    `boot`, `running`, `ready` and `error`
+  - `running` is sent once `run()` has returned, and `ready` once ibisOffice says its first view is
+    drawn (`rendered` from `ibisOfficeLoadNotice`, from 0.8.12). The parent stops its timeout at
+    `running` and drops the loading at `ready`. A large workbook draws its first sheet first and
+    reads the others after, in steps (ibisjp/ibis-office#418). Up to 0.8.11 the reading held the
+    iframe in one task, so the document was taken as drawn once frames came at short intervals again
 - `set_embed_options`: view-only (`view`), no menu bar or tool bar, no close or download buttons.
   Downloads use KUKAN's resource page
 - `main.js`'s WebGPU check (stopping when `navigator.gpu` is absent) is not carried over.
@@ -722,7 +727,8 @@ release notes must say.
   back to it boots it again (the WASM is passed from the parent's cache and assembled again in the
   iframe)
   - The one just left is kept for going there and back. A heavy table takes a minute to read again
-    (about 60 seconds for a 3.4 MB XLSX of 66 sheets and 600,000 cells). Assembling the WASM takes 1
+    (about 60 seconds for a 3.4 MB XLSX of 66 sheets and 600,000 cells, measured on 0.8.11; from 0.8.12
+    the first sheet shows first). Assembling the WASM takes 1
     to 2 seconds, so only keeping the iframe with the document read makes coming back fast. The
     added memory is one iframe's (about 0.6 GB for the XLSX above, at most 1 GiB)
 - The extracted-text tab stays. An original drawn on a canvas cannot be read aloud, so assistive
