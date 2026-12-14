@@ -40,4 +40,21 @@ describe('createAnalyzer', () => {
     expect(analyze('', 'index')).toEqual({ terms: [], length: 0 })
     expect(analyze('、。・（）', 'index')).toEqual({ terms: [], length: 0 })
   })
+
+  it('locates each term in the text, the compound and its parts, past text outside the BMP', () => {
+    const text = '𠮷野の関西国際空港で証明書を発行した'
+    const at = analyze.locate!(text).map((s) => [s.term, text.slice(s.start, s.end)])
+    expect(at).toEqual(
+      expect.arrayContaining([
+        ['関西', '関西'],
+        ['関西国際空港', '関西国際空港'],
+        ['証明', '証明'],
+        ['書', '書'],
+        ['発行', '発行'],
+      ])
+    )
+    // Base forms where the text is inflected; particles are not terms
+    expect(at).toContainEqual(['する', 'し'])
+    expect(at.map(([term]) => term)).not.toContain('の')
+  })
 })

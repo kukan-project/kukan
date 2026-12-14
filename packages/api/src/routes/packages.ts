@@ -44,6 +44,7 @@ import {
 import { markContentUnindexed } from '../services/search/content-index-record'
 import { hybridSearch, type HybridSearchQuery } from '../services/search/hybrid-search'
 import { pgSearch } from '../services/search/pg/search'
+import { pgHighlights } from '../services/search/pg-highlights'
 import { nameVocabularyFacets, readAreas, siteRegistry } from '../services/search/vocabulary-facets'
 import { enqueueResourceEmbedsIfDue } from '../services/search/resource-embedding'
 import { MetadataSuggestService } from '../services/suggest/metadata-suggest-service'
@@ -360,15 +361,30 @@ packagesRouter.post(
   '/highlights',
   zValidator(
     'json',
-    z.object({
-      q: z.string().min(1).max(SEARCH_QUERY_MAX_CHARS),
-      chunks: z.array(z.string()).min(1).max(200),
-    })
+    z.union([
+      z.object({
+        q: z.string().min(1).max(SEARCH_QUERY_MAX_CHARS),
+        chunks: z.array(z.string()).min(1).max(200),
+      }),
+      // PostgreSQL's search names no chunks: its highlight is each resource's best section
+      z.object({
+        q: z.string().min(1).max(SEARCH_QUERY_MAX_CHARS),
+        engine: z.literal('postgres'),
+        resources: z.array(z.uuid()).min(1).max(200),
+      }),
+    ])
   ),
   async (c) => {
-    const { q, chunks } = c.req.valid('json')
+    const body = c.req.valid('json')
     const db = c.get('db')
     const user = c.get('user')
+    if ('resources' in body) {
+      const analyze = await engineAnalyzer(c, body.engine)
+      return c.json(
+        await pgHighlights({ ...c.var, analyze: analyze! }, body.q, body.resources, user)
+      )
+    }
+    const { q, chunks } = body
     const search = c.get('search')
 
     // Apply the same visibility scope as search/list so callers cannot pull

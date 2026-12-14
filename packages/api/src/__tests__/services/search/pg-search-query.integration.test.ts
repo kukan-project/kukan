@@ -431,7 +431,8 @@ describe('GET /api/v1/passages?engine=', () => {
     },
   } as unknown as StorageAdapter
 
-  it('cuts the sections PostgreSQL scored out of the text, best first', async () => {
+  /** A dataset whose report has two sections, its text in `storage` */
+  async function withReport(): Promise<string> {
     const pkg = await dataset('pkg', { title: '観光統計' })
     const res = await withResource(pkg, { name: '報告書' }, [
       {
@@ -458,6 +459,11 @@ describe('GET /api/v1/passages?engine=', () => {
       INSERT INTO resource_pipeline (resource_id, status, metadata)
       VALUES (${res}, 'complete', ${metadata}::jsonb)`)
     await index()
+    return res
+  }
+
+  it('cuts the sections PostgreSQL scored out of the text, best first', async () => {
+    await withReport()
     const app = createTestApp(db, { storage })
 
     const response = await app.request(
@@ -480,12 +486,34 @@ describe('GET /api/v1/passages?engine=', () => {
     ])
   })
 
+  it('highlights each resource at its best section, its terms marked where the analyser finds them', async () => {
+    const res = await withReport()
+    const app = createTestApp(db, { storage })
+
+    const response = await app.request('/api/v1/packages/highlights', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: '宿泊する観光客', engine: 'postgres', resources: [res] }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      [res]: '<mark>宿泊</mark>者数は増えている。\n<mark>観光客</mark>も多い。',
+    })
+  })
+
   it('is for a sysadmin, and leaves the answer without engine as it was', async () => {
     const member = createTestApp(db, {
       storage,
       user: { id: 'u', name: 'member', email: 'm@example.com', sysadmin: false },
     })
     expect((await member.request('/api/v1/passages?q=x&engine=postgres')).status).toBe(403)
+    const highlights = await member.request('/api/v1/packages/highlights', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: 'x', engine: 'postgres', resources: [crypto.randomUUID()] }),
+    })
+    expect(highlights.status).toBe(403)
 
     const body = await (await createTestApp(db, { storage }).request('/api/v1/passages?q=x')).json()
     for (const key of ['engine', 'tookMs', 'route']) expect(body).not.toHaveProperty(key)

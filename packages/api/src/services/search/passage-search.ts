@@ -161,7 +161,7 @@ const passageCallerLimit = new CallerLimit(
 )
 
 /** Run `fn` holding a turn to read documents' text, released however it ends. */
-async function withPassageSlot<T>(fn: () => Promise<T>): Promise<T> {
+export async function withPassageSlot<T>(fn: () => Promise<T>): Promise<T> {
   await passageSemaphore.acquire()
   try {
     return await fn()
@@ -171,7 +171,7 @@ async function withPassageSlot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** The resources, those of them the viewer may read and that have text, in the order given. */
-async function loadSources(
+export async function loadSources(
   db: Database,
   ids: string[],
   viewer: AuthUser | undefined
@@ -206,7 +206,7 @@ async function loadSources(
 }
 
 /** The passages of one resource, or none where its text has gone since the key was read. */
-async function cutFrom(
+export async function cutFrom(
   storage: StorageAdapter,
   source: PassageSource,
   finder: PassageFinder

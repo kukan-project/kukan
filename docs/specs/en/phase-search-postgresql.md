@@ -38,7 +38,7 @@ and tests.
 | What the second stage covers                | As today, only resources with a document artifact                                                          | §7.4    |
 | HNSW index on vectors                       | Created only for measurement, by the measurement procedure. Whether to keep one is decided in stage 2      | §8.4    |
 | How speed is measured                       | Time measured inside the API, carried in the response, collected by the evaluation harness                 | §8      |
-| Highlights (search result pages)            | Not built in stage 1; built in stage 2                                                                     | §7.3    |
+| Highlights (search result pages)            | Content snippets in stage 1 (to see what the comparison matched); metadata highlights in stage 2           | §7.3    |
 | Recording the verdict                       | Figures and verdict go in ADR-061 as "the verdict of stage 1"                                              | §10     |
 
 ## 1. Premises
@@ -507,8 +507,20 @@ side's CTEs.
 
 The same shape as `hybridSearch` (`HybridSearchResult`); the route returns `semantic` and `minWords` as
 today. `matchedResources` holds the resources owning the best-scoring sections and those matched by
-metadata. **Highlights (`highlightedTitle` and so on) are not returned in stage 1.** The evaluation
-metrics do not use them, so they are built in stage 2 (the app-side highlighting of ADR-061 §Decision 4).
+metadata. **Metadata highlights (`highlightedTitle` and so on) are not returned in stage 1.** The evaluation
+metrics do not use them, so they are built in stage 2.
+
+**Content snippets are built in stage 1** (the app-side highlighting of ADR-061 §Decision 4). The results
+of `engine=postgres` carry no OpenSearch chunk IDs, so the result page could not show what a content match
+held; they were brought forward.
+
+- Fetched after the results are drawn, as today. `POST /api/v1/packages/highlights` with
+  `engine: 'postgres'` and resource IDs returns a snippet per resource ID. Sysadmin only (as `engine=`)
+- A snippet reads the resource's best-scoring section (§7.4's `bestUnits`) from its artifact, splits that
+  text with the same analyser, and puts `<mark>` where its terms are the query's (`metadata-query`).
+  Overlapping or touching marks become one. Length and start follow today's snippets (300 characters,
+  60 before the first mark, or the start of its line when that is near)
+- Stage 1 starts with document sections (`source = 0`). Table-profile and text sections follow
 
 ### 7.4 Second stage
 

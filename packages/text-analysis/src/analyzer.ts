@@ -19,7 +19,21 @@ export interface Analysis {
   length: number
 }
 
-export type Analyze = (text: string, role: AnalyzerRole) => Analysis
+/** An index term and where its morpheme is in the text, in UTF-16 code units, end exclusive */
+export interface TermSpan {
+  term: string
+  start: number
+  end: number
+}
+
+export interface Analyze {
+  (text: string, role: AnalyzerRole): Analysis
+  /**
+   * The index terms of `text` where they are in it, decompose's and normal's
+   * both, in order: what the search result's highlight marks (ADR-061 §決定 4)
+   */
+  locate?(text: string): TermSpan[]
+}
 
 /**
  * Raised whenever the rules or the dictionary change what a text analyses
@@ -36,6 +50,9 @@ const PUNCTUATION = /^[\s\p{P}\p{S}]*$/u
 
 interface Morpheme {
   surface: string
+  /** UTF-8 offsets in the text, as Lindera gives them */
+  byteStart: number
+  byteEnd: number
   /** IPADIC's part of speech, its levels joined by `-`, as Lucene's stoptags name them */
   pos: string
   /** The base form, or null where the dictionary holds none */
@@ -44,6 +61,8 @@ interface Morpheme {
 
 interface Token {
   surface: string
+  byte_start: number
+  byte_end: number
   details: string[]
   free(): void
 }
@@ -59,12 +78,14 @@ interface TokenizerBuilder {
 function morphemes(tokenizer: Tokenizer, text: string): Morpheme[] {
   return tokenizer.tokenize(text).map((t) => {
     const d = t.details
+    const at = { byteStart: t.byte_start, byteEnd: t.byte_end }
     const m: Morpheme =
       // An unknown word carries no IPADIC fields; Lucene tags it by character class
       d.length < 7
-        ? { surface: t.surface, pos: '名詞', base: null }
+        ? { surface: t.surface, ...at, pos: '名詞', base: null }
         : {
             surface: t.surface,
+            ...at,
             pos: d
               .slice(0, 4)
               .filter((p) => p && p !== '*')
@@ -76,15 +97,41 @@ function morphemes(tokenizer: Tokenizer, text: string): Morpheme[] {
   })
 }
 
-/** kuromoji_baseform, kuromoji_part_of_speech, ja_prefix, lowercase */
+/** Whether a morpheme is an index term: kuromoji_part_of_speech, ja_prefix, discard_punctuation */
+function isTerm(m: Morpheme): boolean {
+  return !LUCENE_JA_STOPTAGS.has(m.pos) && m.pos !== PREFIX_TAG && !PUNCTUATION.test(m.surface)
+}
+
+/** kuromoji_baseform and lowercase */
+function termOf(m: Morpheme): string {
+  return (m.base ?? m.surface).toLowerCase()
+}
+
 function indexTerms(ms: Morpheme[]): string[] {
-  const out: string[] = []
-  for (const m of ms) {
-    if (LUCENE_JA_STOPTAGS.has(m.pos) || m.pos === PREFIX_TAG) continue
-    if (PUNCTUATION.test(m.surface)) continue
-    out.push((m.base ?? m.surface).toLowerCase())
+  return ms.filter(isTerm).map(termOf)
+}
+
+/** UTF-8 offset → UTF-16 index, for offsets that only grow */
+function utf16Index(text: string): (byte: number) => number {
+  let byte = 0
+  let i = 0
+  return (target) => {
+    while (byte < target && i < text.length) {
+      const c = text.codePointAt(i)!
+      byte += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4
+      i += c < 0x10000 ? 1 : 2
+    }
+    return i
   }
-  return out
+}
+
+function spans(ms: Morpheme[], text: string): TermSpan[] {
+  const at = utf16Index(text)
+  return ms.flatMap((m) => {
+    if (!isTerm(m)) return []
+    const start = at(m.byteStart)
+    return [{ term: termOf(m), start, end: at(m.byteEnd) }]
+  })
 }
 
 function queryFilter(role: AnalyzerRole): ((term: string) => boolean) | null {
@@ -114,7 +161,7 @@ export async function createAnalyzer(): Promise<Analyze> {
   const decompose = build('decompose')
   const normal = build('normal')
 
-  return (text, role) => {
+  const analyze: Analyze = (text, role) => {
     const parts = indexTerms(morphemes(decompose, text))
     // What normal emits beyond decompose, counted as a multiset
     const extra = new Map<string, number>()
@@ -130,4 +177,9 @@ export async function createAnalyzer(): Promise<Analyze> {
     if (!keep) return { terms, length: parts.length }
     return { terms: terms.filter(keep), length: parts.filter(keep).length }
   }
+  analyze.locate = (text) =>
+    [...spans(morphemes(decompose, text), text), ...spans(morphemes(normal, text), text)].sort(
+      (a, b) => a.start - b.start || b.end - a.end
+    )
+  return analyze
 }
