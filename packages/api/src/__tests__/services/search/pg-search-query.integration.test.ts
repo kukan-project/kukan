@@ -164,6 +164,17 @@ describe('pgSearch', () => {
     ])
   })
 
+  it('scores no section by a stop word, which nearly every section holds', async () => {
+    const pkg = await dataset('pkg', { title: '観光' })
+    await withResource(pkg, { name: '本文' }, [unit('する', 'いる')])
+    const read = await withResource(pkg, { name: '別' }, [unit('観光', 'する')])
+    await index()
+
+    const [item] = (await search({ q: '観光している' })).items
+
+    expect(item.matchedResources?.map((r) => [r.id, r.matchSource])).toEqual([[read, 'content']])
+  })
+
   it('names the resources that matched, by metadata or by a section', async () => {
     const pkg = await dataset('pkg', { title: '統計' })
     const named = await withResource(pkg, { name: '宿泊者数' })

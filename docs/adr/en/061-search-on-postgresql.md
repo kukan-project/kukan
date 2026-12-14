@@ -327,7 +327,8 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
   close to today's `has_child` (`score_mode: max`) combined with `cross_fields` (`operator: and`). The
   metadata and resource scores count only where every word is in those fields, as today (in stage 1's
   evaluation, metadata scored on some of the words sank the searches for a table's values; the
-  implementation spec §7.1)
+  implementation spec §7.1). The words scored with OR leave out stop words: a word in nearly every section
+  would make a match of every section holding it alone
 - `terms` and `tfs` use `STORAGE MAIN`, keeping them in the row. Under the default (`EXTENDED`) a row of
   about 2KB goes to TOAST, and reading one candidate touches four pages, heap and TOAST (on synthetic data
   heap 6.3GB + TOAST 3.9GB; with `MAIN`, 9.8GB + 0). Reading candidate rows is this shape's main cost, so

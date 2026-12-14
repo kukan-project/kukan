@@ -442,8 +442,7 @@ the search adapter boundary (ADR-061 §Stage 2), so it is built as service funct
 
 ### 7.1 First-stage flow
 
-1. Analyse the query with `metadata-query` and `content-query`, and turn it into term IDs with the
-   dictionary
+1. Analyse the query with `metadata-query`, and turn it into term IDs with the dictionary
 2. Count the matching datasets on layer 1, in a transaction with `SET LOCAL enable_seqscan = off` and
    `jit = off` (the cost of the disabled seq scan carries a statement past the JIT threshold, and the fused
    statement spent 0.8 s of 0.9 s compiling, on §8.4's synthetic data).
@@ -454,8 +453,10 @@ the search adapter boundary (ADR-061 §Stage 2), so it is built as service funct
 3. Choose the path by count × mean sections (ADR-061 §Decision 3): score everything, or score candidates
    from layer 3
 4. A dataset's score is the weighted sum of its metadata score, the maximum of its resources' scores and
-   the maximum of its sections' scores. Weights are today's (resources 0.4, content 0.15). Metadata is
-   scored with the `metadata-query` terms, sections with the `content-query` terms. **The metadata and
+   the maximum of its sections' scores. Weights are today's (resources 0.4, content 0.15). Metadata and
+   sections are both scored with the `metadata-query` terms (sections are scored with OR, so keeping stop
+   words such as 「する」「いる」, in nearly every section, made sections holding only those a content match.
+   Today's `content-query` keeps stop words because its chunks need every term, where they do little harm). **The metadata and
    resource scores count only where every term is in those fields (the dataset's own fields, one
    resource's fields)**, as today's legs do with `cross_fields` and `operator: and`. Scoring some of the
    terms put a dataset holding part of them in its title above one holding all of them in a table's section

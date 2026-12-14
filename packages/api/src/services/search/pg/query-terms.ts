@@ -76,17 +76,15 @@ function idf(n: number, df: number): number {
 export async function prepareQuery(db: Database, analyze: Analyze, q: string): Promise<PgQuery> {
   const text = q.trim()
   const metaTerms = unique(analyze(text, 'metadata-query').terms)
-  const contentTerms = unique(analyze(text, 'content-query').terms)
+  // Sections are scored by the terms they hold, any of them (ADR-061 §決定 2):
+  // a stop word, in nearly every section, would match them all. Today's content
+  // query keeps stop words because its chunks need every term, which they pass.
+  const contentTerms = metaTerms
   const wordTerms = queryTerms(text).map((word) => ({
     word,
     terms: unique(analyze(word, 'metadata-query').terms),
   }))
-  const ids = await knownTermIds(db, [
-    ...metaTerms,
-    ...contentTerms,
-    ...wordTerms.flatMap((w) => w.terms),
-    text,
-  ])
+  const ids = await knownTermIds(db, [...metaTerms, ...wordTerms.flatMap((w) => w.terms), text])
   const idsOf = (terms: string[]) => terms.flatMap((t) => (ids.has(t) ? [ids.get(t)!] : []))
   const known = (terms: string[]) => {
     const found = idsOf(terms)

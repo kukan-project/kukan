@@ -295,7 +295,8 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
   データセットのどこかにあること。順位は最もよく当たる節で決める」で、今の `has_child`（`score_mode: max`）
   と `cross_fields`（`operator: and`）の組み合わせに近い。メタデータとリソースの点は、今と同じくその項目の中に
   全部の語があるときだけ付ける（段階 1 の評価で、一部の語のメタデータの点が表の値を問う検索を沈めた。
-  実装仕様書 §7.1）
+  実装仕様書 §7.1）。OR で採点する語からはストップワードを除く。ほぼどの節にもある語は、その語だけを持つ
+  節まで当たりにしてしまう
 - `terms` と `tfs` は `STORAGE MAIN` にして行の中に置く。既定（`EXTENDED`）では 2KB 前後の行が TOAST に
   出て、候補 1 件の読み出しがヒープと TOAST の 4 ページになる（合成データでヒープ 6.3GB + TOAST 3.9GB。
   `MAIN` で 9.8GB + 0）。候補の行を読む費用がこの形の主な費用なので、ページ数を減らす
