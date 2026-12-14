@@ -5,7 +5,9 @@
  *
  * Every statement over `package_search` runs with seq scans off (`inSearchTx`):
  * the planner does not count the detoasting of `term_set`, and on a common
- * term picks a seq scan a hundred times slower than the GIN bitmap.
+ * term picks a seq scan a hundred times slower than the GIN bitmap. And with
+ * JIT off: a disabled seq scan still costs 10^10, past any `jit_above_cost`,
+ * and compiling took 0.8 s of a 0.9 s fused search (bench-pg-search.ts).
  */
 
 import { sql, type SQL } from 'drizzle-orm'
@@ -35,13 +37,16 @@ export const ALL_TERMS_UNITS_MAX = 50_000
 /** How the sections were scored: every one of the matched datasets', or candidates from layer 3 */
 export type PgRoute = 'full' | 'candidates'
 
-/** Run statements over `package_search` with seq scans off */
+/** Run statements over `package_search` with seq scans and JIT off */
 export function inSearchTx<T>(
   db: Database,
   run: (tx: Pick<Database, 'execute'>) => Promise<T>
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL enable_seqscan = off`)
+    // One round trip: set_config(…, true) is SET LOCAL
+    await tx.execute(
+      sql`SELECT set_config('enable_seqscan', 'off', true), set_config('jit', 'off', true)`
+    )
     return run(tx)
   })
 }
@@ -114,6 +119,16 @@ export function termClause(q: PgQuery, minWords?: number): SQL {
     )}) >= ${minWords - held}))`
 }
 
+/** What a search admits on layer 1 (alias `p`): its filters, and q's terms where q is given */
+export function datasetWhere(
+  filters: SearchFilters | undefined,
+  q: PgQuery | null,
+  minWords?: number
+): SQL {
+  const clauses = filterClauses(filters)
+  return sql.join(q ? [...clauses, termClause(q, minWords)] : clauses, sql` AND `)
+}
+
 /** Whether a dataset (alias `p`) holds every one of `ids`: none for null, all for none */
 export function holds(ids: number[] | null): SQL {
   return ids === null ? sql`false` : ids.length === 0 ? sql`true` : sql`p.term_set @> ${ints(ids)}`
@@ -124,33 +139,63 @@ export function tagClause(q: PgQuery): SQL {
   return sql`p.tags @> ${texts([q.tag.lexeme])}`
 }
 
+/** `tfPart` in JavaScript, for a reader that sets the scores out term by term */
+export function bm25TfPart(tf: number, dl: number, avgdl: number): number {
+  return tf / (tf + BM25_K1 * (1 - BM25_B + (BM25_B * dl) / avgdl))
+}
+
 /** Lucene's BM25 tf part, without the (k1 + 1): constants as literals, the rest as given */
 function tfPart(tf: SQL, dl: SQL, avgdl: SQL): SQL {
   return sql`${tf} / (${tf} + ${K1} * (1 - ${B} + ${B} * ${dl} / ${avgdl}))`
 }
 
-/** The fields of `terms`/`tfs`/`dl` that score `weights`: each term at its best field, summed */
-function fieldedScore(prefix: string, weights: FieldWeight[]): SQL {
+/**
+ * The fields of `terms`/`tfs`/`dl` that score `weights`: each term at its
+ * best field, summed. Only where every term is in one of them, as the
+ * `cross_fields` match with `operator: and` of today's leg. With the words
+ * relaxed (`minWords`, given its `wordSlots`), only the terms of the words
+ * held whole, as today's leg then matches each word on its own, its terms
+ * still all required.
+ */
+function fieldedScore(
+  prefix: string,
+  weights: FieldWeight[],
+  relaxed?: { minWords: number | undefined; wordSlots: number[][] }
+): SQL {
   if (weights.length === 0) return sql`0::float8`
   const col = (name: string) => sql.raw(`${prefix}${name}`)
-  return sql`coalesce((SELECT sum(s.best) FROM (
-      SELECT max(w.weight * ${tfPart(sql`x.tf`, sql`${col('dl')}[w.field + 1]`, sql`w.avgdl`)}) AS best
+  const perSlot = sql`SELECT w.slot,
+        max(w.weight * ${tfPart(sql`x.tf`, sql`${col('dl')}[w.field + 1]`, sql`w.avgdl`)}) AS best
       FROM unnest(${ints(weights.map((w) => w.key))}, ${ints(weights.map((w) => w.field))},
         ${ints(weights.map((w) => w.slot))}, ${floats(weights.map((w) => w.weight))},
         ${floats(weights.map((w) => w.avgdl))}) w(key, field, slot, weight, avgdl)
       CROSS JOIN LATERAL (SELECT ${col('tfs')}[array_position(${col('terms')}, w.key)]::float8 AS tf) x
-      WHERE x.tf IS NOT NULL GROUP BY w.slot) s), 0)`
+      WHERE x.tf IS NOT NULL GROUP BY w.slot`
+  if (relaxed?.minWords !== undefined) {
+    const pairs = relaxed.wordSlots.flatMap((slots, word) => slots.map((slot) => [word, slot]))
+    if (pairs.length === 0) return sql`0::float8`
+    const words = ints(pairs.map(([word]) => word))
+    const slots = ints(pairs.map(([, slot]) => slot))
+    return sql`coalesce((SELECT sum(s.best) FROM (
+        SELECT h.slot, h.best, array_agg(h.slot) OVER () AS held FROM (${perSlot}) h) s
+      WHERE EXISTS (SELECT FROM unnest(${words}, ${slots}) g(word, slot) WHERE g.slot = s.slot
+        AND NOT EXISTS (SELECT FROM unnest(${words}, ${slots}) o(word, slot)
+          WHERE o.word = g.word AND o.slot <> ALL(s.held)))), 0)`
+  }
+  const terms = new Set(weights.map((w) => w.slot)).size
+  return sql`coalesce((SELECT CASE WHEN count(*) = ${num(terms)} THEN sum(s.best) END FROM (
+      ${perSlot}) s), 0)`
 }
 
 /** A dataset's metadata score (alias `p`): its fields, or q whole as a tag, whichever is more */
-export function metaScore(q: PgQuery): SQL {
-  const fields = fieldedScore('p.meta_', q.dataset)
+export function metaScore(q: PgQuery, minWords?: number): SQL {
+  const fields = fieldedScore('p.meta_', q.dataset, { minWords, wordSlots: q.wordSlots })
   return sql`greatest(${fields}, CASE WHEN ${tagClause(q)} THEN ${num(q.tag.score)} ELSE 0 END)`
 }
 
 /** A resource's metadata score (alias `r`) */
-export function resourceScore(q: PgQuery): SQL {
-  return fieldedScore('r.search_', q.resource)
+export function resourceScore(q: PgQuery, minWords?: number): SQL {
+  return fieldedScore('r.search_', q.resource, { minWords, wordSlots: q.wordSlots })
 }
 
 /** A section's score (alias `cu`): the text terms it holds, summed */
@@ -228,17 +273,23 @@ function sortOrder(query: SearchQuery, alias: string): SQL {
  * section, each weighed (spec §7.1). A listing (no q) or a sorted search is
  * ordered by its sort, unscored.
  */
-export function rankedCtes(query: SearchQuery, where: SQL, q: PgQuery | null, route: PgRoute): SQL {
+export function rankedCtes(
+  query: SearchQuery,
+  where: SQL,
+  q: PgQuery | null,
+  route: PgRoute,
+  minWords?: number
+): SQL {
   if (!q || query.sortBy !== undefined) {
     return sql`m AS MATERIALIZED (
         SELECT p.package_id, p.name, p.created, p.updated FROM package_search p WHERE ${where}),
       bm AS (SELECT m.package_id, 0::float8 AS score, row_number() OVER (ORDER BY ${sortOrder(query, 'm')}) AS rk FROM m)`
   }
   return sql`m AS MATERIALIZED (
-      SELECT p.package_id, p.updated, ${metaScore(q)} AS meta FROM package_search p WHERE ${where}),
+      SELECT p.package_id, p.updated, ${metaScore(q, minWords)} AS meta FROM package_search p WHERE ${where}),
     ${unitCtes(q, route)},
     res AS (
-      SELECT r.package_id, max(${resourceScore(q)}) AS score
+      SELECT r.package_id, max(${resourceScore(q, minWords)}) AS score
       FROM m JOIN resource r ON r.package_id = m.package_id
       WHERE r.state = 'active' AND r.search_terms && ${ints(q.resource.map((w) => w.key))}
       GROUP BY r.package_id),

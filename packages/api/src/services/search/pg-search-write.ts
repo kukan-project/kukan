@@ -129,6 +129,8 @@ function resourceFields(analyze: Analyze, doc: ResourceDoc): FieldTerms[] {
 /** Every document's fields as term IDs: one trip to the dictionary for the lot */
 /** A term in a field, as the fielded arrays hold it: up to 8 fields */
 export const termKey = (termId: number, field: number) => termId * 8 + field
+/** The term of a key `termKey` made */
+export const termOfKey = (key: number) => key >> 3
 
 async function encodeAll(db: Database, docs: FieldTerms[][]): Promise<EncodedTerms[]> {
   const ids = await termIds(

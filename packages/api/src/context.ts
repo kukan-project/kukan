@@ -3,6 +3,8 @@
  * Extends Hono context with custom properties
  */
 
+// The module augmented below, in the program for a reader that imports nothing else of Hono's
+import type {} from 'hono'
 import type { Database } from '@kukan/db'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { SearchAdapter } from '@kukan/search-adapter'

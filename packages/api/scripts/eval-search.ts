@@ -8,7 +8,14 @@
  *
  * Usage (from the repo root):
  *   pnpm eval:search [--base http://localhost:3000] [--file <golden-queries.yaml>]
+ *   KUKAN_TOKEN=kukan_xxx pnpm eval:search --engine opensearch,postgres
  *   (pnpm forwards flags as-is — do NOT add `--`, parseArgs would reject it)
+ *
+ * `--engine` runs the set on each engine named and sets them side by side
+ * (ADR-061 stage 1, docs/specs/jp/phase-search-postgresql.md §8.2): the
+ * overall and per type, the difference in points, and how long each took by
+ * the route PostgreSQL chose. `engine=` is a sysadmin's, so it needs
+ * KUKAN_TOKEN.
  *
  * The golden set lives next to this script — copy golden-queries.example.yaml
  * to golden-queries.yaml (gitignored; deployment-specific) and fill it in.
@@ -18,7 +25,19 @@ import { fileURLToPath } from 'node:url'
 import { resolve, dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { load } from 'js-yaml'
-import { getJson, mean, pct } from './eval-utils.js'
+import {
+  MODES,
+  difference,
+  engineOptions,
+  getJson,
+  mean,
+  pct,
+  printTimings,
+  requireVectorLeg,
+  runEngines,
+  type Engine,
+  type Timed,
+} from './eval-utils.js'
 
 const K = 10
 // Default golden-set location, independent of the working directory
@@ -68,7 +87,7 @@ function evaluate(topNames: string[], relevant: string[]): Metrics {
   return { recall, ndcg }
 }
 
-interface SearchAnswer {
+interface SearchAnswer extends Timed {
   names: string[]
   /**
    * Every resource the results named, in the order a reader meets them:
@@ -102,50 +121,55 @@ function evaluateResources(surfaced: string[], relevant: string[]): ResourceMetr
 async function searchTopNames(
   base: string,
   query: string,
-  semantic: boolean
+  semantic: boolean,
+  engine?: Engine,
+  headers?: HeadersInit
 ): Promise<SearchAnswer> {
   const params = new URLSearchParams({ q: query, limit: String(K) })
   if (!semantic) params.set('semantic', 'false')
+  if (engine) params.set('engine', engine)
   const url = `${base}/api/v1/packages?${params}`
 
-  const body = await getJson<{
-    items: Array<{ name: string; matchedResources?: Array<{ name: string }> }>
-    semantic?: string
-  }>(url, `search "${query}"`)
+  const body = await getJson<
+    Timed & {
+      items: Array<{ name: string; matchedResources?: Array<{ name: string }> }>
+      semantic?: string
+    }
+  >(url, `search "${query}"${engine ? ` on ${engine}` : ''}`, headers)
   return {
     names: body.items.map((item) => item.name),
     resourceNames: body.items.flatMap((item) =>
       (item.matchedResources ?? []).map((resource) => resource.name)
     ),
     semantic: body.semantic,
+    tookMs: body.tookMs,
+    route: body.route,
   }
 }
 
-async function main() {
-  const { values } = parseArgs({
-    options: {
-      base: { type: 'string', default: 'http://localhost:3000' },
-      file: { type: 'string', default: DEFAULT_FILE },
-    },
-  })
-  const base = values.base!
-  const golden = load(readFileSync(values.file!, 'utf8')) as { queries: GoldenQuery[] }
+type Row = {
+  q: GoldenQuery
+  keyword: Metrics
+  hybrid: Metrics
+  keywordRes?: ResourceMetrics
+  hybridRes?: ResourceMetrics
+  state?: string
+  timed: { keyword: Timed; hybrid: Timed }
+}
 
-  type Row = {
-    q: GoldenQuery
-    keyword: Metrics
-    hybrid: Metrics
-    keywordRes?: ResourceMetrics
-    hybridRes?: ResourceMetrics
-    applied: boolean
-    state?: string
-  }
+async function evaluateAll(
+  base: string,
+  queries: GoldenQuery[],
+  engine?: Engine,
+  headers?: HeadersInit
+): Promise<Row[]> {
   const rows: Row[] = []
-  for (const q of golden.queries) {
-    const [keywordNames, hybridNames] = await Promise.all([
-      searchTopNames(base, q.query, false),
-      searchTopNames(base, q.query, true),
-    ])
+  for (const q of queries) {
+    const search = (semantic: boolean) => searchTopNames(base, q.query, semantic, engine, headers)
+    // One after the other on an engine: timed side by side, each would slow the other
+    const [keywordNames, hybridNames] = engine
+      ? [await search(false), await search(true)]
+      : await Promise.all([search(false), search(true)])
     rows.push({
       q,
       keyword: evaluate(keywordNames.names, q.relevant),
@@ -154,41 +178,18 @@ async function main() {
         keywordRes: evaluateResources(keywordNames.resourceNames, q.relevantResources),
         hybridRes: evaluateResources(hybridNames.resourceNames, q.relevantResources),
       }),
-      // What the search reports it did. Comparing the two legs' results cannot
-      // answer this: they may agree on a query by agreeing, and a vector leg
-      // that ran and cleared nothing returns the same empty list as one that
-      // never ran.
-      //
-      // Anything but `applied` fails the run. `off` is a legitimate answer for
-      // a deployment with no embedding model, an administrator's kill switch,
-      // or a query the fusion declines — and none of those are hybrid search,
-      // which is what this run reports on. `undefined` is an API too old to
-      // say, which is the same thing: unmeasured.
-      applied: hybridNames.semantic === 'applied',
+      // What the search reports it did: comparing the two legs' results
+      // cannot say, a vector leg that cleared nothing returning what one that
+      // never ran does
       state: hybridNames.semantic,
+      timed: { keyword: keywordNames, hybrid: hybridNames },
     })
   }
+  return rows
+}
 
-  // **The instrument has to know when it measured nothing.** A failed query
-  // embedding degrades the search to keyword-only and logs it, which is right —
-  // answering with keyword results beats erroring. But the run then reports
-  // 38% → 38% as though it had measured hybrid search, and it is a believable
-  // number. That happened twice in one afternoon on an expired SSO token, with
-  // the logs sitting in the terminal the whole time (ADR-053 §8.1).
-  //
-  const notApplied = rows.filter((row) => !row.applied)
-  if (notApplied.length > 0) {
-    const states = [...new Set(notApplied.map((row) => row.state ?? '(not reported)'))]
-    console.error(
-      `\n✗ the vector leg did not run on ${notApplied.length} of ${rows.length} queries — ${states.join(', ')}.\n` +
-        '  The numbers below would be a keyword-only run reported as hybrid, so none are printed.\n' +
-        `  degraded: check ${base} for "degrading to keyword-only search" — an expired SSO token does this.\n` +
-        '  off: no embedding model, the semantic-search setting is off, or the query declines fusion.'
-    )
-    process.exit(1)
-  }
-
-  console.log(`\nGolden-set evaluation — ${base} (${rows.length} queries, k=${K})\n`)
+function report(rows: Row[], heading: string) {
+  console.log(`\n${heading} (${rows.length} queries, k=${K})\n`)
   console.log('type     R@10 kw→hy   nDCG kw→hy   query')
   for (const { q, keyword, hybrid } of rows) {
     const mark = q.type === 'exact' && hybrid.ndcg < keyword.ndcg ? '  ⚠ exact regression' : ''
@@ -242,14 +243,67 @@ async function main() {
       )
     }
   }
+}
+
+/**
+ * The engines side by side, each against the first named: overall and per
+ * type, without AI (keyword) and with (hybrid), and how long each took
+ * (ADR-061 stage 1: within 3 points of today's OpenSearch, both ways).
+ */
+function compare(runs: { engine?: Engine; rows: Row[] }[]) {
+  const [first, ...rest] = runs
+  console.log(`\nengines compared (nDCG@10 / R@10; the difference is against ${first.engine}):`)
+  for (const mode of MODES) {
+    console.log(`  ${mode}:`)
+    for (const type of [...QUERY_TYPES, 'overall'] as const) {
+      const of = (rows: Row[]) =>
+        type === 'overall' ? rows : rows.filter((r) => r.q.type === type)
+      if (of(first.rows).length === 0) continue
+      const m = (rows: Row[], key: keyof Metrics) => mean(of(rows).map((r) => r[mode][key]))
+      const cells = runs.map(
+        ({ engine, rows }) => `${engine} ${pct(m(rows, 'ndcg'))} / ${pct(m(rows, 'recall'))}`
+      )
+      const diffs = rest.map(
+        ({ rows }) =>
+          `${difference(m(first.rows, 'ndcg'), m(rows, 'ndcg'))} / ${difference(m(first.rows, 'recall'), m(rows, 'recall'))}`
+      )
+      console.log(`    ${type.padEnd(8)} ${cells.join('   ')}   Δ ${diffs.join('  ')}`)
+    }
+  }
+  printTimings(runs, (row, mode) => row.timed[mode])
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      base: { type: 'string', default: 'http://localhost:3000' },
+      file: { type: 'string', default: DEFAULT_FILE },
+      engine: { type: 'string' },
+    },
+  })
+  const base = values.base!
+  const golden = load(readFileSync(values.file!, 'utf8')) as { queries: GoldenQuery[] }
+  const options = engineOptions(values.engine)
+
+  const runs = await runEngines(options, (engine, headers) =>
+    evaluateAll(base, golden.queries, engine, headers)
+  )
+  requireVectorLeg(runs, (row) => row.state, base)
+
+  for (const { engine, rows } of runs)
+    report(rows, `Golden-set evaluation — ${base}${engine ? ` on ${engine}` : ''}`)
+  if (options) compare(runs)
 
   // Shipping condition (ADR-034 決定8): hybrid must not degrade exact-match queries
-  const regressions = rows.filter(
-    (row) => row.q.type === 'exact' && row.hybrid.ndcg < row.keyword.ndcg
+  const regressions = runs.flatMap(({ engine, rows }) =>
+    rows
+      .filter((row) => row.q.type === 'exact' && row.hybrid.ndcg < row.keyword.ndcg)
+      .map(() => engine)
   )
   if (regressions.length > 0) {
     console.error(
-      `\n✗ ${regressions.length} exact-match ${regressions.length === 1 ? 'query' : 'queries'} degraded by hybrid search`
+      `\n✗ ${regressions.length} exact-match ${regressions.length === 1 ? 'query' : 'queries'} degraded by hybrid search` +
+        (options ? ` (${[...new Set(regressions)].join(', ')})` : '')
     )
     process.exit(1)
   }

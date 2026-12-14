@@ -267,7 +267,8 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
   ファセット列を 1 回走査して数える。OpenSearch の doc values による集計に最も近い形である
 - **このテーブルを引く文は `SET LOCAL enable_seqscan = off` で発行する。** planner は TOAST の読み出しを費用に
   数えないので、よく出る語では seq scan を選び、全行の配列を展開して 100 倍遅くなる（合成データで 1.8 秒。
-  GIN の bitmap なら 17ms）
+  GIN の bitmap なら 17ms）。JIT も切る。止めた seq scan の費用（10^10）で文が JIT の閾値を超え、融合の文では
+  0.9 秒のうち 0.8 秒がコンパイルだった（段階 1 の合成データ）
 - 語数の緩和（`minWords`）は、語ごとの `@>` を数えて同じテーブルの上で判定する
 - **ファセット列に btree の索引は張らない。** 組織などで絞った検索で planner がそちらを選び、残った行の
   `term_set @>` をヒープで再検査して 42KB の配列を行ごとに展開する（合成データの Aurora で 350 行に 1.2 秒。
@@ -292,7 +293,9 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
 - 節を細かくすると、複数語の AND を節の中で要求したときに、語が文書の別の節に散っている資料が落ちる。
   そこで **AND の判定は層 1 で、採点は層 2 の OR（当たった語の点の和）で**行う。意味は「全部の語がその
   データセットのどこかにあること。順位は最もよく当たる節で決める」で、今の `has_child`（`score_mode: max`）
-  と `cross_fields`（`operator: and`）の組み合わせに近い
+  と `cross_fields`（`operator: and`）の組み合わせに近い。メタデータとリソースの点は、今と同じくその項目の中に
+  全部の語があるときだけ付ける（段階 1 の評価で、一部の語のメタデータの点が表の値を問う検索を沈めた。
+  実装仕様書 §7.1）
 - `terms` と `tfs` は `STORAGE MAIN` にして行の中に置く。既定（`EXTENDED`）では 2KB 前後の行が TOAST に
   出て、候補 1 件の読み出しがヒープと TOAST の 4 ページになる（合成データでヒープ 6.3GB + TOAST 3.9GB。
   `MAIN` で 9.8GB + 0）。候補の行を読む費用がこの形の主な費用なので、ページ数を減らす

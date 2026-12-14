@@ -36,6 +36,7 @@ import {
 } from '../hybrid-search'
 import {
   chooseRoute,
+  datasetWhere,
   facetStatement,
   filterClauses,
   holds,
@@ -44,7 +45,6 @@ import {
   rankedCtes,
   resourceScore,
   tagClause,
-  termClause,
   unitScore,
   type PgRoute,
 } from './keyword'
@@ -87,8 +87,7 @@ export async function pgSearch(
   ])
   const vectorPromise = plan ? embedQuery(ai, plan.key, text, logger) : Promise.resolve(null)
   const filters = filterClauses(query.filters)
-  const whereFor = (minWords?: number) =>
-    sql.join(q ? [...filters, termClause(q, minWords)] : filters, sql` AND `)
+  const whereFor = (minWords?: number) => datasetWhere(query.filters, q, minWords)
 
   // The facets of all of q's words alongside the count: redone only where the words are relaxed
   let facetsPromise = query.facets ? facets(db, whereFor(), query) : undefined
@@ -114,7 +113,7 @@ export async function pgSearch(
   }
   const scored = q !== null && query.sortBy === undefined
   const route = scored ? chooseRoute(total, q.content.units / Math.max(1, q.datasets)) : null
-  const ranked = rankedCtes(query, whereFor(minWords), q, route ?? 'full')
+  const ranked = rankedCtes(query, whereFor(minWords), q, route ?? 'full', minWords)
 
   const vector = await vectorPromise
   let semantic: SemanticState = plan ? 'degraded' : 'off'
@@ -149,7 +148,7 @@ export async function pgSearch(
   const keywordIds = pageIds.filter((id) => !vectorOnly.has(id))
   const [docs, matched, missing, named, baseFacets, extraFacets] = await Promise.all([
     pageIds.length ? fetchSemanticDocs(db, pageIds) : new Map<string, DatasetDoc>(),
-    q ? matchedResources(db, q, keywordIds) : new Map<string, MatchedResource[]>(),
+    q ? matchedResources(db, q, keywordIds, minWords) : new Map<string, MatchedResource[]>(),
     q && minWords !== undefined ? missingWords(db, q, keywordIds) : new Map<string, string[]>(),
     hits.size
       ? fetchNamedResources(
@@ -241,10 +240,29 @@ async function fusedWindow(
   modelKey: string,
   floor: number
 ): Promise<{ bm: string[]; vc: VectorHitRow[] }> {
-  // The CASE guard computes the distance only in the asked vector space, as searchByVector
   const { rows } = await inSearchTx(db, (tx) =>
     tx.execute<{ leg: 'bm' | 'vc'; package_id: string; resource_id: string | null; value: number }>(
-      sql`WITH ${ranked},
+      fusedWindowStatement(ranked, filters, vector, modelKey, floor)
+    )
+  )
+  return {
+    bm: rows.filter((r) => r.leg === 'bm').map((r) => r.package_id),
+    vc: rows
+      .filter((r) => r.leg === 'vc')
+      .map((r) => ({ id: r.package_id, resourceId: r.resource_id!, similarity: r.value })),
+  }
+}
+
+/** `fusedWindow`'s statement: what the benchmark explains (spec §8.4) */
+export function fusedWindowStatement(
+  ranked: SQL,
+  filters: SQL[],
+  vector: number[],
+  modelKey: string,
+  floor: number
+): SQL {
+  // The CASE guard computes the distance only in the asked vector space, as searchByVector
+  return sql`WITH ${ranked},
         f AS MATERIALIZED (SELECT p.package_id FROM package_search p WHERE ${sql.join(filters, sql` AND `)}),
         vbest AS (
           SELECT DISTINCT ON (r.package_id) r.package_id, r.id AS resource_id,
@@ -258,14 +276,6 @@ async function fusedWindow(
         FROM bm WHERE rk <= ${FUSION_WINDOW} ORDER BY rk)
       UNION ALL
       (SELECT 'vc', package_id, resource_id, 1 - dist FROM vc WHERE dist <= ${1 - floor} ORDER BY dist, package_id)`
-    )
-  )
-  return {
-    bm: rows.filter((r) => r.leg === 'bm').map((r) => r.package_id),
-    vc: rows
-      .filter((r) => r.leg === 'vc')
-      .map((r) => ({ id: r.package_id, resourceId: r.resource_id!, similarity: r.value })),
-  }
 }
 
 async function facets(
@@ -290,7 +300,8 @@ async function facets(
 async function matchedResources(
   db: PgSearchDeps['db'],
   q: PgQuery,
-  packageIds: string[]
+  packageIds: string[],
+  minWords: number | undefined
 ): Promise<Map<string, MatchedResource[]>> {
   if (packageIds.length === 0) return new Map()
   const { rows } = await db.execute<{
@@ -299,7 +310,7 @@ async function matchedResources(
     meta: number
     content: number
   }>(sql`
-    SELECT r.package_id, r.id, ${resourceScore(q)} AS meta,
+    SELECT r.package_id, r.id, ${resourceScore(q, minWords)} AS meta,
       coalesce((SELECT max(${unitScore(q)}) FROM content_unit cu
         WHERE cu.resource_id = r.id AND cu.terms && ${ints(q.content.ids)}), 0) AS content
     FROM resource r

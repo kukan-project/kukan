@@ -147,6 +147,23 @@ describe('pgSearch', () => {
     expect(ids(await search({ q: '観光' }))).toEqual([title, notes])
   })
 
+  it('scores metadata only where its fields hold every word, as one leg of today', async () => {
+    // Holds 観光 in its title, 宿泊 in a section: matched, but its title adds nothing
+    const split = await dataset('split', { title: '観光' })
+    const partial = await withResource(split, { name: '宿泊の資料' }, [unit('宿泊')])
+    const whole = await dataset('whole', { title: '年報' })
+    await withResource(whole, {}, [unit('観光', '宿泊')])
+    await index()
+
+    const result = await search({ q: '観光 宿泊' })
+
+    expect(ids(result)).toEqual([whole, split])
+    // Nor is a resource whose metadata holds one word a metadata match
+    expect(result.items[1].matchedResources?.map((r) => [r.id, r.matchSource])).toEqual([
+      [partial, 'content'],
+    ])
+  })
+
   it('names the resources that matched, by metadata or by a section', async () => {
     const pkg = await dataset('pkg', { title: '統計' })
     const named = await withResource(pkg, { name: '宿泊者数' })
@@ -202,6 +219,35 @@ describe('pgSearch', () => {
     expect(ids(relaxed)).toEqual([pkg])
     expect(relaxed.minWords).toBe(1)
     expect(relaxed.items[0].missingWords).toEqual(['ぬばたま'])
+  })
+
+  it('scores each word alone once the words are relaxed, as today does', async () => {
+    const sights = await dataset('sights', { title: '観光' })
+    const named = await withResource(sights, { name: '観光の資料' })
+    // Newer, so it would come first were neither scored
+    const stays = await dataset('stays', { title: '宿泊' })
+    await index()
+
+    const relaxed = await search({ q: '観光 宿泊', relax: true })
+
+    expect(relaxed.minWords).toBe(1)
+    expect(ids(relaxed)).toEqual([sights, stays])
+    expect(relaxed.items[0].matchedResources?.map((r) => [r.id, r.matchSource])).toEqual([
+      [named, 'metadata'],
+    ])
+  })
+
+  it('scores a relaxed word only where all of its terms are held, as today does', async () => {
+    const pkg = await dataset('stays', { title: '宿泊' })
+    await withResource(pkg, { name: '統計' })
+    await index()
+
+    const relaxed = await search({ q: '観光統計 宿泊', relax: true })
+
+    expect(relaxed.minWords).toBe(1)
+    expect(relaxed.items[0].missingWords).toEqual(['観光統計'])
+    // 統計 is a part of 観光統計, which the resource does not hold whole
+    expect(relaxed.items[0].matchedResources ?? []).toEqual([])
   })
 
   it('applies the filters and visibility, and counts the facets of the matched set', async () => {

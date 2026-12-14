@@ -52,7 +52,10 @@
     "eval:search": "tsx scripts/eval-search.ts",
     "eval:passages": "tsx scripts/eval-passages.ts",
     "eval:mcp": "tsx scripts/eval-mcp.ts",
-    "eval:suggest": "tsx scripts/eval-suggest.ts"
+    "eval:suggest": "tsx scripts/eval-suggest.ts",
+    "compare-explain": "tsx scripts/compare-explain.ts",
+    "seed-synthetic-search": "tsx scripts/seed-synthetic-search.ts",
+    "bench-pg-search": "tsx scripts/bench-pg-search.ts"
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1185.0",

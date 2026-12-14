@@ -49,6 +49,8 @@ export interface PgQuery {
   metaIds: number[] | null
   /** q's words (`queryTerms`) with their metadata terms: null for one with a term no dataset holds */
   words: { word: string; ids: number[] | null }[]
+  /** Each word's slots in the fielded weights, for the words all of whose terms have one: what scores once relaxed */
+  wordSlots: number[][]
   /** q whole as a tag, a match by itself; its score is idf / (1 + k1), a keyword field having no norms */
   tag: { lexeme: string; score: number }
   dataset: FieldWeight[]
@@ -130,6 +132,10 @@ export async function prepareQuery(db: Database, analyze: Analyze, q: string): P
     // As OpenSearch's match: a query the analysis empties matches nothing
     metaIds: metaTerms.length && metaKnown.length === metaTerms.length ? metaKnown : null,
     words: wordTerms.map(({ word, terms }) => ({ word, ids: known(terms) })),
+    wordSlots: wordTerms.flatMap(({ terms }) => {
+      const slots = known(terms)?.map((id) => metaKnown.indexOf(id)) ?? []
+      return slots.length && !slots.includes(-1) ? [slots] : []
+    }),
     // Matched whatever the statistics say: a tag newer than the last count scores nothing until the next
     tag: {
       lexeme: text,

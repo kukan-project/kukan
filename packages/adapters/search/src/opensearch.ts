@@ -572,6 +572,19 @@ function contentMatch(text: string): Record<string, unknown> {
   return { match: { extractedText: { query: text, operator: 'and' } } }
 }
 
+/** Lucene's account of a score: a value, what it is, and what it is made of */
+export interface Explanation {
+  value: number
+  description: string
+  details: Explanation[]
+}
+
+export interface ExplainedPackage {
+  id: string
+  score: number
+  explanation: Explanation
+}
+
 const REINDEX_BATCH_DOCS = 10
 /** Between polls of the copy task */
 const REINDEX_POLL_MS = 5_000
@@ -1917,6 +1930,35 @@ export class OpenSearchAdapter implements SearchAdapter {
   // ------------------------------------------------------------------
   // Resource count
   // ------------------------------------------------------------------
+
+  /**
+   * The public datasets whose own fields best match `text`, with Lucene's
+   * account of each score (`explain`): what the comparison with PostgreSQL's
+   * scores reads (docs/specs/jp/phase-search-postgresql.md §8.3).
+   */
+  async explainPackageMatch(text: string, size: number): Promise<ExplainedPackage[]> {
+    const response = await this.client.search({
+      index: this.searchIndex,
+      body: {
+        size,
+        explain: true,
+        query: {
+          bool: {
+            must: [packageMatch(text)],
+            filter: [
+              { term: { join_field: 'package' } },
+              ...this.buildFilterClauses({ excludePrivate: true }),
+            ],
+          },
+        },
+      },
+    })
+    return ((response.body.hits.hits ?? []) as any[]).map((hit) => ({
+      id: hit._id as string,
+      score: hit._score as number,
+      explanation: hit._explanation as Explanation,
+    }))
+  }
 
   async sumResourceCount(query?: ResourceCountQuery): Promise<number> {
     await this.ensureIndex()

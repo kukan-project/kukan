@@ -444,7 +444,9 @@ the search adapter boundary (ADR-061 §Stage 2), so it is built as service funct
 
 1. Analyse the query with `metadata-query` and `content-query`, and turn it into term IDs with the
    dictionary
-2. Count the matching datasets on layer 1, in a transaction with `SET LOCAL enable_seqscan = off`.
+2. Count the matching datasets on layer 1, in a transaction with `SET LOCAL enable_seqscan = off` and
+   `jit = off` (the cost of the disabled seq scan carries a statement past the JIT threshold, and the fused
+   statement spent 0.8 s of 0.9 s compiling, on §8.4's synthetic data).
    **The AND (`term_set @>`) uses the `metadata-query` terms.** Today's OpenSearch accepts a match on any
    leg, and its dataset leg does not require stop words, so this must not be narrower. A match is
    `term_set @> terms` OR `tags @> ARRAY[the whole query]` (§4.2). A dataset matched by a tag counts as
@@ -453,7 +455,13 @@ the search adapter boundary (ADR-061 §Stage 2), so it is built as service funct
    from layer 3
 4. A dataset's score is the weighted sum of its metadata score, the maximum of its resources' scores and
    the maximum of its sections' scores. Weights are today's (resources 0.4, content 0.15). Metadata is
-   scored with the `metadata-query` terms, sections with the `content-query` terms
+   scored with the `metadata-query` terms, sections with the `content-query` terms. **The metadata and
+   resource scores count only where every term is in those fields (the dataset's own fields, one
+   resource's fields)**, as today's legs do with `cross_fields` and `operator: and`. Scoring some of the
+   terms put a dataset holding part of them in its title above one holding all of them in a table's section
+   (the golden set's value queries locally, −7.9 points from OpenSearch with AI; −0.3 once aligned).
+   With the words relaxed (`minWords`), each word (whitespace-separated unit) scores on its own where all
+   of its term IDs are in those fields, as today's legs do
 5. Facets are counted over layer 1's matched set
 
 A "word" for word-count relaxation (`minWords`) is, as today, a whitespace-separated unit
@@ -471,7 +479,8 @@ the changed value.
 Two variables change by ADR-061's decisions, and quality differences are read as coming from them.
 
 - The unit of AND. Today every word is required per leg (the dataset, one resource, one chunk).
-  PostgreSQL requires every word across the whole dataset and scores sections with OR (ADR-061
+  PostgreSQL decides the match by every word across the whole dataset, takes AND per unit as today for the
+  metadata and resource scores (step 4), and scores sections with OR (ADR-061
   §Decision 2)
 - The unit of the content index: from 64KB chunks to sections at heading boundaries
 
@@ -548,7 +557,12 @@ print them side by side. The token is `KUKAN_TOKEN` (as in `eval:suggest`).
 - Output: overall (nDCG@10, Recall@10) and per type for each engine with AI off and on, p50 / p95 of
   `tookMs` (per route), and the difference between them (points)
 - `eval:passages` sorts missed queries into "missed in the first stage", "ranking in the second stage"
-  and "term mismatch" (ADR-061 §Stage 1), and prints the first-stage miss rate separately
+  and "term mismatch" (ADR-061 §Stage 1), and prints the first-stage miss rate separately.
+  A first-stage miss is judged on the candidates the second stage reads (the first 20 matched resources of
+  the top 10 datasets of a relaxed dataset search). When the first stage found the right resource and the
+  top k hold no right passage, it asks again with `k` at its limit (20), `per_resource` at 3 and then 20
+  (at 20 alone, one resource's sections can fill the list). Returned then, the miss is ranking in the second
+  stage; not returned, a term mismatch
 
 ### 8.3 Matching `_explain`
 

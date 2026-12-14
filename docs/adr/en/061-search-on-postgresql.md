@@ -291,7 +291,9 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
   is the closest form to OpenSearch's aggregation over doc values
 - **Statements on this table run under `SET LOCAL enable_seqscan = off`.** The planner does not cost the
   reading of TOAST, so for a common word it picks a seq scan and expands every row's array, 100× slower
-  (1.8 s on synthetic data; 17 ms as a GIN bitmap)
+  (1.8 s on synthetic data; 17 ms as a GIN bitmap). JIT is off too: the disabled seq scan's cost (10^10)
+  carries a statement past the JIT threshold, and the fused statement spent 0.8 s of 0.9 s compiling (stage 1's
+  synthetic data)
 - Relaxing the word count (`minWords`) counts each word's `@>` on the same table
 - **No btree index on the facet columns.** For a search filtered by organisation the planner takes it and
   rechecks `term_set @>` on the heap, expanding the 42KB array per remaining row (1.2 s for 350 rows on
@@ -322,7 +324,10 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
 - Finer sections mean that requiring every word inside one section drops material whose words are spread
   across sections. So **AND is decided on layer 1, and scoring on layer 2 is OR (the sum of the matched
   words' scores)**. It reads "every word is somewhere in the dataset; rank by the best-matching section",
-  close to today's `has_child` (`score_mode: max`) combined with `cross_fields` (`operator: and`)
+  close to today's `has_child` (`score_mode: max`) combined with `cross_fields` (`operator: and`). The
+  metadata and resource scores count only where every word is in those fields, as today (in stage 1's
+  evaluation, metadata scored on some of the words sank the searches for a table's values; the
+  implementation spec §7.1)
 - `terms` and `tfs` use `STORAGE MAIN`, keeping them in the row. Under the default (`EXTENDED`) a row of
   about 2KB goes to TOAST, and reading one candidate touches four pages, heap and TOAST (on synthetic data
   heap 6.3GB + TOAST 3.9GB; with `MAIN`, 9.8GB + 0). Reading candidate rows is this shape's main cost, so
