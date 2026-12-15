@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TermSpan } from '@kukan/text-analysis'
-import { markedSnippet } from '../../../services/search/pg-highlights'
+import { headBytes, markedSnippet } from '../../../services/search/pg-highlights'
 
 /** Spans of each of `terms` wherever it is in `text`, as the analyser would give them */
 function spansOf(text: string, terms: string[]): TermSpan[] {
@@ -37,5 +37,21 @@ describe('markedSnippet', () => {
     // From the start of the line both are on, cut to the snippet's length
     expect(snippet.startsWith('…<mark>観光</mark>と<mark>宿泊</mark>い')).toBe(true)
     expect(snippet.endsWith('い…')).toBe(true)
+  })
+})
+
+describe('headBytes', () => {
+  it('stops at the cap, inside a chunk, and reads no chunk past it', async () => {
+    let pulled = 0
+    async function* chunks() {
+      for (const c of ['abc', 'def', 'ghi']) {
+        pulled++
+        yield Buffer.from(c)
+      }
+    }
+    const read: string[] = []
+    for await (const chunk of headBytes(chunks(), 5)) read.push(Buffer.from(chunk).toString())
+    expect(read).toEqual(['abc', 'de'])
+    expect(pulled).toBe(2)
   })
 })

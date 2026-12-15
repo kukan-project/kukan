@@ -13,7 +13,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { packageTable, resource, type Database } from '@kukan/db'
 import type { SearchFilters } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
-import type { DocumentTextLoc, SemanticState } from '@kukan/shared'
+import type { DocumentTextBlock, DocumentTextLoc, SemanticState } from '@kukan/shared'
 import type { Analyze } from '@kukan/text-analysis'
 import type { AuthUser } from '../../auth/permissions'
 import { ResourceService, latestLiveVersionAgg } from '../resource-service'
@@ -171,7 +171,7 @@ export async function withPassageSlot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** The resources, those of them the viewer may read and that have text, in the order given. */
-export async function loadSources(
+async function loadSources(
   db: Database,
   ids: string[],
   viewer: AuthUser | undefined
@@ -205,18 +205,18 @@ export async function loadSources(
   })
 }
 
-/** The passages of one resource, or none where its text has gone since the key was read. */
+/** The passages of one resource's text, or none where it has gone since its key was read. */
 export async function cutFrom(
-  storage: StorageAdapter,
-  source: PassageSource,
-  finder: PassageFinder
+  blocks: AsyncIterable<DocumentTextBlock>,
+  finder: PassageFinder,
+  maxChars = PASSAGE_MAX_READ_CHARS
 ): Promise<CutPassage[]> {
   try {
     return await cutPassages(
-      readDocumentBlocks(storage, source.text.key),
+      blocks,
       finder,
       PASSAGE_WIDEN_CHARS,
-      PASSAGE_MAX_READ_CHARS,
+      maxChars,
       PASSAGE_SCAN_MAX_PASSAGES
     )
   } catch (err) {
@@ -307,7 +307,7 @@ async function runPassageSearch(
   const perSource = await withPassageSlot(() =>
     mapWithConcurrency(sources, PASSAGE_READS_PER_SEARCH, async (source) => {
       const finder = finderFor(source)
-      return finder ? cutFrom(storage, source, finder) : []
+      return finder ? cutFrom(readDocumentBlocks(storage, source.text.key), finder) : []
     })
   )
 

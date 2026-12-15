@@ -2,6 +2,7 @@
  * Dataset search on PostgreSQL's search tables (ADR-061 stage 1; spec §7, §8.1).
  */
 import { Readable } from 'node:stream'
+import { zstdCompressSync } from 'node:zlib'
 import { describe, it, expect, beforeEach, afterAll, afterEach, vi } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
 import {
@@ -15,7 +16,13 @@ import {
 } from '@kukan/db'
 import { NoOpAIAdapter, meterAI, type MeteredAI } from '@kukan/ai-adapter'
 import { PostgresSearchAdapter } from '@kukan/search-adapter'
-import { createLogger, problemTypeUri, type DocumentTextBlock } from '@kukan/shared'
+import {
+  createLogger,
+  problemTypeUri,
+  type ContentUnitSource,
+  type DocumentTextBlock,
+  type TableProfileLine,
+} from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { Analyze } from '@kukan/text-analysis'
 import { replaceContentUnits, type AnalysedUnit } from '../../../services/search/pg-content-units'
@@ -71,17 +78,16 @@ async function dataset(
 async function withResource(
   packageId: string,
   values: { name?: string; format?: string } = {},
-  sections: AnalysedUnit[] = []
+  sections: AnalysedUnit[] = [],
+  source: ContentUnitSource = 'document'
 ): Promise<string> {
   const [res] = await db
     .insert(resource)
     .values({ packageId, name: values.name ?? 'file', format: values.format ?? 'pdf' })
     .returning({ id: resource.id })
   if (sections.length)
-    await replaceContentUnits(
-      db,
-      { resourceId: res.id, packageId, version: 1, source: 'document' },
-      () => each(sections)
+    await replaceContentUnits(db, { resourceId: res.id, packageId, version: 1, source }, () =>
+      each(sections)
     )
   return res.id
 }
@@ -432,10 +438,26 @@ describe('GET /api/v1/passages?engine=', () => {
     { loc: { page: 1 }, headings: ['目次'], text: '第1章 概要\n第2章 宿泊' },
     { loc: { page: 2 }, headings: ['第2章 宿泊'], text: '宿泊者数は増えている。\n観光客も多い。' },
   ]
+  const profile: TableProfileLine[] = [
+    { kind: 'value', column: '施設名', text: '温泉旅館', count: 2, row: 1 },
+    { kind: 'value', column: '施設名', text: '民宿', count: 1, row: 3 },
+    { kind: 'sentence', column: null, text: '露天風呂のある宿泊施設です。', count: 1, row: 1 },
+  ]
+  const objects: Record<string, () => Buffer> = {
+    'k/report': () => artifactOf(report),
+    'k/profile': () => zstdCompressSync(profile.map((l) => JSON.stringify(l) + '\n').join('')),
+    // A line longer than a chunk, of which the chunk kept the head
+    'k/long': () => Buffer.from(`${'a'.repeat(70_000)}宿泊\n宿泊の予約はこちら`),
+    'k/page': () =>
+      Buffer.from(
+        '<html>\n<body>\n<p>観光の案内</p>\n\n<p>宿泊の予約はこちら</p>\n</body>\n</html>'
+      ),
+  }
   const storage = {
     download: async (key: string) => {
-      if (key !== 'k/report') throw Object.assign(new Error(`no ${key}`), { name: 'NoSuchKey' })
-      return Readable.from([artifactOf(report)])
+      const object = objects[key]
+      if (!object) throw Object.assign(new Error(`no ${key}`), { name: 'NoSuchKey' })
+      return Readable.from([object()])
     },
   } as unknown as StorageAdapter
 
@@ -507,6 +529,46 @@ describe('GET /api/v1/passages?engine=', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       [res]: '<mark>宿泊</mark>者数は増えている。\n<mark>観光客</mark>も多い。',
+    })
+  })
+
+  it("highlights a table at its profile's section and a page at its text's, the lines read as the index made them", async () => {
+    const pkg = await dataset('pkg', { title: '観光統計' })
+    const unit = (lineFrom: number, charTo: number): AnalysedUnit => ({
+      lineFrom,
+      charFrom: 0,
+      lineTo: lineFrom,
+      charTo,
+      dl: 1,
+      terms: ['宿泊'],
+      tfs: [1],
+    })
+    const table = await withResource(pkg, { format: 'csv' }, [unit(1, 14)], 'profile')
+    const page = await withResource(pkg, { format: 'html' }, [unit(1, 9)], 'text')
+    const long = await withResource(pkg, { format: 'txt' }, [unit(1, 9)], 'text')
+    const profileRow = JSON.stringify({ columns: [], key: 'k/profile' })
+    await db.execute(sql`
+      INSERT INTO resource_pipeline (resource_id, status, metadata, profile) VALUES
+        (${table}, 'complete', '{}'::jsonb, ${profileRow}::jsonb),
+        (${page}, 'complete', '{"encoding":"UTF8"}'::jsonb, NULL),
+        (${long}, 'complete', '{"encoding":"UTF8"}'::jsonb, NULL)`)
+    await db.execute(sql`
+      INSERT INTO resource_version (resource_id, version, storage_key, origin)
+      VALUES (${page}, 1, 'k/page', 'upload'), (${long}, 1, 'k/long', 'upload')`)
+    await index()
+    const app = createTestApp(db, { storage })
+
+    const response = await app.request('/api/v1/packages/highlights', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: '宿泊', engine: 'postgres', resources: [table, page, long] }),
+    })
+
+    // The page's tags and the lines they leave empty are gone, as the index left them
+    expect(await response.json()).toEqual({
+      [table]: '露天風呂のある<mark>宿泊</mark>施設です。',
+      [page]: '<mark>宿泊</mark>の予約はこちら',
+      [long]: '<mark>宿泊</mark>の予約はこちら',
     })
   })
 

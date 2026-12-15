@@ -241,8 +241,9 @@ Add the following to the ADR's SQL.
   enough. These four columns replace the ADR's `block_from` / `block_to`
 - For sources 1–3, lines are those today's Index step sends to OpenSearch (`profileLines`, HTML lines
   with tags stripped, the head of an unprofiled table, the ZIP listing). They do not correspond to the
-  lines of the version file. Stage 1's second stage returns documents only (§7.4), so these addresses are
-  not used; they are redefined when the second stage takes them on
+  lines of the version file. Reading them, the lines are made again by the Index step's own functions
+  (`@kukan/shared/content-lines-node`; §7.3). Stage 1's second stage returns documents only (§7.4), so it
+  does not use these addresses
 - `page_from` / `page_to` / `heading` stay as in the ADR, for citations
 - The artifact's key is not stored. Reading uses `resource_pipeline`'s key as today. The Index step
   always rewrites the sections when it writes content chunks, and when it does not (nothing interpreted
@@ -525,7 +526,14 @@ held; they were brought forward.
   text with the same analyser, and puts `<mark>` where its terms are the query's (`metadata-query`).
   Overlapping or touching marks become one. Length and start follow today's snippets (300 characters,
   60 before the first mark, or the start of its line when that is near)
-- Stage 1 starts with document sections (`source = 0`). Table-profile and text sections follow
+- Document, table-profile and text sections (`source` 0–2) are covered. For tables and text, the lines are
+  made again by the Index step's own functions to read the address: a table's from its profile artifact, a
+  text's from the version file of its section. The head of an unprofiled table is read as the whole file
+  (its lines are the file's, only the last line of the head shorter, so a section in it is where it was).
+  The ZIP listing (`source = 3`) is not covered
+- Reading stops at the section's line, at most 100 million characters (`HIGHLIGHT_MAX_READ_CHARS`). The
+  second stage's cap (20 million) does not reach the later sections of a large workbook; an artifact of 32
+  million characters was read to its end in 0.6 s
 
 ### 7.4 Second stage
 

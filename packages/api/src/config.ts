@@ -670,6 +670,12 @@ export const PASSAGE_MAX_MARKS = 64
  *  workbook's text can run to tens of millions; a fragment past this is not placed */
 export const PASSAGE_MAX_READ_CHARS = 20_000_000
 
+/** Characters a highlight reads to its section, at most, and bytes of a text
+ *  file's: the read stops at the section, which the index has placed. A
+ *  workbook's 32 million were read to their end in 0.6 s, so this bounds a
+ *  highlight near 2 s */
+export const HIGHLIGHT_MAX_READ_CHARS = 100_000_000
+
 /** How far a passage is widened to start and end on a line break, at most */
 export const PASSAGE_WIDEN_CHARS = 200
 

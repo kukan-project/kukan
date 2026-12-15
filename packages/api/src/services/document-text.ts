@@ -23,7 +23,7 @@ import type { DocumentTextTarget } from './pipeline/pipeline-service'
 import { MCP_SECTION_DEFAULT_CHARS, MCP_SECTION_MAX_BLOCKS } from '../config'
 
 /** The artifact's lines as decompressed; what is left unread is not downloaded. */
-async function* artifactLines(storage: StorageAdapter, key: string): AsyncGenerator<string> {
+export async function* artifactLines(storage: StorageAdapter, key: string): AsyncGenerator<string> {
   const source = await storage.download(key)
   // pipeline, not pipe: a download that fails midway has to fail the read
   const lines = createInterface({

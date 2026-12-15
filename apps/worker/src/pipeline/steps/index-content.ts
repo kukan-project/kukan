@@ -19,17 +19,22 @@ import {
   type ContentType,
   type ContentUnitSource,
   type TableProfile,
-  type TableProfileLine,
 } from '@kukan/shared'
 import type { ContentDoc } from '@kukan/search-adapter'
 import { createReadStream } from 'node:fs'
 import type { PipelineContext } from '../run/types'
 import type { InterpretedDocument, InterpretResult } from './interpret'
 import { documentTextLines } from '../interpret/document/document-text-lines'
-import { cleanupTempFile, streamLines, streamToBuffer, zstdLines } from '../node-utils'
+import { cleanupTempFile, streamToBuffer, zstdLines } from '../node-utils'
 import { keptArtifact, sectionsFor, withLineFile, type WriteSections } from './index-units'
 import { bufferToUtf8, stripTrailingReplacementChar } from '@kukan/shared/encoding-node'
 import { ContentChunkCutter } from '@kukan/shared/content-chunks'
+import {
+  HTML_LINE_MAX_CHARS,
+  profileLines,
+  streamLines,
+  withoutTags,
+} from '@kukan/shared/content-lines-node'
 import { UNPROFILED_TABLE_HEAD_SIZE } from '@/config'
 
 export interface IndexContentResult {
@@ -172,42 +177,6 @@ async function indexTableProfile(
     contentTruncated: false,
     contentChunks: written.chunks,
   }
-}
-
-/**
- * Characters of values put on one line, its heading repeated on the next.
- * Short, so a snippet started near its match often starts at the heading
- * and says which column the value is in.
- */
-const PROFILE_LINE_CHARS = 120
-
-/** The artifact's lines as text to index. */
-async function* profileLines(ndjson: AsyncIterable<string>): AsyncGenerator<string> {
-  let heading: string | null = null
-  let values: string[] = []
-  let chars = 0
-  const flush = () => {
-    const line = `${heading}: ${values.join('、')}`
-    values = []
-    chars = 0
-    return line
-  }
-  for await (const raw of ndjson) {
-    if (!raw.trim()) continue
-    const line = JSON.parse(raw) as TableProfileLine
-    if (line.kind === 'sentence') {
-      if (values.length > 0) yield flush()
-      yield line.text
-      continue
-    }
-    if (line.column !== heading || chars + line.text.length > PROFILE_LINE_CHARS) {
-      if (values.length > 0) yield flush()
-      heading = line.column
-    }
-    values.push(line.text)
-    chars += line.text.length + 1
-  }
-  if (values.length > 0) yield flush()
 }
 
 /** Index ZIP manifest (small JSON, loaded fully) */
@@ -383,44 +352,6 @@ async function indexTextStream(
     contentTruncated: truncated,
     contentChunks: written.chunks,
   }
-}
-
-/**
- * How much of one HTML line is read for its text. A chunk keeps the first
- * `MAX_CONTENT_CHUNK_SIZE` bytes of a line's text and no more, so this only
- * has to leave room for the markup around that much text.
- */
-const HTML_LINE_MAX_CHARS = 1024 * 1024
-
-/** HTML lines as their text, the lines left with none dropped */
-async function* withoutTags(lines: AsyncIterable<string> | Iterable<string>) {
-  for await (const line of lines) {
-    const text = lineText(line)
-    if (text) yield text
-  }
-}
-
-/**
- * One HTML line with each `<…>` as a space and its whitespace collapsed. A
- * loop, not `/<[^>]*>/g`: that pattern rescans to the end of the line from
- * every `<` with no `>` after it, quadratic in a line with no limit on its
- * length. A `<` left unclosed stays as text, as it did under the pattern.
- */
-export function lineText(line: string): string {
-  // Joined once: appending per tag builds a string of as many pieces as the
-  // line has tags, at many times the line's size in memory
-  const texts: string[] = []
-  let from = 0
-  for (;;) {
-    const open = line.indexOf('<', from)
-    const close = open === -1 ? -1 : line.indexOf('>', open + 1)
-    // No `>` after this `<` means none after any later one either
-    if (close === -1) break
-    if (open > from) texts.push(line.slice(from, open))
-    from = close + 1
-  }
-  texts.push(line.slice(from))
-  return texts.join(' ').replace(/\s+/g, ' ').trim()
 }
 
 interface WrittenChunks {

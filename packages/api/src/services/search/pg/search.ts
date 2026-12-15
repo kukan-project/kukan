@@ -359,37 +359,48 @@ async function missingWords(
   )
 }
 
+/** A section's address, with what it was read from: its source and the version of the content */
+export interface ScoredUnit extends UnitAddress {
+  source: number
+  version: number
+}
+
 /**
- * The best `perResource` document sections of each resource, scored as the
- * first stage scores them (spec §7.4). Tables and text formats are left out,
- * as today's passages leave them.
+ * The best `perResource` sections of each resource, scored as the first stage
+ * scores them (spec §7.3, §7.4), of `sources`: the documents' alone by
+ * default, as today's passages leave tables and text formats out.
  */
 export async function bestUnits(
   db: PgSearchDeps['db'],
   q: PgQuery | null,
   resourceIds: string[],
-  perResource: number
-): Promise<Map<string, UnitAddress[]>> {
+  perResource: number,
+  sources: number[] = [CONTENT_UNIT_SOURCES.document]
+): Promise<Map<string, ScoredUnit[]>> {
   if (!q || resourceIds.length === 0 || q.content.ids.length === 0) return new Map()
   const { rows } = await db.execute<{
     resource_id: string
+    source: number
+    version: number
     line_from: number
     char_from: number
     line_to: number
     char_to: number
     score: number
   }>(sql`
-    SELECT resource_id, line_from, char_from, line_to, char_to, score FROM (
-      SELECT cu.resource_id, cu.line_from, cu.char_from, cu.line_to, cu.char_to, s.score,
+    SELECT resource_id, source, version, line_from, char_from, line_to, char_to, score FROM (
+      SELECT cu.resource_id, cu.source, cu.version, cu.line_from, cu.char_from, cu.line_to, cu.char_to, s.score,
         row_number() OVER (PARTITION BY cu.resource_id ORDER BY s.score DESC, cu.seq) AS rn
       FROM content_unit cu CROSS JOIN LATERAL (SELECT ${unitScore(q)} AS score) s
       WHERE cu.resource_id = ANY(${sql.param(resourceIds)}::uuid[])
-        AND cu.source = ${CONTENT_UNIT_SOURCES.document} AND cu.terms && ${ints(q.content.ids)}) x
+        AND cu.source = ANY(${ints(sources)}) AND cu.terms && ${ints(q.content.ids)}) x
     WHERE rn <= ${perResource}`)
-  const byResource = new Map<string, UnitAddress[]>()
+  const byResource = new Map<string, ScoredUnit[]>()
   for (const r of rows) {
     const units = byResource.get(r.resource_id) ?? []
     units.push({
+      source: r.source,
+      version: r.version,
       lineFrom: r.line_from,
       charFrom: r.char_from,
       lineTo: r.line_to,
