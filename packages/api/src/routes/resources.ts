@@ -57,6 +57,7 @@ import {
   isOfficeFormat,
   isIchitaroFormat,
   isImageFormat,
+  isAudioFormat,
   isPdfFormat,
   isJsonFormat,
   MAX_UPLOAD_SIZE,
@@ -233,7 +234,8 @@ async function resolvePreviewTarget(
     (isPdfFormat(resource.format) ||
       isOfficeFormat(resource.format) ||
       isIchitaroFormat(resource.format) ||
-      isImageFormat(resource.format))
+      isImageFormat(resource.format) ||
+      isAudioFormat(resource.format))
   ) {
     return {
       storageKey: liveKey(resource),

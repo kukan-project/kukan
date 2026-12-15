@@ -57,6 +57,16 @@ const FORMAT_COLORS: Record<string, string> = {
   tif: 'bg-fuchsia-600 text-white',
   tiff: 'bg-fuchsia-600 text-white',
 
+  // Audio — amber, a hue no other family takes; -700 keeps white text readable
+  mp3: 'bg-amber-700 text-white',
+  m4a: 'bg-amber-700 text-white',
+  aac: 'bg-amber-700 text-white',
+  wav: 'bg-amber-700 text-white',
+  flac: 'bg-amber-700 text-white',
+  ogg: 'bg-amber-700 text-white',
+  oga: 'bg-amber-700 text-white',
+  opus: 'bg-amber-700 text-white',
+
   // Archive — gray
   zip: 'bg-gray-600 text-white',
 }

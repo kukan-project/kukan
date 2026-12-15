@@ -19,6 +19,7 @@ import {
   isPdfFormat,
   isGeoJsonFormat,
   isImageFormat,
+  isAudioFormat,
   isMarkdownFormat,
   OFFICE_PREVIEW_LIMIT,
   OFFICE_PREVIEW_LIMIT_MB,
@@ -32,6 +33,7 @@ import { TableMap, locationColumn } from './table-map'
 import { JsonPreview } from './json-preview'
 import { ZipPreview } from './zip-preview'
 import { ImagePreview } from './image-preview'
+import { AudioPreview } from './audio-preview'
 import { DocumentTextPreview } from './document-text-preview'
 import { IchitaroPreview } from './ichitaro-preview'
 import { IbisOfficePreview } from './ibis-office-preview'
@@ -198,6 +200,7 @@ function PreviewOf({
   const table = { resourceId, schema, primaryKey, view, onViewChange }
 
   if (isImageFormat(f)) return <ImagePreview resourceId={resourceId} />
+  if (isAudioFormat(f)) return <AudioPreview resourceId={resourceId} />
   if (isPdfFormat(f))
     return (
       <DocumentPreview

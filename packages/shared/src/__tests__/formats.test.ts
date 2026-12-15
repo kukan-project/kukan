@@ -15,6 +15,7 @@ import {
   isGeoJsonFormat,
   isZipFormat,
   isImageFormat,
+  isAudioFormat,
   toCharset,
   getStorageKey,
   getPreviewKey,
@@ -507,6 +508,34 @@ describe('isImageFormat', () => {
 
   it('should return false for null', () => {
     expect(isImageFormat(null)).toBe(false)
+  })
+})
+
+describe('isAudioFormat', () => {
+  it('should return true for the formats every browser plays', () => {
+    for (const f of ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus']) {
+      expect(isAudioFormat(f)).toBe(true)
+    }
+  })
+
+  it('should be case-insensitive', () => {
+    expect(isAudioFormat('MP3')).toBe(true)
+    expect(isAudioFormat('Flac')).toBe(true)
+  })
+
+  it('should leave out what some browsers cannot play', () => {
+    expect(isAudioFormat('aiff')).toBe(false)
+    expect(isAudioFormat('wma')).toBe(false)
+    expect(isAudioFormat('mid')).toBe(false)
+    expect(isAudioFormat(null)).toBe(false)
+  })
+
+  it('should have a format name and an audio MIME type for each', () => {
+    expect(detectFormat('track.mp3')).toBe('MP3')
+    expect(detectFormat('voice.oga')).toBe('OGG')
+    expect(getMimeType('MP3')).toBe('audio/mpeg')
+    expect(getMimeType('M4A')).toBe('audio/mp4')
+    expect(getMimeType('OPUS')).toBe('audio/ogg')
   })
 })
 

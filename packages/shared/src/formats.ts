@@ -42,6 +42,14 @@ const FORMAT_MAP: Record<string, string> = {
   bmp: 'BMP',
   tif: 'TIFF',
   tiff: 'TIFF',
+  mp3: 'MP3',
+  m4a: 'M4A',
+  aac: 'AAC',
+  wav: 'WAV',
+  flac: 'FLAC',
+  ogg: 'OGG',
+  oga: 'OGG',
+  opus: 'OPUS',
 }
 
 /** Extension (lowercase) → MIME type */
@@ -81,6 +89,15 @@ const MIME_MAP: Record<string, string> = {
   bmp: 'image/bmp',
   tif: 'image/tiff',
   tiff: 'image/tiff',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  // An Opus file is Ogg-encapsulated (RFC 7845); `audio/opus` names the bare RTP stream
+  opus: 'audio/ogg',
 }
 
 function getExtension(filename: string): string | undefined {
@@ -509,6 +526,19 @@ const IMAGE_FORMATS = new Set(['png', 'jpeg', 'jpg', 'gif', 'webp', 'svg', 'bmp'
 export function isImageFormat(format: string | null): boolean {
   if (!format) return false
   return IMAGE_FORMATS.has(format.toLowerCase())
+}
+
+/**
+ * Formats current browsers play in `<audio>` (Ogg only from Safari 17 or so;
+ * an older one shows the preview's error). AIFF plays in Safari only, and WMA,
+ * AMR and MIDI in none, so they are left to the download.
+ */
+const AUDIO_FORMATS = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus'])
+
+/** Check if a format is audio the browser plays */
+export function isAudioFormat(format: string | null): boolean {
+  if (!format) return false
+  return AUDIO_FORMATS.has(format.toLowerCase())
 }
 
 /** Check if a format is a ZIP archive */

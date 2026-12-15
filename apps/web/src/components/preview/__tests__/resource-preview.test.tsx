@@ -60,6 +60,14 @@ function schemaWith(droppedRows?: number, droppedLines?: number[]) {
   return { columns: [], rowCount: 2, droppedRows, droppedLines }
 }
 
+describe('audio', () => {
+  it('plays an audio format in the browser player', () => {
+    stubObservers()
+    const { container } = render(<ResourcePreview resourceId="r1" format="MP3" />)
+    expect(container.querySelector('audio')).not.toBeNull()
+  })
+})
+
 describe('dropped rows note', () => {
   it('says how many lines the table does not hold, and where they are', async () => {
     // The reader refuses lines that do not split into these columns, which is

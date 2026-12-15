@@ -755,6 +755,18 @@ describe('Resources API Routes', () => {
     })
   })
 
+  describe('GET /api/v1/resources/:id/preview — audio formats', () => {
+    it('should serve audio directly without pipeline record', async () => {
+      const pkg = await createPackage('mp3-preview-pkg')
+      const resource = await createResource(pkg.id, { format: 'MP3' })
+
+      const res = await appWithStorage.request(`/api/v1/resources/${resource.id}/preview`)
+      expect(res.status).toBe(200)
+      expect(res.headers.get('Content-Type')).toBe('audio/mpeg')
+      expect(res.headers.get('Accept-Ranges')).toBe('bytes')
+    })
+  })
+
   describe('GET /api/v1/resources/:id/preview — Range semantics', () => {
     // Larger than the old 1 MB open-ended clamp, so these pins fail if it returns.
     const RANGE_OBJECT_SIZE = 3 * 1024 * 1024

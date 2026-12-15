@@ -58,6 +58,12 @@ describe('getFormatColorClass', () => {
     expect(getFormatColorClass('tiff')).toBe(imageColor)
   })
 
+  it('should return correct color for audio formats', () => {
+    for (const f of ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'MP3']) {
+      expect(getFormatColorClass(f)).toBe('bg-amber-700 text-white')
+    }
+  })
+
   it('should return correct color for archive formats', () => {
     expect(getFormatColorClass('zip')).toBe('bg-gray-600 text-white')
   })
