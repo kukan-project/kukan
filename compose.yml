@@ -213,7 +213,7 @@ services:
     # client for http://localhost:3000 (dev) and :3100 (E2E) and test users
     # (docker/keycloak). Admin console: http://localhost:8180 (admin / admin).
     profiles: [sso]
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
     container_name: kukan-keycloak
     command: [start-dev, --import-realm]
     environment:
