@@ -462,6 +462,22 @@ checked on layer 1, and each dataset takes its maximum.
   word whose df newly crosses 5,000 has no layer 3 rows yet. A periodic job rebuilds only these two kinds
   of word from layer 2 (words below their target, and words over the threshold with no rows). Every other
   word is only trimmed to its target
+- **When many words need rebuilding, the worker builds them reading layer 2 once.** Built in SQL, each
+  group of words reads nearly all of layer 2 and re-sorts its section-word pairs (about 1.8 billion for
+  150,000 synthetic resources). After a full rebuild nearly every frequent word needs it, and a statement of
+  1,000 words took 36 minutes, about 23 hours expected for 37,000 words. A prototype in which the worker
+  reads layer 2 once in resource order, holding each resource's top 3 and each word's top in heaps over
+  typed arrays, scored in 134 s (reading via `COPY ... (FORMAT binary)` included), took about 15 minutes
+  with the writes, and peaked at 565 MB RSS (with the 350 MB of heaps held as one group). Its rows matched
+  the SQL's, apart from sections that swap places on equal scores. Capping the heaps and splitting the words
+  into groups, one read per group, fits it in a small worker (1,024 MB): implemented, with the heaps in 3 groups of 128 MB, it took 23 minutes with
+  the statistics' recount and peaked at 641 MB RSS. The daily refill, with few words
+  and so few sections to read, stays in SQL (implementation spec §6.2)
+- Reading once leaves time between the start of the read and the write, so it does not fit in one snapshot
+  as the SQL's single statement does. The write replaces only the rows of the sections read, and keeps
+  those of sections not read (written during the read, or by a run still writing when it began). The
+  sections read are kept as a bit per ID: an ID is taken before its run commits, so the ID's size cannot
+  tell them apart. A section removed meanwhile falls out as the write joins layer 2
 - At search time, only words with layer 3 rows are treated as frequent. A word without rows is looked up
   in full through layer 2's GIN, like a rare word. Such a word has usually only just crossed a df of
   5,000, so about 5,000 sections are read, near the threshold and the same cost as a rare word there. df

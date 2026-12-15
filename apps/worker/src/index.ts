@@ -102,6 +102,7 @@ import { jobConcurrency } from './concurrency'
 import { retryLakeIngest } from './pipeline/retry-lake-ingest'
 import { rebuildLakeCatalog } from './pipeline/rebuild-lake-catalog'
 import { lakeVersionReader } from './pipeline/lake-reader'
+import { heavySection } from './heavy-section'
 import { startCronJob } from './cron/start-cron-job'
 import { sweepOrphanedObjects } from './cron/orphan-cleanup/sweep-orphans'
 import {
@@ -556,7 +557,8 @@ await queue.process({
     const data = parseJobPayload(job, refreshSearchStatsJobSchema)
     if (!data) return
     const start = performance.now()
-    const result = await refreshSearchStatsAfter(db, data.rebuildId)
+    // Reading layer 2 once holds its heaps: not beside an interpretation's
+    const result = await refreshSearchStatsAfter(db, data.rebuildId, { inTurn: heavySection })
     const elapsed = Math.round(performance.now() - start)
     log.info(
       { jobId: job.id, type: job.type, ...data, ...result, elapsed },

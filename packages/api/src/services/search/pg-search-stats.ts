@@ -6,6 +6,8 @@
  */
 
 import { sql, type SQL } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import type { PoolClient } from 'pg'
 import type { Database, Transaction } from '@kukan/db'
 import {
   BM25_B,
@@ -23,6 +25,7 @@ import {
   RESOURCE_FIELD_COUNT,
   RESOURCE_STATS_FIELD_BASE,
 } from './pg-search-write'
+import { refillReadingOnce } from './pg-refill-once'
 
 /**
  * Two runs at once would each insert the counts the other deleted, and a
@@ -35,6 +38,14 @@ const SEARCH_STATS_LOCK = 'search_stats'
 /** Terms whose layer-3 rows one statement makes again: after a rebuild, tens of thousands */
 const REFILL_BATCH = 1_000
 
+/**
+ * The share of the sections, by the sum of the terms' dfs, past which the
+ * terms are made again by reading layer 2 once. SQL scored about 2,100
+ * sections a second and a read of all of it took about 140 s, on 150,000
+ * synthetic resources: they cross near 6%.
+ */
+export const REFILL_READ_ONCE_SHARE = 0.05
+
 /** BM25's tf part, without idf: what layer 3 orders a term's sections by */
 export const unitImpact = (tf: SQL, dl: SQL, avgdl: SQL): SQL =>
   sql`${tf} / (${tf} + ${BM25_K1}::real * (1 - ${BM25_B}::real + ${BM25_B}::real * ${dl} / ${avgdl}))`
@@ -42,6 +53,15 @@ export const unitImpact = (tf: SQL, dl: SQL, avgdl: SQL): SQL =>
 /** A term's layer-3 rows aimed at: the larger of a floor and a share of its df */
 const target = (df: SQL): SQL =>
   sql`greatest(${UNIT_TOP_MIN_PER_TERM}, ceil(${df} * ${UNIT_TOP_DF_SHARE}::real))::int`
+
+export interface SearchStatsOptions {
+  /** Where the read of layer 2 runs: the worker's turn at its memory (`heavySection`) */
+  inTurn?: <T>(fn: () => Promise<T>) => Promise<T>
+  /** {@link REFILL_READ_ONCE_SHARE}, to choose the way in a test */
+  readOnceShare?: number
+  /** The heap slots a read holds (`REFILL_PASS_SLOTS`), to split the terms in a test */
+  passSlots?: number
+}
 
 export interface SearchStatsResult {
   /** Whether layer 3's scores were worked out again for a new mean length */
@@ -57,7 +77,10 @@ export interface SearchStatsResult {
  * layer 3 again where the sections' mean length moved, and refill and trim it
  * (spec §6.2).
  */
-export async function refreshSearchStats(db: Database): Promise<SearchStatsResult> {
+export async function refreshSearchStats(
+  db: Database,
+  options: SearchStatsOptions = {}
+): Promise<SearchStatsResult> {
   const rescored = await db.transaction(async (tx) => {
     await lockInTransaction(tx, SEARCH_STATS_LOCK, '')
     // The mean length layer 3 was last scored with: compared with that rather
@@ -90,7 +113,7 @@ export async function refreshSearchStats(db: Database): Promise<SearchStatsResul
       WHERE field = ${CONTENT_UNIT_STATS_FIELD}`)
     return drifted
   })
-  const refilled = await refillTopRows(db)
+  const refilled = await refillTopRows(db, options)
   const trimmed = await trimTopRows(db)
   return { rescored, refilled, trimmed }
 }
@@ -153,15 +176,14 @@ const liveResources = sql`resource r JOIN package_search ps ON ps.package_id = r
 /**
  * Make again from layer 2 the rows of the terms that need them: one under its
  * target, and one whose df has passed the threshold with no rows yet (ADR-061
- * §決定 4). A batch of terms to a statement: after a rebuild nearly every
- * common term has none, and one pass over the sections serves the batch where
- * a pass per term would read the table as many times. The delete and the
- * insert are one statement, which reads one snapshot: a section written
- * between the two is in neither, rather than in both.
+ * §決定 4). Many of them — after a rebuild, nearly every common term — by
+ * reading layer 2 once; a few in SQL, a batch of terms to a statement. A
+ * statement's delete and insert read one snapshot: a section written between
+ * the two is in neither, rather than in both.
  */
-async function refillTopRows(db: Database): Promise<number> {
-  const { rows } = await db.execute<{ term_id: number; target: number }>(sql`
-    SELECT term_id, target FROM (
+async function refillTopRows(db: Database, options: SearchStatsOptions): Promise<number> {
+  const { rows } = await db.execute<{ term_id: number; target: number; df: number }>(sql`
+    SELECT term_id, target, df FROM (
       SELECT d.term_id, d.df, h.n, ${target(sql`d.df`)} AS target
       FROM search_term_df d
       LEFT JOIN (SELECT term_id, count(*) AS n FROM unit_term_top GROUP BY term_id) h
@@ -169,6 +191,20 @@ async function refillTopRows(db: Database): Promise<number> {
       WHERE d.field = ${CONTENT_UNIT_STATS_FIELD}
     ) t WHERE (n IS NULL AND df > ${UNIT_TOP_DF_THRESHOLD}) OR n < target
     ORDER BY term_id`)
+  if (rows.length === 0) return 0
+  const [stats] = (
+    await db.execute<{ n: number }>(
+      sql`SELECT n FROM search_field_stats WHERE field = ${CONTENT_UNIT_STATS_FIELD}`
+    )
+  ).rows
+  const reads = rows.reduce((sum, r) => sum + Number(r.df), 0)
+  const { inTurn = (fn) => fn(), readOnceShare = REFILL_READ_ONCE_SHARE, passSlots } = options
+  if (stats && reads > stats.n * readOnceShare) {
+    // A term has no more rows than sections: its target past its df holds slots never filled
+    const terms = rows.map((r) => ({ termId: r.term_id, target: Math.min(r.target, Number(r.df)) }))
+    const lock = (client: PoolClient) => lockInTransaction(drizzle(client), SEARCH_STATS_LOCK, '')
+    if (await inTurn(() => refillReadingOnce(db, terms, lock, passSlots))) return rows.length
+  }
   for (let i = 0; i < rows.length; i += REFILL_BATCH) {
     const batch = rows.slice(i, i + REFILL_BATCH)
     const terms = sql.param(batch.map((r) => r.term_id))

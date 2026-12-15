@@ -78,9 +78,11 @@ flips the default and removes the variable.
 | 6   | First-stage search (§7) and `engine=postgres` (§8.1); a test that analysis runs in the web image             | No                  |
 | 7   | Second stage (§7.4) and `engine=postgres` on `/api/v1/passages`                                              | No                  |
 | 8   | Side-by-side comparison in the evaluation harnesses, matching `_explain`, synthetic measurement (§8.2–8.4)   | No                  |
+| 9   | Refilling layer 3 by reading layer 2 once (§6.2)                                                             | No                  |
 
 They stack 1 → 2 → 3 and 4 (independent of each other) → 5 → 6 → 7. Of PR 8, matching `_explain` comes
-after 6 and the rest after 7. Measurement (§9) follows 8, on an environment with plenty of text.
+after 6 and the rest after 7. 9 comes after 5. Measurement (§9) follows 8 and 9, on an environment with
+plenty of text.
 
 ### 2.1 How it is released
 
@@ -376,9 +378,38 @@ Continuing in the same job, only the two kinds of term in ADR-061 §Decision 4 a
 terms below target, and terms whose df crossed the threshold but have no rows. Other terms are only
 trimmed to the target count.
 
-- Terms are rebuilt 1,000 at a time, deleting and inserting their rows in one statement. One term at a time
-  would read layer 2 once per term over the threshold on the first run (when layer 3 is empty). One
-  statement uses one snapshot, so its rows do not overlap those of a run writing sections at the same time
+- The way they are rebuilt is chosen by the sections it would read (the sum of the terms' dfs). Up to 5% of
+  the sections, in SQL; past it, by reading layer 2 once (ADR-061 §Decision 4). On 150,000 synthetic
+  resources SQL scored about 2,100 sections a second and a read of layer 2 took about 140 s, so they cross
+  near 6%. The daily refill has few terms; after a full rebuild, nearly every common term (37,000 on the
+  synthetic data). A site whose section IDs span more than 2^30 is refilled in SQL: the heaps and the
+  write's marks cannot hold the IDs
+- **In SQL**: 1,000 terms at a time, deleting and inserting their rows in one statement. One statement uses
+  one snapshot, so its rows do not overlap those of a run writing sections at the same time. A statement of
+  1,000 common terms reads nearly all of layer 2 (36 minutes a statement on 150,000 synthetic resources,
+  about 23 hours expected for 37,000 terms)
+- **Reading once**: the worker reads layer 2 in resource order in COPY's binary format
+  (`COPY (SELECT ...) TO STDOUT (FORMAT binary)`), reading `id`, `resource_id`, `dl`, `terms` and `tfs`,
+  and scores the terms being rebuilt in each section. It holds each term's top 3 in the resource in small
+  arrays and, when the resource changes, moves them into the term's min-heap of its top (the target count).
+  The heaps are typed arrays, 8 bytes a slot (the score as `float32`, and the section's ID as a `uint32`
+  offset from the smallest ID when the read began). `resource_id` is not held; it is looked up in layer 2
+  at the write. COPY is read and written with `pg-copy-streams` (node-pg's `binary: true` garbled values
+  in queries with parameters, and could not be used)
+- Reading once caps the heap slots held at a time at 16 million (128MB)
+  and splits the terms into groups within it, reading layer 2 once per group: 3 reads for the 43 million
+  slots of 150,000 synthetic resources. It runs in the worker's parent process inside `heavySection`, so as
+  not to run beside an interpretation in the heavy process; a small worker (1,024MB) holds the parent
+  (about 250MB), these heaps and the reading, and an idle heavy process (up to 400MB, `HEAVY_RESTART_MB`)
+- Reading once writes, per group, the computed rows (term, section ID, score) into a temporary table by
+  COPY and, in one transaction, deletes the group's terms' rows of the sections it read and inserts the
+  temporary table's rows joined to layer 2 for their `resource_id`. The sections read are kept as a set of
+  one bit per section ID, not judged by the ID's size: an ID is taken before its run commits, so a section
+  of a run still writing when the read began was not read even with an ID under the largest. Rows of
+  sections not read stay, and those of sections removed fall out at the join. Rows past a target are
+  brought back by the trim that follows
+- On a failure mid-read or mid-write the connection is discarded, not rolled back: on a connection left
+  mid-COPY the ROLLBACK never answers, and `heavySection` stays held
 - Refilling and trimming take the same advisory lock as the recount: two jobs refilling one term would
   duplicate its rows
 - With the cap of 3 per resource, a term concentrated in few resources never reaches its target and is
@@ -626,6 +657,11 @@ The pass criteria are those of ADR-061 §Stage 1. This spec adds only where they
   first `engine=postgres` call. Small ECS (512MB) does not build the dictionary (ADR-061's stage 0
   verdict)
 - **Rebuild**: measure the speed per task and estimate the time for 150k resources (§6.3)
+- **Refilling layer 3**: measure the refill's time after a full rebuild, and the worker's peak memory
+  (§6.2). The prototype on 150k synthetic resources scored in 134 s by reading once (reading included),
+  peaking at 565MB RSS (heaps in one group); in SQL it was expected to take about 23 hours. As implemented, refilling an
+  emptied layer 3 took 1,408 s with the statistics' recount, peaking at 641MB RSS, and gave the prototype's
+  43 million rows
 - **Section boundaries**: the distribution of section lengths on real data, to decide the upper and lower
   bounds. Documents and tables (source 1) are compared separately, by characters, by term count (`dl`) and
   by distinct terms per section. A table section's characters include the column name a value line
@@ -638,6 +674,9 @@ The pass criteria are those of ADR-061 §Stage 1. This spec adds only where they
 - **Fully scoring the top 100** (§7.1 step 3): on real data, compare recall@20 and time for single common
   terms, varying the number of fully scored datasets (0, 100, 200). Also count the datasets that tie on
   the metadata score. On the synthetic data there were 50–85, and 100 covered them
+- **Highlights**: compare the time to build one page of results' fragments with OpenSearch's, on the same
+  queries (§7.3). OpenSearch builds them from the chunks' text in its index; PostgreSQL reads the artifact
+  again at the best section's place, adding the storage read and the analysis
 - **Analysis process**: loading the dictionary adds about 200MB to the heavy process. Measure how often,
   and how long, it reloads the dictionary after a large table's interpretation takes it past the restart
   threshold (`HEAVY_RESTART_MB`)

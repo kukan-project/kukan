@@ -34,7 +34,11 @@ import { ANALYZER_VERSION } from '@kukan/text-analysis'
 import { indexedResource } from './resource-docs'
 import { regather } from './pg-search-write'
 import { rebuildMetadataTerms } from './search-index'
-import { refreshSearchStats, type SearchStatsResult } from './pg-search-stats'
+import {
+  refreshSearchStats,
+  type SearchStatsOptions,
+  type SearchStatsResult,
+} from './pg-search-stats'
 
 /** Nobody waits for any one of a rebuild's jobs (ADR-058 §6) */
 const BULK = { priority: 'low' } as const
@@ -164,7 +168,8 @@ export async function recordRebuiltResource(
  */
 export async function refreshSearchStatsAfter(
   db: Database,
-  rebuildId: string | undefined
+  rebuildId: string | undefined,
+  options?: Pick<SearchStatsOptions, 'inTurn'>
 ): Promise<SearchStatsResult> {
   if (rebuildId) {
     let after: string | undefined
@@ -185,7 +190,7 @@ export async function refreshSearchStatsAfter(
       after = batch[batch.length - 1].id
     }
   }
-  const result = await refreshSearchStats(db)
+  const result = await refreshSearchStats(db, options)
   if (rebuildId) {
     await db
       .update(searchRebuild)

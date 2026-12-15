@@ -134,36 +134,119 @@ describe('refreshSearchStats', () => {
     expect(byField.has(2)).toBe(false)
   })
 
-  it('gives a term past the threshold its rows, a resource’s best few each', async () => {
+  it.each([
+    ['in SQL', Infinity],
+    ['reading layer 2 once', 0],
+  ])(
+    'gives a term past the threshold its rows, a resource’s best few each, %s',
+    async (_, share) => {
+      const { pkg, res } = await seed()
+      const term = (await termIds(db, ['観光'])).get('観光')!
+      const half = Math.ceil((UNIT_TOP_DF_THRESHOLD + 1) / 2)
+      await manySections(res[0], pkg, term, half)
+      await manySections(res[1], pkg, term, half)
+
+      const result = await refreshSearchStats(db, { readOnceShare: share })
+
+      expect(result.refilled).toBe(1)
+      const rows = await topRows(term)
+      expect(rows).toHaveLength(2 * UNIT_TOP_PER_RESOURCE)
+      for (const id of res) {
+        // The shortest of each resource's sections
+        expect(
+          rows
+            .filter((r) => r.resource_id === id)
+            .map((r) => r.dl)
+            .sort()
+        ).toEqual([10, 11, 12])
+      }
+      const [{ avgdl }] = await db
+        .execute<{ avgdl: number }>(
+          sql`SELECT avgdl FROM search_field_stats WHERE field = ${CONTENT_UNIT_STATS_FIELD}`
+        )
+        .then((r) => r.rows)
+      expect(rows[0].impact).toBeCloseTo(
+        1 / (1 + BM25_K1 * (1 - BM25_B + (BM25_B * 10) / avgdl)),
+        5
+      )
+
+      // Short of its target for want of resources: made again each time, as one that lost rows
+      expect((await refreshSearchStats(db, { readOnceShare: share })).refilled).toBe(1)
+      expect(await topRows(term)).toEqual(rows)
+    }
+  )
+
+  it('makes the same rows reading layer 2 once as in SQL, a group of terms to a read', async () => {
+    const { pkg, res } = await seed()
+    const ids = await termIds(db, ['観光', '宿泊'])
+    const terms = [ids.get('観光')!, ids.get('宿泊')!]
+    // A term in many sections of one resource, and in more of the other; one section with both
+    await manySections(res[0], pkg, terms[0], UNIT_TOP_DF_THRESHOLD + 1)
+    await manySections(res[1], pkg, terms[1], UNIT_TOP_DF_THRESHOLD + 10)
+    await db.execute(sql`
+      INSERT INTO content_unit (resource_id, package_id, version, seq, source, line_from, char_from,
+        line_to, char_to, dl, terms, tfs, analyzer_version)
+      VALUES (${res[1]}, ${pkg}, 1, 99999, 0, 0, 0, 0, 1, 5,
+        ARRAY[${terms[0]}::int, ${terms[1]}::int], ARRAY[3::int2, 1::int2], 1)`)
+    const all = async () =>
+      (
+        await db.execute<{ term_id: number; unit_id: number; resource_id: string; impact: number }>(
+          sql`SELECT term_id, unit_id, resource_id, impact FROM unit_term_top
+            ORDER BY term_id, unit_id`
+        )
+      ).rows
+
+    await refreshSearchStats(db, { readOnceShare: Infinity })
+    const inSql = await all()
+    await db.execute(sql`DELETE FROM unit_term_top`)
+    // One term's heap per read
+    await refreshSearchStats(db, { readOnceShare: 0, passSlots: 1 })
+    const once = await all()
+
+    // The first term: its resource's best few and the shared section; the second: its best few
+    expect(inSql.length).toBe(2 * UNIT_TOP_PER_RESOURCE + 1)
+    expect(once.map((r) => [r.term_id, r.unit_id, r.resource_id])).toEqual(
+      inSql.map((r) => [r.term_id, r.unit_id, r.resource_id])
+    )
+    once.forEach((r, i) => expect(r.impact).toBeCloseTo(inSql[i].impact, 6))
+  })
+
+  it('keeps the rows of sections the read did not see', async () => {
     const { pkg, res } = await seed()
     const term = (await termIds(db, ['観光'])).get('観光')!
-    const half = Math.ceil((UNIT_TOP_DF_THRESHOLD + 1) / 2)
-    await manySections(res[0], pkg, term, half)
-    await manySections(res[1], pkg, term, half)
-
-    const result = await refreshSearchStats(db)
-
-    expect(result.refilled).toBe(1)
-    const rows = await topRows(term)
-    expect(rows).toHaveLength(2 * UNIT_TOP_PER_RESOURCE)
-    for (const id of res) {
-      // The shortest of each resource's sections
-      expect(
-        rows
-          .filter((r) => r.resource_id === id)
-          .map((r) => r.dl)
-          .sort()
-      ).toEqual([10, 11, 12])
+    // One more than the threshold asks: one is deleted below
+    await manySections(res[0], pkg, term, UNIT_TOP_DF_THRESHOLD + 2)
+    // The longest section, never among the best: its ID left free inside the range read
+    const [{ gap }] = (
+      await db.execute<{ gap: number }>(sql`
+        DELETE FROM content_unit WHERE id = (SELECT id FROM content_unit ORDER BY dl DESC LIMIT 1)
+        RETURNING id::int AS gap`)
+    ).rows
+    // The worker's turn at its memory
+    let turns = 0
+    const inTurn = <T>(fn: () => Promise<T>) => {
+      turns++
+      return fn()
     }
-    const [{ avgdl }] = await db
-      .execute<{ avgdl: number }>(
-        sql`SELECT avgdl FROM search_field_stats WHERE field = ${CONTENT_UNIT_STATS_FIELD}`
-      )
-      .then((r) => r.rows)
-    expect(rows[0].impact).toBeCloseTo(1 / (1 + BM25_K1 * (1 - BM25_B + (BM25_B * 10) / avgdl)), 5)
+    await refreshSearchStats(db, { readOnceShare: 0, inTurn })
+    expect(turns).toBe(1)
+    // Rows a run wrote for sections the next read will not see: one past the
+    // largest ID, and one with an ID taken before it but committed after
+    const [{ max }] = (
+      await db.execute<{ max: number }>(sql`SELECT max(id)::int AS max FROM content_unit`)
+    ).rows
+    await db.execute(sql`
+      INSERT INTO unit_term_top (term_id, unit_id, resource_id, impact)
+      VALUES (${term}, ${max + 1000}, ${res[1]}, 0.01), (${term}, ${gap}, ${res[1]}, 0.01)`)
 
-    // Short of its target for want of resources: made again each time, as one that lost rows
-    expect((await refreshSearchStats(db)).refilled).toBe(1)
+    await refreshSearchStats(db, { readOnceShare: 0 })
+
+    expect((await topRows(term)).length).toBe(UNIT_TOP_PER_RESOURCE)
+    const kept = await db.execute<{ unit_id: number }>(
+      sql`SELECT unit_id::int FROM unit_term_top WHERE term_id = ${term}
+        AND unit_id IN (${max + 1000}, ${gap}) ORDER BY unit_id`
+    )
+    expect(kept.rows.map((r) => r.unit_id)).toEqual([gap, max + 1000])
   })
 
   it('leaves a term under the threshold with no rows to layer 2', async () => {
