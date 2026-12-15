@@ -228,6 +228,9 @@ export function chooseRoute(matched: number, unitsPerDataset: number): PgRoute {
  * holding every term, unless there are too many by estimate. Each candidate
  * is read by its key: `OFFSET 0` keeps the planner from flattening the
  * lookup into a join it may drive from the matched datasets' side (§決定 3).
+ * The candidates are scored once, then kept to the matched datasets: joined
+ * per candidate, the planner, underestimating `m`, read all of it for each
+ * one (16.8 s on 30,000 matches and 7,000 candidates).
  */
 export function unitCtes(q: PgQuery, route: PgRoute): SQL {
   const { ids, dfs, units } = q.content
@@ -252,10 +255,10 @@ export function unitCtes(q: PgQuery, route: PgRoute): SQL {
                 WHERE NOT EXISTS (SELECT FROM unit_term_top s WHERE s.term_id = t.term)
                   AND u.terms @> ARRAY[t.term])) x
       ${allTerms}),
-    units AS (
+    scored AS MATERIALIZED (
       SELECT cu.package_id, cu.resource_id, ${unitScore(q)} AS score
-      FROM cand, LATERAL (SELECT * FROM content_unit u WHERE u.id = cand.unit_id OFFSET 0) cu
-      JOIN m ON m.package_id = cu.package_id)`
+      FROM cand, LATERAL (SELECT * FROM content_unit u WHERE u.id = cand.unit_id OFFSET 0) cu),
+    units AS (SELECT s.* FROM scored s WHERE s.package_id IN (SELECT package_id FROM m))`
 }
 
 /** The order of a listing or an explicitly sorted search, ending on the id (`SearchQuery.sortBy`) */

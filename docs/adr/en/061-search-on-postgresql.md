@@ -425,7 +425,11 @@ larger and scoring common words was about 25 times slower. Keeping the `tsvector
   choose a plan that joins from the matching datasets' side, 6–10 s cold on Aurora). `LATERAL` alone does
   not pin it: PostgreSQL 16 flattens `LATERAL (SELECT * FROM t WHERE ...)` into an ordinary join, giving
   the same plan as a plain `JOIN` (checked locally on PostgreSQL 16). `OFFSET 0` in the subquery stops the
-  flattening
+  flattening. **The scored candidates are materialised once, then semi-joined to the matching set.** Joined
+  per candidate, the planner badly underestimated the matching set (from layer 1's GIN condition: 323 rows
+  for 29,538) and chose to read the whole set for each candidate. The time grew with matches × candidates,
+  and a CM query on the synthetic data (30,000 matches, 7,000 candidate sections) took 16.8 s (0.36 s
+  materialised; CM's p95 went from 9.0 s to 570 ms)
 
 ### 4. The relevant part of a document is found by finding resources, then looking inside their text
 
