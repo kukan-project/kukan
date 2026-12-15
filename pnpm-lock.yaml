@@ -88,8 +88,8 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.1)
       '@duckdb/duckdb-wasm':
-        specifier: 1.33.1-dev128.0
-        version: 1.33.1-dev128.0
+        specifier: 1.33.1-dev129.0
+        version: 1.33.1-dev129.0
       '@hookform/resolvers':
         specifier: ^7.0.12
         version: 7.0.12(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
@@ -611,8 +611,8 @@ importers:
         version: link:../shared
     devDependencies:
       '@duckdb/duckdb-wasm':
-        specifier: 1.33.1-dev128.0
-        version: 1.33.1-dev128.0
+        specifier: 1.33.1-dev129.0
+        version: 1.33.1-dev129.0
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
@@ -1092,8 +1092,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  '@babel/runtime@7.29.17':
-    resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
+  '@babel/runtime@7.29.19':
+    resolution: {integrity: sha512-+JezpAGYSxs8/Yd+4fNxF/LkLzqd/YXn6RGpTsU4peX1EhXkUUYJ/A4fgEDh74BRCaznV/1jaN7ovUS+xN/Hbg==}
     engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.7':
@@ -1350,8 +1350,8 @@ packages:
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
 
-  '@duckdb/duckdb-wasm@1.33.1-dev128.0':
-    resolution: {integrity: sha512-XiDStGvwCWes6WOrHwfXQhB2as83hSvqk372GaYaYbTezH+X1Yr7TfSBJBh02MXKbGoLP8bFqhtP/868x52CGQ==}
+  '@duckdb/duckdb-wasm@1.33.1-dev129.0':
+    resolution: {integrity: sha512-seRBu01D3qfiz+QIqeohEBQejKUvBPZHgrwVTnm+ktVmbQcPRx+I3DoCaDZZZ1DnGVAjf6HROArjalBZOqqZTQ==}
 
   '@duckdb/node-api@2.0.1-r.1':
     resolution: {integrity: sha512-YAuAEZOgd511AZkXl0i3c7WFlTdIE6hEa5avih+fwJ+FYgkhgyis9IU7b++IEadT2+9tGRh8QZK9qALOtLwdXw==}
@@ -7421,7 +7421,7 @@ snapshots:
     dependencies:
       '@babel/types': 7.29.17
 
-  '@babel/runtime@7.29.17': {}
+  '@babel/runtime@7.29.19': {}
 
   '@babel/runtime@7.29.7': {}
 
@@ -7624,7 +7624,7 @@ snapshots:
 
   '@drizzle-team/brocli@0.10.2': {}
 
-  '@duckdb/duckdb-wasm@1.33.1-dev128.0':
+  '@duckdb/duckdb-wasm@1.33.1-dev129.0':
     dependencies:
       apache-arrow: 17.0.0
 
@@ -9486,7 +9486,7 @@ snapshots:
   '@testing-library/dom@10.4.1':
     dependencies:
       '@babel/code-frame': 7.29.17
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.19
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0
       dom-accessibility-api: 0.5.16
