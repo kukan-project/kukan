@@ -2584,6 +2584,9 @@ exports[`multi-site (medium / aurora / OpenSearch / 2 sites) > matches the golde
       "aws-cn": {
         "zoneId": "Z3RFFRIM2A3IF5",
       },
+      "aws-eusc": {
+        "zoneId": "Z02010231DDS20FNRTLEC",
+      },
     },
   },
   "Outputs": {

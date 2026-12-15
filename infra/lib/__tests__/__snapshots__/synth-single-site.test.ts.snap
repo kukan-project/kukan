@@ -4846,6 +4846,9 @@ exports[`full (large / domain with supplied ARNs / GA4 / AWS Backup) > matches t
       "aws-cn": {
         "zoneId": "Z3RFFRIM2A3IF5",
       },
+      "aws-eusc": {
+        "zoneId": "Z02010231DDS20FNRTLEC",
+      },
     },
   },
   "Outputs": {
@@ -14753,6 +14756,9 @@ exports[`self-created global stack (domain without certificateArn) > matches the
       },
       "aws-cn": {
         "zoneId": "Z3RFFRIM2A3IF5",
+      },
+      "aws-eusc": {
+        "zoneId": "Z02010231DDS20FNRTLEC",
       },
     },
   },
