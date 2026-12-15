@@ -327,7 +327,8 @@ describe('pgSearch', () => {
 
 describe('the candidates route', () => {
   it('scores layer 3 for a term with rows there, and every holder of a term without', async () => {
-    const top = await dataset('top', { title: '観光統計' })
+    // Every word in its title: first by metadata
+    const top = await dataset('top', { title: '観光と宿泊の統計' })
     await withResource(top, {}, [unit('宿泊')])
     // Its section is not in layer 3 and lacks 観光: scored by its metadata alone
     const missed = await dataset('missed', { title: '観光統計' })
@@ -347,21 +348,28 @@ describe('the candidates route', () => {
 
     const q = await prepareQuery(db, analyze, '宿泊 観光')
     const where = sql.join([...filterClauses(undefined), termClause(q)], sql` AND `)
-    const ranked = (route: 'full' | 'candidates') =>
+    const ranked = (route: 'full' | 'candidates', fullyScored?: number) =>
       inSearchTx(db, (tx) =>
         tx.execute<{ package_id: string; score: number }>(
-          sql`WITH ${rankedCtes({ q: '宿泊 観光' }, where, q, route)} SELECT package_id, score FROM bm ORDER BY rk`
+          sql`WITH ${rankedCtes({ q: '宿泊 観光' }, where, q, route, undefined, fullyScored)} SELECT package_id, score FROM bm ORDER BY rk`
         )
       )
 
     const full = (await ranked('full')).rows
-    const candidates = (await ranked('candidates')).rows
+    const candidates = (await ranked('candidates', 0)).rows
     expect(full.map((r) => r.package_id).sort()).toEqual([top, missed].sort())
     expect(full.every((r) => r.score > 0)).toBe(true)
     // Both still match; only the section in layer 3 was scored
     expect(candidates.map((r) => r.package_id)).toEqual([top, missed])
     expect(candidates[0].score).toBe(full.find((r) => r.package_id === top)!.score)
     expect(candidates[1].score).toBeLessThan(candidates[0].score)
+
+    // Among the top datasets by metadata, every section is scored: as the full route does
+    const fullyScored = (await ranked('candidates')).rows
+    expect(fullyScored).toEqual(full)
+    // Past the top one, only the candidates count
+    const firstOnly = (await ranked('candidates', 1)).rows
+    expect(firstOnly.find((r) => r.package_id === missed)!.score).toBe(candidates[1].score)
   })
 
   it('is taken when the matched datasets hold too many sections to score each', () => {

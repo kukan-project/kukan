@@ -358,6 +358,17 @@ CREATE INDEX ON unit_term_top (term_id, impact DESC) INCLUDE (unit_id, resource_
   from the product of the dfs (n × Π df/n), and they are left out only above a cap (50,000 sections on
   synthetic data). Only searches made solely of words present in over a tenth of all sections exceed it,
   and there the order is approximate (recall@20 0.82; the top 20's scores sum to 0.99 of the exact order's)
+- **On the candidates path, every section of the top 100 datasets by their metadata and resource scores is
+  also scored.** Layer 3 is ordered by section score, so it need not hold sections of the datasets that rank
+  high by dataset score (the weighted sum of metadata, resource and section). For one common term, tens of
+  datasets tie on the metadata score at the top, and their order is set by the section score; but only a few
+  of them have sections among the candidates, and the rest get a section score of 0 (on the synthetic data,
+  ties of 50–85 datasets, 1–5 of them with candidate sections, recall@20 0.38). Scoring the top 100 fully gave
+  1.00, at p50 233 → 272 ms and p95 369 → 376 ms locally; recall and time for two and three terms, and for
+  a common term with a mid one (CM), barely changed (on 20 CM queries the top 20 stayed the same, at
+  +0–60 ms each). It is not exact: it misses a dataset below the 100th that a section score lifts into the
+  top 20. The exact form, which bounds the fully scored datasets by the sections' upper bound, was rejected:
+  for two and three terms it widened to nearly every match and took 5–30 s
 - AND and the filters are checked on the candidates by building the matching set once from layer 1's GIN
   index (`WITH m AS MATERIALIZED`) and semi-joining the candidates to it. Looking a candidate's dataset
   up in layer 1 expands the 42KB array from TOAST per candidate (140,000 pages for 10,000 candidates on
@@ -1121,7 +1132,10 @@ p50 / p95 follow.
   and recall@20 fell from 0.82 to 0.50 (score ratio 0.97) while CC's warm p95 went from 966 ms to 141 ms.
   CCC and CM stayed at recall 1.00. C (one word) never uses this source, so it did not change. **The cap
   stays at 50,000.** Whether two-common-word searches need more is decided from how real words co-occur,
-  which fattens layer 3's candidates
+  which fattens layer 3's candidates. Raising the cap was measured too (stage 1's scoring, without fully
+  scoring the top 100): CC's recall@20 was 0.85 at 50,000 sections and 1.00 at 200,000 and above, but the
+  time grows almost in proportion to the sections holding every term (about 27 ms per 1,000), and p50 / p95
+  went from 540 ms / 1.6 s to 1.7 / 5.5 s. CCC's estimates were all under 20,000 sections, so it did not change
 - The section-count threshold at which the path switches (30,000, Decision §3)
 - Windows before the move: the rule for widening highlight fragments (sentence boundaries) to heading and
   page boundaries

@@ -33,6 +33,13 @@ export const FULL_SCORE_MAX_UNITS = 30_000
  * most, by estimate (n × Π df/n). Above it, the order is approximate (§決定 2)
  */
 export const ALL_TERMS_UNITS_MAX = 50_000
+/**
+ * The datasets whose sections are all scored on the candidates route, the
+ * top by metadata and resource score: on one common term, tens of datasets
+ * tie on metadata and their order falls to sections layer 3 seldom holds
+ * (ADR-061 §決定 2)
+ */
+export const FULLY_SCORED_TOP_DATASETS = 100
 
 /** How the sections were scored: every one of the matched datasets', or candidates from layer 3 */
 export type PgRoute = 'full' | 'candidates'
@@ -268,6 +275,34 @@ function sortOrder(query: SearchQuery, alias: string): SQL {
 }
 
 /**
+ * `best_unit(package_id, score)`: each dataset's best scored section. On the
+ * candidates route, the sections of the top `fullyScored` datasets by the
+ * rest of the score are all scored too, each read by `package_id` behind
+ * `OFFSET 0` (without it the planner read the whole GIN: 6.7 s on the
+ * synthetic data)
+ */
+function bestUnitCte(q: PgQuery, route: PgRoute, fullyScored: number): SQL {
+  const { ids } = q.content
+  if (route === 'full' || ids.length === 0 || fullyScored <= 0)
+    return sql`best_unit AS (SELECT package_id, max(score) AS score FROM units GROUP BY package_id)`
+  return sql`fully_scored AS (
+      SELECT m.package_id FROM m LEFT JOIN res ON res.package_id = m.package_id
+      ORDER BY m.meta + ${num(RESOURCE_LEG_WEIGHT)} * coalesce(res.score, 0) DESC,
+        m.updated DESC NULLS LAST, m.package_id DESC
+      LIMIT ${num(fullyScored)}),
+    fully_scored_units AS (
+      SELECT cu.package_id, ${unitScore(q)} AS score
+      FROM fully_scored f,
+        LATERAL (SELECT * FROM content_unit u WHERE u.package_id = f.package_id OFFSET 0) cu
+      WHERE cu.terms && ${ints(ids)}),
+    best_unit AS (
+      SELECT package_id, max(score) AS score
+      FROM (SELECT package_id, score FROM units
+            UNION ALL SELECT package_id, score FROM fully_scored_units) x
+      GROUP BY package_id)`
+}
+
+/**
  * The CTEs that rank the matched datasets, ending in `bm(package_id, score, rk)`.
  * Scored: the metadata, plus the best resource's metadata and the best
  * section, each weighed (spec §7.1). A listing (no q) or a sorted search is
@@ -278,7 +313,8 @@ export function rankedCtes(
   where: SQL,
   q: PgQuery | null,
   route: PgRoute,
-  minWords?: number
+  minWords?: number,
+  fullyScored = FULLY_SCORED_TOP_DATASETS
 ): SQL {
   if (!q || query.sortBy !== undefined) {
     return sql`m AS MATERIALIZED (
@@ -293,7 +329,7 @@ export function rankedCtes(
       FROM m JOIN resource r ON r.package_id = m.package_id
       WHERE r.state = 'active' AND r.search_terms && ${ints(q.resource.map((w) => w.key))}
       GROUP BY r.package_id),
-    best_unit AS (SELECT package_id, max(score) AS score FROM units GROUP BY package_id),
+    ${bestUnitCte(q, route, fullyScored)},
     bm AS (
       SELECT m.package_id, s.score,
         row_number() OVER (ORDER BY s.score DESC, m.updated DESC NULLS LAST, m.package_id DESC) AS rk

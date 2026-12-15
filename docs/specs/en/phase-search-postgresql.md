@@ -451,7 +451,12 @@ the search adapter boundary (ADR-061 §Stage 2), so it is built as service funct
    `term_set @> terms` OR `tags @> ARRAY[the whole query]` (§4.2). A dataset matched by a tag counts as
    holding every word under word-count relaxation
 3. Choose the path by count × mean sections (ADR-061 §Decision 3): score everything, or score candidates
-   from layer 3
+   from layer 3. On the candidates path, also score every section of the top 100 datasets
+   (`FULLY_SCORED_TOP_DATASETS`) by the sum of their metadata and resource scores (step 4's score without
+   the sections), and take the best section over them and the candidates (ADR-061 §Decision 2). They are
+   ordered as the datasets are ranked (ties by newest update, then by ID descending). The sections are
+   read by `package_id` through a `LATERAL` with `OFFSET 0`, as the candidates are (without it the planner
+   chose to read the whole GIN, and took 6.7 s on the synthetic data)
 4. A dataset's score is the weighted sum of its metadata score, the maximum of its resources' scores and
    the maximum of its sections' scores. Weights are today's (resources 0.4, content 0.15). Metadata and
    sections are both scored with the `metadata-query` terms (sections are scored with OR, so keeping stop
@@ -622,6 +627,9 @@ The pass criteria are those of ADR-061 §Stage 1. This spec adds only where they
   document, and depend on how well the roles were inferred. The ranks of the golden set's table-finding queries are compared with OpenSearch's too. If
   tables alone are off, their upper bound is set again, or they are cut by term count instead of
   characters
+- **Fully scoring the top 100** (§7.1 step 3): on real data, compare recall@20 and time for single common
+  terms, varying the number of fully scored datasets (0, 100, 200). Also count the datasets that tie on
+  the metadata score. On the synthetic data there were 50–85, and 100 covered them
 - **Analysis process**: loading the dictionary adds about 200MB to the heavy process. Measure how often,
   and how long, it reloads the dictionary after a large table's interpretation takes it past the restart
   threshold (`HEAVY_RESTART_MB`)
