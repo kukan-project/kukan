@@ -139,7 +139,9 @@ WORKDIR /app
 # The analyser of PostgreSQL search (ADR-061), through the alias the bundle
 # requires it by, finding its .wasm: checked here, as only a site with
 # PG_SEARCH_PARALLEL loads it. QEMU_CPU as the worker's check below says.
-RUN QEMU_CPU=neoverse-n1 node -e "const d = 'apps/web/.next/node_modules'; const n = require('fs').readdirSync(d).find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-')); const l = require('/app/' + d + '/' + n); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
+ARG TARGETARCH
+RUN if [ "$TARGETARCH" = arm64 ]; then export QEMU_CPU=neoverse-n1; fi; \
+  node -e "const d = 'apps/web/.next/node_modules'; const n = require('fs').readdirSync(d).find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-')); const l = require('/app/' + d + '/' + n); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 EXPOSE 3000
 # start.mjs decides where Next listens (0.0.0.0 here)
 CMD ["node", "apps/web/start.mjs"]
@@ -196,8 +198,11 @@ RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/
 # finds its .wasm: checked here, as only a site with PG_SEARCH_PARALLEL loads it.
 # QEMU_CPU names a Graviton core for an arm64 build under QEMU, whose default
 # CPU offers features no Graviton has and on which Node 26 traps in this wasm;
-# a native build ignores it.
-RUN QEMU_CPU=neoverse-n1 node -e "const l = require('lindera-wasm-ipadic-nodejs'); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
+# a native build ignores it. Only for arm64: qemu-x86_64, building amd64 on an
+# arm64 host, knows no such CPU and refuses to start.
+ARG TARGETARCH
+RUN if [ "$TARGETARCH" = arm64 ]; then export QEMU_CPU=neoverse-n1; fi; \
+  node -e "const l = require('lindera-wasm-ipadic-nodejs'); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 ENV NODE_ENV=production HEALTH_PORT=8080
 EXPOSE 8080
 CMD ["node", "apps/worker/dist/index.js"]
