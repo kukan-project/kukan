@@ -4,8 +4,8 @@ import { LUCENE_JA_STOPTAGS, LUCENE_JA_STOPWORDS } from './lucene-ja'
 /**
  * Which of today's OpenSearch analyzers a call stands for (ADR-061 §決定 1):
  * `index` is `kuromoji_analyzer`, `metadata-query` is `kuromoji_query_analyzer`
- * (adds `ja_stop` and `ja_request_words`), `content-query` is
- * `kuromoji_content_query_analyzer` (adds `ja_request_words` only).
+ * (adds `ja_pronoun`, `ja_stop` and `ja_request_words`), `content-query` is
+ * `kuromoji_content_query_analyzer` (adds `ja_pronoun` and `ja_request_words`).
  */
 export type AnalyzerRole = 'index' | 'metadata-query' | 'content-query'
 
@@ -38,12 +38,18 @@ export interface Analyze {
 /**
  * Raised whenever the rules or the dictionary change what a text analyses
  * to. Rows record the version that made their terms; a query is analysed with
- * this one.
+ * this one. A rule of the query side alone leaves every row's terms as they
+ * were, and so this as it was.
  */
 export const ANALYZER_VERSION = 1
 
 /** `ja_prefix`: honorific prefixes (「お」「ご」) are not terms on either side */
 const PREFIX_TAG = '接頭詞-名詞接続'
+/**
+ * `ja_pronoun`, query side only: a question's「どれ」「どこ」「これ」 is a word the
+ * text need not hold. By part of speech rather than a list, so every pronoun goes
+ */
+const PRONOUN_TAG = '名詞-代名詞'
 const REQUEST_WORDS: ReadonlySet<string> = new Set(JA_REQUEST_WORDS)
 /** `discard_punctuation`: a token of nothing but spaces, punctuation and symbols */
 const PUNCTUATION = /^[\s\p{P}\p{S}]*$/u
@@ -107,8 +113,8 @@ function termOf(m: Morpheme): string {
   return (m.base ?? m.surface).toLowerCase()
 }
 
-function indexTerms(ms: Morpheme[]): string[] {
-  return ms.filter(isTerm).map(termOf)
+function indexTerms(ms: Morpheme[], query: boolean): string[] {
+  return ms.filter((m) => isTerm(m) && !(query && m.pos.startsWith(PRONOUN_TAG))).map(termOf)
 }
 
 /** UTF-8 offset → UTF-16 index, for offsets that only grow */
@@ -162,10 +168,12 @@ export async function createAnalyzer(): Promise<Analyze> {
   const normal = build('normal')
 
   const analyze: Analyze = (text, role) => {
-    const parts = indexTerms(morphemes(decompose, text))
+    const query = role !== 'index'
+    const parts = indexTerms(morphemes(decompose, text), query)
     // What normal emits beyond decompose, counted as a multiset
     const extra = new Map<string, number>()
-    for (const t of indexTerms(morphemes(normal, text))) extra.set(t, (extra.get(t) ?? 0) + 1)
+    for (const t of indexTerms(morphemes(normal, text), query))
+      extra.set(t, (extra.get(t) ?? 0) + 1)
     for (const t of parts) {
       const n = extra.get(t)
       if (n !== undefined) extra.set(t, n - 1)

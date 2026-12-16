@@ -110,8 +110,10 @@ export function createAnalyzer(): Promise<(text: string, role: AnalyzerRole) => 
 
 - **3 つの役割は、今の OpenSearch の 3 つの analyzer に対応させる**（`opensearch.ts` の
   `KUROMOJI_ANALYSIS`）。`index` は `kuromoji_analyzer`（基本形化、品詞の除外、`ja_prefix`、小文字化）、
-  `metadata-query` はそれに `ja_stop` と `ja_request_words` を足したもの、`content-query` は
-  `ja_request_words` だけを足したもの。品詞の一覧は Lucene の `stoptags.txt` の既定、`ja_stop` は
+  `metadata-query` はそれに `ja_pronoun`・`ja_stop`・`ja_request_words` を足したもの、`content-query` は
+  `ja_pronoun` と `ja_request_words` だけを足したもの。`ja_pronoun` は品詞が `名詞-代名詞` の語
+  （「どれ」「どこ」「これ」「誰」など）を問いの側だけで落とす。問いかけの代名詞は本文が持つ必要のない語で、
+  索引の語は変わらないので `ANALYZER_VERSION` は上げない。品詞の一覧は Lucene の `stoptags.txt` の既定、`ja_stop` は
   Lucene の `stopwords.txt` を写す（Apache License 2.0、出典をファイルの先頭に書く）。
   `ja_request_words` の一覧は `@kukan/shared` に移し、OpenSearch の設定もそれを読む
 - **decompose ∪ normal**（ADR-061 §決定 1）。文書長は decompose の語の数とする。Lucene の search モードは、

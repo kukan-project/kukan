@@ -46,7 +46,7 @@ If accepted, this supersedes ADR-009 and replaces the OpenSearch-dependent parts
 ### 1. What OpenSearch does today
 
 - Japanese analysis with kuromoji. Base forms, part-of-speech removal, prefix removal (`ja_prefix`),
-  stopwords and request boilerplate (`ja_request_words`), applied differently on the index side and the
+  stopwords, request boilerplate (`ja_request_words`) and pronouns (`ja_pronoun`), applied differently on the index side and the
   query side
 - A parent-child index (ADR-025). Datasets are parents; resource metadata and text chunks are children.
   Datasets are ranked by the maximum `has_child` score, and `inner_hits` returns up to 100 matched resources
@@ -220,7 +220,9 @@ weakness: taking a tf out means unpacking the value on every row (Decision §2).
   not a decision to stay on kuromoji or IPADIC.** After the switch, the first improvement is a dictionary
   change (Open issues; Lindera swaps the dictionary alone)
 - The rules carry over from today's analysis: base forms, part-of-speech removal, `ja_prefix`, and on the
-  query side only `ja_stop` (metadata only) and `ja_request_words`
+  query side only `ja_pronoun`, `ja_stop` (metadata only) and `ja_request_words`. `ja_pronoun` was added to
+  both engines after stage 1: it drops a question's pronouns, like the「どこ」of「どこにありますか」, by part of
+  speech (`名詞-代名詞`), so that natural-sentence queries miss less
 - **The analyser is Lindera (the wasm build).** In the preliminary measurements it matched today's
   kuromoji output at least as closely as kuromoji.js, and took half the memory after loading its
   dictionary. kuromoji.js has not been updated since 2017

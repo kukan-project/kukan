@@ -664,6 +664,12 @@ export class OpenSearchAdapter implements SearchAdapter {
           type: 'kuromoji_part_of_speech' as const,
           stoptags: ['接頭詞-名詞接続'],
         },
+        // Query side only: a question's「どれ」「どこ」「これ」 is a word the text
+        // need not hold, and under operator:'and' it would be required of it
+        ja_pronoun: {
+          type: 'kuromoji_part_of_speech' as const,
+          stoptags: ['名詞-代名詞', '名詞-代名詞-一般', '名詞-代名詞-縮約'],
+        },
         // Query side only: see JA_REQUEST_WORDS
         ja_request_words: {
           type: 'stop' as const,
@@ -683,6 +689,7 @@ export class OpenSearchAdapter implements SearchAdapter {
             'kuromoji_baseform',
             'kuromoji_part_of_speech',
             'ja_prefix',
+            'ja_pronoun',
             'lowercase',
             'ja_stop',
             'ja_request_words',
@@ -706,6 +713,7 @@ export class OpenSearchAdapter implements SearchAdapter {
             'kuromoji_baseform',
             'kuromoji_part_of_speech',
             'ja_prefix',
+            'ja_pronoun',
             'lowercase',
             'ja_request_words',
           ],

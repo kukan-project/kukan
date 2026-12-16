@@ -105,6 +105,13 @@ export const AGREE: [AnalyzerRole, string, string[]][] = [
     '2024年度 歳出決算額（千円）',
     ['2024', '円', '千', '年度', '歳出', '決算', '額'],
   ],
+  // Pronouns stay in the index and leave both query sides
+  ['index', '高齢者向けの施設はどこにありますか', ['ある', 'どこ', '向け', '施設', '者', '高齢']],
+  ['metadata-query', '高齢者向けの施設はどこにありますか', ['向け', '施設', '者', '高齢']],
+  ['content-query', '高齢者向けの施設はどこにありますか', ['ある', '向け', '施設', '者', '高齢']],
+  ['metadata-query', '君津市のこれまでの人口', ['人口', '君津', '市']],
+  ['content-query', '何件あるか、誰が持っているか', ['ある', 'いる', '件', '何', '持つ']],
+  ['content-query', 'あなたの近くの避難所はどちらですか', ['所', '近く', '避難']],
 ]
 export const DIFFER: [AnalyzerRole, string, string[], string[]][] = [
   [

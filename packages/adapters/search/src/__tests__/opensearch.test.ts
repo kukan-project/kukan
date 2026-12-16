@@ -162,6 +162,15 @@ describe('OpenSearchAdapter', () => {
         expect(analysis.analyzer[a].filter).toContain('ja_prefix')
       }
 
+      // Pronouns go from the query sides only:「どこ」in a question is not a
+      // word the document has to hold, but a document's「どこ」is still its text
+      expect(analysis.filter.ja_pronoun.type).toBe('kuromoji_part_of_speech')
+      expect(analysis.filter.ja_pronoun.stoptags).toContain('名詞-代名詞-一般')
+      expect(analysis.analyzer.kuromoji_analyzer.filter).not.toContain('ja_pronoun')
+      for (const a of ['kuromoji_query_analyzer', 'kuromoji_content_query_analyzer']) {
+        expect(analysis.analyzer[a].filter).toContain('ja_pronoun')
+      }
+
       const props = createCall.body.mappings.properties
       for (const field of ['name', 'title', 'notes', 'description']) {
         expect(props[field].search_analyzer).toBe('kuromoji_query_analyzer')

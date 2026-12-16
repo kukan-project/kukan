@@ -120,7 +120,10 @@ export function createAnalyzer(): Promise<(text: string, role: AnalyzerRole) => 
 
 - **The three roles match today's three OpenSearch analyzers** (`KUROMOJI_ANALYSIS` in `opensearch.ts`).
   `index` is `kuromoji_analyzer` (base forms, part-of-speech removal, `ja_prefix`, lowercasing);
-  `metadata-query` adds `ja_stop` and `ja_request_words`; `content-query` adds `ja_request_words` only.
+  `metadata-query` adds `ja_pronoun`, `ja_stop` and `ja_request_words`; `content-query` adds `ja_pronoun`
+  and `ja_request_words` only. `ja_pronoun` drops words whose part of speech is `名詞-代名詞` (「どれ」「どこ」
+  「これ」「誰」 and the like) on the query side only. A question's pronoun is not a word the text has to hold,
+  and the index terms do not change, so `ANALYZER_VERSION` stays as it is.
   The part-of-speech list is Lucene's default `stoptags.txt`; `ja_stop` copies Lucene's `stopwords.txt`
   (Apache License 2.0, source noted at the top of the file). The `ja_request_words` list moves to
   `@kukan/shared`, which the OpenSearch settings also read
