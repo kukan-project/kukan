@@ -548,6 +548,11 @@ pg_dump / restore → S3 sync → reindex → DNS switch → destroy the old env
     derived from the official AWS table, and **warns above 70% and errors when exceeded**
     (remedies: tighten `sites[].overrides.dbPool` / `web.maxSize`, raise `db.maxAcu`, or use
     RDS Proxy)
+  - The worst case has every site's web and worker spread to their maximum at once, which a
+    lightly used environment (a demo, say) never actually reaches. Such an environment can put
+    `connectionBudget: 'warn'` on its environment entry to make the overrun a warning instead
+    of an error. The database refuses connections past the limit, so watch the measured
+    CloudWatch `DatabaseConnections` and raise the instance class or ACU as it nears it
 - **Do not raise `db.maxAcu` and add a site in the same deployment.** max_connections is a static
   parameter and **stays at the old value until the instance restarts**, even after maxACU changes.
   Deploy the ACU change first, let the restart happen, and add the site once the new ceiling is in

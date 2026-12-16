@@ -531,6 +531,11 @@ pg_dump / restore → S3 sync → 再インデックス → DNS 切替 → 旧�
     max_connections と比較し、**70% 超で警告・超過でエラー**にする（対処:
     `sites[].overrides.dbPool` / `web.maxSize` を絞る、`db.maxAcu` を上げる、
     または RDS Proxy）
+  - worst case は全サイトの web と worker が同時に上限まで広がった場合で、アクセスの
+    少ない環境（デモなど）では実際には届かない。そうした環境は環境エントリに
+    `connectionBudget: 'warn'` を置くと、超過をエラーではなく警告にできる。上限を超えた
+    接続は DB に断られるので、CloudWatch の `DatabaseConnections` の実測を見て、
+    近づいたらインスタンスクラスや ACU を上げる
 - **`db.maxAcu` の引き上げとサイト追加は同一デプロイにしない**。max_connections は
   静的パラメータで、maxACU 変更後も**インスタンス再起動まで旧値のまま**残る。
   先に ACU 変更をデプロイして再起動を済ませ、新しい上限が効いてからサイトを追加する

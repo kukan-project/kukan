@@ -106,6 +106,8 @@ export const environments = {
     // webFunctionNetwork: true, // likewise the Web Function network, for the first deploy back to fargate
     // rdsCaCertificate: 'rds-ca-rsa2048-g1', // CA of the DB's server certificate; omit → rds-ca-rsa2048-g1
     // deployConcurrency: 1, // sites deployed at once after the canary; omit → 2, 1 = serial (ADR-041)
+    // connectionBudget: 'warn', // a worst case over the DB's max_connections only warns; omit → 'error'.
+    //                           // For lightly used environments: watch DatabaseConnections instead
     // ecrImageRetention: 100, // images kept in the bootstrap ECR repository; omit → 100
     // cdnLogRetentionDays: 90, // days CloudFront access logs are kept (every site); omit → 90
 

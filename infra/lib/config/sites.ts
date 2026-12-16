@@ -161,6 +161,9 @@ export function validateSites(env: EnvironmentConfig, scope?: Construct): SiteWa
     if (env.deployConcurrency !== undefined) {
       throw new Error('deployConcurrency applies to multi-site environments only (declare sites)')
     }
+    if (env.connectionBudget !== undefined) {
+      throw new Error('connectionBudget applies to multi-site environments only (declare sites)')
+    }
     return []
   }
   const concurrency = resolveDeployConcurrency(env)
@@ -453,14 +456,23 @@ export function validateSites(env: EnvironmentConfig, scope?: Construct): SiteWa
           : 'raise db.maxAcu'
     return `${lowerPools(limit)}, or ${acuAdvice} ${separateDeploy}, or consider RDS Proxy (ADR-041)`
   }
-  if (worstCase > maxConnections) {
-    throw new Error(
-      `Worst-case DB connections across sites (${breakdown}) exceed the estimated ` +
-        `max_connections (${maxConnections}) of the shared database — ` +
-        buildRemedy(worstCase, maxConnections)
-    )
+  const budgetMode = env.connectionBudget ?? 'error'
+  if (budgetMode !== 'error' && budgetMode !== 'warn') {
+    throw new Error(`connectionBudget must be 'error' or 'warn' (got ${String(budgetMode)})`)
   }
-  if (worstCase > maxConnections * 0.7) {
+  if (worstCase > maxConnections) {
+    const message =
+      `Worst-case DB connections across sites (${breakdown}) exceed the estimated ` +
+      `max_connections (${maxConnections}) of the shared database — ` +
+      buildRemedy(worstCase, maxConnections)
+    if (budgetMode === 'error') throw new Error(message)
+    warnings.push({
+      key: 'kukan:site-connection-budget-exceeded',
+      message:
+        `${message}. connectionBudget: 'warn' lets this deploy — watch the measured ` +
+        'DatabaseConnections, as the database refuses connections past max_connections',
+    })
+  } else if (worstCase > maxConnections * 0.7) {
     warnings.push({
       key: 'kukan:site-connection-budget',
       message:

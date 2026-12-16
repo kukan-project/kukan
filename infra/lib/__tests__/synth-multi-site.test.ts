@@ -928,6 +928,39 @@ describe('validateSites', () => {
     ).not.toContain('max_connections')
   })
 
+  it("only warns of a connection budget over max_connections under connectionBudget: 'warn'", () => {
+    // The same 6 small sites that fail above (130 over db.t4g.micro's 112)
+    const over = validateSites({ ...base, connectionBudget: 'warn', sites: sitesOf(6) })
+    const budget = over.filter((w) => w.key.startsWith('kukan:site-connection-budget'))
+    expect(budget).toHaveLength(1)
+    // A key of its own, so acknowledging the 70% warning never silences it
+    expect(budget[0].key).toBe('kukan:site-connection-budget-exceeded')
+    expect(budget[0].message).toMatch(
+      /130 .*exceed the estimated max_connections \(112\).*connectionBudget: 'warn' lets this deploy/
+    )
+    // Explicit 'error' is the default
+    expect(() => validateSites({ ...base, connectionBudget: 'error', sites: sitesOf(6) })).toThrow(
+      /exceed the estimated max_connections \(112\)/
+    )
+    // Between 70% and 100%, 'warn' changes nothing: the one 70% warning stays
+    const between = (connectionBudget?: 'warn') =>
+      validateSites({ ...base, connectionBudget, sites: sitesOf(4) })
+        .filter((w) => w.key.startsWith('kukan:site-connection-budget'))
+        .map((w) => w.message)
+    expect(between('warn')).toEqual(between())
+    expect(between()).toEqual([expect.stringMatching(/exceed 70% of the estimated/)])
+    expect(() =>
+      validateSites({
+        ...base,
+        connectionBudget: 'ignore' as 'warn',
+        sites: sitesOf(1),
+      })
+    ).toThrow(/connectionBudget must be 'error' or 'warn'/)
+    expect(() => validateSites({ account: TEST_ACCOUNT, connectionBudget: 'warn' })).toThrow(
+      /connectionBudget applies to multi-site environments only/
+    )
+  })
+
   it('caps sites per environment at the VPC-origin association quota (ADR-049)', () => {
     expect(() => validateSites({ ...base, sites: sitesOf(51) })).toThrow(
       /51 sites exceed the 50 distributions CloudFront allows on one VPC origin/

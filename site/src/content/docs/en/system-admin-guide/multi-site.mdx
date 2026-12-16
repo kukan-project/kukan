@@ -288,7 +288,11 @@ The multi-site layout is not a hard multi-tenant boundary between sites.
 - **Database connections**: the sum of each site's pool limits × maximum task
   counts must fit within the shared cluster's `max_connections`. On AWS this is
   checked automatically at synth — exceeding the estimate fails, and crossing
-  70% warns
+  70% warns. The check assumes every site spread to its maximum at once, which a
+  lightly used environment (a demo, say) never actually reaches. Such an
+  environment can put `connectionBudget: 'warn'` on its environment entry to make
+  the overrun a warning instead of an error. Then monitor CloudWatch
+  `DatabaseConnections` and raise the instance class or ACU as it nears the limit
 - **OpenSearch**: all sites share one domain (one JVM on-premises). On AWS,
   medium (m6g.large.search) or larger is recommended (synth warns when two or
   more sites land on a small burstable instance); on-premises, grow the heap

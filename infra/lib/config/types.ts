@@ -48,6 +48,9 @@ export interface BedrockConfig {
 /** What a WAF rate-based rule does to the requests over its limit. */
 export type WafRateLimitMode = 'count' | 'block'
 
+/** What synth does when the multi-site connection budget is exceeded. */
+export type ConnectionBudgetMode = 'error' | 'warn'
+
 /**
  * The environment's WAF WebACL beyond the managed rule groups (ADR-027
  * supplement): two rate-based rules and the log of what the rules matched.
@@ -336,6 +339,17 @@ export interface EnvironmentConfig {
    * Omit → 2; set 1 to serialize. Multi-site only.
    */
   deployConcurrency?: number
+  /**
+   * What synth does when the connection budget's worst case exceeds the
+   * shared database's estimated max_connections: `error` (omit) stops it,
+   * `warn` only warns. The worst case assumes every web instance and worker
+   * task at its maximum at once, which a lightly used environment (a demo)
+   * never reaches: `warn` lets it add sites on the measured connections
+   * (CloudWatch DatabaseConnections) instead. Where it does reach them,
+   * connections past max_connections are refused, so keep `error` there.
+   * Multi-site only.
+   */
+  connectionBudget?: ConnectionBudgetMode
   /**
    * Images kept in the CDK bootstrap container-assets repository (newest
    * first); older ones expire. Environments in one account/region share the
