@@ -17,13 +17,13 @@ ADD --chmod=644 --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e7
 
 # ---- Base (what the images run on: upgraded OS) ----
 # Pinned by digest for a reproducible, tamper-evident base (Scorecard
-# Pinned-Dependencies). The digest below is node 24.22.2 on alpine 3.24.
-# Dependabot (docker ecosystem) is configured to bump it as the node:24-alpine
+# Pinned-Dependencies). The digest below is node 26.15.0 on alpine 3.24.
+# Dependabot (docker ecosystem) is configured to bump it as the node:26-alpine
 # tag moves, but has not once for this registry: compare `node -v` here with
 # the tag's by hand until it does. `apk upgrade` covers the OS packages
 # meanwhile; nothing covers node itself, which a scan of the image does not see.
 # The other places that name the Node version are listed in docs/node-version.md.
-FROM public.ecr.aws/docker/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS base
+FROM public.ecr.aws/docker/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS base
 RUN apk upgrade --no-cache
 COPY --from=rds-ca /rds-ca.crt /etc/ssl/rds-ca.crt
 WORKDIR /app
@@ -33,7 +33,7 @@ WORKDIR /app
 # natively: an arm64 image built on x86_64 would otherwise do them under QEMU.
 # Only the stages the image is made of run on the target platform. The same
 # image as `base`: bump the two digests together.
-FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build-base
+FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build-base
 WORKDIR /app
 
 # ---- Dependencies ----
@@ -138,8 +138,8 @@ RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/
 WORKDIR /app
 # The analyser of PostgreSQL search (ADR-061), through the alias the bundle
 # requires it by, finding its .wasm: checked here, as only a site with
-# PG_SEARCH_PARALLEL loads it
-RUN node -e "const d = 'apps/web/.next/node_modules'; const n = require('fs').readdirSync(d).find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-')); const l = require('/app/' + d + '/' + n); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
+# PG_SEARCH_PARALLEL loads it. QEMU_CPU as the worker's check below says.
+RUN QEMU_CPU=neoverse-n1 node -e "const d = 'apps/web/.next/node_modules'; const n = require('fs').readdirSync(d).find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-')); const l = require('/app/' + d + '/' + n); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 EXPOSE 3000
 # start.mjs decides where Next listens (0.0.0.0 here)
 CMD ["node", "apps/web/start.mjs"]
@@ -193,8 +193,11 @@ USER appuser
 ENV DUCKDB_EXTENSION_DIRECTORY=/app/duckdb-extensions
 RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/node-api'); const i = await DuckDBInstance.create(':memory:', {extension_directory: process.env.DUCKDB_EXTENSION_DIRECTORY}); const c = await i.connect(); for (const e of ['httpfs','aws','sqlite','ducklake']) { await c.run('INSTALL ' + e); await c.run('LOAD ' + e) }"
 # The analyser of PostgreSQL search (ADR-061) resolves beside the bundle and
-# finds its .wasm: checked here, as only a site with PG_SEARCH_PARALLEL loads it
-RUN node -e "const l = require('lindera-wasm-ipadic-nodejs'); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
+# finds its .wasm: checked here, as only a site with PG_SEARCH_PARALLEL loads it.
+# QEMU_CPU names a Graviton core for an arm64 build under QEMU, whose default
+# CPU offers features no Graviton has and on which Node 26 traps in this wasm;
+# a native build ignores it.
+RUN QEMU_CPU=neoverse-n1 node -e "const l = require('lindera-wasm-ipadic-nodejs'); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 ENV NODE_ENV=production HEALTH_PORT=8080
 EXPOSE 8080
 CMD ["node", "apps/worker/dist/index.js"]
@@ -257,7 +260,7 @@ RUN --mount=type=bind,from=web-function-files,source=/out/node_modules/.pnpm,tar
 # has no CA bundle for the download; Alpine's sits at the path Debian's would.
 # Not `aws`: a Web Function's credentials are in its environment, which the
 # lake reads without it (`s3SettingsFromEnv`), and its 72 MB would not fit.
-FROM --platform=linux/arm64 public.ecr.aws/docker/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS web-function-extensions
+FROM --platform=linux/arm64 public.ecr.aws/docker/library/node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web-function-extensions
 COPY --from=build-base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=web-function-duckdb /duckdb /app/node_modules
 ENV DUCKDB_EXTENSION_DIRECTORY=/duckdb-extensions

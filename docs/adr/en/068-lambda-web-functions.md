@@ -35,19 +35,19 @@ is unaffected.
 
 A third form of Lambda; the existing Lambda is renamed Event Functions.
 
-| Item                | Detail                                                                                        |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| How it runs         | An HTTP server listening on `AWS_LAMBDA_HTTP_ENDPOINT`. No adapter                            |
-| Environment         | 2 vCPU / 2 GB fixed, Arm64 only (not selectable), Node.js 24 (`nodejs24.x`)                   |
-| Concurrency         | Up to 128 requests per environment (default 64, `maxConcurrencyPerEnvironment`)               |
-| Startup             | Must start listening within 10 seconds. Scales to zero about 6 minutes after the last request |
-| Requests            | Up to 900 seconds. Response streaming. HTTP/1.1 only, no WebSocket                            |
-| Packaging           | Zip only (in a versioned S3 bucket). No container images                                      |
-| Runtime patches     | Applied automatically; cannot be pinned                                                       |
-| Inbound             | Always a public endpoint. No PrivateLink. Protected by CloudFront OAC and `IamAuth`           |
-| Outbound            | Without a connector, directly over Lambda's public IPv4. With one, from the VPC's subnets     |
-| Billing             | Active CPU time + memory used × the time an environment lives + requests + data transfer      |
-| Regions (at launch) | us-east-1, us-east-2, us-west-2, ap-northeast-1, eu-west-1 (not Osaka)                        |
+| Item                | Detail                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| How it runs         | An HTTP server listening on `AWS_LAMBDA_HTTP_ENDPOINT`. No adapter                               |
+| Environment         | 2 vCPU / 2 GB fixed, Arm64 only (not selectable), Node.js 24 and 26 (`nodejs24.x`, `nodejs26.x`) |
+| Concurrency         | Up to 128 requests per environment (default 64, `maxConcurrencyPerEnvironment`)                  |
+| Startup             | Must start listening within 10 seconds. Scales to zero about 6 minutes after the last request    |
+| Requests            | Up to 900 seconds. Response streaming. HTTP/1.1 only, no WebSocket                               |
+| Packaging           | Zip only (in a versioned S3 bucket). No container images                                         |
+| Runtime patches     | Applied automatically; cannot be pinned                                                          |
+| Inbound             | Always a public endpoint. No PrivateLink. Protected by CloudFront OAC and `IamAuth`              |
+| Outbound            | Without a connector, directly over Lambda's public IPv4. With one, from the VPC's subnets        |
+| Billing             | Active CPU time + memory used × the time an environment lives + requests + data transfer         |
+| Regions (at launch) | us-east-1, us-east-2, us-west-2, ap-northeast-1, eu-west-1 (not Osaka)                           |
 
 A connector replaces the default way out, and its network interfaces get no public IPv4 (there is
 no setting for one). The documentation says "IPv4 destinations need a route to a NAT gateway, IPv6
@@ -392,6 +392,9 @@ covering one, and the packages shared by the web and worker would have to target
 So **raising the Node major is conditional on the Web Functions runtime supporting that version.**
 Until it does, every environment stays on the current version. Raising it is delayed; the versions
 never stay split.
+
+The Web Functions runtime has since added `nodejs26.x` (Supported as of 2026-12-16), which meets
+this condition, and every environment moved to Node 26.
 
 ## Stage 2 (pass or fail)
 

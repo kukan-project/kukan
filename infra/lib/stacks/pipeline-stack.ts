@@ -27,7 +27,7 @@ import { KukanStage, MAIN_STACK_ID, siteStackId } from './kukan-stage.js'
 import { DeployNotificationConstruct } from '../constructs/deploy-notification.js'
 
 /** The Node major the synth step runs on; keep it with the Dockerfile's (see docs/node-version.md). */
-const NODE_MAJOR = 24
+const NODE_MAJOR = 26
 
 /** CDK Pipelines' name for the synth step's output, the cloud assembly. */
 const SYNTH_OUTPUT = 'Synth_Output'

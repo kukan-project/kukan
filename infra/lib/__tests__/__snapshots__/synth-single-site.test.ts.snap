@@ -2544,7 +2544,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:component",
@@ -7759,7 +7759,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:component",
@@ -17468,7 +17468,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:component",
@@ -22423,7 +22423,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:component",

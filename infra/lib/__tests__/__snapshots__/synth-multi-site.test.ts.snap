@@ -1882,7 +1882,7 @@ exports[`multi-site (medium / aurora / OpenSearch / 2 sites) > matches the golde
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:component",
@@ -3834,7 +3834,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:env",
@@ -7321,7 +7321,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:env",
@@ -12609,7 +12609,7 @@ exports[`web on Lambda Web Functions (ADR-068) > matches the golden templates 1`
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:component",
@@ -14993,7 +14993,7 @@ function expandV6(addr) {
             "Arn",
           ],
         },
-        "Runtime": "nodejs24.x",
+        "Runtime": "nodejs26.x",
         "Tags": [
           {
             "Key": "kukan:env",
@@ -15479,7 +15479,7 @@ function expandV6(addr) {
         "Configuration": {
           "BuildConfig": {
             "RuntimeConfig": {
-              "Runtime": "nodejs24.x",
+              "Runtime": "nodejs26.x",
             },
           },
           "FunctionName": {
@@ -16186,7 +16186,7 @@ function expandV6(addr) {
             },
           },
           "RuntimeConfig": {
-            "Runtime": "nodejs24.x",
+            "Runtime": "nodejs26.x",
           },
         },
         "FunctionName": {

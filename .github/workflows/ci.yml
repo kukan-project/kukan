@@ -141,7 +141,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
 
       # `cache: 'pnpm'` above would be shorter, but it saves the store from
       # whatever branch it runs on and offers no way to say otherwise. Because a
@@ -297,7 +297,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.code == 'true'
         with:
-          node-version: '24'
+          node-version: '26'
 
       # See `lint-typecheck` for why the store is cached by hand, and why that
       # job is the only one that writes it.
@@ -430,7 +430,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.code == 'true'
         with:
-          node-version: '24'
+          node-version: '26'
 
       # See `lint-typecheck` for why the store is cached by hand rather than
       # through `cache: 'pnpm'`. This job only reads it.
@@ -584,7 +584,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.code == 'true'
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Locate pnpm store
         id: pnpm-store
@@ -928,7 +928,10 @@ jobs:
         run: |
           digest=$(sed -nE 's/^FROM --platform=linux\/arm64 [^ ]+@(sha256:[0-9a-f]+).*/\1/p' Dockerfile)
           image="mirror.gcr.io/library/node@$digest"
-          run() { docker run --rm --platform linux/arm64 -v /tmp/web-function/task:/var/task:ro "$@"; }
+          # QEMU's default CPU, `max`, offers features no Graviton has (SME and
+          # more), and on it Node 26 traps in the analyser's wasm; on the
+          # Graviton cores (neoverse-n1, -v1) it runs. Emulate the oldest.
+          run() { docker run --rm --platform linux/arm64 -e QEMU_CPU=neoverse-n1 -v /tmp/web-function/task:/var/task:ro "$@"; }
           run -w /var/task/node_modules/.pnpm/node_modules "$image" node --input-type=module -e "
             const { DuckDBInstance } = await import('@duckdb/node-api');
             const i = await DuckDBInstance.create(':memory:', { extension_directory: '/var/task/duckdb-extensions', autoinstall_known_extensions: 'false' });

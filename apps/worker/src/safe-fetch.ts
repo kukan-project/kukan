@@ -440,7 +440,7 @@ export function ssrfSafeLookup(
 ): void {
   // Answered outside the chain: `net.connect`'s lookup callback does real work
   // and can throw, and inside a `then` that throw becomes an unhandled
-  // rejection — fatal in Node 24, but attributed here rather than to the
+  // rejection — fatal in Node, but attributed here rather than to the
   // caller, and after this function has already reported success.
   const done = (...args: Parameters<LookupCallback>) => process.nextTick(callback, ...args)
 

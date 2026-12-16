@@ -148,7 +148,7 @@ export class WebFunctionConstruct extends Construct {
         REPO_ROOT,
         dockerTargetAsset('web-function', props.imageBuildArgs ?? {})
       ),
-      runtime: lambda.WebFunctionRuntime.NODEJS_24_X,
+      runtime: lambda.WebFunctionRuntime.NODEJS_26_X,
       entryPoint: 'apps/web/start.mjs',
       role,
       egressNetworkConnector: connector,

@@ -37,7 +37,7 @@ CKAN 互換の読み取り API を備え、既存の CKAN クライアントを�
 
 ## Prerequisites / 必要環境
 
-- Node.js 24+
+- Node.js 26+
 - pnpm 10+
 - Docker / Docker Compose
 

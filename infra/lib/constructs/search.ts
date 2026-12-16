@@ -210,7 +210,7 @@ export class SearchConstruct extends Construct {
     const handler = new lambdaNodejs.NodejsFunction(this, 'SecurityHandler', {
       entry: fileURLToPath(new URL('../lambda/search-security-handler/index.ts', import.meta.url)),
       handler: 'handler',
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       role: adminRole,
       // Room for the handler's retries while the security API settles after
       // the blue/green update that turns FGAC on
