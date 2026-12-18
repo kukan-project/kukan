@@ -10,7 +10,8 @@ import * as ecs from 'aws-cdk-lib/aws-ecs'
 import * as rds from 'aws-cdk-lib/aws-rds'
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager'
 import { Construct } from 'constructs'
-import { rdsInstanceClass, type KukanConfig } from '../config.js'
+import { rdsInstanceClass, type KukanConfig, type PostgresVersion } from '../config.js'
+import { POSTGRES_VERSIONS } from '../config/types.js'
 import { envPrefix } from '../naming.js'
 
 /**
@@ -21,6 +22,22 @@ export const POSTGRES_TLS_ENVIRONMENT = {
   POSTGRES_SSLMODE: 'verify-full',
   POSTGRES_SSLROOTCERT: '/etc/ssl/rds-ca.crt',
 } as const
+
+/**
+ * What every version's parameter group sets. Logical replication lets the
+ * database be the blue side of a blue/green deployment, which copies it to the
+ * new major; only on request, since it keeps an Aurora writer from pausing at
+ * 0 ACUs. Static: a change takes effect at the next reboot.
+ */
+function parametersOf(config: KukanConfig): Record<string, string> {
+  return config.postgresLogicalReplication ? { 'rds.logical_replication': '1' } : {}
+}
+
+/** The majors alone, as for Aurora below */
+const RDS_ENGINE_VERSIONS: Record<PostgresVersion, rds.PostgresEngineVersion> = {
+  '16': rds.PostgresEngineVersion.VER_16,
+  '18': rds.PostgresEngineVersion.VER_18,
+}
 
 export interface DatabaseProps {
   config: KukanConfig
@@ -53,16 +70,46 @@ export class DatabaseConstruct extends Construct {
     const { config, vpc, dbSecurityGroup } = props
     const caCertificate = rds.CaCertificate.of(config.rdsCaCertificate)
 
+    const version = config.postgresVersion
+    const latest = POSTGRES_VERSIONS[POSTGRES_VERSIONS.length - 1]
+    if (version !== latest) {
+      cdk.Annotations.of(this).addWarningV2(
+        'kukan:postgres-version-behind',
+        `The database runs PostgreSQL ${version}; ${latest} is recommended. Set postgresVersion: '${latest}' ` +
+          'to upgrade in place (with downtime), or upgrade by blue/green first ' +
+          '(docs/specs/en/phase4-deploy.md)'
+      )
+    }
+
     if (config.db.engine === 'aurora') {
+      // The major alone: Aurora creates a cluster on its current default minor,
+      // and a minor pinned here fails to create once AWS stops offering it. The
+      // template's value changes only with `postgresVersion`, so a deployment
+      // never moves the minor; the automatic minor upgrade does
+      const engineOf = (v: PostgresVersion) =>
+        rds.DatabaseClusterEngine.auroraPostgres({
+          version: rds.AuroraPostgresEngineVersion.of(v, v),
+        })
+      // A group for every version offered, not only the one in use: a
+      // blue/green deployment names the newer one for green, and the older one
+      // stays in use by the old database after the switchover
+      const parameterGroups = new Map(
+        POSTGRES_VERSIONS.map((v) => {
+          const group = new rds.ParameterGroup(this, `ClusterParameters${v}`, {
+            engine: engineOf(v),
+            name: `${envPrefix(this)}-aurora-postgresql${v}`,
+            description: `KUKAN Aurora PostgreSQL ${v}`,
+            parameters: parametersOf(config),
+          })
+          // A group no cluster uses is synthesized only once bound
+          group.bindToCluster({})
+          return [v, group]
+        })
+      )
       const cluster = new rds.DatabaseCluster(this, 'AuroraCluster', {
         clusterIdentifier: envPrefix(this),
-        // The major alone: Aurora creates a cluster on its current default minor,
-        // and a minor pinned here fails to create once AWS stops offering it. The
-        // template's value never changes, so a deployment never moves the version;
-        // the automatic minor upgrade does
-        engine: rds.DatabaseClusterEngine.auroraPostgres({
-          version: rds.AuroraPostgresEngineVersion.of('16', '16'),
-        }),
+        engine: engineOf(version),
+        parameterGroup: parameterGroups.get(version),
         serverlessV2MinCapacity: config.db.minAcu ?? 0,
         serverlessV2MaxCapacity: config.db.maxAcu ?? 2,
         // The CA is an instance's setting in Aurora, not the cluster's
@@ -84,11 +131,28 @@ export class DatabaseConstruct extends Construct {
       this.port = cluster.clusterEndpoint.port
       this.dbArn = cluster.clusterArn
     } else {
+      const engineOf = (v: PostgresVersion) =>
+        rds.DatabaseInstanceEngine.postgres({ version: RDS_ENGINE_VERSIONS[v] })
+      // One per version offered, as for Aurora above
+      const parameterGroups = new Map(
+        POSTGRES_VERSIONS.map((v) => {
+          const group = new rds.ParameterGroup(this, `Parameters${v}`, {
+            engine: engineOf(v),
+            name: `${envPrefix(this)}-postgres${v}`,
+            description: `KUKAN PostgreSQL ${v}`,
+            parameters: parametersOf(config),
+          })
+          group.bindToInstance({})
+          return [v, group]
+        })
+      )
       const instance = new rds.DatabaseInstance(this, 'RdsInstance', {
         instanceIdentifier: envPrefix(this),
-        engine: rds.DatabaseInstanceEngine.postgres({
-          version: rds.PostgresEngineVersion.VER_16,
-        }),
+        engine: engineOf(version),
+        parameterGroup: parameterGroups.get(version),
+        // Lets raising `postgresVersion` upgrade in place; the version moves
+        // only when the template's does
+        allowMajorVersionUpgrade: true,
         // config validates the `db.<family>.<size>` shape; CDK re-adds the `db.` prefix
         instanceType: new ec2.InstanceType(rdsInstanceClass(config.db).replace(/^db\./, '')),
         vpc,

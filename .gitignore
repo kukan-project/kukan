@@ -18,6 +18,9 @@ out/
 # Multi-site per-site env files (ADR-041) — only the .example template is committed
 docker/multi-site/sites/*.env
 
+# Database dumps scripts/upgrade-postgres.sh leaves (every database, password hashes included)
+postgres-*.sql
+
 # Private keys and certificates: none belongs in the repository
 *.pem
 *.key

@@ -1,0 +1,126 @@
+---
+title: PostgreSQL のアップグレード（16 → 18）
+description: データベースを PostgreSQL 16 から 18 へ上げる手順。Docker Compose はダンプと復元、AWS はその場でのアップグレードか Blue/Green
+sidebar:
+  order: 7
+---
+
+KUKAN のデータベースは PostgreSQL 16 と 18 で動きます。推奨は 18 です。新しく作る環境は最初から 18 にし、16 で動いている環境は早めに移してください。
+
+- 版は設定で選びます。Docker Compose は `.env` の `POSTGRES_VERSION`、AWS は `environments.ts` の `postgresVersion` で、値はどちらも `16` か `18` です。
+- 書かなければ 16 です。設定を変えるまで、既存の環境は何も変わりません。
+- **版は下げられません。** PostgreSQL に版を戻す手段はないので、上げる前にバックアップを取ってください。
+
+## Docker Compose
+
+Compose では、版ごとにイメージとボリュームが分かれています（16 は `pgdata`、18 は `pgdata18`。リポジトリの `compose.postgres.yml`）。データは同梱のスクリプトで 16 から 18 へ移します。
+
+:::caution[`.env` の版を書き換えるだけでは移りません]
+既存の環境で `POSTGRES_VERSION=18` と書いて起動すると、空の 18 の DB が立ち上がり、アプリはそこにテーブルを作り始めます。16 のデータは `pgdata` に残っているので、`POSTGRES_VERSION=16` に戻せば元に戻ります。`.env.example` から `.env` を作り直したときも、同じことが起きます。
+:::
+
+### 移す前に
+
+- KUKAN を、この設定を含むリリース以降に上げておく。
+- データの量の 2 倍以上、ディスクの空きを確かめる（ダンプと 18 のボリュームの分）。
+- 移している間、サイトは止まる。止まる時間は、ダンプと復元にかかる時間（DB の大きさによる）。利用の少ない時間に行う。
+
+### シングルサイト
+
+リポジトリのディレクトリで、ふだんの起動と同じ引数を付けてスクリプトを実行します。
+
+```bash
+scripts/upgrade-postgres.sh --env-file .env --env-file .env.prod --profile prod
+```
+
+確認に `y` で答えると、次の順に進みます。
+
+1. 動いているサービス（web・worker・caddy など）を止める
+2. 16 の DB から、全データベースとロールを `pg_dumpall` で取り出す（`postgres-16-<日時>.sql`）
+3. 18 の DB を起動し、取り出したものを戻す
+4. プランナーの統計を取り直す（`vacuumdb --analyze-in-stages`）
+5. `.env` に `POSTGRES_VERSION=18` を書く
+6. 止めたサービスを起動し直す
+
+戻すときにエラーが出たら、スクリプトは 16 の DB とサービスを起動し直して止まります。16 のデータは変わっていません。原因を直し、`docker volume rm <プロジェクト名>_pgdata18` で 18 のボリュームを消してから、もう一度実行します。
+
+### マルチサイト
+
+各サイトの web と worker を止めてから、共有スタックを起動するときと同じ変数（`S3_BUCKETS` など）を付けて実行します。
+
+```bash
+# サイトごとに、起動したときと同じファイルと env を指定して止める
+docker compose -f docker/multi-site/compose.site.yml \
+  --env-file docker/multi-site/sites/<サイト>.env -p kukan-<サイト> stop
+S3_BUCKETS="kukan-citya kukan-cityb" \
+  scripts/upgrade-postgres.sh -f docker/multi-site/compose.shared.yml
+# サイトごとに、同じ指定で起動し直す
+docker compose -f docker/multi-site/compose.site.yml \
+  --env-file docker/multi-site/sites/<サイト>.env -p kukan-<サイト> start
+```
+
+全サイトのデータベースとロールがまとめて移り、`docker/multi-site/.env` に `POSTGRES_VERSION=18` が書かれます。
+
+### 移した後
+
+- 管理画面でサイトの動作を確かめる（データセットの一覧・検索・ファイルのダウンロード）。
+- しばらく様子を見て問題がなければ、16 のボリュームとダンプを消す。ダンプには全データとパスワードのハッシュが入っているので、残すなら安全な場所へ移す。
+
+  ```bash
+  docker volume rm <プロジェクト名>_pgdata
+  rm postgres-16-<日時>.sql
+  ```
+
+**16 へ戻すとき**は、`.env` を `POSTGRES_VERSION=16` に書き換えて起動し直します。移した後に 18 で加えた変更は、16 には入っていません。
+
+## AWS
+
+環境エントリの `postgresVersion` で版を選びます（[環境設定リファレンス](/ja/system-admin-guide/environment-config/)）。16 のままの環境では、synth のときに 18 を勧める警告が出ます。
+
+:::caution[この設定を含むリリースを、既存の環境に初めてデプロイするとき]
+DB は、AWS の既定のパラメータグループから KUKAN が作るグループに付け替わります（RDS は `<接頭辞>-postgres<版>`、Aurora はクラスターの `<接頭辞>-aurora-postgresql<版>`。接頭辞は `kukan-dev` など。中身は既定と同じです）。RDS は、付け替えのためにデプロイ中に再起動することがあります。
+:::
+
+上げ方は 2 つあります。
+
+### その場で上げる（止まる時間: 数十分）
+
+1. スナップショットを取る。RDS はアップグレードの前後に自動で取りますが、Aurora は取りません。
+2. `postgresVersion: '18'` にしてデプロイする。**ほかの変更と同じデプロイに入れないでください。** 版が上がった後で別のリソースが失敗すると、CloudFormation は 16 へ戻そうとして失敗し、スタックが `UPDATE_ROLLBACK_FAILED` で止まります。
+3. 上げた後、`ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
+
+データは同じストレージの上でそのまま 18 に引き継がれます。AWS の事前の検査で非互換が見つかったときはアップグレードが中止され、DB は 16 のまま残ります。
+
+### Blue/Green で上げる（止まる時間: 切り替えの 1 分前後）
+
+RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB（Blue）を論理レプリケーションで 18 の DB（Green）に写し、準備ができたら切り替えます。
+
+1. 環境エントリに `postgresLogicalReplication: true` を書いてデプロイし、DB を再起動する（Aurora はライターのインスタンス）。`SHOW wal_level;` が `logical` であることを確かめる。論理レプリケーションが有効な間、Aurora は 0 ACU で自動停止しません。
+2. 主キーのない表がないことを確かめる。論理レプリケーションの間、そうした表の UPDATE と DELETE は失敗します。
+
+   ```sql
+   SELECT c.oid::regclass FROM pg_class c
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+      AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);
+   ```
+
+3. Blue/Green を作る。版は `aws rds describe-db-engine-versions` で選んだ 18 のマイナー版、パラメータグループは KUKAN が作った 18 のものを指定します。
+
+   ```bash
+   # Aurora
+   aws rds create-blue-green-deployment --blue-green-deployment-name <名前> \
+     --source <DB クラスターの ARN> --target-engine-version <18.x> \
+     --target-db-cluster-parameter-group-name <接頭辞>-aurora-postgresql18
+   # RDS
+   aws rds create-blue-green-deployment --blue-green-deployment-name <名前> \
+     --source <DB インスタンスの ARN> --target-engine-version <18.x> \
+     --target-db-parameter-group-name <接頭辞>-postgres18
+   ```
+
+4. 作ってから切り替えるまで、KUKAN をデプロイしない。マイグレーションによるテーブルの変更は、Green に写りません。
+5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のままです。
+6. `ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
+7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。
+8. `aws rds delete-blue-green-deployment` で Blue/Green を消す。古い DB（名前の末尾に `-old1`）は、確かめた後に削除保護を外して消す。
+9. `postgresLogicalReplication` を消してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。

@@ -102,11 +102,21 @@ docker compose up -d
 
 | Service               | Port                  | Description                                        |
 | --------------------- | --------------------- | -------------------------------------------------- |
-| PostgreSQL 16         | 5432                  | Database                                           |
+| PostgreSQL 18         | 5432                  | Database                                           |
 | `minio`               | 9000 / 9001 (Console) | S3-compatible storage (`pgsty/silo`, a MinIO fork) |
 | OpenSearch 3          | 9200                  | Full-text search engine                            |
 | OpenSearch Dashboards | 5601                  | Search management UI                               |
 | Ollama                | 11435                 | Local LLM (embeddings + AI suggestions)            |
+
+The PostgreSQL version follows `POSTGRES_VERSION` in `.env` (omitted: 16). To move an
+existing 16 database to 18, stop `pnpm dev` and run `scripts/upgrade-postgres.sh`: it
+dumps the data into the 18 volume and sets `POSTGRES_VERSION=18`, leaving the 16 volume
+as it was. Data you can recreate can instead start over on an empty 18 database.
+
+PostgreSQL の版は `.env` の `POSTGRES_VERSION`（省略時は 16）に従う。既存の 16 の DB を
+18 に移すときは、`pnpm dev` を止めて `scripts/upgrade-postgres.sh` を実行する。データを
+18 のボリュームに移し、`POSTGRES_VERSION=18` を書き込む（16 のボリュームはそのまま残る）。
+作り直せるデータなら、空の 18 の DB から始めてもよい。
 
 #### Ollama GPU acceleration (optional) / Ollama GPU アクセラレーション（任意）
 

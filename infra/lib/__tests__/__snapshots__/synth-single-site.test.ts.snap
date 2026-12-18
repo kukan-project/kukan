@@ -1156,16 +1156,66 @@ function expandV6(addr) {
       },
       "Type": "AWS::ECS::Cluster",
     },
+    "DatabaseParameters16F95CFE84": {
+      "Properties": {
+        "DBParameterGroupName": "kukan-dev-postgres16",
+        "Description": "KUKAN PostgreSQL 16",
+        "Family": "postgres16",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBParameterGroup",
+    },
+    "DatabaseParameters1890614363": {
+      "Properties": {
+        "DBParameterGroupName": "kukan-dev-postgres18",
+        "Description": "KUKAN PostgreSQL 18",
+        "Family": "postgres18",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBParameterGroup",
+    },
     "DatabaseRdsInstance4AE635B8": {
       "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
+        "AllowMajorVersionUpgrade": true,
         "BackupRetentionPeriod": 7,
         "CACertificateIdentifier": "rds-ca-rsa2048-g1",
         "CopyTagsToSnapshot": true,
         "DBInstanceClass": "db.t4g.micro",
         "DBInstanceIdentifier": "kukan-dev",
         "DBName": "kukan",
+        "DBParameterGroupName": {
+          "Ref": "DatabaseParameters16F95CFE84",
+        },
         "DBSubnetGroupName": {
           "Ref": "DatabaseRdsInstanceSubnetGroup9978A35C",
         },
@@ -6198,7 +6248,9 @@ function expandV6(addr) {
         "BackupRetentionPeriod": 35,
         "CopyTagsToSnapshot": true,
         "DBClusterIdentifier": "kukan-dev",
-        "DBClusterParameterGroupName": "default.aurora-postgresql16",
+        "DBClusterParameterGroupName": {
+          "Ref": "DatabaseClusterParameters16FF7C3491",
+        },
         "DBSubnetGroupName": {
           "Ref": "DatabaseAuroraClusterSubnets2B6839DC",
         },
@@ -6406,6 +6458,52 @@ function expandV6(addr) {
       },
       "Type": "AWS::RDS::DBInstance",
       "UpdateReplacePolicy": "Delete",
+    },
+    "DatabaseClusterParameters16FF7C3491": {
+      "Properties": {
+        "DBClusterParameterGroupName": "kukan-dev-aurora-postgresql16",
+        "Description": "KUKAN Aurora PostgreSQL 16",
+        "Family": "aurora-postgresql16",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBClusterParameterGroup",
+    },
+    "DatabaseClusterParameters1887A853A3": {
+      "Properties": {
+        "DBClusterParameterGroupName": "kukan-dev-aurora-postgresql18",
+        "Description": "KUKAN Aurora PostgreSQL 18",
+        "Family": "aurora-postgresql18",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBClusterParameterGroup",
     },
     "DnsRecord68F7FB14": {
       "Properties": {
@@ -11254,16 +11352,66 @@ function expandV6(addr) {
       },
       "Type": "AWS::IAM::Role",
     },
+    "DatabaseParameters16F95CFE84": {
+      "Properties": {
+        "DBParameterGroupName": "kukan-dev-postgres16",
+        "Description": "KUKAN PostgreSQL 16",
+        "Family": "postgres16",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBParameterGroup",
+    },
+    "DatabaseParameters1890614363": {
+      "Properties": {
+        "DBParameterGroupName": "kukan-dev-postgres18",
+        "Description": "KUKAN PostgreSQL 18",
+        "Family": "postgres18",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBParameterGroup",
+    },
     "DatabaseRdsInstance4AE635B8": {
       "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
+        "AllowMajorVersionUpgrade": true,
         "BackupRetentionPeriod": 7,
         "CACertificateIdentifier": "rds-ca-rsa2048-g1",
         "CopyTagsToSnapshot": true,
         "DBInstanceClass": "db.t4g.micro",
         "DBInstanceIdentifier": "kukan-dev",
         "DBName": "kukan",
+        "DBParameterGroupName": {
+          "Ref": "DatabaseParameters16F95CFE84",
+        },
         "DBSubnetGroupName": {
           "Ref": "DatabaseRdsInstanceSubnetGroup9978A35C",
         },
@@ -16009,16 +16157,66 @@ function expandV6(addr) {
       },
       "Type": "AWS::IAM::Role",
     },
+    "DatabaseParameters16F95CFE84": {
+      "Properties": {
+        "DBParameterGroupName": "kukan-dev-postgres16",
+        "Description": "KUKAN PostgreSQL 16",
+        "Family": "postgres16",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBParameterGroup",
+    },
+    "DatabaseParameters1890614363": {
+      "Properties": {
+        "DBParameterGroupName": "kukan-dev-postgres18",
+        "Description": "KUKAN PostgreSQL 18",
+        "Family": "postgres18",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBParameterGroup",
+    },
     "DatabaseRdsInstance4AE635B8": {
       "DeletionPolicy": "Snapshot",
       "Properties": {
         "AllocatedStorage": "20",
+        "AllowMajorVersionUpgrade": true,
         "BackupRetentionPeriod": 7,
         "CACertificateIdentifier": "rds-ca-rsa2048-g1",
         "CopyTagsToSnapshot": true,
         "DBInstanceClass": "db.t4g.micro",
         "DBInstanceIdentifier": "kukan-dev",
         "DBName": "kukan",
+        "DBParameterGroupName": {
+          "Ref": "DatabaseParameters16F95CFE84",
+        },
         "DBSubnetGroupName": {
           "Ref": "DatabaseRdsInstanceSubnetGroup9978A35C",
         },
@@ -20989,7 +21187,9 @@ function expandV6(addr) {
         "BackupRetentionPeriod": 14,
         "CopyTagsToSnapshot": true,
         "DBClusterIdentifier": "kukan-dev",
-        "DBClusterParameterGroupName": "default.aurora-postgresql16",
+        "DBClusterParameterGroupName": {
+          "Ref": "DatabaseClusterParameters16FF7C3491",
+        },
         "DBSubnetGroupName": {
           "Ref": "DatabaseAuroraClusterSubnets2B6839DC",
         },
@@ -21163,6 +21363,52 @@ function expandV6(addr) {
       },
       "Type": "AWS::RDS::DBInstance",
       "UpdateReplacePolicy": "Delete",
+    },
+    "DatabaseClusterParameters16FF7C3491": {
+      "Properties": {
+        "DBClusterParameterGroupName": "kukan-dev-aurora-postgresql16",
+        "Description": "KUKAN Aurora PostgreSQL 16",
+        "Family": "aurora-postgresql16",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBClusterParameterGroup",
+    },
+    "DatabaseClusterParameters1887A853A3": {
+      "Properties": {
+        "DBClusterParameterGroupName": "kukan-dev-aurora-postgresql18",
+        "Description": "KUKAN Aurora PostgreSQL 18",
+        "Family": "aurora-postgresql18",
+        "Parameters": {},
+        "Tags": [
+          {
+            "Key": "kukan:component",
+            "Value": "database",
+          },
+          {
+            "Key": "kukan:env",
+            "Value": "dev",
+          },
+          {
+            "Key": "kukan:site",
+            "Value": "_shared",
+          },
+        ],
+      },
+      "Type": "AWS::RDS::DBClusterParameterGroup",
     },
     "EcrAssetRetentionPolicyC14B6DF7": {
       "DeletionPolicy": "Delete",

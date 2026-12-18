@@ -33,6 +33,15 @@ S3_BUCKETS="kukan-citya kukan-cityb" \
   docker compose -f docker/multi-site/compose.shared.yml up -d
 ```
 
+PostgreSQL の版は `POSTGRES_VERSION`(省略時は 16)で選ぶ。新しく作るなら 18 を推奨する。
+`S3_BUCKETS` と同じく起動時に渡すか、`docker/multi-site/.env` に書く。イメージとボリュームは
+リポジトリルートの `compose.postgres.yml` にあり、`compose.shared.yml` が相対パスで参照する
+(テンプレートを別の場所へコピーしたときはパスも直す)。既存の 16 の DB を 18 に移すときは、
+各サイトの web と worker を止めてから、共有スタックを起動するときと同じ変数を付けて
+`scripts/upgrade-postgres.sh -f docker/multi-site/compose.shared.yml` を実行する。
+全サイトの DB とロールを 18 のボリュームに移し、`docker/multi-site/.env` に
+`POSTGRES_VERSION=18` を書き込む(16 のボリュームはそのまま残る)。
+
 ローカル AI(Ollama)を使う場合は、**共有スタックの起動時にも** AI 設定を渡す
 (モデルの取得は共有側の `ollama-init` が行うため。サイト env の `AI_TYPE` は
 アプリの利用設定であり、モデル取得はトリガーしない):
@@ -111,7 +120,9 @@ docker compose -f docker/multi-site/compose.site.yml \
 ## サイトの削除(パージ)
 
 ```bash
-docker compose -p kukan-<site> down            # web/worker の停止・削除
+# web/worker の停止・削除(起動したときと同じファイルと env を指定する)
+docker compose -f docker/multi-site/compose.site.yml \
+  --env-file docker/multi-site/sites/<site>.env -p kukan-<site> down
 docker exec -i kukan-shared-postgres psql -U kukan -d postgres \
   -c 'DROP DATABASE kukan_<site>' -c 'DROP ROLE kukan_<site>'
 # MinIO バケット・OpenSearch インデックス(kukan-<site>-search)・

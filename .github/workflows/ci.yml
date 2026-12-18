@@ -387,7 +387,7 @@ jobs:
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: kukan
           POSTGRES_PASSWORD: kukan
@@ -400,9 +400,10 @@ jobs:
         # job from 240s to 169s; the `setup` figure did not move, so neither
         # the template copy nor the per-file truncate was the thing to point
         # at. A container thrown away at the end of the job has nothing to
-        # lose by keeping its data directory in memory.
+        # lose by keeping its data directory in memory. From 18 the image keeps
+        # it under /var/lib/postgresql/18/docker, hence the parent mount.
         options: >-
-          --mount type=tmpfs,destination=/var/lib/postgresql/data
+          --mount type=tmpfs,destination=/var/lib/postgresql
           --health-cmd "pg_isready -U kukan"
           --health-interval 10s
           --health-timeout 5s

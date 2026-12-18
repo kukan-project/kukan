@@ -9,6 +9,10 @@ export type Scale = 'small' | 'medium' | 'large'
 
 export type DbEngine = 'rds' | 'aurora'
 
+/** PostgreSQL major versions the database may run, oldest first. */
+export const POSTGRES_VERSIONS = ['16', '18'] as const
+export type PostgresVersion = (typeof POSTGRES_VERSIONS)[number]
+
 /** CPU architecture the web and worker run on (Fargate) and their images are built for. */
 export type CpuArchitecture = 'x86_64' | 'arm64'
 
@@ -220,6 +224,22 @@ export interface EnvironmentConfig {
    * are not, e.g. in Mumbai or Zurich).
    */
   rdsCaCertificate?: RdsCaCertificate
+  /**
+   * PostgreSQL major version of the database, RDS and Aurora alike. Omit → 16,
+   * which every environment deployed before the option ran; a new environment
+   * names 18. Raising it on a deployed environment upgrades the database in
+   * place, with downtime; to upgrade by blue/green instead, switch over first
+   * and raise it afterwards (docs/specs/jp/phase4-deploy.md). Never lowered:
+   * PostgreSQL has no downgrade.
+   */
+  postgresVersion?: PostgresVersion
+  /**
+   * Logical replication on the database (`rds.logical_replication`), which a
+   * blue/green upgrade needs on the old database. Takes effect at the next
+   * reboot. Omit → off: on Aurora it keeps the writer from pausing at 0 ACUs,
+   * so turn it off again once the upgrade is done.
+   */
+  postgresLogicalReplication?: boolean
   // --- Site-scoped fields, enableWaf through timeZone (ADR-041) ---
   // Legacy single-site placement, kept for compatibility: without `sites` they
   // apply to the environment's one site; with `sites` declared they are
@@ -528,6 +548,8 @@ export interface KukanConfig extends ScaleComputed {
   /** Whether the shared stack keeps the Web Function network (likewise). */
   webFunctionNetwork: boolean
   rdsCaCertificate: RdsCaCertificate
+  postgresVersion: PostgresVersion
+  postgresLogicalReplication: boolean
   enableWaf: boolean
   allowedIpRanges?: string[]
   basicAuth?: { username: string; password: string }

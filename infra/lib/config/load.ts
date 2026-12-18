@@ -16,13 +16,14 @@ import {
   type CspMode,
   type OfficePreviewViewer,
 } from '@kukan/shared/env'
-import { RDS_CA_CERTIFICATES, WEB_COMPUTES } from './types.js'
+import { POSTGRES_VERSIONS, RDS_CA_CERTIFICATES, WEB_COMPUTES } from './types.js'
 import type {
   BedrockConfig,
   CpuArchitecture,
   DbEngine,
   EnvironmentConfig,
   KukanConfig,
+  PostgresVersion,
   RdsCaCertificate,
   Scale,
   WafRateLimitMode,
@@ -358,6 +359,20 @@ export function resolveRdsCaCertificate(
   return ca
 }
 
+/** Validated `postgresVersion`, checked at runtime for the same reason. */
+export function resolvePostgresVersion(
+  env: Pick<EnvironmentConfig, 'postgresVersion'>
+): PostgresVersion {
+  const version = env.postgresVersion ?? '16'
+  if (!POSTGRES_VERSIONS.includes(version)) {
+    throw new Error(
+      `postgresVersion must be one of ${POSTGRES_VERSIONS.map((v) => `'${v}'`).join(', ')} ` +
+        `(got ${JSON.stringify(version)})`
+    )
+  }
+  return version
+}
+
 /**
  * Resolve the AWS environment (account/region) for an environment definition.
  * `account` is mandatory — the explicit account makes CDK reject deploys whose
@@ -474,6 +489,10 @@ export function loadConfig(
     : { sharedAlb: false, webFunctionNetwork: false }
   // env-only (no ctx): the database is shared by every site in the environment
   const rdsCaCertificate = resolveRdsCaCertificate(env)
+  // env-only (no ctx): a -c would upgrade the database for one deploy and
+  // leave the entry naming the old version
+  const postgresVersion = resolvePostgresVersion(env)
+  const postgresLogicalReplication = env.postgresLogicalReplication ?? false
   const allowedIpRanges = ctx<string[]>('allowedIpRanges') ?? env.allowedIpRanges
   // Read as written, an empty allowlist admits nobody; the viewer-request
   // function reads it as no gate at all. Neither can be what was meant.
@@ -593,6 +612,8 @@ export function loadConfig(
     sharedAlb,
     webFunctionNetwork,
     rdsCaCertificate,
+    postgresVersion,
+    postgresLogicalReplication,
     enableWaf,
     allowedIpRanges,
     basicAuth,

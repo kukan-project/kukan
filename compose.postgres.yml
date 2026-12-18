@@ -1,0 +1,21 @@
+# The PostgreSQL server, one service per major version, each pinned by digest.
+# compose.yml and docker/multi-site/compose.shared.yml extend the one that
+# POSTGRES_VERSION names (omitted: 16). Each version keeps its own volume, so
+# switching versions never hands one version's data directory to the other:
+# move the data with scripts/upgrade-postgres.sh.
+
+services:
+  postgres16:
+    # pgvector-bundled image (Debian-based). Migrating an existing alpine pgdata
+    # volume changes the collation implementation — recreate the volume in dev,
+    # or pg_dump/restore (or REINDEX) in production. See ADR-034.
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  postgres18:
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    # From 18 the image keeps the cluster in a versioned directory under the
+    # mount (PGDATA=/var/lib/postgresql/18/docker)
+    volumes:
+      - pgdata18:/var/lib/postgresql

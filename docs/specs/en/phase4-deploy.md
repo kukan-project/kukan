@@ -80,6 +80,35 @@ Switched with the CDK `dbEngine` parameter (`rds` | `aurora`).
 | Monthly (unused)    | ~$15                     | ~$1.20 (storage only)        |
 | Cold start          | none                     | ~15 seconds                  |
 
+### PostgreSQL version (`postgresVersion`)
+
+`postgresVersion` (`'16'` | `'18'`) sets the PostgreSQL major version, the same for RDS and Aurora. 18 is recommended, and a new environment names it. Omitted, it is 16, so that environments created before the option keep running as they are. An environment still on 16 gets a warning at synth. The version cannot be lowered (PostgreSQL has no downgrade).
+
+CDK creates a parameter group for each version offered (RDS: `<prefix>-postgres<version>`; Aurora, cluster groups: `<prefix>-aurora-postgresql<version>`; the prefix is e.g. `kukan-dev`). The groups of versions not in use stay too: a blue/green deployment names the newer version's group for green, and after the switchover the old database still uses the older one (removing it from the template would make CloudFormation's delete fail).
+
+`postgresLogicalReplication: true` sets `rds.logical_replication=1` on every group, so the database can be the blue side of a blue/green deployment. It is off by default: an Aurora writer with logical replication on does not pause at 0 ACUs, so turn it on only while upgrading by blue/green. The value is static and takes effect after the database reboots.
+
+**The first deploy of a release with this option to an existing environment** moves the database from the default parameter group to its own (with the same values). RDS may reboot during the deploy for the change.
+
+There are two ways to upgrade.
+
+- **In place**: set `postgresVersion: '18'` and deploy. CloudFormation upgrades the database on its own storage (the data carries over), and it is down meanwhile (tens of minutes).
+  - Take a snapshot first. RDS takes one before and after on its own; Aurora does not.
+  - Deploy the version change on its own. If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. If the upgrade's own checks stop it, the database stays on 16.
+  - Afterwards, run `ALTER EXTENSION vector UPDATE;` (in each site's database, if any).
+- **Blue/green** (down for about a minute at the switchover):
+  1. Set `postgresLogicalReplication: true`, deploy, and reboot the database (on Aurora, the writer instance). Check that `SHOW wal_level` is `logical`.
+  2. Check that no table lacks a primary key (during logical replication, UPDATE and DELETE on such a table fail):
+     `SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);`
+  3. Create the blue/green deployment, with an 18 minor chosen from `aws rds describe-db-engine-versions` and the 18 parameter group CDK created:
+     `aws rds create-blue-green-deployment --blue-green-deployment-name <name> --source <database ARN> --target-engine-version <18.x> --target-db-cluster-parameter-group-name <prefix>-aurora-postgresql18` (RDS: `--target-db-parameter-group-name <prefix>-postgres18`)
+  4. Deploy nothing between creation and switchover (migration DDL is not replicated to green).
+  5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
+  6. Run `ALTER EXTENSION vector UPDATE;` (in each site's database, if any).
+  7. Set `postgresVersion: '18'` and deploy, bringing the template in line with the database.
+  8. Delete the deployment with `aws rds delete-blue-green-deployment`, then the old database (its name ends in `-old1`) after turning off its deletion protection.
+  9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again).
+
 ## Cost Estimates
 
 ### Small (demo / PoC): ~$120/month

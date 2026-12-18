@@ -1,0 +1,126 @@
+---
+title: Upgrading PostgreSQL (16 → 18)
+description: How to move the database from PostgreSQL 16 to 18 — dump and restore on Docker Compose, in place or blue/green on AWS
+sidebar:
+  order: 7
+---
+
+The KUKAN database runs on PostgreSQL 16 and 18. 18 is recommended: start new environments on it, and move environments running 16 soon.
+
+- The version is a setting: `POSTGRES_VERSION` in `.env` on Docker Compose, `postgresVersion` in `environments.ts` on AWS, both `16` or `18`.
+- Omitted, it is 16. Until you change it, an existing environment stays exactly as it is.
+- **The version cannot be lowered.** PostgreSQL has no downgrade, so take a backup before upgrading.
+
+## Docker Compose
+
+On Compose, each version has its own image and volume (16: `pgdata`, 18: `pgdata18`; `compose.postgres.yml` in the repository). The bundled script moves the data from 16 to 18.
+
+:::caution[Changing the version in `.env` does not move the data]
+Starting an existing environment with `POSTGRES_VERSION=18` brings up an empty 18 database, and the application begins creating its tables there. The 16 data is still in `pgdata`: setting `POSTGRES_VERSION=16` again brings it back. The same happens if you recreate `.env` from `.env.example`.
+:::
+
+### Before you start
+
+- Update KUKAN to a release that includes this setting.
+- Check for free disk space of at least twice the data (the dump and the 18 volume).
+- The site is down while the data moves, for as long as the dump and restore take (depending on the database size). Pick a quiet time.
+
+### Single site
+
+In the repository directory, run the script with the arguments you start the stack with.
+
+```bash
+scripts/upgrade-postgres.sh --env-file .env --env-file .env.prod --profile prod
+```
+
+After you answer `y`, it:
+
+1. Stops the running services (web, worker, caddy, …)
+2. Dumps every database and role from the 16 server with `pg_dumpall` (`postgres-16-<timestamp>.sql`)
+3. Starts the 18 server and restores the dump into it
+4. Collects planner statistics (`vacuumdb --analyze-in-stages`)
+5. Writes `POSTGRES_VERSION=18` to `.env`
+6. Starts the services it stopped
+
+If the restore reports errors, the script brings the 16 server and the services back and stops. The 16 data is unchanged. Fix the cause, remove the 18 volume with `docker volume rm <project>_pgdata18`, and run it again.
+
+### Multi-site
+
+Stop each site's web and worker first, then run the script with the variables you start the shared stack with (`S3_BUCKETS` and so on).
+
+```bash
+# For each site, stop it with the file and env it was started with
+docker compose -f docker/multi-site/compose.site.yml \
+  --env-file docker/multi-site/sites/<site>.env -p kukan-<site> stop
+S3_BUCKETS="kukan-citya kukan-cityb" \
+  scripts/upgrade-postgres.sh -f docker/multi-site/compose.shared.yml
+# For each site, start it again the same way
+docker compose -f docker/multi-site/compose.site.yml \
+  --env-file docker/multi-site/sites/<site>.env -p kukan-<site> start
+```
+
+Every site's database and role move together, and `docker/multi-site/.env` gets `POSTGRES_VERSION=18`.
+
+### Afterwards
+
+- Check the site in the admin screens (dataset list, search, file downloads).
+- Once you are satisfied, remove the 16 volume and the dump. The dump holds all the data and the password hashes: if you keep it, move it somewhere safe.
+
+  ```bash
+  docker volume rm <project>_pgdata
+  rm postgres-16-<timestamp>.sql
+  ```
+
+**To go back to 16**, set `POSTGRES_VERSION=16` in `.env` and start again. Changes made on 18 after the move are not in the 16 data.
+
+## AWS
+
+The environment entry's `postgresVersion` picks the version ([Environment configuration reference](/en/system-admin-guide/environment-config/)). An environment still on 16 gets a warning at synth recommending 18.
+
+:::caution[The first deploy of a release with this setting to an existing environment]
+The database moves from AWS's default parameter group to one KUKAN creates (RDS: `<prefix>-postgres<version>`; Aurora, cluster groups: `<prefix>-aurora-postgresql<version>`; the prefix is e.g. `kukan-dev`). Its values are the defaults. RDS may reboot during the deploy for the change.
+:::
+
+There are two ways to upgrade.
+
+### In place (down for tens of minutes)
+
+1. Take a snapshot. RDS takes one before and after the upgrade on its own; Aurora does not.
+2. Set `postgresVersion: '18'` and deploy. **Do not deploy it together with other changes.** If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`.
+3. Afterwards, run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
+
+The data carries over to 18 on the same storage. If AWS's pre-upgrade checks find an incompatibility, the upgrade is cancelled and the database stays on 16.
+
+### Blue/green (down for about a minute at the switchover)
+
+Both RDS and Aurora can be upgraded with a blue/green deployment: the current database (blue) is copied to an 18 database (green) by logical replication, and you switch over when it is ready.
+
+1. Add `postgresLogicalReplication: true` to the environment entry, deploy, and reboot the database (on Aurora, the writer instance). Check that `SHOW wal_level;` returns `logical`. While logical replication is on, Aurora does not pause at 0 ACUs.
+2. Check that no table lacks a primary key. During logical replication, UPDATE and DELETE on such a table fail.
+
+   ```sql
+   SELECT c.oid::regclass FROM pg_class c
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+      AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);
+   ```
+
+3. Create the blue/green deployment, with an 18 minor version chosen from `aws rds describe-db-engine-versions` and the 18 parameter group KUKAN created.
+
+   ```bash
+   # Aurora
+   aws rds create-blue-green-deployment --blue-green-deployment-name <name> \
+     --source <DB cluster ARN> --target-engine-version <18.x> \
+     --target-db-cluster-parameter-group-name <prefix>-aurora-postgresql18
+   # RDS
+   aws rds create-blue-green-deployment --blue-green-deployment-name <name> \
+     --source <DB instance ARN> --target-engine-version <18.x> \
+     --target-db-parameter-group-name <prefix>-postgres18
+   ```
+
+4. Do not deploy KUKAN between creating it and switching over. Table changes made by migrations are not copied to green.
+5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
+6. Run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
+7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database.
+8. Delete the deployment with `aws rds delete-blue-green-deployment`. Once you have checked everything, turn off the old database's deletion protection (its name ends in `-old1`) and delete it.
+9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again).

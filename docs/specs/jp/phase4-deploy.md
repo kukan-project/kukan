@@ -78,6 +78,35 @@ CDK の `dbEngine` パラメータ（`rds` | `aurora`）で切替。
 | 月額 (未使用)    | ~$15                     | ~$1.20 (storage のみ)        |
 | コールドスタート | なし                     | ~15 秒                       |
 
+### PostgreSQL の版（`postgresVersion`）
+
+`postgresVersion`（`'16'` | `'18'`）で、RDS・Aurora 共通に PostgreSQL のメジャー版を指定する。推奨は 18 で、新しい環境は 18 を書く。省略すると 16 になる（この設定ができる前に作った環境がそのまま動くように）。16 のままの環境では synth で警告を出す。版は下げられない（PostgreSQL に版を戻す手段はない）。
+
+CDK は、選べる版それぞれのパラメータグループを作る（RDS は `<接頭辞>-postgres<版>`、Aurora はクラスターの `<接頭辞>-aurora-postgresql<版>`。接頭辞は `kukan-dev` など）。使っていない版のグループも残すのは、Blue/Green で Green に新しい版のグループを指定するためと、切り替えの後も古い DB が古い版のグループを使い続けるため（テンプレートから消すと、CloudFormation の削除が失敗する）。
+
+`postgresLogicalReplication: true` にすると、どのグループも `rds.logical_replication=1` になり、DB が Blue/Green の元（Blue）になれる。既定は off。論理レプリケーションが有効な Aurora のライターは 0 ACU で自動停止しないので、Blue/Green で上げる間だけ有効にする。この値は静的で、DB の再起動の後に効く。
+
+**この設定が入った版を既存の環境に初めてデプロイするとき**、DB は既定のパラメータグループから自前のグループに付け替わる（中身は既定と同じ）。RDS はこの付け替えでデプロイ中に再起動することがある。
+
+上げ方は 2 つある。
+
+- **その場で上げる**: `postgresVersion: '18'` にしてデプロイする。CloudFormation が同じストレージの上で版を上げ（データはそのまま引き継がれる）、その間（数十分）DB は止まる。
+  - 先にスナップショットを取る。RDS は前後に自動で取るが、Aurora は取らない。
+  - 版の変更は、ほかの変更と同じデプロイに入れない。版が上がった後で別のリソースが失敗すると、CloudFormation は 16 へ戻そうとして失敗し、スタックが `UPDATE_ROLLBACK_FAILED` で止まる。事前の検査で止まったときは、DB は 16 のまま残る。
+  - 上げた後、`ALTER EXTENSION vector UPDATE;` を実行する（サイトごとの DB があればそれぞれで）。
+- **Blue/Green で上げる**（止まるのは切り替えの 1 分前後）:
+  1. `postgresLogicalReplication: true` にしてデプロイし、DB を再起動する（Aurora はライターのインスタンス）。`SHOW wal_level` が `logical` であることを確かめる。
+  2. 主キーのない表がないことを確かめる（論理レプリケーション中、その表の UPDATE・DELETE は失敗する）:
+     `SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);`
+  3. Blue/Green を作る。版は `aws rds describe-db-engine-versions` で選んだ 18 の minor、パラメータグループは CDK が作った 18 のもの:
+     `aws rds create-blue-green-deployment --blue-green-deployment-name <名前> --source <DB の ARN> --target-engine-version <18.x> --target-db-cluster-parameter-group-name <接頭辞>-aurora-postgresql18`（RDS は `--target-db-parameter-group-name <接頭辞>-postgres18`）
+  4. 作成から切り替えまで、デプロイを流さない（マイグレーションの DDL は Green に複製されない）。
+  5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のまま。
+  6. `ALTER EXTENSION vector UPDATE;` を実行する（サイトごとの DB があればそれぞれで）。
+  7. `postgresVersion: '18'` にしてデプロイし、テンプレートを実物に合わせる。
+  8. `aws rds delete-blue-green-deployment` で Blue/Green を消し、古い DB（名前に `-old1` が付く）を、削除保護を外してから消す。
+  9. `postgresLogicalReplication` を外してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。
+
 ## コスト試算
 
 ### Small（デモ / PoC）: ~$120/月

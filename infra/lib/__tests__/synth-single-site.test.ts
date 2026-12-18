@@ -1206,6 +1206,105 @@ describe('rdsCaCertificate', () => {
   })
 })
 
+describe('postgresVersion', () => {
+  type Db = { postgresVersion?: '16' | '18'; postgresLogicalReplication?: boolean }
+  const synth = (dbEngine: 'rds' | 'aurora', db: Db = {}) =>
+    stackTemplate(
+      synthStage({
+        scale: dbEngine === 'aurora' ? 'large' : 'small',
+        dbEngine,
+        enableOpenSearch: false,
+        bedrock: false,
+        ...db,
+      }),
+      'KukanStack'
+    )
+  const resourceType = { rds: 'AWS::RDS::DBInstance', aurora: 'AWS::RDS::DBCluster' } as const
+  const groupType = {
+    rds: 'AWS::RDS::DBParameterGroup',
+    aurora: 'AWS::RDS::DBClusterParameterGroup',
+  } as const
+  const groupNameKey = { rds: 'DBParameterGroupName', aurora: 'DBClusterParameterGroupName' }
+  /** The database's version, the group it uses, every group's family, and its replication. */
+  const database = (dbEngine: 'rds' | 'aurora', db?: Db) => {
+    const template = synth(dbEngine, db)
+    const [instance] = Object.values(template.findResources(resourceType[dbEngine]))
+    const groups = template.findResources(groupType[dbEngine])
+    const used = (instance.Properties[groupNameKey[dbEngine]] as { Ref: string }).Ref
+    return {
+      version: instance.Properties.EngineVersion as string,
+      used: groups[used].Properties.Family as string,
+      families: Object.values(groups).map((g) => g.Properties.Family as string),
+      replication: Object.values(groups).map(
+        (g) =>
+          (g.Properties.Parameters as Record<string, string> | undefined)?.[
+            'rds.logical_replication'
+          ]
+      ),
+    }
+  }
+
+  it('keeps an environment that names none on 16, with a group for 18 ready', () => {
+    expect(database('rds')).toEqual({
+      version: '16',
+      used: 'postgres16',
+      families: ['postgres16', 'postgres18'],
+      replication: [undefined, undefined],
+    })
+    expect(database('aurora')).toEqual({
+      version: '16',
+      used: 'aurora-postgresql16',
+      families: ['aurora-postgresql16', 'aurora-postgresql18'],
+      replication: [undefined, undefined],
+    })
+  })
+
+  // The 16 group outlives the move: the old database still uses it after a
+  // blue/green switchover, so the template must not delete it then
+  it('runs 18 on its own group and keeps the 16 one', () => {
+    expect(database('rds', { postgresVersion: '18' })).toEqual({
+      version: '18',
+      used: 'postgres18',
+      families: ['postgres16', 'postgres18'],
+      replication: [undefined, undefined],
+    })
+    expect(database('aurora', { postgresVersion: '18' })).toEqual({
+      version: '18',
+      used: 'aurora-postgresql18',
+      families: ['aurora-postgresql16', 'aurora-postgresql18'],
+      replication: [undefined, undefined],
+    })
+  })
+
+  // Off by default: it keeps an Aurora writer from pausing at 0 ACUs
+  it('turns logical replication on for a blue/green upgrade only on request', () => {
+    for (const dbEngine of ['rds', 'aurora'] as const) {
+      expect(database(dbEngine, { postgresLogicalReplication: true }).replication).toEqual([
+        '1',
+        '1',
+      ])
+    }
+  })
+
+  it('warns at synth while the database is behind the recommended version', () => {
+    const warned = (postgresVersion?: '16' | '18') =>
+      Annotations.fromStack(
+        stackOf(
+          synthStage({ enableOpenSearch: false, bedrock: false, postgresVersion }),
+          'KukanStack'
+        )
+      ).findWarning('*', Match.stringLikeRegexp('postgresVersion')).length
+    expect(warned()).toBe(1)
+    expect(warned('18')).toBe(0)
+  })
+
+  it('rejects a version it does not offer at synth', () => {
+    expect(() => synthStage({ postgresVersion: 17 as unknown as '18' })).toThrow(
+      /postgresVersion must be one of '16', '18' \(got 17\)/
+    )
+  })
+})
+
 /**
  * Assert a container's environment: a string is the value it must have,
  * `undefined` that the variable must be absent.
