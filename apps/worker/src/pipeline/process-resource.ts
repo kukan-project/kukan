@@ -206,9 +206,8 @@ async function runPipeline(
     let lakeRan = false
     let derivativesReused = false
     // Held for the Summarize step, which reads the same settled bytes rather
-    // than the live object (ADR-046), and for Index, whose sections record the
-    // version. Null means no version holds this run's content, and there is
-    // nothing to describe.
+    // than the live object (ADR-046). Null means no version holds this run's
+    // content, and there is nothing to describe.
     let summarySource: Awaited<ReturnType<typeof ctx.versionForContent>> = null
     const interpretStepId = await tracker.startStep('interpret')
     try {
@@ -359,14 +358,7 @@ async function runPipeline(
       // the record of that indexing, and this run has nothing to add to it.
       await tracker.skipStep(await tracker.startStep('index'))
     } else {
-      await runIndexStep(
-        resourceId,
-        tracker,
-        ctx,
-        fetchResult,
-        interpretResult,
-        summarySource?.version
-      )
+      await runIndexStep(resourceId, tracker, ctx, fetchResult, interpretResult)
     }
 
     // Step 6: Summarize — write the resource's abstract (ADR-053).
@@ -440,8 +432,7 @@ async function runIndexStep(
   tracker: StepTracker,
   ctx: PipelineContext,
   fetchResult: { packageId: string; storageKey: string; format: string | null },
-  interpretResult: Awaited<ReturnType<typeof executeInterpret>>,
-  version: number | undefined
+  interpretResult: Awaited<ReturnType<typeof executeInterpret>>
 ): Promise<void> {
   const stepId = await tracker.startStep('index')
   const mark = await tracker.contentIndexMark()
@@ -463,8 +454,7 @@ async function runIndexStep(
       fetchResult.storageKey,
       fetchResult.format,
       interpretResult,
-      indexCtx,
-      version
+      indexCtx
     )
     if (indexResult) {
       await tracker.completeStep(stepId)

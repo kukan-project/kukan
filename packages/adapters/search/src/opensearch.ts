@@ -17,7 +17,6 @@ import {
   createLogger,
   DEFAULT_OPENSEARCH_INDEX_PREFIX,
   expandMeanings,
-  JA_REQUEST_WORDS,
   ServiceUnavailableError,
   type Logger,
 } from '@kukan/shared'
@@ -68,7 +67,7 @@ export function extrasPair(key: string, value: string): string {
 }
 
 /** Every pair an `extras` object is matched by, each once. */
-export function extrasPairs(extras: Record<string, unknown> | null | undefined): string[] {
+function extrasPairs(extras: Record<string, unknown> | null | undefined): string[] {
   if (!extras) return []
   const pairs = Object.entries(extras).flatMap(([key, value]) =>
     extrasMatchValues(value).map((v) => extrasPair(key, v))
@@ -539,8 +538,8 @@ function isAlreadyExists(err: unknown): boolean {
  * answer: `sum` drops `exact` to 87%, because a long document that repeats a
  * name outscores the dataset that carries it.
  */
-export const RESOURCE_LEG_WEIGHT = 0.4
-export const CONTENT_LEG_WEIGHT = 0.15
+const RESOURCE_LEG_WEIGHT = 0.4
+const CONTENT_LEG_WEIGHT = 0.15
 
 /** What a dataset's own fields must hold: every word of `text`, across them */
 function packageMatch(text: string): Record<string, unknown> {
@@ -570,19 +569,6 @@ function resourceMatch(text: string): Record<string, unknown> {
 /** What one chunk of a resource's text must hold: every word of `text` */
 function contentMatch(text: string): Record<string, unknown> {
   return { match: { extractedText: { query: text, operator: 'and' } } }
-}
-
-/** Lucene's account of a score: a value, what it is, and what it is made of */
-export interface Explanation {
-  value: number
-  description: string
-  details: Explanation[]
-}
-
-export interface ExplainedPackage {
-  id: string
-  score: number
-  explanation: Explanation
 }
 
 const REINDEX_BATCH_DOCS = 10
@@ -639,6 +625,10 @@ export class OpenSearchAdapter implements SearchAdapter {
   private static readonly KUROMOJI_ANALYSIS = {
     analysis: {
       filter: {
+        // Request boilerplate in question-form queries ("〜が欲しい", "〜を教えて").
+        // Listed as kuromoji_baseform output. Applied query-side only (metadata
+        // fields' search_analyzer) so these terms never become required matches
+        // under operator:'and', while indexed documents keep their full text.
         // Honorific prefixes:「お」年寄り,「ご」案内. kuromoji tags them
         // 接頭詞-名詞接続 and the default stoptags do not drop them, so they
         // reach the index as terms of their own — and under operator:'and' they
@@ -670,10 +660,27 @@ export class OpenSearchAdapter implements SearchAdapter {
           type: 'kuromoji_part_of_speech' as const,
           stoptags: ['名詞-代名詞', '名詞-代名詞-一般', '名詞-代名詞-縮約'],
         },
-        // Query side only: see JA_REQUEST_WORDS
         ja_request_words: {
           type: 'stop' as const,
-          stopwords: [...JA_REQUEST_WORDS],
+          stopwords: [
+            '欲しい',
+            'ほしい',
+            '教える',
+            'くださる',
+            'ください',
+            '下さい',
+            '知る',
+            '分かる',
+            'わかる',
+            '調べる',
+            '探す',
+            '見る',
+            'お願い',
+            '願う',
+            'もらう',
+            'いただく',
+            '頂く',
+          ],
         },
       },
       analyzer: {
@@ -1938,35 +1945,6 @@ export class OpenSearchAdapter implements SearchAdapter {
   // ------------------------------------------------------------------
   // Resource count
   // ------------------------------------------------------------------
-
-  /**
-   * The public datasets whose own fields best match `text`, with Lucene's
-   * account of each score (`explain`): what the comparison with PostgreSQL's
-   * scores reads (docs/specs/jp/phase-search-postgresql.md §8.3).
-   */
-  async explainPackageMatch(text: string, size: number): Promise<ExplainedPackage[]> {
-    const response = await this.client.search({
-      index: this.searchIndex,
-      body: {
-        size,
-        explain: true,
-        query: {
-          bool: {
-            must: [packageMatch(text)],
-            filter: [
-              { term: { join_field: 'package' } },
-              ...this.buildFilterClauses({ excludePrivate: true }),
-            ],
-          },
-        },
-      },
-    })
-    return ((response.body.hits.hits ?? []) as any[]).map((hit) => ({
-      id: hit._id as string,
-      score: hit._score as number,
-      explanation: hit._explanation as Explanation,
-    }))
-  }
 
   async sumResourceCount(query?: ResourceCountQuery): Promise<number> {
     await this.ensureIndex()

@@ -96,10 +96,6 @@ export async function cleanDatabase() {
     'announcement',
     'system_setting',
     'ai_usage',
-    'search_term_df',
-    'search_field_stats',
-    'search_term',
-    'search_rebuild',
     'group',
     'organization',
   ])

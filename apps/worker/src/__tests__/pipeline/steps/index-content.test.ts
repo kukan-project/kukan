@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { readFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { zstdCompressSync } from 'node:zlib'
-import { executeIndexContent } from '../../../pipeline/steps/index-content'
+import { executeIndexContent, lineText } from '../../../pipeline/steps/index-content'
 import type { InterpretResult } from '../../../pipeline/steps/interpret'
 import {
   createPipelineContextMock,
@@ -12,7 +11,6 @@ import type { ContentDoc } from '@kukan/search-adapter'
 import type { DocumentTextBlock } from '@kukan/shared'
 import { artifactOf } from '../../test-helpers/document-text'
 import { UNPROFILED_TABLE_HEAD_SIZE } from '@/config'
-import { MAX_CONTENT_CHUNK_SIZE } from '@kukan/shared'
 
 function bufferToStream(buf: Buffer): Readable {
   return Readable.from(buf)
@@ -748,107 +746,41 @@ describe('executeIndexContent', () => {
   })
 })
 
-/**
- * The sections of keyword search on PostgreSQL (ADR-061 stage 1): what the
- * heavy process is handed, read while the run still holds it.
- */
-describe('the sections, beside the content chunks', () => {
-  type Handed = { source: string; version: number; input: Buffer }
+describe('lineText', () => {
+  /** The pattern the loop replaced, for lines short enough to run it on */
+  const byPattern = (line: string) =>
+    line
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
 
-  function withUnits(ctx: PipelineContextMock): Handed[] {
-    const handed: Handed[] = []
-    ctx.writeContentUnits = vi.fn(async ({ source, version, inputPath }) => {
-      handed.push({ source, version, input: await readFile(inputPath) })
-    })
-    return handed
-  }
-  const jsonLines = (handed: Handed) =>
-    handed.input
-      .toString('utf-8')
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as string)
-
-  it('hands over the lines the content index took, one JSON string each', async () => {
-    const ctx = createMockCtx()
-    const handed = withUnits(ctx)
-    ctx.storage.download.mockResolvedValue(bufferToStream(Buffer.from('一行目\n\n"三"行目')))
-
-    await executeIndexContent('res-1', 'pkg-1', 'key', 'TXT', defaultInterpretResult, ctx, 4)
-
-    expect(handed.map((h) => [h.source, h.version])).toEqual([['text', 4]])
-    expect(jsonLines(handed[0])).toEqual(['一行目', '', '"三"行目'])
+  it('reads a line as the tag-stripping pattern did', () => {
+    const lines = [
+      '<html><body><h1>Title</h1><p>Hello <b>world</b></p></body></html>',
+      '<a href="x">link</a> and <img src="y" alt="z"> text',
+      'no tags at all',
+      '',
+      '   ',
+      '<br>',
+      'a < b and c > d',
+      'unclosed <tag at the end',
+      '<<nested>> brackets',
+      '<a<b>c',
+      'x > y <p>z</p> <',
+      '>leading close<i>t</i>',
+      '\t<td>東京</td>\t<td>大阪</td>\t',
+    ]
+    for (const line of lines) expect(lineText(line), line).toBe(byPattern(line))
   })
 
-  it("hands over a document's text artifact itself", async () => {
-    const ctx = createMockCtx()
-    const handed = withUnits(ctx)
-    const blocks: DocumentTextBlock[] = [{ loc: { page: 1 }, text: '本文' }]
-    const interpreted = documentInterpreted(ctx, blocks)
-
-    await executeIndexContent('res-1', 'pkg-1', 'key', 'PDF', interpreted, ctx, 2)
-
-    expect(handed.map((h) => h.source)).toEqual(['document'])
-    expect(handed[0].input).toEqual(artifactOf(blocks))
-    expect(ctx.storage.download).toHaveBeenCalledTimes(1)
-    expect((ctx.indexContent.mock.calls[0][0] as ContentDoc).extractedText).toBe('本文')
+  it('reads a line of nothing but tags without a piece for each', () => {
+    expect(lineText('<>'.repeat(500_000))).toBe('')
+    expect(lineText(`${'<i></i>'.repeat(100_000)}end`)).toBe('end')
   })
 
-  it('indexes a document as before where its artifact cannot be kept for the sections', async () => {
-    const ctx = createMockCtx()
-    const handed = withUnits(ctx)
-    const interpreted = documentInterpreted(ctx, [{ loc: { page: 1 }, text: '本文' }])
-    const served = ctx.storage.download.getMockImplementation()!
-    ctx.storage.download.mockRejectedValueOnce(new Error('ENOSPC')).mockImplementation(served)
-
-    const result = await executeIndexContent('res-1', 'pkg-1', 'key', 'PDF', interpreted, ctx, 2)
-
-    expect(handed).toEqual([])
-    expect((ctx.indexContent.mock.calls[0][0] as ContentDoc).extractedText).toBe('本文')
-    expect(result).toMatchObject({ contentIndexed: true })
-  })
-
-  it("hands over a ZIP's paths a line each", async () => {
-    const ctx = createMockCtx()
-    const handed = withUnits(ctx)
-    const manifest = { entries: [{ path: 'a.csv' }, { path: 'docs/b.pdf' }] }
-    ctx.storage.download.mockResolvedValue(bufferToStream(Buffer.from(JSON.stringify(manifest))))
-
-    await executeIndexContent(
-      'res-1',
-      'pkg-1',
-      'key',
-      'ZIP',
-      { previewKey: 'previews/pkg-1/res-1.json' },
-      ctx,
-      1
-    )
-
-    expect(handed.map((h) => h.source)).toEqual(['manifest'])
-    expect(jsonLines(handed[0])).toEqual(['a.csv', 'docs/b.pdf'])
-  })
-
-  it('hands over a long line as the chunk holds it, not the whole of it', async () => {
-    const ctx = createMockCtx()
-    const handed = withUnits(ctx)
-    const line = 'x'.repeat(MAX_CONTENT_CHUNK_SIZE * 2)
-    ctx.storage.download.mockResolvedValue(bufferToStream(Buffer.from(line)))
-
-    await executeIndexContent('res-1', 'pkg-1', 'key', 'JSON', defaultInterpretResult, ctx, 1)
-
-    const [kept] = jsonLines(handed[0])
-    expect(kept).toBe((ctx.indexContent.mock.calls[0][0] as ContentDoc).extractedText)
-    expect(kept.length).toBeLessThanOrEqual(MAX_CONTENT_CHUNK_SIZE)
-  })
-
-  it('writes none without the version the content is', async () => {
-    const ctx = createMockCtx()
-    const handed = withUnits(ctx)
-    ctx.storage.download.mockResolvedValue(bufferToStream(Buffer.from('hello')))
-
-    await executeIndexContent('res-1', 'pkg-1', 'key', 'TXT', defaultInterpretResult, ctx)
-
-    expect(handed).toEqual([])
-    expect(ctx.indexContent).toHaveBeenCalled()
+  it('keeps an unclosed run of brackets as text without rescanning it', () => {
+    const run = '<'.repeat(200_000)
+    expect(lineText(`<p>head</p>${run}`)).toBe(`head ${run}`)
+    expect(lineText(`${run}>`)).toBe('')
   })
 })

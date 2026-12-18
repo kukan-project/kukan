@@ -24,6 +24,19 @@ counted (Open issues).
 2026-12-14: tabular sections changed from one per profile line to lines gathered into sections at line
 breaks (Decision §2).
 
+2026-12-17: stage 1 is put on hold. Attempts to make section search fast in SQL alone (precomputed score
+bounds, per-term arrays, a two-stage narrowing) could not beat today's route on queries with frequent
+words. The PostgreSQL extension pg_textsearch (a BM25 index with Block-Max WAND), on the other hand,
+returned the top sections 10 to 40 times faster. With metadata and resources held as per-term contribution
+tables and the three rankings merged by Fagin's TA, dataset ranking stayed identical to today's scoring
+and ran 2 to 6 times faster (75,000 synthetic datasets). On the golden set the top 10 did not change.
+pg_textsearch needs PostgreSQL 17 or later, and on Aurora it is available only in the version 19 preview.
+Stage 1's implementation (`@kukan/text-analysis`, the search tables, `engine=postgres`) is therefore taken
+out of develop and kept on the branch `archive/pg-search-sql`. When Aurora PostgreSQL 19 is generally
+available, stage 1 is rebuilt on pg_textsearch. The analyser, layer 1 (a dataset's set of words) and the
+scoring formula are expected to carry over; layers 2 and 3 (a section's words, and the score-ordered top
+for frequent words) give way to pg_textsearch's index.
+
 Keyword search moves from OpenSearch to PostgreSQL. Japanese morphological analysis is done in the
 application. Words are replaced by IDs from a dictionary table and held as arrays of term IDs and term
 frequencies, with a built-in GIN index. Ranking is BM25 written in SQL. Nothing depends on an extension

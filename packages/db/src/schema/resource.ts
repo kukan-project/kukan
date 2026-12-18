@@ -10,21 +10,30 @@ import {
   varchar,
   bigint,
   integer,
-  smallint,
   jsonb,
   timestamp,
   index,
+  customType,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { LEGACY_HEALTH_EXTRAS_KEYS } from '@kukan/shared'
 import type { ColumnSettings, ResourceSummaryMeta } from '@kukan/shared'
 import { packageTable } from './package'
-import { pgvector } from './pgvector'
 
 /** pgvector column without a fixed dimension so the embedding model or its
  *  dimension can change without DDL — consistency is enforced via the
  *  embedding_model key (model@dimension) at query time (ADR-034) */
-const vector = pgvector('vector')
+const vector = customType<{ data: number[]; driverData: string }>({
+  dataType() {
+    return 'vector'
+  },
+  toDriver(value: number[]): string {
+    return JSON.stringify(value)
+  },
+  fromDriver(value: string): number[] {
+    return JSON.parse(value) as number[]
+  },
+})
 
 /**
  * The columns a replacement upload will set, held until it is promoted
@@ -163,13 +172,6 @@ export const resource = pgTable(
     // against, so a vector computed from text that has since moved on is never
     // written over the newer one's turn.
     embeddingDueAt: timestamp('embedding_due_at', { withTimezone: true }),
-    // Keyword search on PostgreSQL (ADR-061): the metadata's terms as
-    // `term ID × 8 + field`, their counts, each field's length, and the
-    // analyser version that made them. Null until the site writes them.
-    searchTerms: integer('search_terms').array(),
-    searchTfs: smallint('search_tfs').array(),
-    searchDl: smallint('search_dl').array(),
-    searchAnalyzerVersion: smallint('search_analyzer_version'),
     // When this row's content chunks stopped agreeing with it and nothing is
     // on its way to fix them: a run whose index write met the search backend
     // down, or a delete whose cleanup of the chunks failed. Null once a run

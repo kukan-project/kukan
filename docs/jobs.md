@@ -34,9 +34,6 @@
 | `reindex-metadata`            | 全件             | 検索索引を作り直す                         | 管理画面、索引が空になったときの自動復旧                           | 取らない                   |
 | `refresh-vocabulary-profiles` | 全件             | 語彙の判定し直しを積む                     | 設定 `vocabulary-packs` の変更、worker の起動                      | 取らない                   |
 | `reanalyse-search-index`      | 全件             | 解析設定の変わった索引を作り直す           | 管理画面                                                           | 取らない                   |
-| `rebuild-search-terms`        | 全件             | PostgreSQL の検索テーブルを作り直す        | 管理画面（`PG_SEARCH_PARALLEL` のサイトだけ）                      | 取らない                   |
-| `rebuild-search-units`        | リソース         | 1 リソースの節を書き直す                   | `rebuild-search-terms`                                             | 取る（`job`）              |
-| `refresh-search-stats`        | 全件             | PostgreSQL の検索の統計と層 3 を数え直す   | 毎日 18:23（UTC）、作り直しの最後のリソース                        | 取らない                   |
 | `backfill-resource-versions`  | 移行（1 回限り） | 版の無いリソースに v1 を付ける             | 管理画面（バージョンの補完）                                       | 取る（取れなければ飛ばす） |
 | `convert-set-aside-versions`  | 移行（1 回限り） | 旧方式の巻き戻しの版を変換する             | 管理画面                                                           | 取る（取れなければ飛ばす） |
 | `record-preview-row-groups`   | 移行（1 回限り） | プレビューの行グループの行数を記録する     | 管理画面                                                           | 取らない                   |
@@ -92,10 +89,6 @@ purge-resource-version
   reanalyse-search-index ──→ resource-pipeline(rebuildOnly)（コピー中に索引されたものだけ）
   backfill-resource-versions / convert-set-aside-versions ──→ lake-ingest-version（未取込のものだけ）
   record-preview-row-groups ──→ resource-pipeline(rebuildOnly)（行グループが大きすぎるものだけ）
-  rebuild-search-terms      「PostgreSQL の検索テーブル」の「作り直す」（PG_SEARCH_PARALLEL のサイトだけ）
-      ├ 全データセット・全リソースのメタデータの語を書く（OpenSearch には触れない）
-      └──→ rebuild-search-units × 公開中のデータセットの全リソース
-               └ 数え終えた最後の 1 件 ──→ refresh-search-stats{rebuildId}
   POST /admin/jobs/enqueue-all（画面からの呼び出し元なし）──→ resource-pipeline × 全リソース（再取得あり）
       ├ 本文を全件削除し、contentIndexed を全件 false に
   POST /admin/jobs/enqueue-all{formats}「選んだ形式を再処理」（全リソースの再処理で形式の一部を外したとき）
@@ -116,7 +109,6 @@ purge-resource-version
   worker 起動の 10 分後 ──→ sync-search-docs / embed-resources / 本文の索引の定期再投入 /
                             refresh-vocabulary-profiles（同じものが待っていれば積まない）
                           （未反映フラグが立った行があれば）
-  毎日 18:23（UTC）──→ refresh-search-stats（PG_SEARCH_PARALLEL のサイトだけ。同じものが待っていれば積まない）
   60 秒ごと ───→ reindex-metadata{includeContent:true}（索引が空で DB に公開中のデータセットがあるとき）
 ```
 
@@ -396,21 +388,6 @@ advisory lock は文書の書き手どうしの排他で、未反映フラグを
 同じテキストを 2 回生成する。CAS で結果は正しいが、費用が 2 重になる）。ロックは何も書かない
 トランザクションで持ち、書き込みはその外で行う。未反映フラグを立てる書き手はロックを取らない。
 
-**`rebuild-search-units`** `{ rebuildId, resourceId }` — 作り直しのために、1 リソースの節を PostgreSQL の
-検索テーブルに書き直す（ADR-061 段階 1、`docs/specs/jp/phase-search-postgresql.md` §6.3）。
-
-1. claim を取る。取れなければ、遅延（`CLAIM_RETRY_DELAY_S`）つきで同じ引数のまま積み直して終わる（数えない）。
-   走っている実行が節を書くので、その後に戻ってくる。
-2. 今の版について、前回の解釈が行に残っていればそれを読み、パイプラインの Index と同じ道で節を書く。
-   本文チャンクの書き込みと削除だけを外すので、OpenSearch には触れない。解釈し直しもしない。
-   データセットの `term_set` は集め直さない（最後に 1 回まとめて集める）。
-3. 書く節が無ければ（本文を索引しない形式、公開中でないデータセット、テキストの無い文書）、残っている節を消す。
-4. 作り直しの記録（`search_rebuild`）の済みか失敗を 1 つ進める。失敗したリソースは理由と一緒に
-   `search_rebuild_failure` に残す。解釈が残っていない（解釈し直さないと読めない）ものも失敗として記録し、
-   そのリソースを再処理すれば直る。メモリ不足はキューの再試行に任せ、最後の試行でだけ失敗として数える
-   （数えないと作り直しが終わらない）。数え終えたのが最後の 1 件なら、同じトランザクションで
-   `refresh-search-stats{rebuildId}` を積む。
-
 **`purge-resource-version`** `{ resourceId, version }` — 版を 1 つ取得不能にする（ADR-043 §5）。
 再試行を使い切って dead になっても、版が `purging` のままなら毎時 17 分の回収が同じジョブを戻す（§1.2 の図）。
 
@@ -535,31 +512,6 @@ dead になっても、組織が `purging` のままなら毎時 17 分の回収
    `resource-pipeline(rebuildOnly)` を積む。
 4. 修復済みの印を付ける。
 
-**`rebuild-search-terms`** `{ rebuildId }` — PostgreSQL の検索テーブルを作り直す（ADR-061 段階 1、
-`docs/specs/jp/phase-search-postgresql.md` §6.3）。管理画面の「作り直す」が `search_rebuild` の行（最後の 1 回だけ。
-前の行は消す）と一緒に積む。
-
-1. PostgreSQL の検索のテーブルに書けない（`PG_SEARCH_PARALLEL` がない、解析器が読めない）ときは失敗する。
-2. 全データセット・全リソースのメタデータの語を書く（`reindex-metadata` のデータセットとリソースの書き込みのうち、
-   PostgreSQL の側だけ）。公開中でなくなったデータセットの行を消す。
-3. 公開中のデータセットの全リソースを数え、`search_rebuild.total` に書いてから、`rebuild-search-units` を
-   積む（数え終える前に最後の 1 件が来ないように、件数を先に書く）。0 件なら `refresh-search-stats{rebuildId}` を積む。
-4. 積むのに失敗した分は、そのリソースの失敗として数える。
-
-前の作り直しが終わる前に次を積むと、前の行は消え、前のリソースのジョブは数えずに節だけを書く。
-
-**`refresh-search-stats`** `{ rebuildId? }` — PostgreSQL の検索の統計を数え直し、層 3 をそれに合わせる
-（ADR-061 §決定 3・§決定 4、`docs/specs/jp/phase-search-postgresql.md` §6.1・§6.2）。
-
-1. `rebuildId` があれば、全データセットの `term_set` とリソースの値の和集合を 100 件ずつ集め直す。
-2. advisory lock の下で、`search_term_df` と `search_field_stats` を数え直す（削除して入れ直す）。
-   項目の行数と平均の長さは、その項目を持つ行だけで数える。節の平均の長さが、層 3 の点を最後に計算した時の値から
-   5% 以上動いたら、層 3 の点を全行計算し直す。
-3. 層 3 の行を、目標（max(1,000, df の 1%)）を割った語と、df が閾値（5,000）を超えたのに行の無い語だけ、
-   層 2 から作り直す（1,000 語ずつ、削除と挿入を 1 つの文で、同じ advisory lock の下で）。1 リソース 3 件の上限で目標に届かない語は、毎回作り直す。
-4. 目標を超えた語を、点の高い順に目標まで切り詰める（同じ advisory lock の下で）。
-5. `rebuildId` があれば、作り直しの終わった時刻を書く。
-
 ### 移行（1 回限り）
 
 **`backfill-resource-versions`** — 版を持たないリソースに v1 を付ける（ADR-043）。
@@ -628,16 +580,15 @@ dead になっても、組織が `purging` のままなら毎時 17 分の回収
 
 **無条件の全件** — 対象を絞らずに全データセット・全リソースへ展開する。
 
-| 全件                                    | 何のためにあるか                                                                                              | 個別の側                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 「埋め込みの再生成」                    | 埋め込みを後から有効にした・モデルを変えた・テキストの組み立て方が変わった。全件に未反映フラグを立てる        | `embed-resources`（ハッシュ一致で生成しない）     |
-| `summarize-all`                         | 抄録を後から有効にした・プロンプトを変えた                                                                    | パイプラインの Summarize                          |
-| `reindex-metadata{includeContent}`      | 抽出・解釈のコードが変わった・索引を失った。派生物がどのコードで作られたかの記録が無いので、条件で絞れない    | `resource-pipeline`                               |
-| `reindex-metadata{reindexContent}`      | 本文の索引の作り方（チャンクの大きさ、プロファイルの行の組み方など）が変わった。解釈は前回のものを使う        | `resource-pipeline(indexOnly)`                    |
-| `refresh-vocabulary-profiles`           | 取らない                                                                                                      | 積むだけ。判定し直しは run に任せる               |
-| `rebuild-search-terms`                  | PostgreSQL の検索テーブルを書き始めた・解析器（`ANALYZER_VERSION`）を変えた。書き込みは触れたものしか拾わない | `rebuild-search-units`（OpenSearch には触れない） |
-| `POST /admin/jobs/enqueue-all`          | 全件の再取得                                                                                                  | `resource-pipeline`                               |
-| `POST /admin/jobs/enqueue-all{formats}` | 表の読み方が変わった形式（Excel など）。形式で絞るだけで、それ以上は条件で絞れない                            | `resource-pipeline(rebuildOnly)`                  |
+| 全件                                    | 何のためにあるか                                                                                           | 個別の側                                      |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 「埋め込みの再生成」                    | 埋め込みを後から有効にした・モデルを変えた・テキストの組み立て方が変わった。全件に未反映フラグを立てる     | `embed-resources`（ハッシュ一致で生成しない） |
+| `summarize-all`                         | 抄録を後から有効にした・プロンプトを変えた                                                                 | パイプラインの Summarize                      |
+| `reindex-metadata{includeContent}`      | 抽出・解釈のコードが変わった・索引を失った。派生物がどのコードで作られたかの記録が無いので、条件で絞れない | `resource-pipeline`                           |
+| `reindex-metadata{reindexContent}`      | 本文の索引の作り方（チャンクの大きさ、プロファイルの行の組み方など）が変わった。解釈は前回のものを使う     | `resource-pipeline(indexOnly)`                |
+| `refresh-vocabulary-profiles`           | 取らない                                                                                                   | 積むだけ。判定し直しは run に任せる           |
+| `POST /admin/jobs/enqueue-all`          | 全件の再取得                                                                                               | `resource-pipeline`                           |
+| `POST /admin/jobs/enqueue-all{formats}` | 表の読み方が変わった形式（Excel など）。形式で絞るだけで、それ以上は条件で絞れない                         | `resource-pipeline(rebuildOnly)`              |
 
 `enqueue-all` に `formats` を渡すと、その形式のリソースだけを、保存済みのファイルから作り直す
 （読み方が変わった形式のためのもの。Excel の表は `docs/specs/jp/phase-excel-tables.md` §7.2）。
@@ -670,9 +621,6 @@ dead になっても、組織が `purging` のままなら毎時 17 分の回収
 | `backfill-resource-versions` / `convert-set-aside-versions` | 取る（取れなければそのリソースを飛ばす） | 冪等。再実行で拾う                                                                                                                                 |
 | `purge-resource-version`                                    | 取る（取れなければ Conflict）            | 版の状態 `purging`                                                                                                                                 |
 | `purge-organization`                                        | 取る（配下の全リソース）                 | 組織の状態 `purging`（ADR-028）                                                                                                                    |
-| `rebuild-search-units`                                      | 取る（`job`）                            | 取れなければ遅延つきで積み直す。走っている実行の節を古い解釈で上書きしないため                                                                     |
-| `rebuild-search-terms`                                      | 取らない                                 | メタデータの語は同期用ロックの下で書く（`reindex-metadata` と同じ）                                                                                |
-| `refresh-search-stats`                                      | 取らない                                 | 数え直しは advisory lock で 1 本に。層 3 の補充と切り詰めも同じ lock の下で、補充は 1,000 語ずつ削除と挿入を 1 つの文で                            |
 | `drop-lake-tables`                                          | 取らない                                 | リソースの行はもう無い。層 2 の書き手は claim の下で行を読んでから書くので、接頭辞に書き足す書き手がいない                                         |
 | `sync-search-docs`                                          | 取らない                                 | 文書の書き手どうしは advisory lock で 1 つずつ。未反映フラグは CAS で下ろす                                                                        |
 | `embed-resources`                                           | 取らない                                 | ジョブを advisory lock で 1 本に。未反映フラグは CAS で下ろす                                                                                      |

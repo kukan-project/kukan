@@ -55,10 +55,6 @@ export function getTestDb() {
  */
 export async function cleanDatabase() {
   await truncateTables(getPool(), [
-    'search_term_df',
-    'search_field_stats',
-    'search_term',
-    'search_rebuild',
     'job',
     'orphaned_object',
     'resource_pipeline_step',

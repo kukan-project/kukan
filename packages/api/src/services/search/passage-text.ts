@@ -50,8 +50,6 @@ export interface FoundPassage {
   end: number
   /** The matched words, in the same offsets */
   marks: Span[]
-  /** What the database scored it, where it is a section (`UnitFinder`) */
-  score?: number
 }
 
 export interface CutPassage extends FoundPassage {
@@ -153,11 +151,6 @@ export class TextWindow {
       found = block
     }
     return found
-  }
-
-  /** The block of index `index`, where it is held and has text. */
-  blockByIndex(index: number): TextBlockAt | undefined {
-    return this.blocks.find((b) => b.index === index)
   }
 
   /** The blocks [start, end) overlaps. */
@@ -270,18 +263,6 @@ export function queryWords(q: string, max = Infinity): string[] {
   return [...words].slice(0, max)
 }
 
-/** Where `word` begins in `text`, before `stop`, at most `limit` times; overlapping ones too */
-function occurrences(text: string, word: string, stop = Infinity, limit = Infinity): number[] {
-  const at: number[] = []
-  for (
-    let i = text.indexOf(word);
-    i >= 0 && i < stop && at.length < limit;
-    i = text.indexOf(word, i + 1)
-  )
-    at.push(i)
-  return at
-}
-
 /** Characters of text a word scan looks through at once: what bounds the hits it holds. */
 const SCAN_STEP = 16_384
 
@@ -333,8 +314,13 @@ export class WordFinder implements PassageFinder {
     // [start, end, which word]
     const hits: [number, number, number][] = []
     for (const [w, word] of this.words.entries()) {
-      for (const at of occurrences(text, word, to - from))
+      for (
+        let at = text.indexOf(word);
+        at >= 0 && from + at < to;
+        at = text.indexOf(word, at + 1)
+      ) {
         hits.push([from + at, from + at + word.length, w])
+      }
     }
     hits.sort((a, b) => a[0] - b[0] || b[1] - a[1])
     this.scannedTo = to
@@ -369,88 +355,6 @@ export class WordFinder implements PassageFinder {
 
   done(): boolean {
     return false
-  }
-}
-
-/** A section of the text as the database holds it: its block and character at each end, and its score */
-export interface UnitAddress {
-  lineFrom: number
-  charFrom: number
-  lineTo: number
-  /** Exclusive */
-  charTo: number
-  score: number
-}
-
-/** Where `words` are in [start, end) of the text, at most `maxMarks` of each */
-function wordMarks(
-  window: TextWindow,
-  start: number,
-  end: number,
-  words: string[],
-  maxMarks: number
-): Span[] {
-  const text = foldWidth(window.slice(start, end))
-  const marks = words.flatMap((word) =>
-    occurrences(text, word, Infinity, maxMarks).map((at): Span => [
-      start + at,
-      start + at + word.length,
-    ])
-  )
-  return marks.sort((a, b) => a[0] - b[0] || b[1] - a[1])
-}
-
-/**
- * Finds the sections the database scored, by their address (spec §7.4): the
- * block, counted as the worker counted it, and the character within its text.
- * A section is placed once its last block is read, its marks being where the
- * query's words are in it. One whose address the artifact cannot hold — the
- * sections of an older text, read before the Index step rewrites them — is
- * given up; one it can hold is cut as it is, until then.
- */
-export class UnitFinder implements PassageFinder {
-  private pending: UnitAddress[]
-
-  constructor(
-    units: UnitAddress[],
-    private words: string[],
-    private maxMarks = Infinity
-  ) {
-    this.pending = [...units]
-  }
-
-  feed(window: TextWindow): FoundPassage[] {
-    const read = window.blocks.at(-1)?.index ?? -1
-    const found: FoundPassage[] = []
-    this.pending = this.pending.filter((u) => {
-      if (u.lineTo > read) return true
-      const from = window.blockByIndex(u.lineFrom)
-      const to = window.blockByIndex(u.lineTo)
-      const start = from && from.start + u.charFrom
-      const end = to && to.start + u.charTo
-      if (start !== undefined && end !== undefined && start < end && end <= to!.end)
-        found.push({
-          start,
-          end,
-          marks: wordMarks(window, start, end, this.words, this.maxMarks),
-          score: u.score,
-        })
-      return false
-    })
-    return found
-  }
-
-  finish(window: TextWindow): FoundPassage[] {
-    return this.feed(window)
-  }
-
-  keepFrom(window: TextWindow): number {
-    const starts = this.pending.map((u) => window.blockByIndex(u.lineFrom)?.start ?? window.end)
-    return Math.min(window.end, ...starts)
-  }
-
-  done(): boolean {
-    return this.pending.length === 0
   }
 }
 

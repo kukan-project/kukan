@@ -53,7 +53,6 @@ const MULTI_SITE: Omit<EnvironmentConfig, 'account'> = {
       enableGa4DataApi: true,
       nameSiteInUserAgent: true,
       hstsIncludeSubDomains: true,
-      pgSearchParallel: true,
     },
     {
       name: 'cityb',
@@ -90,13 +89,6 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
     expect(containerEnvs(siteA).Web).not.toHaveProperty('GENERATOR_META_ENABLED')
     expect(containerEnvs(siteB).Web.GENERATOR_META_ENABLED).toBe('false')
     expect(containerEnvs(siteB).Worker).not.toHaveProperty('GENERATOR_META_ENABLED')
-  })
-
-  it('writes the PostgreSQL search tables on the one site that asks (ADR-061 stage 1)', () => {
-    expect(containerEnvs(siteA).Web.PG_SEARCH_PARALLEL).toBe('true')
-    expect(containerEnvs(siteA).Worker.PG_SEARCH_PARALLEL).toBe('true')
-    expect(containerEnvs(siteB).Web).not.toHaveProperty('PG_SEARCH_PARALLEL')
-    expect(containerEnvs(siteB).Worker).not.toHaveProperty('PG_SEARCH_PARALLEL')
   })
 
   it('keeps the CSP report-only on the one site that asks, and sets nothing for the rest (ADR-071)', () => {

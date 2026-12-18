@@ -205,11 +205,6 @@ export const HEAVY_INTERPRET_TIMEOUT_MS = 15 * 60_000
  * queue behind it.
  */
 export const HEAVY_SUMMARY_TIMEOUT_MS = 2 * 60_000
-/**
- * The analysis of a resource's sections (ADR-061): the text the content index
- * takes, which a document's extraction has already bounded by its own limit.
- */
-export const HEAVY_ANALYSE_TIMEOUT_MS = 10 * 60_000
 
 /**
  * How many columns one per-column statistics query covers (ADR-046).
@@ -566,13 +561,6 @@ export const RESOURCE_EMBED_SWEEP_CRON = '52 * * * *'
  * with their rows; off the others, as above
  */
 export const CONTENT_INDEX_SWEEP_CRON = '57 * * * *'
-
-/**
- * Count keyword search's statistics on PostgreSQL again (ADR-061 stage 1,
- * spec §6.1): once a day, off the hourly sweeps' minutes. In UTC, as the
- * containers keep time — the small hours in East Asia.
- */
-export const SEARCH_STATS_CRON = '23 18 * * *'
 
 /**
  * When the mark sweeps run once after the worker starts. Long enough for a

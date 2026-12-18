@@ -85,11 +85,6 @@ const {
   docSyncDueAt: _docSyncDueAt,
   contentIndexDueAt: _contentIndexDueAt,
   contentIndexSweeps: _contentIndexSweeps,
-  // Arrays of term IDs for PostgreSQL search (ADR-061), hundreds per row
-  searchTerms: _searchTerms,
-  searchTfs: _searchTfs,
-  searchDl: _searchDl,
-  searchAnalyzerVersion: _searchAnalyzerVersion,
   ...projectedResourceColumns
 } = getTableColumns(resource)
 

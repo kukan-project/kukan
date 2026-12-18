@@ -24,13 +24,6 @@ const booleanString = z.preprocess(
 export const generatorMetaEnabledSchema = booleanString.default(true)
 
 /**
- * PG_SEARCH_PARALLEL (ADR-061 stage 1). Exported for the search sync, which
- * runs in the web, the API and the worker, and reads this one variable rather
- * than taking the whole environment through every caller.
- */
-export const pgSearchParallelSchema = booleanString.default(false)
-
-/**
  * OPENSEARCH_INDEX_PREFIX when unset. The infra grants a single-site
  * deployment's task roles `<this>-search*` in OpenSearch (ADR-069).
  */
@@ -169,10 +162,6 @@ const envObject = z.object({
   // Sign requests with SigV4 for this region, as the task's IAM role (Amazon
   // OpenSearch Service). Unset → unsigned, for a self-hosted cluster
   OPENSEARCH_AWS_REGION: z.preprocess(emptyAsUndefined, z.string().optional()),
-  // Write PostgreSQL's search tables alongside OpenSearch, and accept
-  // `engine=postgres` from sysadmins, to compare the two (ADR-061 stage 1).
-  // Off → the tables stay empty and the analyser is never built.
-  PG_SEARCH_PARALLEL: pgSearchParallelSchema,
   // Minimum cosine similarity for vector-search hits. Omit → the embedding
   // model's measured recommendation (EmbeddingInfo.recommendedMinSimilarity),
   // falling back to 0.45 for unmeasured models

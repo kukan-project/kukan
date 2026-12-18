@@ -50,8 +50,6 @@ x-app-environment: &app-environment
   OFFICE_PREVIEW_VIEWER: ${OFFICE_PREVIEW_VIEWER:-ibis-office}
   # enforce = the pages' Content-Security-Policy blocks instead of reporting (ADR-071)
   CSP_MODE: ${CSP_MODE:-enforce}
-  # true = also write PostgreSQL's search tables, to compare with OpenSearch (ADR-061 stage 1)
-  PG_SEARCH_PARALLEL: ${PG_SEARCH_PARALLEL:-false}
   OLLAMA_URL: http://kukan-shared-ollama:11434
   BETTER_AUTH_SECRET: ${SITE_AUTH_SECRET:?set SITE_AUTH_SECRET}
   BETTER_AUTH_URL: ${SITE_URL}

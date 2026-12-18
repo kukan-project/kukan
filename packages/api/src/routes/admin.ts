@@ -58,8 +58,6 @@ import { getSummaryModel } from '../services/suggest/availability'
 
 import { AI_SUMMARY_LOCALE_KEY } from '../services/system-setting'
 import { markContentUnindexed } from '../services/search/content-index-record'
-import { pgSearchEnabled } from '../services/search/pg-content-units'
-import { searchTablesStatus, startSearchRebuild } from '../services/search/pg-search-rebuild'
 import { LAKE_DATA_PREFIX, LAKE_METADATA_SCHEMA } from '@kukan/lake'
 import { ResourceVersionService } from '../services/resource-version-service'
 import {
@@ -431,24 +429,6 @@ adminRouter.get('/search/chunk-status', async (c) => {
     .countIndexedContentResources({ chunkedAbove: MAX_CONTENT_CHUNK_SIZE })
     .catch(() => 0)
   return c.json({ resources })
-})
-
-// GET /api/v1/admin/search/pg-status — Keyword search's tables on PostgreSQL,
-// written beside OpenSearch on a site that asks (ADR-061 stage 1, spec §6.3):
-// how full they are, and the last rebuild. Nothing to show elsewhere.
-adminRouter.get('/search/pg-status', async (c) => {
-  if (!pgSearchEnabled()) return c.json({ enabled: false })
-  return c.json({ enabled: true, ...(await searchTablesStatus(c.get('db'), c.get('queue'))) })
-})
-
-// POST /api/v1/admin/search/pg-rebuild — Write those tables again from the
-// metadata and what each resource's interpretation left; OpenSearch untouched
-adminRouter.post('/search/pg-rebuild', async (c) => {
-  if (!pgSearchEnabled()) {
-    throw new ValidationError('PostgreSQL search tables are not written on this site')
-  }
-  const rebuildId = await startSearchRebuild(c.get('db'), c.get('queue'))
-  return c.json({ queued: true, rebuildId })
 })
 
 // POST /api/v1/admin/reindex-metadata — Enqueue metadata rebuild job to Worker

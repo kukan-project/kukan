@@ -8,6 +8,10 @@
 > OpenSearch; PostgreSQL search is called only by evaluation and measurement.** ADR-061 is
 > authoritative for design decisions.
 
+> **On hold (2026-12-17)**: stage 1's implementation has been taken out of develop and kept on the branch
+> `archive/pg-search-sql`. It will be rebuilt on pg_textsearch once Aurora PostgreSQL 19 is generally
+> available (ADR-061 status, 2026-12-17). What follows describes the implementation as it was before.
+
 This spec covers stage 1. Sections for stage 2 are added after stage 1 is judged.
 
 ## 0. What this spec decides

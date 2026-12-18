@@ -81,7 +81,6 @@ const SITE_SCOPED_FIELDS = Object.keys({
   officePreviewViewer: true,
   cspMode: true,
   hstsIncludeSubDomains: true,
-  pgSearchParallel: true,
   timeZone: true,
 } satisfies Record<SiteScopedKey, true>) as SiteScopedKey[]
 

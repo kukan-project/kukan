@@ -253,9 +253,6 @@ importers:
       '@kukan/storage-adapter':
         specifier: workspace:*
         version: link:../../packages/adapters/storage
-      '@kukan/text-analysis':
-        specifier: workspace:*
-        version: link:../../packages/text-analysis
       '@kukan/vocabulary':
         specifier: workspace:*
         version: link:../../packages/vocabulary
@@ -274,9 +271,6 @@ importers:
       hono:
         specifier: ^5.0.1
         version: 5.0.1
-      lindera-wasm-ipadic-nodejs:
-        specifier: 2.3.4
-        version: 2.3.4
       officeparser:
         specifier: ^8.1.0
         version: 8.1.0(patch_hash=b2fe84a9c8cc667f67fae1430e1dd48c91631238f82de478984226fa061181bf)(pdf-lib@1.17.1)
@@ -289,9 +283,6 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
-      pg-copy-streams:
-        specifier: ^7.0.0
-        version: 7.0.0
       pino:
         specifier: ^10.4.0
         version: 10.4.0
@@ -483,9 +474,6 @@ importers:
       '@kukan/storage-adapter':
         specifier: workspace:*
         version: link:../adapters/storage
-      '@kukan/text-analysis':
-        specifier: workspace:*
-        version: link:../text-analysis
       '@kukan/vocabulary':
         specifier: workspace:*
         version: link:../vocabulary
@@ -513,9 +501,6 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
-      pg-copy-streams:
-        specifier: ^7.0.0
-        version: 7.0.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -532,9 +517,6 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
-      '@types/pg-copy-streams':
-        specifier: ^1.2.5
-        version: 1.2.5
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -684,19 +666,6 @@ importers:
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0
-
-  packages/text-analysis:
-    dependencies:
-      '@kukan/shared':
-        specifier: workspace:*
-        version: link:../shared
-      lindera-wasm-ipadic-nodejs:
-        specifier: 2.3.4
-        version: 2.3.4
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
 
   packages/ui:
     dependencies:
@@ -3999,9 +3968,6 @@ packages:
   '@types/papaparse@5.5.2':
     resolution: {integrity: sha512-gFnFp/JMzLHCwRf7tQHrNnfhN4eYBVYYI897CGX4MY1tzY9l2aLkVyx2IlKZ/SAqDbB3I1AOZW5gTMGGsqWliA==}
 
-  '@types/pg-copy-streams@1.2.5':
-    resolution: {integrity: sha512-7D6/GYW2uHIaVU6S/5omI+6RZnwlZBpLQDZAH83xX1rjxAOK0f6/deKyyUTewxqts145VIGn6XWYz1YGf50G5g==}
-
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
 
@@ -5526,9 +5492,6 @@ packages:
     resolution: {integrity: sha512-zJZyBmQhArDRefuWTypZxwDpFDIYmrj8ypSBvwGD5P13Y95s6DjzKgu4DVdGbeQa5PDEsAOCAPNk4X+QOR006w==}
     engines: {node: '>=14'}
 
-  lindera-wasm-ipadic-nodejs@2.3.4:
-    resolution: {integrity: sha512-9O3CWiFIivF61dFjtcNdwtNvtQGnlYtdIcZPGrdmCEANAt8KN2wVHCtWeGU9JuXT802qkCYrz2lUX5PkiSFdwg==}
-
   lines-and-columns@1.2.4:
     resolution: {integrity: sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==}
 
@@ -6023,9 +5986,6 @@ packages:
 
   pg-connection-string@2.14.1:
     resolution: {integrity: sha512-qR3kGNPBLpCNtz0evbKA0Y/MRFXwSSdT+pTJvYp/bXTcReZbvX1kzF0IyTc1QnxqF7AZbOeBhNL8R5mYQZV/MA==}
-
-  pg-copy-streams@7.0.0:
-    resolution: {integrity: sha512-zBvnY6wtaBRE2ae2xXWOOGMaNVPkXh1vhypAkNSKgMdciJeTyIQAHZaEeRAxUjs/p1El5jgzYmwG5u871Zj3dQ==}
 
   pg-int8@1.0.1:
     resolution: {integrity: sha512-WCtabS6t3c8SkpDBUlb1kjOs7l66xsGdKpIPZsg4wR+B3+u9UAum2odSsF9tnvxg80h4ZxLWMy4pRjOsFIqQpw==}
@@ -10056,11 +10016,6 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
 
-  '@types/pg-copy-streams@1.2.5':
-    dependencies:
-      '@types/node': 26.6.12
-      '@types/pg': 8.23.1
-
   '@types/pg@8.23.1':
     dependencies:
       '@types/node': 26.6.12
@@ -11500,8 +11455,6 @@ snapshots:
 
   lilconfig@3.1.4: {}
 
-  lindera-wasm-ipadic-nodejs@2.3.4: {}
-
   lines-and-columns@1.2.4: {}
 
   load-tsconfig@0.2.5: {}
@@ -12230,8 +12183,6 @@ snapshots:
     optional: true
 
   pg-connection-string@2.14.1: {}
-
-  pg-copy-streams@7.0.0: {}
 
   pg-int8@1.0.1: {}
 

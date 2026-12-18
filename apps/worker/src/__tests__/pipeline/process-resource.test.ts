@@ -309,8 +309,7 @@ describe('processResource', () => {
       'resources/pkg-1/res-1',
       'TSV',
       expect.anything(),
-      expect.anything(),
-      1
+      expect.anything()
     )
   })
 
@@ -391,8 +390,7 @@ describe('processResource', () => {
       'resources/pkg-1/res-1',
       'PDF',
       expect.objectContaining({ documentText }),
-      expect.anything(),
-      1
+      expect.anything()
     )
   })
 
@@ -512,8 +510,7 @@ describe('processResource', () => {
           'resources/pkg-1/res-1',
           'CSV',
           stored,
-          expect.anything(),
-          1
+          expect.anything()
         )
         expect(mockTracker.updateStatus).toHaveBeenCalledWith('complete')
       })

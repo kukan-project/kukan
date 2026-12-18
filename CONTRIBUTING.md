@@ -123,9 +123,6 @@ applies pending migrations when it starts, all in one transaction.
   before a column goes. Put it where it must run: SQL that reads a column
   or table the migration drops goes before that `DROP`, not at the end.
   Keep comments in the SQL to one line and explain in the pull request.
-  DDL that Drizzle cannot express (a column's `STORAGE`, an index's
-  `INCLUDE`) is added the same way; say so in a comment on the schema, since
-  the snapshot does not know it and a regenerated statement drops it.
 - **Old code runs against the new schema.** During a deployment the
   previous release's processes keep running after the migration is
   applied. A migration must leave that code working:
@@ -166,9 +163,7 @@ Drizzle Kit で `packages/db/drizzle/` に生成します。Worker が起動時�
   消す前のデータの移し替え）は、生成されたマイグレーションに SQL を足して
   かまいません。走るべき位置に置きます。同じマイグレーションが消す列や表を
   読む SQL は、末尾ではなくその `DROP` より前に置きます。SQL 内のコメントは
-  1 行にとどめ、説明はプルリクエストに書きます。Drizzle で書けない DDL（列の
-  `STORAGE`、索引の `INCLUDE`）も同じように足します。スナップショットはそれを
-  知らず、生成し直した文からは消えるので、スキーマの側にコメントで書きます。
+  1 行にとどめ、説明はプルリクエストに書きます。
 - **古いコードが新しいスキーマで動きます。** デプロイ中は、マイグレーションの
   適用後も前のリリースのプロセスが動き続けます。マイグレーションはそのコードを
   壊してはいけません。

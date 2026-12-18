@@ -10,11 +10,7 @@ vi.mock('@kukan/api/services/pipeline/pipeline-claim', () => ({
   touchResourceClaim: vi.fn(),
 }))
 
-import {
-  stillHolds,
-  touchResourceClaim,
-  type ResourceClaim,
-} from '@kukan/api/services/pipeline/pipeline-claim'
+import { touchResourceClaim, type ResourceClaim } from '@kukan/api/services/pipeline/pipeline-claim'
 
 const claim: ResourceClaim = { id: 'claim-1', resourceId: 'res-1', owner: 'run-1' }
 const db = {} as Database
@@ -40,27 +36,5 @@ describe('heldContext keepHeld', () => {
     const blip = new Error('connection reset')
     vi.mocked(touchResourceClaim).mockRejectedValue(blip)
     await expect(heldContext(ctx, claim, db).keepHeld!()).rejects.toBe(blip)
-  })
-})
-
-describe('heldContext writeContentUnits', () => {
-  const input = {
-    resourceId: 'res-1',
-    packageId: 'pkg-1',
-    version: 1,
-    source: 'text' as const,
-    inputPath: '/tmp/lines.ndjson',
-  }
-
-  it('is offered only where the context writes sections', () => {
-    expect(heldContext(ctx, claim, db).writeContentUnits).toBeUndefined()
-  })
-
-  it('writes nothing once the claim no longer holds', async () => {
-    vi.mocked(stillHolds).mockResolvedValue(false)
-    const writeContentUnits = vi.fn(async () => {})
-    const held = heldContext({ ...ctx, writeContentUnits }, claim, db)
-    await expect(held.writeContentUnits!(input)).rejects.toThrow(RunCancelledError)
-    expect(writeContentUnits).not.toHaveBeenCalled()
   })
 })

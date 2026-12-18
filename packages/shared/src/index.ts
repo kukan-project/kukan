@@ -50,8 +50,6 @@ export * from './summary'
 export * from './ai-usage'
 
 // Example-query chips under the search box (ADR-036)
-export * from './search-analysis'
-export * from './search-content-units'
 export * from './search-example-queries'
 
 // Bounds on a dataset search's query and paging

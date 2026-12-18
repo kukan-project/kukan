@@ -42,16 +42,13 @@ import {
   settleResourceWrites,
 } from '../services/search/search-index'
 import { markContentUnindexed } from '../services/search/content-index-record'
-import { hybridSearch, type HybridSearchQuery } from '../services/search/hybrid-search'
-import { pgSearch } from '../services/search/pg/search'
-import { pgHighlights } from '../services/search/pg-highlights'
+import { hybridSearch } from '../services/search/hybrid-search'
 import { nameVocabularyFacets, readAreas, siteRegistry } from '../services/search/vocabulary-facets'
 import { enqueueResourceEmbedsIfDue } from '../services/search/resource-embedding'
 import { MetadataSuggestService } from '../services/suggest/metadata-suggest-service'
 import { suggestRateLimiter } from '../services/suggest/rate-limit'
 import { getSuggestAvailability } from '../services/suggest/availability'
 import { addExtrasCondition, extrasField, type ExtrasFilters } from './extras-filter'
-import { engineAnalyzer, engineParam, measured } from './search-engine'
 import type { AppContext } from '../context'
 import type { Database } from '@kukan/db'
 import type { PackageAuthorize } from '../services/package-service'
@@ -139,22 +136,11 @@ packagesRouter.get(
         .transform((val) => val !== 'false'),
       // match=relaxed: where no dataset holds every word of q, settle for fewer
       match: z.enum(['all', 'relaxed']).default('all'),
-      // Which keyword search answers, for the comparison of ADR-061 stage 1 (sysadmin only)
-      engine: engineParam,
     })
   ),
   async (c) => {
-    const {
-      my_org,
-      tags,
-      res_format,
-      include_facets,
-      state,
-      sort_by,
-      sort_order,
-      engine,
-      ...rest
-    } = c.req.valid('query')
+    const { my_org, tags, res_format, include_facets, state, sort_by, sort_order, ...rest } =
+      c.req.valid('query')
     const extras = extrasFilters(c.req.queries())
     const db = c.get('db')
     const service = new PackageService(db)
@@ -179,7 +165,6 @@ packagesRouter.get(
         creator_user_id: rest.creator_user_id,
         my_org,
         include_facets,
-        engine,
       })
         .filter(([, used]) => used)
         .map(([key]) => key)
@@ -208,8 +193,6 @@ packagesRouter.get(
       })
       return c.json(result)
     }
-
-    const pg = await engineAnalyzer(c, engine, my_org)
 
     // OpenSearch refuses a page past its result window; the dashboard's my_org
     // listing reads PostgreSQL, which has none
@@ -266,24 +249,23 @@ packagesRouter.get(
     // A search-backend outage surfaces as ServiceUnavailableError (503) from the
     // OpenSearch adapter; DB errors propagate as 500. See SearchAdapter for the mapping.
     const search = my_org ? c.get('dbSearch') : c.get('search')
-    const searchQuery = {
-      q: rest.q ?? '',
-      offset: rest.offset,
-      limit: rest.limit,
-      filters,
-      facets: include_facets,
-      // On every site: a location is the core's, read with no pack enabled (ADR-073 §10)
-      vocabularyFacets: include_facets,
-      sortBy: sort_by,
-      sortOrder: sort_order,
-      // Dashboard filtering (my_org) must stay deterministic — no fusion there
-      semantic: rest.semantic && !my_org,
-      relax: rest.match === 'relaxed' && !my_org,
-    } satisfies HybridSearchQuery
-    const started = performance.now()
-    const pgResult = pg && (await pgSearch({ ...c.var, analyze: pg }, searchQuery))
-    const searchResult = pgResult || (await hybridSearch({ ...c.var, search }, searchQuery))
-    const timing = measured(engine, started, pgResult && pgResult.route)
+    const searchResult = await hybridSearch(
+      { ...c.var, search },
+      {
+        q: rest.q ?? '',
+        offset: rest.offset,
+        limit: rest.limit,
+        filters,
+        facets: include_facets,
+        // On every site: a location is the core's, read with no pack enabled (ADR-073 §10)
+        vocabularyFacets: include_facets,
+        sortBy: sort_by,
+        sortOrder: sort_order,
+        // Dashboard filtering (my_org) must stay deterministic — no fusion there
+        semantic: rest.semantic && !my_org,
+        relax: rest.match === 'relaxed' && !my_org,
+      }
+    )
 
     // Build matchedResources + highlights lookup from search results
     const searchMatchedResources: Record<string, MatchedResource[]> = {}
@@ -350,9 +332,9 @@ packagesRouter.get(
         area: areaReading?.codes ?? [],
         area_place: placeReading?.codes ?? [],
       }
-      return c.json({ ...result, facets, semantic, minWords, vocabularyFilters, ...timing })
+      return c.json({ ...result, facets, semantic, minWords, vocabularyFilters })
     }
-    return c.json({ ...result, semantic, minWords, ...timing })
+    return c.json({ ...result, semantic, minWords })
   }
 )
 
@@ -361,30 +343,15 @@ packagesRouter.post(
   '/highlights',
   zValidator(
     'json',
-    z.union([
-      z.object({
-        q: z.string().min(1).max(SEARCH_QUERY_MAX_CHARS),
-        chunks: z.array(z.string()).min(1).max(200),
-      }),
-      // PostgreSQL's search names no chunks: its highlight is each resource's best section
-      z.object({
-        q: z.string().min(1).max(SEARCH_QUERY_MAX_CHARS),
-        engine: z.literal('postgres'),
-        resources: z.array(z.uuid()).min(1).max(200),
-      }),
-    ])
+    z.object({
+      q: z.string().min(1).max(SEARCH_QUERY_MAX_CHARS),
+      chunks: z.array(z.string()).min(1).max(200),
+    })
   ),
   async (c) => {
-    const body = c.req.valid('json')
+    const { q, chunks } = c.req.valid('json')
     const db = c.get('db')
     const user = c.get('user')
-    if ('resources' in body) {
-      const analyze = await engineAnalyzer(c, body.engine)
-      return c.json(
-        await pgHighlights({ ...c.var, analyze: analyze! }, body.q, body.resources, user)
-      )
-    }
-    const { q, chunks } = body
     const search = c.get('search')
 
     // Apply the same visibility scope as search/list so callers cannot pull

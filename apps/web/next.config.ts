@@ -51,8 +51,6 @@ const nextConfig: NextConfig = {
     // Native addon for server-side DuckDB queries (ADR-032 Part B): must stay external
     // so its prebuilt .node binary is required at runtime rather than bundled.
     '@duckdb/node-api',
-    // Reads its .wasm next to itself through __dirname, which bundling moves (ADR-061)
-    'lindera-wasm-ipadic-nodejs',
     'pino',
     'pino-pretty',
   ],

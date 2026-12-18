@@ -92,8 +92,6 @@ export function DatasetList({ initialData }: Props) {
     sort_by: sortBy,
     sort_order: sortOrder,
     semantic: searchParams.get('semantic') ?? undefined,
-    // A sysadmin's comparison of the engines (ADR-061 stage 1)
-    engine: searchParams.get('engine') ?? undefined,
   }
   // q included — the search form is the only consumer that must exclude it
   const carriedParams = { q: q || undefined, ...filterParams }
@@ -151,32 +149,24 @@ export function DatasetList({ initialData }: Props) {
 
   /** Fetch content snippets for matched resources and merge into state */
   function fetchSnippets(result: DatasetData, queryText: string, signal: AbortSignal) {
-    // Map the keys asked for (chunk doc IDs, or resource IDs) to resource IDs for stable lookup
-    const keyToResource = new Map<string, string>()
-    const keys: string[] = []
-    // PostgreSQL's search names no chunks: it is asked for the resources' own highlights
-    const postgres = searchParams.get('engine') === 'postgres'
+    // Map chunk doc IDs to resource IDs for stable lookup (not positional indices)
+    const chunkToResource = new Map<string, string>()
+    const chunkIds: string[] = []
     for (const item of result.items) {
       // Only for the rows the card draws: the rest would be fetched for nothing
       for (const { resource: mr } of foldMatched(item.matchedResources ?? []).shown) {
-        if (mr.matchSource !== 'content') continue
-        const key = postgres ? mr.id : mr._contentDocId
-        if (key) {
-          keyToResource.set(key, mr.id)
-          keys.push(key)
+        if (mr.matchSource === 'content' && mr._contentDocId) {
+          chunkToResource.set(mr._contentDocId, mr.id)
+          chunkIds.push(mr._contentDocId)
         }
       }
     }
-    if (keys.length === 0) return
+    if (chunkIds.length === 0) return
 
     clientFetch('/api/v1/packages/highlights', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        postgres
-          ? { q: queryText, engine: 'postgres', resources: keys }
-          : { q: queryText, chunks: keys }
-      ),
+      body: JSON.stringify({ q: queryText, chunks: chunkIds }),
       signal,
     })
       .then(async (res) => {
@@ -186,7 +176,7 @@ export function DatasetList({ initialData }: Props) {
         // Build resourceId → snippet map
         const snippetsByResource = new Map<string, string>()
         for (const [docId, snippet] of Object.entries(highlights)) {
-          const resourceId = keyToResource.get(docId)
+          const resourceId = chunkToResource.get(docId)
           if (resourceId) snippetsByResource.set(resourceId, snippet)
         }
         if (snippetsByResource.size === 0) return

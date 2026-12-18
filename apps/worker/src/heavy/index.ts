@@ -1,8 +1,7 @@
 /**
  * The worker's heavy work, run in a process of its own (ADR-059): CSV, JSON
- * and workbook interpretation, document text extraction, the parsing of
- * an abstract's PDF or image (ADR-053), and the analysis of a resource's
- * sections for keyword search on PostgreSQL (ADR-061). One request at a time, in the same turn as the lake
+ * and workbook interpretation, document text extraction, and the parsing of
+ * an abstract's PDF or image (ADR-053). One request at a time, in the same turn as the lake
  * ingest that stays in this process (`heavySection`).
  */
 
@@ -12,7 +11,6 @@ import { containerLimitMb, type ChildCommand } from '@kukan/api/services/child/h
 import { releaseIdleLakeInstances } from '@kukan/lake'
 import { createLogger } from '@kukan/shared'
 import {
-  HEAVY_ANALYSE_TIMEOUT_MS,
   HEAVY_CLAIM_POLL_MS,
   HEAVY_EXTRACT_TIMEOUT_MS,
   HEAVY_HEADROOM_MB,
@@ -84,7 +82,6 @@ const heavy = new HeavyProcess(
       'interpret-workbook': HEAVY_INTERPRET_TIMEOUT_MS,
       'read-pdf': HEAVY_SUMMARY_TIMEOUT_MS,
       'downscale-image': HEAVY_SUMMARY_TIMEOUT_MS,
-      'analyse-units': HEAVY_ANALYSE_TIMEOUT_MS,
     },
   },
   {

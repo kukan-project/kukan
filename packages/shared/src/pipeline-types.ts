@@ -1164,24 +1164,6 @@ export const SUMMARIZE_PACKAGE_JOB_TYPE = 'summarize-package' as const
 export const SYNC_SEARCH_DOCS_JOB_TYPE = 'sync-search-docs' as const
 
 /**
- * Keyword search on PostgreSQL (ADR-061 stage 1;
- * docs/specs/jp/phase-search-postgresql.md §6): count the statistics again,
- * then bring layer 3 up to them. Daily on a site that writes the tables, and
- * at the end of a rebuild, which names itself so that the job records its end.
- */
-export const REFRESH_SEARCH_STATS_JOB_TYPE = 'refresh-search-stats' as const
-
-/**
- * Keyword search on PostgreSQL: write every dataset's and resource's terms
- * again, from the metadata and from what each resource's interpretation left
- * (spec §6.3). Queued from the admin screen; writes the metadata and fans out
- * one {@link REBUILD_SEARCH_UNITS_JOB_TYPE} per resource.
- */
-export const REBUILD_SEARCH_TERMS_JOB_TYPE = 'rebuild-search-terms' as const
-/** One resource's sections, written again for a rebuild; OpenSearch is not touched */
-export const REBUILD_SEARCH_UNITS_JOB_TYPE = 'rebuild-search-units' as const
-
-/**
  * Where a job stands (ADR-058), in the order a job moves through them: due
  * later, due and taken by nobody yet, held by a worker, or given up on.
  */
@@ -1267,13 +1249,6 @@ export const summarizePackageJobSchema = z.object({
   /** Where the walk got to. Absent starts it (ADR-053 §11.1). */
   after: z.uuid().optional(),
   refresh: z.boolean().optional(),
-})
-
-export const refreshSearchStatsJobSchema = z.object({ rebuildId: z.uuid().optional() })
-export const rebuildSearchTermsJobSchema = z.object({ rebuildId: z.uuid() })
-export const rebuildSearchUnitsJobSchema = z.object({
-  rebuildId: z.uuid(),
-  resourceId: z.uuid(),
 })
 
 /** A single file/directory entry in a ZIP manifest */

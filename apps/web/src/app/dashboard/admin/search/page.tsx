@@ -31,10 +31,6 @@ import {
 import { PageHeader } from '@/components/dashboard/page-header'
 import { RefreshButton } from '@/components/dashboard/refresh-button'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
-import {
-  PgSearchCard,
-  type PgSearchStatus,
-} from '@/components/dashboard/maintenance/pg-search-card'
 import { FormatBadge } from '@/components/format-badge'
 import { clientFetch } from '@/lib/client-api'
 import { useAutoRefresh } from '@/hooks/use-auto-refresh'
@@ -107,11 +103,6 @@ export default function AdminSearchPage() {
   // Index stats
   const { data: stats, fetch: fetchStats } = useLatestJson<IndexStatsResponse>(
     '/api/v1/admin/search/stats'
-  )
-
-  // PostgreSQL's search tables, where the site writes them (ADR-061 stage 1)
-  const { data: pgStatus, fetch: fetchPgStatus } = useLatestJson<PgSearchStatus>(
-    '/api/v1/admin/search/pg-status'
   )
 
   // Tab
@@ -221,11 +212,7 @@ export default function AdminSearchPage() {
   const activeBrowse = activeTab === 'contents' ? contentBrowseData : browseData
   const { spinning, refreshing, refresh } = useAutoRefresh({
     reload: () =>
-      Promise.all([
-        fetchStats(),
-        fetchPgStatus(),
-        fetchBrowse(activeBrowse?.offset ?? 0, submittedQuery),
-      ]),
+      Promise.all([fetchStats(), fetchBrowse(activeBrowse?.offset ?? 0, submittedQuery)]),
   })
 
   const totalPages = activeBrowse ? Math.ceil(activeBrowse.total / PAGE_SIZE) : 0
@@ -280,8 +267,6 @@ export default function AdminSearchPage() {
           </div>
         </CardContent>
       </Card>
-
-      <PgSearchCard data={pgStatus} reload={fetchPgStatus} />
 
       {/* Index Stats */}
       {stats?.stats && (

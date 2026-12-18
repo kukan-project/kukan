@@ -128,14 +128,6 @@ export default defineConfig({
       },
       {
         test: {
-          name: 'text-analysis',
-          root: './packages/text-analysis',
-          include: ['src/__tests__/**/*.test.ts'],
-          environment: 'node',
-        },
-      },
-      {
-        test: {
           name: 'adapter-ai',
           root: './packages/adapters/ai',
           include: ['src/__tests__/**/*.test.ts'],

@@ -55,13 +55,5 @@ export async function answer<R extends HeavyRequest>(request: R): Promise<HeavyR
       const { downscaleImage } = await import('../summary/material-files')
       return (await downscaleImage(request.imagePath, request.outPath)) as HeavyResult<R>
     }
-    case 'analyse-units': {
-      const { analyseUnits } = await import('../search/analyse-units')
-      return (await analyseUnits(
-        request.source,
-        request.inputPath,
-        request.outPath
-      )) as HeavyResult<R>
-    }
   }
 }

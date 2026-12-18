@@ -10,7 +10,7 @@ import { Readable, pipeline } from 'node:stream'
 import { promisify } from 'node:util'
 import { createZstdDecompress } from 'node:zlib'
 
-import { streamLines } from '@kukan/shared/content-lines-node'
+import { toCharset } from '@kukan/shared'
 import { removeStaleTempDirs, spillDirPrefix } from '@kukan/lake'
 import { ENCODING_SAMPLE_SIZE, ENCODING_SCAN_LIMIT } from '@/config'
 
@@ -120,6 +120,58 @@ export function zstdLines(stream: Readable): AsyncGenerator<string> {
   return streamLines(pipeline(stream, createZstdDecompress(), () => {}))
 }
 
+/**
+ * Yield lines from a text stream in `encoding` without loading the entire file into memory.
+ *
+ * A line is held whole, so `maxLineChars` is what bounds the memory where the
+ * file decides the line's length: past it the rest of the line is read and
+ * dropped, and `onCut` is told.
+ */
+export async function* streamLines(
+  stream: Readable,
+  encoding = 'utf-8',
+  maxLineChars = Infinity,
+  onCut?: () => void
+): AsyncGenerator<string> {
+  // Streaming decode carries a multi-byte character, or a stateful encoding's
+  // shift, across chunk boundaries — so a Shift_JIS file need not be held whole
+  const decoder = new TextDecoder(toCharset(encoding))
+  // The line being read, in pieces: joining it to each chunk as it came would
+  // copy it once a chunk, and a file with no line breaks is all one line
+  let pieces: string[] = []
+  let held = 0
+  const hold = (piece: string) => {
+    const room = Math.max(maxLineChars - held, 0)
+    if (piece.length <= room) {
+      pieces.push(piece)
+      held += piece.length
+      return
+    }
+    onCut?.()
+    if (room > 0) pieces.push(piece.slice(0, room))
+    held = maxLineChars
+  }
+  for await (const chunk of stream) {
+    const text = decoder.decode(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk), {
+      stream: true,
+    })
+    const parts = text.split('\n')
+    hold(parts[0]!)
+    if (parts.length === 1) continue
+    yield pieces.join('')
+    // Every line this chunk starts, the last of them still being read
+    for (let i = 1; i < parts.length; i++) {
+      pieces = []
+      held = 0
+      hold(parts[i]!)
+      if (i < parts.length - 1) yield pieces.join('')
+    }
+  }
+  hold(decoder.decode())
+  const tail = pieces.join('')
+  if (tail) yield tail
+}
+
 /** The worker's files being read, each in a directory of its own */
 const FILE_TEMP_PREFIX = 'kukan-worker-'
 /** The heavy process's own temporary directory (ADR-059) */
@@ -144,21 +196,9 @@ export function removeStaleWorkerTemp(olderThanMs: number): Promise<number> {
   return removeStaleTempDirs(tmpdir(), WORKER_TEMP_PREFIXES, olderThanMs)
 }
 
-/** The values of an NDJSON file, its blank lines skipped */
-export async function* ndjsonValues<T>(path: string): AsyncGenerator<T> {
-  for await (const line of streamLines(createReadStream(path))) {
-    if (line) yield JSON.parse(line) as T
-  }
-}
-
-/** A new temporary directory of the worker's, for its caller to remove */
-export function workerTempDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), FILE_TEMP_PREFIX))
-}
-
 /** Write a Readable stream to a temp file and return its path */
 export async function streamToTempFile(stream: Readable, ext?: string): Promise<string> {
-  const dir = await workerTempDir()
+  const dir = await mkdtemp(join(tmpdir(), FILE_TEMP_PREFIX))
   const safeExt = ext?.replace(/[^a-zA-Z0-9]/g, '')
   const filePath = join(dir, safeExt ? `data.${safeExt}` : 'data')
   try {

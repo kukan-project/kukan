@@ -470,20 +470,6 @@
       "when": 1797140269378,
       "tag": "0066_sturdy_lenny_balinger",
       "breakpoints": true
-    },
-    {
-      "idx": 67,
-      "version": "7",
-      "when": 1797159984710,
-      "tag": "0067_marvelous_mongoose",
-      "breakpoints": true
-    },
-    {
-      "idx": 68,
-      "version": "7",
-      "when": 1797178875129,
-      "tag": "0068_perpetual_hellfire_club",
-      "breakpoints": true
     }
   ]
 }

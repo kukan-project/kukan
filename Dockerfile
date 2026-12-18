@@ -57,7 +57,6 @@ COPY packages/lake/package.json packages/lake/
 COPY packages/ui/package.json packages/ui/
 COPY packages/queue/package.json packages/queue/
 COPY packages/vocabulary/package.json packages/vocabulary/
-COPY packages/text-analysis/package.json packages/text-analysis/
 COPY packages/adapters/search/package.json packages/adapters/search/
 COPY packages/adapters/storage/package.json packages/adapters/storage/
 COPY packages/adapters/ai/package.json packages/adapters/ai/
@@ -136,12 +135,6 @@ ENV DUCKDB_EXTENSION_DIRECTORY=/app/duckdb-extensions
 WORKDIR /app/node_modules/.pnpm/node_modules
 RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/node-api'); const i = await DuckDBInstance.create(':memory:', {extension_directory: process.env.DUCKDB_EXTENSION_DIRECTORY}); const c = await i.connect(); for (const e of ['httpfs','aws','sqlite','ducklake']) { await c.run('INSTALL ' + e); await c.run('LOAD ' + e) }"
 WORKDIR /app
-# The analyser of PostgreSQL search (ADR-061), through the alias the bundle
-# requires it by, finding its .wasm: checked here, as only a site with
-# PG_SEARCH_PARALLEL loads it. QEMU_CPU as the worker's check below says.
-ARG TARGETARCH
-RUN if [ "$TARGETARCH" = arm64 ]; then export QEMU_CPU=neoverse-n1; fi; \
-  node -e "const d = 'apps/web/.next/node_modules'; const n = require('fs').readdirSync(d).find((x) => x.startsWith('lindera-wasm-ipadic-nodejs-')); const l = require('/app/' + d + '/' + n); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 EXPOSE 3000
 # start.mjs decides where Next listens (0.0.0.0 here)
 CMD ["node", "apps/web/start.mjs"]
@@ -194,15 +187,6 @@ USER appuser
 # no egress, and even with egress the first ingest would stall on the download.
 ENV DUCKDB_EXTENSION_DIRECTORY=/app/duckdb-extensions
 RUN node --input-type=module -e "const {DuckDBInstance} = await import('@duckdb/node-api'); const i = await DuckDBInstance.create(':memory:', {extension_directory: process.env.DUCKDB_EXTENSION_DIRECTORY}); const c = await i.connect(); for (const e of ['httpfs','aws','sqlite','ducklake']) { await c.run('INSTALL ' + e); await c.run('LOAD ' + e) }"
-# The analyser of PostgreSQL search (ADR-061) resolves beside the bundle and
-# finds its .wasm: checked here, as only a site with PG_SEARCH_PARALLEL loads it.
-# QEMU_CPU names a Graviton core for an arm64 build under QEMU, whose default
-# CPU offers features no Graviton has and on which Node 26 traps in this wasm;
-# a native build ignores it. Only for arm64: qemu-x86_64, building amd64 on an
-# arm64 host, knows no such CPU and refuses to start.
-ARG TARGETARCH
-RUN if [ "$TARGETARCH" = arm64 ]; then export QEMU_CPU=neoverse-n1; fi; \
-  node -e "const l = require('lindera-wasm-ipadic-nodejs'); const b = new l.TokenizerBuilder(); b.setDictionary('embedded://ipadic'); b.build()"
 ENV NODE_ENV=production HEALTH_PORT=8080
 EXPOSE 8080
 CMD ["node", "apps/worker/dist/index.js"]

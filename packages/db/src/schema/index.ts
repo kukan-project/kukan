@@ -23,9 +23,6 @@ export * from './resource-version'
 // Tags
 export * from './tag'
 
-// Keyword search on PostgreSQL (ADR-061)
-export * from './search'
-
 // Memberships
 export * from './membership'
 

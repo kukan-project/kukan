@@ -31,7 +31,6 @@ import {
   publishLiveContent,
   reserveObject,
 } from '@kukan/api/services/pipeline/storage-pointer'
-import { pgSearchEnabled } from '@kukan/api/services/search/pg-content-units'
 import type { PackageDbState, ResourceSchema } from '@kukan/shared'
 import {
   getStorageKey,
@@ -40,21 +39,16 @@ import {
   settledTypesOf,
   roleOverridesOf,
   versionOrigin,
-  createLogger,
 } from '@kukan/shared'
 import { decideVersionCreate } from './version-gate'
 import { versionReading } from '../interpret/table/settled-types'
 import { heavySection } from '@/heavy-section'
-import { analyseAndWriteUnits } from '../../search/write-units'
-import { RunCancelledError } from './step-tracker'
 import type { PipelineContext, ResourceForPipeline } from './types'
 import type { SummaryDeps } from '../steps/summarize'
 import { FETCH_RATE_LIMIT_INTERVAL_S, FETCH_TURN_SPACING_S } from '@/config'
 
 /** When a host's slot is free again, in the `fetch_rate_limit` row's terms. */
 const slotFreeAt = sql`fetch_rate_limit.last_fetched_at + ${`${FETCH_RATE_LIMIT_INTERVAL_S} seconds`}::interval`
-
-const pgSearchLog = createLogger({ name: 'pg-search' })
 
 /** Displaced mid-create: the claim went, or the pointer did. */
 class LostTheClaim extends Error {}
@@ -195,20 +189,6 @@ export function buildPipelineContext(
         await search.deleteContent(resourceId)
       }
     },
-
-    ...(pgSearchEnabled() && {
-      async writeContentUnits(input) {
-        try {
-          await analyseAndWriteUnits(db, input)
-        } catch (err) {
-          if (err instanceof RunCancelledError) throw err
-          pgSearchLog.error(
-            { err, resourceId: input.resourceId },
-            'PostgreSQL search tables: writing sections failed; a rebuild puts it right'
-          )
-        }
-      },
-    }),
 
     async createVersion({
       resourceId,

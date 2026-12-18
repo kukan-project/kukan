@@ -33,8 +33,6 @@
     "./services/search/content-index-record": "./dist/services/search/content-index-record.js",
     "./services/search/content-reindex": "./dist/services/search/content-reindex.js",
     "./services/search/content-index-sweep": "./dist/services/search/content-index-sweep.js",
-    "./services/search/pg-content-units": "./dist/services/search/pg-content-units.js",
-    "./services/search/pg-search-rebuild": "./dist/services/search/pg-search-rebuild.js",
     "./services/suggest/materials": "./dist/services/suggest/materials.js",
     "./services/suggest/prompt": "./dist/services/suggest/prompt.js",
     "./services/suggest/summary-prompt": "./dist/services/suggest/summary-prompt.js",
@@ -52,10 +50,7 @@
     "eval:search": "tsx scripts/eval-search.ts",
     "eval:passages": "tsx scripts/eval-passages.ts",
     "eval:mcp": "tsx scripts/eval-mcp.ts",
-    "eval:suggest": "tsx scripts/eval-suggest.ts",
-    "compare-explain": "tsx scripts/compare-explain.ts",
-    "seed-synthetic-search": "tsx scripts/seed-synthetic-search.ts",
-    "bench-pg-search": "tsx scripts/bench-pg-search.ts"
+    "eval:suggest": "tsx scripts/eval-suggest.ts"
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1189.0",
@@ -71,7 +66,6 @@
     "@kukan/search-adapter": "workspace:*",
     "@kukan/shared": "workspace:*",
     "@kukan/storage-adapter": "workspace:*",
-    "@kukan/text-analysis": "workspace:*",
     "@kukan/vocabulary": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "better-auth": "1.7.30",
@@ -81,7 +75,6 @@
     "hono": "^5.0.1",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
-    "pg-copy-streams": "^7.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -89,7 +82,6 @@
     "@types/busboy": "^1.5.5",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "@types/pg-copy-streams": "^1.2.5",
     "esbuild": "^0.28.2",
     "js-yaml": "^5.6.0",
     "oauth2-mock-server": "9.4.0",
