@@ -95,9 +95,9 @@ export const environments = {
     // --- Sizing (the shared boxes) ---
     scale: 'small', // 'small' | 'medium' | 'large'
     // dbEngine: 'rds', // omit → scale default (small=rds, medium/large=aurora)
-    postgresVersion: '18', // '16' | '18' — the database's PostgreSQL major; omit → 16, which environments
-    //                        created before the option run. Raising it upgrades in place (with downtime);
-    //                        see docs/specs/en/phase4-deploy.md for blue/green
+    postgresVersion: '18', // REQUIRED: '16' | '18' — the database's PostgreSQL major; '16' for an environment
+    //                        created before the option (it runs 16). Raising it upgrades in place (with
+    //                        downtime); see docs/specs/en/phase4-deploy.md for blue/green
     // postgresLogicalReplication: true, // only while upgrading by blue/green (takes a reboot); it keeps
     //                                   // an Aurora writer from pausing at 0 ACUs
     // enableOpenSearch: true, // false → PostgreSQL full-text fallback
@@ -254,6 +254,7 @@ export const environments = {
   prd: {
     account: '000000000000', // REQUIRED: target AWS account ID (misdeployment guard)
     scale: 'large',
+    postgresVersion: '18', // see the dev entry
     githubRepo: 'kukan-project/your-repo',
     deployBranch: 'main',
     // overrides: { web: { maxSize: 20 }, opensearch: { instanceCount: 3, indexReplicas: 2 } },

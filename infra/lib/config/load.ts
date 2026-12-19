@@ -359,11 +359,20 @@ export function resolveRdsCaCertificate(
   return ca
 }
 
-/** Validated `postgresVersion`, checked at runtime for the same reason. */
+/**
+ * Validated `postgresVersion`, checked at runtime for the same reason, and
+ * required there too: `bin/app.ts` runs without a type check.
+ */
 export function resolvePostgresVersion(
-  env: Pick<EnvironmentConfig, 'postgresVersion'>
+  env: Partial<Pick<EnvironmentConfig, 'postgresVersion'>>
 ): PostgresVersion {
-  const version = env.postgresVersion ?? '16'
+  const version = env.postgresVersion
+  if (version === undefined) {
+    throw new Error(
+      "postgresVersion is required: '16' for an environment deployed before the option " +
+        "(it runs 16), '18' for a new one. See docs/specs/en/phase4-deploy.md"
+    )
+  }
   if (!POSTGRES_VERSIONS.includes(version)) {
     throw new Error(
       `postgresVersion must be one of ${POSTGRES_VERSIONS.map((v) => `'${v}'`).join(', ')} ` +

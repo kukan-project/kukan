@@ -89,7 +89,12 @@ describe('with nothing else for the global stack to create', () => {
     const app = testApp({ 'aws:cdk:bundling-stacks': [] })
     buildPipelines(app, {
       environments: {
-        dev: { account: TEST_ACCOUNT, githubRepo: 'example/kukan', sites: pasted },
+        dev: {
+          postgresVersion: '16',
+          account: TEST_ACCOUNT,
+          githubRepo: 'example/kukan',
+          sites: pasted,
+        },
       },
       connectionArn: `arn:aws:codeconnections:${TEST_REGION}:${TEST_ACCOUNT}:connection/x`,
       credentialsAccount: TEST_ACCOUNT,

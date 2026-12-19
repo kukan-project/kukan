@@ -29,11 +29,12 @@ opt-in テンプレート集。AWS 版(SharedStack / SiteStack)と同じ
 # サイト一覧に合わせて事前に編集するもの:
 #   - Caddyfile        … サイトごとの vhost
 #   - S3_BUCKETS       … サイトごとのバケット名(スペース区切り)
-S3_BUCKETS="kukan-citya kukan-cityb" \
+POSTGRES_VERSION=18 S3_BUCKETS="kukan-citya kukan-cityb" \
   docker compose -f docker/multi-site/compose.shared.yml up -d
 ```
 
-PostgreSQL の版は `POSTGRES_VERSION`(省略時は 16)で選ぶ。新しく作るなら 18 を推奨する。
+PostgreSQL の版は `POSTGRES_VERSION` で選ぶ(必須。この設定ができる前に作った DB は 16、
+新しく作るなら 18 を推奨する)。
 `S3_BUCKETS` と同じく起動時に渡すか、`docker/multi-site/.env` に書く。イメージとボリュームは
 リポジトリルートの `compose.postgres.yml` にあり、`compose.shared.yml` が相対パスで参照する
 (テンプレートを別の場所へコピーしたときはパスも直す)。既存の 16 の DB を 18 に移すときは、
@@ -47,7 +48,7 @@ PostgreSQL の版は `POSTGRES_VERSION`(省略時は 16)で選ぶ。新しく作
 アプリの利用設定であり、モデル取得はトリガーしない):
 
 ```bash
-S3_BUCKETS="kukan-citya kukan-cityb" \
+POSTGRES_VERSION=18 S3_BUCKETS="kukan-citya kukan-cityb" \
   AI_TYPE=ollama AI_EMBEDDING_MODEL=bge-m3 AI_COMPLETION_MODELS=gemma4:e4b \
   docker compose -f docker/multi-site/compose.shared.yml up -d
 ```

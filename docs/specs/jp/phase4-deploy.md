@@ -80,7 +80,7 @@ CDK の `dbEngine` パラメータ（`rds` | `aurora`）で切替。
 
 ### PostgreSQL の版（`postgresVersion`）
 
-`postgresVersion`（`'16'` | `'18'`）で、RDS・Aurora 共通に PostgreSQL のメジャー版を指定する。推奨は 18 で、新しい環境は 18 を書く。省略すると 16 になる（この設定ができる前に作った環境がそのまま動くように）。16 のままの環境では synth で警告を出す。版は下げられない（PostgreSQL に版を戻す手段はない）。
+`postgresVersion`（`'16'` | `'18'`）で、RDS・Aurora 共通に PostgreSQL のメジャー版を指定する。推奨は 18 で、新しい環境は 18 を書く。省略はできない（synth が止まる）。既定値があると、既定値を上げたリリースで、省略していた環境がデプロイのたびに気づかないままその場でアップグレードされるため。この設定ができる前に作った環境は 16 で動いているので `'16'` を書く。16 のままの環境では synth で警告を出す。版は下げられない（PostgreSQL に版を戻す手段はない）。
 
 CDK は、選べる版それぞれのパラメータグループを作る（RDS は `<接頭辞>-postgres<版>`、Aurora はクラスターの `<接頭辞>-aurora-postgresql<版>`。接頭辞は `kukan-dev` など）。使っていない版のグループも残すのは、Blue/Green で Green に新しい版のグループを指定するためと、切り替えの後も古い DB が古い版のグループを使い続けるため（テンプレートから消すと、CloudFormation の削除が失敗する）。
 
@@ -374,6 +374,7 @@ Dev (Stage)
 prd: {
   account: '...',
   scale: 'medium',
+  postgresVersion: '18',
   githubRepo: '...', deployBranch: 'main',
   sites: [
     {

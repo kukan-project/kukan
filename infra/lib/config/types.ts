@@ -225,14 +225,15 @@ export interface EnvironmentConfig {
    */
   rdsCaCertificate?: RdsCaCertificate
   /**
-   * PostgreSQL major version of the database, RDS and Aurora alike. Omit → 16,
-   * which every environment deployed before the option ran; a new environment
-   * names 18. Raising it on a deployed environment upgrades the database in
-   * place, with downtime; to upgrade by blue/green instead, switch over first
-   * and raise it afterwards (docs/specs/jp/phase4-deploy.md). Never lowered:
-   * PostgreSQL has no downgrade.
+   * PostgreSQL major version of the database, RDS and Aurora alike. Required:
+   * a default would upgrade an environment that left it out the day the default
+   * moved, so each environment names its own — 16 for one deployed before the
+   * option (they all ran 16), 18 for a new one. Raising it on a deployed
+   * environment upgrades the database in place, with downtime; to upgrade by
+   * blue/green instead, switch over first and raise it afterwards
+   * (docs/specs/jp/phase4-deploy.md). Never lowered: PostgreSQL has no downgrade.
    */
-  postgresVersion?: PostgresVersion
+  postgresVersion: PostgresVersion
   /**
    * Logical replication on the database (`rds.logical_replication`), which a
    * blue/green upgrade needs on the old database. Takes effect at the next

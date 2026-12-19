@@ -41,6 +41,7 @@ current=${POSTGRES_VERSION:-}
 if [[ -z $current && -f $env_file ]]; then
   current=$(sed -n 's/^POSTGRES_VERSION=//p' "$env_file" | tail -n 1)
 fi
+# Unset: an installation from before the setting, which runs 16
 current=${current:-$FROM}
 [[ $current == "$TO" ]] && fail "POSTGRES_VERSION is already $TO ($env_file)"
 [[ $current == "$FROM" ]] || fail "POSTGRES_VERSION is $current; this script moves $FROM to $TO"

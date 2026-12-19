@@ -1,6 +1,6 @@
 # The PostgreSQL server, one service per major version, each pinned by digest.
 # compose.yml and docker/multi-site/compose.shared.yml extend the one that
-# POSTGRES_VERSION names (omitted: 16). Each version keeps its own volume, so
+# POSTGRES_VERSION names (required: no default). Each version keeps its own volume, so
 # switching versions never hands one version's data directory to the other:
 # move the data with scripts/upgrade-postgres.sh.
 

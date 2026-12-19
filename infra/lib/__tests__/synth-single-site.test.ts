@@ -405,7 +405,12 @@ describe('Bedrock in another region', () => {
 describe('Bedrock profile names', () => {
   it('collapse the hyphens an environment name may double, which a profile name may not hold', () => {
     const stage = new KukanStage(testApp(), 'Dev--East', {
-      config: { account: TEST_ACCOUNT, scale: 'small', enableOpenSearch: false },
+      config: {
+        postgresVersion: '16',
+        account: TEST_ACCOUNT,
+        scale: 'small',
+        enableOpenSearch: false,
+      },
     })
     const names = bedrockProfiles(stackTemplate(stage, 'KukanStack')).map((p) => p.name)
     expect(names).toHaveLength(2)
@@ -606,12 +611,15 @@ describe('blank edge ARNs', () => {
 })
 
 describe('environment names', () => {
-  const ACCOUNT = { account: '123456789012' }
+  const ACCOUNT = { account: '123456789012', postgresVersion: '16' } as const
 
   it('rejects two that would share a construct id, whatever their accounts', () => {
     // Both would be the Stage `Dev` and the pipeline `PipelineDev`
     expect(() =>
-      validateEnvironmentNames({ dev: ACCOUNT, Dev: { account: '210987654321' } })
+      validateEnvironmentNames({
+        dev: ACCOUNT,
+        Dev: { postgresVersion: '16', account: '210987654321' },
+      })
     ).toThrow(/"dev" and "Dev" would share the construct id "Dev"/)
   })
 
@@ -629,7 +637,7 @@ describe('environment names', () => {
     expect(() =>
       validateEnvironmentNames({
         dev: { ...ACCOUNT, sites: [{ name: 'citya' }] },
-        'dev-citya': { account: '210987654321' },
+        'dev-citya': { postgresVersion: '16', account: '210987654321' },
       })
     ).not.toThrow()
     expect(() => validateEnvironmentNames({ dev: ACCOUNT, prd: ACCOUNT })).not.toThrow()
@@ -648,8 +656,8 @@ describe('ecrImageRetention', () => {
   it('rejects environments that share a bootstrap repository but disagree on the count', () => {
     expect(() =>
       validateEcrImageRetention({
-        dev: { account: '123456789012', ecrImageRetention: 100 },
-        prd: { account: '123456789012', ecrImageRetention: 300 },
+        dev: { postgresVersion: '16', account: '123456789012', ecrImageRetention: 100 },
+        prd: { postgresVersion: '16', account: '123456789012', ecrImageRetention: 300 },
       })
     ).toThrow(/differs between "dev" \(100\) and "prd" \(300\)/)
   })
@@ -657,9 +665,14 @@ describe('ecrImageRetention', () => {
   it('allows different counts in different regions or accounts', () => {
     expect(() =>
       validateEcrImageRetention({
-        dev: { account: '123456789012', ecrImageRetention: 100 },
-        prd: { account: '123456789012', region: 'us-west-2', ecrImageRetention: 300 },
-        other: { account: '210987654321', ecrImageRetention: 50 },
+        dev: { postgresVersion: '16', account: '123456789012', ecrImageRetention: 100 },
+        prd: {
+          postgresVersion: '16',
+          account: '123456789012',
+          region: 'us-west-2',
+          ecrImageRetention: 300,
+        },
+        other: { postgresVersion: '16', account: '210987654321', ecrImageRetention: 50 },
       })
     ).not.toThrow()
   })
@@ -1244,14 +1257,14 @@ describe('postgresVersion', () => {
     }
   }
 
-  it('keeps an environment that names none on 16, with a group for 18 ready', () => {
-    expect(database('rds')).toEqual({
+  it('runs 16 with a group for 18 ready', () => {
+    expect(database('rds', { postgresVersion: '16' })).toEqual({
       version: '16',
       used: 'postgres16',
       families: ['postgres16', 'postgres18'],
       replication: [undefined, undefined],
     })
-    expect(database('aurora')).toEqual({
+    expect(database('aurora', { postgresVersion: '16' })).toEqual({
       version: '16',
       used: 'aurora-postgresql16',
       families: ['aurora-postgresql16', 'aurora-postgresql18'],
@@ -1287,15 +1300,21 @@ describe('postgresVersion', () => {
   })
 
   it('warns at synth while the database is behind the recommended version', () => {
-    const warned = (postgresVersion?: '16' | '18') =>
+    const warned = (postgresVersion: '16' | '18') =>
       Annotations.fromStack(
         stackOf(
           synthStage({ enableOpenSearch: false, bedrock: false, postgresVersion }),
           'KukanStack'
         )
       ).findWarning('*', Match.stringLikeRegexp('postgresVersion')).length
-    expect(warned()).toBe(1)
+    expect(warned('16')).toBe(1)
     expect(warned('18')).toBe(0)
+  })
+
+  // No default: one would upgrade every environment that left it out the day
+  // the default moved
+  it('requires every environment to name its version', () => {
+    expect(() => synthStage({ postgresVersion: undefined })).toThrow(/postgresVersion is required/)
   })
 
   it('rejects a version it does not offer at synth', () => {

@@ -51,12 +51,21 @@ export function testApp(extraContext: Record<string, unknown> = {}): cdk.App {
   })
 }
 
+/**
+ * An environment definition as the tests write it: `postgresVersion`, required of
+ * a real one, defaults to the 16 the snapshots were taken on.
+ */
+export type TestEnvironment = Omit<EnvironmentConfig, 'account' | 'postgresVersion'> &
+  Partial<Pick<EnvironmentConfig, 'postgresVersion'>>
+
 /** Synthesize a stage named `Dev` for the given environment definition (and `-c` context). */
 export function synthStage(
-  config: Omit<EnvironmentConfig, 'account'>,
+  config: TestEnvironment,
   context: Record<string, unknown> = {}
 ): KukanStage {
-  return new KukanStage(testApp(context), 'Dev', { config: { account: TEST_ACCOUNT, ...config } })
+  return new KukanStage(testApp(context), 'Dev', {
+    config: { account: TEST_ACCOUNT, postgresVersion: '16', ...config },
+  })
 }
 
 /** The values tag `key` takes across the resources of `template` that carry tags. */

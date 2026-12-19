@@ -41,6 +41,7 @@ const SONNET = 'jp.anthropic.claude-sonnet-4-6'
 const NOVA = 'jp.amazon.nova-2-lite-v1:0'
 
 const MULTI_SITE: Omit<EnvironmentConfig, 'account'> = {
+  postgresVersion: '16',
   scale: 'medium',
   sites: [
     {
@@ -550,7 +551,13 @@ describe('pipeline mode', () => {
   ) =>
     buildPipelines(app, {
       environments: {
-        dev: { account: targetAccount, githubRepo: 'example/kukan', sites: [site], ...extra },
+        dev: {
+          account: targetAccount,
+          postgresVersion: '16',
+          githubRepo: 'example/kukan',
+          sites: [site],
+          ...extra,
+        },
       },
       connectionArn: `arn:aws:codeconnections:${TEST_REGION}:${TEST_ACCOUNT}:connection/x`,
       credentialsAccount: TEST_ACCOUNT,
@@ -804,26 +811,41 @@ describe('validateSites', () => {
     }))
 
   it('rejects an empty sites array (it would silently deploy the single-site shape)', () => {
-    expect(() => validateSites({ ...base, sites: [] })).toThrow(/declared but empty/)
+    expect(() => validateSites({ postgresVersion: '16', ...base, sites: [] })).toThrow(
+      /declared but empty/
+    )
     // The stage runs the check before choosing a shape
     expect(() => synthStage({ sites: [] })).toThrow(/declared but empty/)
   })
 
   it('rejects invalid names, duplicates, and the reserved name', () => {
-    expect(() => validateSites({ ...base, sites: [{ name: 'City-A' }] })).toThrow(/must match/)
     expect(() =>
-      validateSites({ ...base, sites: [{ name: 'a1', enableWaf: false }, { name: 'a1' }] })
+      validateSites({ postgresVersion: '16', ...base, sites: [{ name: 'City-A' }] })
+    ).toThrow(/must match/)
+    expect(() =>
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        sites: [{ name: 'a1', enableWaf: false }, { name: 'a1' }],
+      })
     ).toThrow(/Duplicate/)
-    expect(() => validateSites({ ...base, sites: [{ name: 'shared' }] })).toThrow(/reserved/)
+    expect(() =>
+      validateSites({ postgresVersion: '16', ...base, sites: [{ name: 'shared' }] })
+    ).toThrow(/reserved/)
   })
 
   it('requires the hosted zone when the certificate is to be auto-created', () => {
     expect(() =>
-      validateSites({ ...base, sites: [{ name: 'citya', domainName: 'a.example.jp' }] })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        sites: [{ name: 'citya', domainName: 'a.example.jp' }],
+      })
     ).toThrow(/hostedZone/)
     // Hosted zone present → the global stack creates the cert; ARN → nothing to create
     expect(
       validateSites({
+        postgresVersion: '16',
         ...base,
         sites: [
           {
@@ -837,12 +859,15 @@ describe('validateSites', () => {
       })
     ).toEqual([])
     // Missing webAclArn is fine too — the global stack creates a shared ACL
-    expect(validateSites({ ...base, sites: [{ name: 'citya' }] })).toEqual([])
+    expect(validateSites({ postgresVersion: '16', ...base, sites: [{ name: 'citya' }] })).toEqual(
+      []
+    )
   })
 
   it("rejects waf on a site entry — the WebACL, and so its rules, are the environment's", () => {
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         sites: [{ name: 'citya', waf: { rateLimit: { mode: 'block' } } } as SiteConfig],
       })
@@ -851,11 +876,15 @@ describe('validateSites', () => {
 
   it('rejects blank cert/WAF ARNs (missing for needsGlobalStack, supplied for wiring)', () => {
     expect(() =>
-      validateSites({ ...base, sites: [{ name: 'citya', certificateArn: ' ' }] })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        sites: [{ name: 'citya', certificateArn: ' ' }],
+      })
     ).toThrow(/blank certificateArn/)
-    expect(() => validateSites({ ...base, sites: [{ name: 'citya', webAclArn: '' }] })).toThrow(
-      /blank webAclArn/
-    )
+    expect(() =>
+      validateSites({ postgresVersion: '16', ...base, sites: [{ name: 'citya', webAclArn: '' }] })
+    ).toThrow(/blank webAclArn/)
   })
 
   it('counts deployConcurrency sites of rolling-update doubling in the budget', () => {
@@ -863,17 +892,24 @@ describe('validateSites', () => {
     // (minSize 1 × webMax 10 + minTasks 1 × workerMax 5), maxAcu 2 → 400. 6 sites
     // steady 360: serial (+15) warns, four at a time (+60) exceeds the limit —
     // and names the most that fit: two (360 + 30)
-    expect(messages({ ...base, scale: 'medium', sites: sitesOf(6) })).toMatch(
-      /375 — steady 360 \+ 1 site's rolling update 15/
-    )
+    expect(
+      messages({ postgresVersion: '16', ...base, scale: 'medium', sites: sitesOf(6) })
+    ).toMatch(/375 — steady 360 \+ 1 site's rolling update 15/)
     expect(() =>
-      validateSites({ ...base, deployConcurrency: 4, scale: 'medium', sites: sitesOf(6) })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        deployConcurrency: 4,
+        scale: 'medium',
+        sites: sitesOf(6),
+      })
     ).toThrow(
       /420 — steady 360 \+ 4 sites' rolling update 60.*set deployConcurrency: 2 \(4 sites roll/
     )
     // Past the 70% line with one site rolling (300 + 15 > 280): no deployConcurrency
     // clears that warning, so none is offered
     const pastWithOne = messages({
+      postgresVersion: '16',
       ...base,
       deployConcurrency: 4,
       scale: 'medium',
@@ -882,21 +918,32 @@ describe('validateSites', () => {
     expect(pastWithOne).toMatch(/360 — steady 300 \+ 4 sites' rolling update 60\) exceed 70%/)
     expect(pastWithOne).not.toContain('deployConcurrency')
     expect(() =>
-      validateSites({ account: TEST_ACCOUNT, deployConcurrency: 0, sites: sitesOf(1) })
+      validateSites({
+        postgresVersion: '16',
+        account: TEST_ACCOUNT,
+        deployConcurrency: 0,
+        sites: sitesOf(1),
+      })
     ).toThrow(/deployConcurrency must be an integer of 1 or more/)
-    expect(() => validateSites({ account: TEST_ACCOUNT, deployConcurrency: 2 })).toThrow(
-      /multi-site environments only/
-    )
+    expect(() =>
+      validateSites({ postgresVersion: '16', account: TEST_ACCOUNT, deployConcurrency: 2 })
+    ).toThrow(/multi-site environments only/)
   })
 
   it('counts at most sites.length - 1 rolling sites (the canary deploys alone)', () => {
     // small: 20 per site + 10 per rolling site on db.t4g.micro (112). 3 sites with
     // K=8: only 2 can roll after the canary → 60 + 20 = 80, under the limit
-    const wide = messages({ ...base, deployConcurrency: 8, sites: sitesOf(3) })
+    const wide = messages({
+      postgresVersion: '16',
+      ...base,
+      deployConcurrency: 8,
+      sites: sitesOf(3),
+    })
     expect(wide).toMatch(/80 — steady 60 \+ 2 sites' rolling update 20/)
     // 2 sites: the canary, then one — never two at once, whatever K says
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         deployConcurrency: 2,
         overrides: { dbPool: { webMax: 40 } },
@@ -908,11 +955,12 @@ describe('validateSites', () => {
   it('estimates RDS max_connections from the instance class memory', () => {
     // small preset: 20 per site + 10 for the rolling one; 6 sites need 130 — over
     // db.t4g.micro's 112, under db.t4g.small's 225 without a warning (70% is 157)
-    expect(() => validateSites({ ...base, sites: sitesOf(6) })).toThrow(
+    expect(() => validateSites({ postgresVersion: '16', ...base, sites: sitesOf(6) })).toThrow(
       /exceed the estimated max_connections \(112\).*db\.t4g\.micro allows only ~112/
     )
     expect(
       messages({
+        postgresVersion: '16',
         ...base,
         overrides: { db: { instanceClass: 'db.t4g.small' } },
         sites: sitesOf(6),
@@ -922,7 +970,12 @@ describe('validateSites', () => {
 
   it("only warns of a connection budget over max_connections under connectionBudget: 'warn'", () => {
     // The same 6 small sites that fail above (130 over db.t4g.micro's 112)
-    const over = validateSites({ ...base, connectionBudget: 'warn', sites: sitesOf(6) })
+    const over = validateSites({
+      postgresVersion: '16',
+      ...base,
+      connectionBudget: 'warn',
+      sites: sitesOf(6),
+    })
     const budget = over.filter((w) => w.key.startsWith('kukan:site-connection-budget'))
     expect(budget).toHaveLength(1)
     // A key of its own, so acknowledging the 70% warning never silences it
@@ -931,34 +984,42 @@ describe('validateSites', () => {
       /130 .*exceed the estimated max_connections \(112\).*connectionBudget: 'warn' lets this deploy/
     )
     // Explicit 'error' is the default
-    expect(() => validateSites({ ...base, connectionBudget: 'error', sites: sitesOf(6) })).toThrow(
-      /exceed the estimated max_connections \(112\)/
-    )
+    expect(() =>
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        connectionBudget: 'error',
+        sites: sitesOf(6),
+      })
+    ).toThrow(/exceed the estimated max_connections \(112\)/)
     // Between 70% and 100%, 'warn' changes nothing: the one 70% warning stays
     const between = (connectionBudget?: 'warn') =>
-      validateSites({ ...base, connectionBudget, sites: sitesOf(4) })
+      validateSites({ postgresVersion: '16', ...base, connectionBudget, sites: sitesOf(4) })
         .filter((w) => w.key.startsWith('kukan:site-connection-budget'))
         .map((w) => w.message)
     expect(between('warn')).toEqual(between())
     expect(between()).toEqual([expect.stringMatching(/exceed 70% of the estimated/)])
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         connectionBudget: 'ignore' as 'warn',
         sites: sitesOf(1),
       })
     ).toThrow(/connectionBudget must be 'error' or 'warn'/)
-    expect(() => validateSites({ account: TEST_ACCOUNT, connectionBudget: 'warn' })).toThrow(
-      /connectionBudget applies to multi-site environments only/
-    )
+    expect(() =>
+      validateSites({ postgresVersion: '16', account: TEST_ACCOUNT, connectionBudget: 'warn' })
+    ).toThrow(/connectionBudget applies to multi-site environments only/)
   })
 
   it('caps sites per environment at the VPC-origin association quota (ADR-049)', () => {
-    expect(() => validateSites({ ...base, sites: sitesOf(51) })).toThrow(
+    expect(() => validateSites({ postgresVersion: '16', ...base, sites: sitesOf(51) })).toThrow(
       /51 sites exceed the 50 distributions CloudFront allows on one VPC origin/
     )
     // 50 itself passes this gate (the connection budget is a separate check)
-    expect(() => validateSites({ ...base, sites: sitesOf(50) })).not.toThrow(/VPC origin/)
+    expect(() => validateSites({ postgresVersion: '16', ...base, sites: sitesOf(50) })).not.toThrow(
+      /VPC origin/
+    )
   })
 
   it('resolves shared-ALB rule priorities stably and rejects collisions (ADR-049)', () => {
@@ -971,12 +1032,13 @@ describe('validateSites', () => {
     expect(resolveAlbPriority({ name: 'citya', albPriority: 7 })).toBe(7)
     // Explicit values live below the derived band, so the two can never collide
     for (const albPriority of [0, 1.5, DERIVED_ALB_PRIORITY_MIN]) {
-      expect(() => validateSites({ ...base, sites: [{ name: 'citya', albPriority }] })).toThrow(
-        /albPriority must be an integer in 1–999/
-      )
+      expect(() =>
+        validateSites({ postgresVersion: '16', ...base, sites: [{ name: 'citya', albPriority }] })
+      ).toThrow(/albPriority must be an integer in 1–999/)
     }
     expect(
       validateSites({
+        postgresVersion: '16',
         ...base,
         enableOpenSearch: false,
         sites: [
@@ -992,10 +1054,15 @@ describe('validateSites', () => {
       if (resolveAlbPriority({ name: candidate }) === derived) twin = candidate
     }
     expect(() =>
-      validateSites({ ...base, sites: [{ name: 'citya' }, { name: twin, enableWaf: false }] })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        sites: [{ name: 'citya' }, { name: twin, enableWaf: false }],
+      })
     ).toThrow(/same shared-ALB listener rule priority 46313 .* on the site you are adding/)
     expect(
       validateSites({
+        postgresVersion: '16',
         ...base,
         enableOpenSearch: false,
         sites: [{ name: 'citya' }, { name: twin, albPriority: 2, enableWaf: false }],
@@ -1008,26 +1075,33 @@ describe('validateSites', () => {
       { name: 'citya', enableWaf: false },
       { name: 'cityb', enableWaf: false },
     ]
-    expect(messages({ ...base, sites })).toContain('t3.small.search')
-    expect(validateSites({ ...base, sites: [sites[0]] })).toEqual([])
-    expect(validateSites({ ...base, enableOpenSearch: false, sites })).toEqual([])
-    expect(validateSites({ ...base, scale: 'medium', sites })).toEqual([])
+    expect(messages({ postgresVersion: '16', ...base, sites })).toContain('t3.small.search')
+    expect(validateSites({ postgresVersion: '16', ...base, sites: [sites[0]] })).toEqual([])
+    expect(
+      validateSites({ postgresVersion: '16', ...base, enableOpenSearch: false, sites })
+    ).toEqual([])
+    expect(validateSites({ postgresVersion: '16', ...base, scale: 'medium', sites })).toEqual([])
   })
 
   it('enforces the shared-database connection budget', () => {
     // medium preset: 60 worst-case connections per site (10×5 web + 5×2
     // worker), plus one site's rolling update (+15); maxACU 2 → 400 estimated
     // max_connections (documented-anchor interpolation), 70% = 280
-    expect(() => validateSites({ ...base, scale: 'medium', sites: sitesOf(8) })).toThrow(
-      /495.*exceed the estimated max_connections \(400\)/
-    )
+    expect(() =>
+      validateSites({ postgresVersion: '16', ...base, scale: 'medium', sites: sitesOf(8) })
+    ).toThrow(/495.*exceed the estimated max_connections \(400\)/)
 
     // large preset (250 worst-case/site, 60 rolling): the raw memory formula
     // said ~1802 and would let six sites and a smaller seventh (1710) pass with
     // a warning — the AWS-documented 8-ACU value is 1669, so this must fail
     const smallerSeventh = { ...sitesOf(7)[6], overrides: { dbPool: { webMax: 10 } } }
     expect(() =>
-      validateSites({ ...base, scale: 'large', sites: [...sitesOf(6), smallerSeventh] })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        scale: 'large',
+        sites: [...sitesOf(6), smallerSeventh],
+      })
     ).toThrow(/1710.*exceed the estimated max_connections \(1669\)/)
 
     // PostgreSQL caps max_connections at 2,000 when minACU is 0 or 0.5.
@@ -1035,6 +1109,7 @@ describe('validateSites', () => {
     // only minAcu needs to change
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         scale: 'medium',
         overrides: { db: { maxAcu: 16 } },
@@ -1047,6 +1122,7 @@ describe('validateSites', () => {
     // alone would just hit the cap: both knobs must move
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         scale: 'medium',
         overrides: { db: { maxAcu: 8 } },
@@ -1063,6 +1139,7 @@ describe('validateSites', () => {
     // not enough (16 ACU tops out at 3,360), so both knobs must move
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         scale: 'medium',
         overrides: { ...wide, db: { maxAcu: 16 } },
@@ -1074,6 +1151,7 @@ describe('validateSites', () => {
     // helps — the remedy must not suggest one (46 wide sites need 5,085)
     const overCeiling = () =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         scale: 'medium',
         overrides: { ...wide, db: { minAcu: 1, maxAcu: 32 } },
@@ -1089,16 +1167,19 @@ describe('validateSites', () => {
     }
 
     // 7 sites: steady 420 + rolling 15 = 435 > 400
-    expect(() => validateSites({ ...base, scale: 'medium', sites: sitesOf(7) })).toThrow(
-      /435 — steady 420 \+ 1 site's rolling update 15/
-    )
+    expect(() =>
+      validateSites({ postgresVersion: '16', ...base, scale: 'medium', sites: sitesOf(7) })
+    ).toThrow(/435 — steady 420 \+ 1 site's rolling update 15/)
 
-    expect(messages({ ...base, scale: 'medium', sites: sitesOf(5) })).toContain('exceed 70%')
+    expect(
+      messages({ postgresVersion: '16', ...base, scale: 'medium', sites: sitesOf(5) })
+    ).toContain('exceed 70%')
 
     // Warning advice targets ceil(worstCase / 0.7), not the hard limit:
     // 26 sites need 1,575/2,000 (capped) — clearing 70% needs 2,250, which the
     // 0.5-minACU cap blocks regardless of maxAcu → advise minAcu, not maxAcu
     const cappedWarning = messages({
+      postgresVersion: '16',
       ...base,
       scale: 'medium',
       overrides: { db: { maxAcu: 16 } },
@@ -1110,6 +1191,7 @@ describe('validateSites', () => {
     // 40 wide sites need 4,425/5,000 — clearing 70% needs 6,322, beyond the
     // Aurora absolute ceiling → no ACU advice at all
     const ceilingWarning = messages({
+      postgresVersion: '16',
       ...base,
       scale: 'medium',
       overrides: { ...wide, db: { minAcu: 1, maxAcu: 32 } },
@@ -1118,11 +1200,14 @@ describe('validateSites', () => {
     expect(ceilingWarning).toContain('Aurora PostgreSQL tops out at 5000')
     expect(ceilingWarning).not.toMatch(/raise db\.(min|max)Acu/)
 
-    expect(validateSites({ ...base, scale: 'medium', sites: sitesOf(2) })).toEqual([])
+    expect(
+      validateSites({ postgresVersion: '16', ...base, scale: 'medium', sites: sitesOf(2) })
+    ).toEqual([])
 
     // Site-level pool overrides relax the budget
     expect(
       validateSites({
+        postgresVersion: '16',
         ...base,
         scale: 'medium',
         sites: sitesOf(8).map((s) => ({
@@ -1135,11 +1220,17 @@ describe('validateSites', () => {
 
   it('rejects site-scoped fields on the environment entry and per-site AWS Backup', () => {
     expect(() =>
-      validateSites({ ...base, domainName: 'x.example.jp', sites: [{ name: 'citya' }] })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        domainName: 'x.example.jp',
+        sites: [{ name: 'citya' }],
+      })
     ).toThrow(/domainName per site/)
     // Security gates must never be silently discarded
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         allowedIpRanges: ['203.0.113.0/24'],
         basicAuth: { username: 'u', password: 'p' },
@@ -1147,11 +1238,17 @@ describe('validateSites', () => {
       })
     ).toThrow(/allowedIpRanges\/basicAuth per site/)
     expect(() =>
-      validateSites({ ...base, enableWaf: false, sites: [{ name: 'citya', enableWaf: false }] })
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        enableWaf: false,
+        sites: [{ name: 'citya', enableWaf: false }],
+      })
     ).toThrow(/enableWaf per site/)
     // overrides stays allowed at env level (deep-merged under site overrides)
     expect(
       validateSites({
+        postgresVersion: '16',
         ...base,
         overrides: { dbPool: { webMax: 5 } },
         sites: [{ name: 'citya', enableWaf: false }],
@@ -1161,6 +1258,7 @@ describe('validateSites', () => {
     const forcedOverride = (overrides: object): SiteConfig['overrides'] =>
       overrides as SiteConfig['overrides']
     const withOverrides = (overrides: object): EnvironmentConfig => ({
+      postgresVersion: '16',
       ...base,
       sites: [{ name: 'citya', enableWaf: false, overrides: forcedOverride(overrides) }],
     })
@@ -1188,6 +1286,7 @@ describe('validateSites', () => {
   it('merges per-site Bedrock onto the environment, and rejects it where AI is off', () => {
     const app = new cdk.App()
     const env: EnvironmentConfig = {
+      postgresVersion: '16',
       ...base,
       bedrock: { completionModels: [NOVA, SONNET], summaryModel: SONNET },
     }
@@ -1202,6 +1301,7 @@ describe('validateSites', () => {
     // Nothing to adjust: the environment declares no allow-list to override
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         ...base,
         bedrock: false,
         sites: [{ name: 'citya', enableWaf: false, bedrock: { summaryModel: SONNET } }],
@@ -1214,7 +1314,11 @@ describe('validateSites', () => {
     expect(() =>
       resolveSiteConfig(
         app,
-        { ...base, bedrock: { completionModels: [NOVA], summaryModel: SONNET } },
+        {
+          postgresVersion: '16',
+          ...base,
+          bedrock: { completionModels: [NOVA], summaryModel: SONNET },
+        },
         { name: 'citya', enableWaf: false }
       )
     ).toThrow(/is not in bedrock\.completionModels/)
@@ -1222,7 +1326,11 @@ describe('validateSites', () => {
     expect(() =>
       resolveSiteConfig(
         app,
-        { ...base, bedrock: { completionModels: [NOVA, SONNET], summaryModel: SONNET } },
+        {
+          postgresVersion: '16',
+          ...base,
+          bedrock: { completionModels: [NOVA, SONNET], summaryModel: SONNET },
+        },
         { name: 'citya', enableWaf: false, bedrock: { completionModels: [NOVA] } }
       )
     ).toThrow(/is not in bedrock\.completionModels/)
@@ -1231,19 +1339,27 @@ describe('validateSites', () => {
   it('carries the generator meta unless the site turns it off', () => {
     const app = new cdk.App()
     const site = { name: 'citya', enableWaf: false }
-    expect(resolveSiteConfig(app, { ...base }, site).generatorMeta).toBe(true)
+    expect(resolveSiteConfig(app, { postgresVersion: '16', ...base }, site).generatorMeta).toBe(
+      true
+    )
     expect(
-      resolveSiteConfig(app, { ...base }, { ...site, generatorMeta: false }).generatorMeta
+      resolveSiteConfig(app, { postgresVersion: '16', ...base }, { ...site, generatorMeta: false })
+        .generatorMeta
     ).toBe(false)
   })
 
   it('names the site in the User-Agent only when asked', () => {
     const app = new cdk.App()
     const site = { name: 'citya', enableWaf: false }
-    expect(resolveSiteConfig(app, { ...base }, site).nameSiteInUserAgent).toBe(false)
     expect(
-      resolveSiteConfig(app, { ...base }, { ...site, nameSiteInUserAgent: true })
-        .nameSiteInUserAgent
+      resolveSiteConfig(app, { postgresVersion: '16', ...base }, site).nameSiteInUserAgent
+    ).toBe(false)
+    expect(
+      resolveSiteConfig(
+        app,
+        { postgresVersion: '16', ...base },
+        { ...site, nameSiteInUserAgent: true }
+      ).nameSiteInUserAgent
     ).toBe(true)
   })
 
@@ -1256,7 +1372,7 @@ describe('validateSites', () => {
       expect(() =>
         resolveSiteConfig(
           app,
-          { ...base },
+          { postgresVersion: '16', ...base },
           { name: 'citya', enableWaf: false, nameSiteInUserAgent: true, ...gate }
         )
       ).toThrow(/nameSiteInUserAgent is set on an edge-gated site/)
@@ -1268,7 +1384,7 @@ describe('validateSites', () => {
     expect(() =>
       resolveSiteConfig(
         app,
-        { ...base },
+        { postgresVersion: '16', ...base },
         // The type refuses it as well, but the CDK app runs untyped (tsx) and the
         // local environments.ts is outside CI's typecheck, so synth checks again
         // @ts-expect-error — an empty allowlist is not a valid value
@@ -1282,13 +1398,13 @@ describe('validateSites', () => {
     expect(() =>
       resolveSiteConfig(
         app,
-        { ...base },
+        { postgresVersion: '16', ...base },
         { name: 'citya', enableWaf: false, timeZone: 'Asia/Tokio' }
       )
     ).toThrow(/is not an IANA time zone name/)
     const ok = resolveSiteConfig(
       app,
-      { ...base },
+      { postgresVersion: '16', ...base },
       { name: 'citya', enableWaf: false, timeZone: 'Asia/Tokyo' }
     )
     expect(ok.timeZone).toBe('Asia/Tokyo')
@@ -1298,13 +1414,17 @@ describe('validateSites', () => {
     const app = new cdk.App({
       context: { domainName: 'ctx.example.jp', bucketName: 'ctx-bucket', enableWaf: false },
     })
-    const config = resolveSiteConfig(app, { ...base }, { name: 'citya', enableWaf: false })
+    const config = resolveSiteConfig(
+      app,
+      { postgresVersion: '16', ...base },
+      { name: 'citya', enableWaf: false }
+    )
     expect(config.domainName).toBeUndefined()
     expect(config.bucketName).toBeUndefined()
     // Shared-box context (scale/dbEngine/enableOpenSearch) still applies
     const scaled = resolveSiteConfig(
       new cdk.App({ context: { scale: 'medium' } }),
-      { ...base },
+      { postgresVersion: '16', ...base },
       { name: 'citya', enableWaf: false }
     )
     expect(scaled.scale).toBe('medium')
@@ -1350,6 +1470,7 @@ describe('RDS instance class', () => {
     // connections 32 GiB allows — a warning, and the estimate must say 3604
     const sites = Array.from({ length: 14 }, (_, i) => ({ name: `s${i + 1}`, albPriority: i + 1 }))
     const warning = validateSites({
+      postgresVersion: '16',
       account: TEST_ACCOUNT,
       scale: 'large',
       dbEngine: 'rds',
@@ -1364,6 +1485,7 @@ describe('RDS instance class', () => {
     // r doubles the t/m sizes: r6g.large is 16 GiB → 1,802 connections
     expect(() =>
       validateSites({
+        postgresVersion: '16',
         account: TEST_ACCOUNT,
         scale: 'large',
         dbEngine: 'rds',
@@ -1377,6 +1499,7 @@ describe('RDS instance class', () => {
 
 describe('web on Lambda Web Functions (ADR-068)', () => {
   const WEB_FUNCTION: Omit<EnvironmentConfig, 'account'> = {
+    postgresVersion: '16',
     scale: 'small',
     webCompute: 'web-function',
     sites: [
@@ -1633,7 +1756,7 @@ describe('web on Lambda Web Functions (ADR-068)', () => {
 
   it('warns of sizing that the chosen webCompute does not read', () => {
     const warnings = (config: Partial<EnvironmentConfig>) =>
-      validateSites({ account: TEST_ACCOUNT, scale: 'medium', ...config })
+      validateSites({ account: TEST_ACCOUNT, postgresVersion: '16', scale: 'medium', ...config })
         .filter((w) => w.key === 'kukan:web-compute-unused-overrides')
         .map((w) => w.message)
     expect(
@@ -1674,7 +1797,13 @@ describe('web on Lambda Web Functions (ADR-068)', () => {
     // and 1 × 2 + 1 × 5 for each of the two sites a wave rolls
     const sites = Array.from({ length: 4 }, (_, i) => ({ name: `s${i + 1}`, albPriority: i + 1 }))
     const budget = (webCompute: EnvironmentConfig['webCompute']) =>
-      validateSites({ account: TEST_ACCOUNT, scale: 'small', webCompute, sites })
+      validateSites({
+        postgresVersion: '16',
+        account: TEST_ACCOUNT,
+        scale: 'small',
+        webCompute,
+        sites,
+      })
         .filter((w) => w.key === 'kukan:site-connection-budget')
         .map((w) => w.message)
         .join('\n')

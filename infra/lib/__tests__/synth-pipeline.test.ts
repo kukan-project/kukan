@@ -25,6 +25,7 @@ const CONNECTION = `arn:aws:codeconnections:${TEST_REGION}:${TEST_ACCOUNT}:conne
 /** Two environments on branches that drift apart: demo ahead of main. */
 const ENVIRONMENTS: Record<string, EnvironmentConfig> = {
   demo: {
+    postgresVersion: '16',
     account: TEST_ACCOUNT,
     githubRepo: 'example/kukan',
     deployBranch: 'demo',
@@ -35,6 +36,7 @@ const ENVIRONMENTS: Record<string, EnvironmentConfig> = {
     ],
   },
   prd: {
+    postgresVersion: '16',
     account: OTHER_ACCOUNT,
     githubRepo: 'example/kukan',
     deployBranch: 'main',
@@ -144,6 +146,7 @@ describe('pipeline stacks', () => {
 describe('pipelines for environments in another region', () => {
   it('give each pipeline a support stack of its own', () => {
     const osaka: EnvironmentConfig = {
+      postgresVersion: '16',
       account: TEST_ACCOUNT,
       region: 'ap-northeast-3',
       githubRepo: 'example/kukan',
@@ -167,7 +170,7 @@ describe('pipelines in another account', () => {
     const { stacks, skipped } = pipelineApp({
       ...ENVIRONMENTS,
       prd: { ...ENVIRONMENTS.prd, connectionArn: otherConnection },
-      standalone: { account: TEST_ACCOUNT },
+      standalone: { postgresVersion: '16', account: TEST_ACCOUNT },
     })
     expect(stacks.map((s) => s.stackName)).toEqual(['KukanPipeline-Demo'])
     expect(skipped).toEqual([{ name: 'prd', account: OTHER_ACCOUNT }])

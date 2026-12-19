@@ -8,7 +8,8 @@ sidebar:
 The KUKAN database runs on PostgreSQL 16 and 18. 18 is recommended: start new environments on it, and move environments running 16 soon.
 
 - The version is a setting: `POSTGRES_VERSION` in `.env` on Docker Compose, `postgresVersion` in `environments.ts` on AWS, both `16` or `18`.
-- Omitted, it is 16. Until you change it, an existing environment stays exactly as it is.
+- **It is required.** Without it, Compose does not start and the AWS synth stops, each saying to name the version. There is no default so that a later change of the default can never upgrade an environment unnoticed.
+- **An environment created before the setting runs 16.** Name `16` first and update to the current release, then move to 18 as below. Naming 16 and updating leaves an existing environment exactly as it is.
 - **The version cannot be lowered.** PostgreSQL has no downgrade, so take a backup before upgrading.
 
 ## Docker Compose
@@ -81,7 +82,7 @@ The environment entry's `postgresVersion` picks the version ([Environment config
 The database moves from AWS's default parameter group to one KUKAN creates (RDS: `<prefix>-postgres<version>`; Aurora, cluster groups: `<prefix>-aurora-postgresql<version>`; the prefix is e.g. `kukan-dev`). Its values are the defaults. RDS may reboot during the deploy for the change.
 :::
 
-There are two ways to upgrade.
+There are two ways to upgrade. Where some downtime is acceptable, upgrading in place takes the fewest steps; a production environment that must stay up upgrades by blue/green. Before a production blue/green upgrade, run the same steps once on a staging environment.
 
 ### In place (down for tens of minutes)
 

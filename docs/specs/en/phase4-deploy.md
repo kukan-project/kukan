@@ -82,7 +82,7 @@ Switched with the CDK `dbEngine` parameter (`rds` | `aurora`).
 
 ### PostgreSQL version (`postgresVersion`)
 
-`postgresVersion` (`'16'` | `'18'`) sets the PostgreSQL major version, the same for RDS and Aurora. 18 is recommended, and a new environment names it. Omitted, it is 16, so that environments created before the option keep running as they are. An environment still on 16 gets a warning at synth. The version cannot be lowered (PostgreSQL has no downgrade).
+`postgresVersion` (`'16'` | `'18'`) sets the PostgreSQL major version, the same for RDS and Aurora. 18 is recommended, and a new environment names it. It cannot be omitted (synth stops): with a default, the release that raised the default would upgrade every environment that left it out in place, unnoticed, at its next deploy. An environment created before the option runs 16 and names `'16'`. An environment still on 16 gets a warning at synth. The version cannot be lowered (PostgreSQL has no downgrade).
 
 CDK creates a parameter group for each version offered (RDS: `<prefix>-postgres<version>`; Aurora, cluster groups: `<prefix>-aurora-postgresql<version>`; the prefix is e.g. `kukan-dev`). The groups of versions not in use stay too: a blue/green deployment names the newer version's group for green, and after the switchover the old database still uses the older one (removing it from the template would make CloudFormation's delete fail).
 
@@ -389,6 +389,7 @@ Dev (Stage)
 prd: {
   account: '...',
   scale: 'medium',
+  postgresVersion: '18',
   githubRepo: '...', deployBranch: 'main',
   sites: [
     {

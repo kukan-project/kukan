@@ -27,7 +27,7 @@ services:
     # Image and volume per major version, shared with the single-site compose.yml
     extends:
       file: ../../compose.postgres.yml
-      service: postgres${POSTGRES_VERSION:-16}
+      service: postgres${POSTGRES_VERSION:?set POSTGRES_VERSION in .env - 16 for a database created before it was required, 18 for a new one}
     container_name: kukan-shared-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kukan}

@@ -34,6 +34,7 @@ SiteStack per site.
 prd: {
   account: '...',
   scale: 'medium',
+  postgresVersion: '18',
   githubRepo: '...', deployBranch: 'main',
   sites: [
     {
@@ -217,6 +218,7 @@ env entry into a `sites[]` entry. Before:
 prd: {
   account: '000000000000',
   scale: 'medium',
+  postgresVersion: '16', // an environment created before the setting runs 16
   githubRepo: 'owner/repo', deployBranch: 'main',
   domainName: 'catalog.example.jp',
   hostedZoneId: 'Z0123456789', hostedZoneName: 'example.jp',
@@ -232,6 +234,7 @@ alongside the old one):
 prd2: {
   account: '000000000000',        // shared-side settings (account/scale/CI) stay as they are
   scale: 'medium',
+  postgresVersion: '18', // a new database (restored from pg_dump), so 18
   githubRepo: 'owner/repo', deployBranch: 'main',
   sites: [
     {

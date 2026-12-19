@@ -25,6 +25,7 @@ ECS クラスタ、ロードバランサー)を共有し、データと名前空
 prd: {
   account: '...',
   scale: 'medium',
+  postgresVersion: '18',
   githubRepo: '...', deployBranch: 'main',
   sites: [
     {
@@ -195,6 +196,7 @@ Web Functions はマルチサイト形状でしか使えません。シングル
 prd: {
   account: '000000000000',
   scale: 'medium',
+  postgresVersion: '16', // この設定より前に作った環境は 16
   githubRepo: 'owner/repo', deployBranch: 'main',
   domainName: 'catalog.example.jp',
   hostedZoneId: 'Z0123456789', hostedZoneName: 'example.jp',
@@ -209,6 +211,7 @@ prd: {
 prd2: {
   account: '000000000000',        // 共有側の設定(account/scale/CI 等)はそのまま
   scale: 'medium',
+  postgresVersion: '18', // 新しい DB(pg_dump から復元)なので 18
   githubRepo: 'owner/repo', deployBranch: 'main',
   sites: [
     {
