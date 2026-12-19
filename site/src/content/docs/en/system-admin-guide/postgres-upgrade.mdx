@@ -97,6 +97,9 @@ The data carries over to 18 on the same storage. If AWS's pre-upgrade checks fin
 Both RDS and Aurora can be upgraded with a blue/green deployment: the current database (blue) is copied to an 18 database (green) by logical replication, and you switch over when it is ready.
 
 1. Add `postgresLogicalReplication: true` to the environment entry, deploy, and reboot the database (on Aurora, the writer instance). Check that `SHOW wal_level;` returns `logical`. While logical replication is on, Aurora does not pause at 0 ACUs.
+
+   When this is the first deploy of the release that brings this setting, you can add `postgresLogicalReplication: true` in that same deploy, next to `postgresVersion: '16'`. The switch of parameter group (see the caution above) and the logical replication setting both take effect on a reboot, so one reboot after the deploy covers both. Do this only where Blue/Green follows soon. Create the Blue/Green deployment only after this deploy and the reboot are done.
+
 2. Check that no table lacks a primary key. During logical replication, UPDATE and DELETE on such a table fail.
 
    ```sql
@@ -122,6 +125,6 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
 4. Do not deploy KUKAN between creating it and switching over. Table changes made by migrations are not copied to green.
 5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
 6. Run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
-7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database.
+7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database. Keep this deploy separate from step 9.
 8. Delete the deployment with `aws rds delete-blue-green-deployment`. Once you have checked everything, turn off the old database's deletion protection (its name ends in `-old1`) and delete it.
 9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again).

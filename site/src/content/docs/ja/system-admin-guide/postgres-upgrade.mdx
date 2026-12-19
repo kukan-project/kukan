@@ -97,6 +97,9 @@ DB は、AWS の既定のパラメータグループから KUKAN が作るグル
 RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB（Blue）を論理レプリケーションで 18 の DB（Green）に写し、準備ができたら切り替えます。
 
 1. 環境エントリに `postgresLogicalReplication: true` を書いてデプロイし、DB を再起動する（Aurora はライターのインスタンス）。`SHOW wal_level;` が `logical` であることを確かめる。論理レプリケーションが有効な間、Aurora は 0 ACU で自動停止しません。
+
+   この設定を含むリリースを初めてデプロイするときは、そのデプロイで `postgresVersion: '16'` と一緒に `postgresLogicalReplication: true` を書けます。パラメータグループの付け替え（上の注意）も論理レプリケーションの設定も再起動で反映されるので、デプロイの後の再起動は 1 回で済みます。続けて Blue/Green を行う環境でだけ、こうしてください。Blue/Green を作るのは、このデプロイと再起動が終わってからです。
+
 2. 主キーのない表がないことを確かめる。論理レプリケーションの間、そうした表の UPDATE と DELETE は失敗します。
 
    ```sql
@@ -122,6 +125,6 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
 4. 作ってから切り替えるまで、KUKAN をデプロイしない。マイグレーションによるテーブルの変更は、Green に写りません。
 5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のままです。
 6. `ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
-7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。
+7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。手順 9 とは別のデプロイにしてください。
 8. `aws rds delete-blue-green-deployment` で Blue/Green を消す。古い DB（名前の末尾に `-old1`）は、確かめた後に削除保護を外して消す。
 9. `postgresLogicalReplication` を消してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。
