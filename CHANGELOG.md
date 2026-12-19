@@ -6,6 +6,106 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.58.0] - 2026-12-19
+
+**Breaking Changes**
+
+- **Every environment must now name its PostgreSQL major version.** On AWS, each environment in `environments.ts` needs `postgresVersion` (`'16'` or `'18'`); without it, synth stops and asks for one, so a pipeline deploys nothing. With Docker Compose, `.env` needs `POSTGRES_VERSION` (`16` or `18`); without it, `docker compose up` refuses to start, for the single-site and the multi-site setups alike. **An existing environment runs PostgreSQL 16: write `16` before upgrading to this release.** Writing `16` and upgrading changes nothing. There is no default so that a later release can never move an environment to a new major version without its administrator noticing (#1491).
+
+**Highlights**
+
+- **PostgreSQL 18 is now recommended.** New environments should start on 18, and environments on 16 should move soon. Docker Compose moves the data with the bundled `scripts/upgrade-postgres.sh` (dump and restore; the 16 data stays where it was, so switching back is possible). On AWS, an environment that may stop is upgraded in place, and a production environment that must not stop goes through RDS Blue/Green, rehearsed on a staging environment first. A new page in the System Admin Guide, **Upgrading PostgreSQL (16 → 18)**, walks through both (#1490, #1491).
+- **Audio files play in the browser.** MP3, M4A, AAC, WAV, FLAC, OGG and OPUS resources get a player on the resource page. Seeking fetches only the part being played, and playback pauses when you pick another resource or switch tabs. Other audio formats (AIFF, WMA, MIDI, …) are still offered for download (#1477).
+- **Questions written as sentences find what they should.** Words such as 「どれ」「どこ」「これ」 in a question (which, where, this) are no longer required to appear in the text: keyword search asks for every word of the query, so a question like 「コンビニで戸籍の証明書はどれくらい発行されている?」 used to find nothing. The text and its index are unchanged (#1485).
+- **Large Excel workbooks open faster in the browser.** The "Original" tab shows the first sheet as soon as it is drawn and reads the other sheets afterwards, and the in-browser Office viewer (ibisOffice 0.8.12) is smaller, from 122 MB to 91 MB unpacked. No reprocessing is needed (#1460).
+
+**Features**
+
+- Multi-site environments on AWS can set `connectionBudget: 'warn'`, so that a worst-case estimate of database connections above the shared database's limit only warns at synth instead of stopping it. The default stays `'error'`. Meant for quiet environments whose actual connections are watched (#1472).
+
+**Bug Fixes**
+
+- **Rebuild the search index** on Index Management, with "Also rebuild the index of file content" ticked, now indexes JSON and GeoJSON files that are read as tables by their table, as reprocessing does; it used to index them as plain text (#1455).
+
+**Improvements**
+
+- KUKAN runs on Node.js 26 (LTS): the container images and the Lambda functions, including Web Functions, move to the new runtime with the next deploy. Locally, `JSON.stringify` measured about twice as fast and `JSON.parse` and regular expressions about 10% faster (#1482).
+
+**Documentation**
+
+- The System Admin Guide gains **Upgrading PostgreSQL (16 → 18)**, and the environment settings and environment variables pages list `postgresVersion`, `postgresLogicalReplication` and `POSTGRES_VERSION` (#1490, #1491).
+- ADR-061 (moving search to PostgreSQL) is on hold: its first stage waits until Aurora supports the `pg_textsearch` extension, and the stage's implementation specification is published (#1450, #1487).
+- The website's dev diary adds its 10th article, on signing in with the organization's ID (#1449).
+
+**Maintenance**
+
+- The `pgvector/pgvector:pg16` image used by Docker Compose moved to Debian 13 and pgvector 1.0.0 (#1468, #1471); see Upgrade Notes.
+- Updated dependencies, including Next.js 16.5.1, Better Auth 1.7.30, aws-cdk-lib 2.279.0 and DuckDB-Wasm (#1466, #1467, #1469, #1470, #1473, #1474).
+
+**Upgrade Notes** (for system administrators)
+
+- **Before upgrading, name the PostgreSQL version** (see Breaking Changes): `postgresVersion: '16'` on each environment in `environments.ts`, and `POSTGRES_VERSION=16` in each `.env` used with Docker Compose.
+- **Moving to 18:** follow **Upgrading PostgreSQL (16 → 18)** in the System Admin Guide. A major version cannot be taken back down, so back up first.
+  - Docker Compose: run `scripts/upgrade-postgres.sh`. Only writing `POSTGRES_VERSION=18` in `.env` starts an **empty** 18 database (the 16 data stays in its own volume, and writing `16` again brings it back).
+  - AWS, in place: change `postgresVersion` in a deploy of its own, and on Aurora take a snapshot first.
+  - AWS, Blue/Green: set `postgresLogicalReplication: true` and reboot the database before creating the Blue/Green deployment, and remove it and reboot again once it is switched over. While it is on, Aurora does not pause at 0 ACU.
+- **AWS, first deploy of this release:** each database moves from the default parameter group to one of KUKAN's own, with the same contents. An RDS instance may restart during the deploy. Environments still on 16 get a warning at synth recommending the move.
+- **Docker Compose on PostgreSQL 16:** the new `pgvector/pgvector:pg16` image is built on Debian 13, whose newer C library makes PostgreSQL warn about a collation version mismatch on connection. Moving to 18 with the script avoids this (the data is restored into a new cluster). Staying on 16, run in each database (on a multi-site setup, each site's database too): `REINDEX DATABASE <db>;`, then `ALTER DATABASE <db> REFRESH COLLATION VERSION;`, then `ALTER EXTENSION vector UPDATE;`. AWS (RDS and Aurora) is not affected.
+- **Search:** after the deploy, the dashboard asks to re-analyse the search index, because the query analysis changed (#1485). Press **Re-analyse** once on each site; nothing is fetched or reprocessed. Until then, search works as before.
+- **JSON and GeoJSON tables:** on a site that has run **Rebuild the search index** with "Also rebuild the index of file content" ticked, those tables may be indexed as plain text. Running it once more after this release puts them back (#1455).
+- **Closed networks:** replace the ibisOffice zip in `apps/web/vendor/ibis-office/` with `ibisOffice-0.8.12-Web.zip` (#1460).
+- Node.js 26 needs no action on deployed sites. Developers need Node.js 26 locally (#1482).
+
+---
+
+**破壊的変更**
+
+- **すべての環境で、PostgreSQL のメジャー版の指定が必須になりました。** AWS では、`environments.ts` の各環境に `postgresVersion`（`'16'` か `'18'`）が必要です。書いていないと synth が止まって版を書くよう案内が出るので、パイプラインは何もデプロイしません。Docker Compose では、`.env` に `POSTGRES_VERSION`（`16` か `18`）が必要です。書いていないと `docker compose up` が起動を拒みます。シングルサイトでもマルチサイトでも同じです。**既存の環境は PostgreSQL 16 で動いています。このリリースに上げる前に `16` を書いてください。** `16` を書いて上げるだけなら、何も変わりません。既定値を置かないのは、将来のリリースで、管理者が気づかないまま新しいメジャー版に上がることがないようにするためです（#1491）。
+
+**ハイライト**
+
+- **PostgreSQL 18 を推奨にしました。** 新しい環境は最初から 18 にし、16 で動いている環境は早めに移してください。Docker Compose は、同梱の `scripts/upgrade-postgres.sh` でデータを移します（ダンプと復元。16 のデータは元の場所に残るので、戻すこともできます）。AWS では、止めてよい環境はその場で上げ、止めたくない本番は RDS の Blue/Green で上げます。本番の前に、検証環境で同じ手順を通してください。どちらの手順も、システム管理者ガイドの新しいページ「**PostgreSQL のアップグレード（16 → 18）**」にあります（#1490、#1491）。
+- **音声のファイルをブラウザで再生できるようになりました。** MP3・M4A・AAC・WAV・FLAC・OGG・OPUS のリソースは、リソースのページにプレーヤーが出ます。早送りや巻き戻しでは再生する部分だけを取得し、別のリソースを選んだときや別のタブへ移ったときは一時停止します。ほかの音声の形式（AIFF・WMA・MIDI など）は、これまでどおりダウンロードで扱います（#1477）。
+- **文の形の問いで、当たるべき資料が当たるようになりました。** 問いの中の「どれ」「どこ」「これ」などの語を、本文に含むことを求めなくなりました。キーワード検索は問いのすべての語を含むことを求めるので、「コンビニで戸籍の証明書はどれくらい発行されている?」のような問いは、これまで何も見つけられませんでした。本文とその索引は変わりません（#1485）。
+- **大きな Excel のブックを、ブラウザで早く開けるようになりました。** 「原本」のタブは、最初のシートを描いたところで表示し、ほかのシートは後から読みます。ブラウザ内の Office ビューア（ibisOffice 0.8.12）も、展開後 122 MB から 91 MB に小さくなりました。再処理は要りません（#1460）。
+
+**機能**
+
+- AWS のマルチサイト環境で `connectionBudget: 'warn'` を設定すると、DB の接続数の最悪の見込みが共有 DB の上限を超えても、synth を止めずに警告だけにできます。既定は `'error'`（止める）のままです。アクセスが少なく、実際の接続数を見て運用している環境向けです（#1472）。
+
+**バグ修正**
+
+- 「インデックス管理」の「検索インデックスの再構築」を「ファイルの本文の索引も作り直す」にチェックを入れて実行したとき、表として読む JSON・GeoJSON を、再処理と同じく表として索引に入れるようにしました。これまではただのテキストとして入れていました（#1455）。
+
+**改善**
+
+- KUKAN は Node.js 26（LTS）で動くようになりました。コンテナイメージと、Web Functions を含む Lambda 関数は、次のデプロイで新しいランタイムに替わります。手元の計測では、`JSON.stringify` が約 2 倍、`JSON.parse` と正規表現が約 1 割速くなりました（#1482）。
+
+**ドキュメント**
+
+- システム管理者ガイドに「**PostgreSQL のアップグレード（16 → 18）**」を足し、環境設定と環境変数の表に `postgresVersion`・`postgresLogicalReplication`・`POSTGRES_VERSION` を載せました（#1490、#1491）。
+- ADR-061（検索を PostgreSQL に寄せる）を保留にしました。最初の段階は、Aurora が拡張機能 `pg_textsearch` に対応するまで待ちます。その段階の実装仕様書も公開しました（#1450、#1487）。
+- 公式サイトの開発記に、10 本目の記事（組織の ID でのログイン）を足しました（#1449）。
+
+**保守**
+
+- Docker Compose で使う `pgvector/pgvector:pg16` のイメージが、Debian 13 と pgvector 1.0.0 に替わりました（#1468、#1471）。更新時の注意を見てください。
+- 依存関係を更新しました。Next.js 16.5.1、Better Auth 1.7.30、aws-cdk-lib 2.279.0、DuckDB-Wasm などです（#1466、#1467、#1469、#1470、#1473、#1474）。
+
+**更新時の注意**（システム管理者向け）
+
+- **上げる前に、PostgreSQL の版を書いてください**（破壊的変更を参照）。`environments.ts` の各環境に `postgresVersion: '16'`、Docker Compose で使う各 `.env` に `POSTGRES_VERSION=16` です。
+- **18 への移行：** システム管理者ガイドの「PostgreSQL のアップグレード（16 → 18）」に従ってください。メジャー版は下げられないので、先にバックアップを取ってください。
+  - Docker Compose：`scripts/upgrade-postgres.sh` を実行します。`.env` に `POSTGRES_VERSION=18` と書くだけでは、**空の** 18 の DB が起動します（16 のデータは別のボリュームに残っていて、`16` に戻せば元に戻ります）。
+  - AWS でその場で上げる場合：`postgresVersion` の変更は、それだけで 1 回のデプロイにしてください。Aurora は先にスナップショットを取ってください。
+  - AWS で Blue/Green を使う場合：Blue/Green を作る前に `postgresLogicalReplication: true` を設定して DB を再起動し、切り替えが終わったら外してもう一度再起動します。有効な間、Aurora は 0 ACU で自動停止しません。
+- **AWS で、このリリースを最初にデプロイしたとき：** 各 DB のパラメータグループが、既定のものから KUKAN 自前のもの（中身は同じ）に替わります。RDS はデプロイ中に再起動することがあります。16 のままの環境では、synth で移行を勧める警告が出ます。
+- **Docker Compose で PostgreSQL 16 のままの場合：** 新しい `pgvector/pgvector:pg16` のイメージは Debian 13 で作られていて、C ライブラリが新しくなったため、接続のたびに PostgreSQL が照合順序の版の不一致を警告します。スクリプトで 18 に移せば、この警告は出ません（新しいクラスターに復元するため）。16 のままにする場合は、各 DB（マルチサイトでは各サイトの DB も）で、`REINDEX DATABASE <db>;`、`ALTER DATABASE <db> REFRESH COLLATION VERSION;`、`ALTER EXTENSION vector UPDATE;` の順に実行してください。AWS（RDS・Aurora）には影響しません。
+- **検索：** 問いの解析が変わったので、デプロイの後、ダッシュボードに検索の索引の再解析の案内が出ます（#1485）。各サイトで「**再解析**」を 1 回押してください。取得も再処理もしません。押すまでは、これまでどおりに検索します。
+- **JSON・GeoJSON の表：** 「検索インデックスの再構築」を「ファイルの本文の索引も作り直す」にチェックを入れて実行したことのあるサイトでは、これらの表がただのテキストとして索引に入っていることがあります。このリリースの後にもう 1 回同じ操作をすると直ります（#1455）。
+- **閉域網：** `apps/web/vendor/ibis-office/` に置く ibisOffice の zip を、`ibisOffice-0.8.12-Web.zip` に置き直してください（#1460）。
+- Node.js 26 への移行で、稼働中のサイトに作業は要りません。開発者は手元に Node.js 26 が必要です（#1482）。
+
 ## [0.57.0] - 2026-12-13
 
 **Breaking Changes**
