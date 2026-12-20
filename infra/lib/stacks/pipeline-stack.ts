@@ -9,6 +9,7 @@ import * as codebuild from 'aws-cdk-lib/aws-codebuild'
 import * as codepipeline from 'aws-cdk-lib/aws-codepipeline'
 import * as actions from 'aws-cdk-lib/aws-codepipeline-actions'
 import * as iam from 'aws-cdk-lib/aws-iam'
+import * as s3 from 'aws-cdk-lib/aws-s3'
 import { CodePipeline, CodePipelineSource, ShellStep } from 'aws-cdk-lib/pipelines'
 import { Construct } from 'constructs'
 import {
@@ -25,6 +26,7 @@ import { ARCHITECTURES } from '../cpu-architecture.js'
 import { pascal } from '../naming.js'
 import { KukanStage, MAIN_STACK_ID, siteStackId } from './kukan-stage.js'
 import { DeployNotificationConstruct } from '../constructs/deploy-notification.js'
+import { CONCURRENCY_ENV } from '../constructs/web-function-builds.js'
 
 /** The Node major the synth step runs on; keep it with the Dockerfile's (see docs/node-version.md). */
 const NODE_MAJOR = 26
@@ -35,6 +37,16 @@ const SYNTH_OUTPUT = 'Synth_Output'
 const TEMPLATES_ONLY = 'Synth_Output_Templates'
 /** CDK Pipelines' name for the stage that publishes the assets. */
 const ASSETS_STAGE = 'Assets'
+/** The Web Function's assets, carried to the next synth (lib/synth-cache.ts). */
+const SYNTH_CACHE_PATHS = ['infra/.synth-cache/**/*']
+/** How long a saved cache lasts with no synth saving over it; after that, the assets are built again. */
+const SYNTH_CACHE_EXPIRATION = cdk.Duration.days(7)
+/**
+ * Brands whose Web Function assets the synth builds at once
+ * (constructs/web-function-builds.ts), on the LARGE instance it then gets
+ * (16 GB): a Next.js build with its type check takes a few GB.
+ */
+const WEB_BUILD_CONCURRENCY = 3
 /** CodePipeline's limit on the actions in one stage. */
 const MAX_ACTIONS_PER_STAGE = 50
 
@@ -161,13 +173,33 @@ export class KukanPipelineStack extends cdk.Stack {
     // (self-mutation). An x86_64 environment (no ARM CodeBuild) gets it with
     // web-function, deploying the pipeline stack by hand before that push.
     const arch = resolveCpuArchitecture(config)
-    const dockerSynth = arch === 'arm64' || resolveWebCompute(config) === 'web-function'
+    const webFunction = resolveWebCompute(config) === 'web-function'
+    const dockerSynth = arch === 'arm64' || webFunction
     const { account: targetAccount, region } = resolveEnv(config)
     const stage = new KukanStage(stageScope, pascal(name), {
       env: { account: targetAccount, region },
       config,
       inPipeline: true,
     })
+
+    // Only the Web Function's assets take long to bundle: about 100 s a brand,
+    // one after another, each Docker build from nothing on a fresh host. The
+    // rest are esbuild bundles and copies
+    const synthCache = webFunction
+      ? new s3.Bucket(this, 'SynthCache', {
+          blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+          encryption: s3.BucketEncryption.S3_MANAGED,
+          enforceSSL: true,
+          lifecycleRules: [
+            {
+              expiration: SYNTH_CACHE_EXPIRATION,
+              abortIncompleteMultipartUploadAfter: cdk.Duration.days(1),
+            },
+          ],
+          removalPolicy: cdk.RemovalPolicy.DESTROY,
+          autoDeleteObjects: true,
+        })
+      : undefined
 
     const pipeline = new CodePipeline(this, 'Pipeline', {
       pipelineName: `kukan-${name}`,
@@ -183,12 +215,17 @@ export class KukanPipelineStack extends cdk.Stack {
         commands: [
           'sh scripts/install-pnpm.sh',
           'pnpm install --frozen-lockfile',
+          ...(synthCache ? ['npx tsx infra/bin/synth-cache.ts restore infra/cdk.out'] : []),
           // The whole app is synthesized either way; this names whose assets
           // are bundled — this environment's, not every pipeline's (the Web
           // Function zip is built in the bundling, ADR-068)
           `cd infra && npx cdk synth --exclusively ${this.node.id} '${stage.node.path}/**'`,
+          // Still in infra: a phase's commands share one shell. Not reached
+          // when the synth fails, which keeps the last cache whole
+          ...(synthCache ? ['npx tsx bin/synth-cache.ts save cdk.out'] : []),
         ],
         primaryOutputDirectory: 'infra/cdk.out',
+        ...(webFunction && { env: { [CONCURRENCY_ENV]: String(WEB_BUILD_CONCURRENCY) } }),
       }),
       // The default SMALL (3 GB) instance OOM-kills the Next.js type checker
       // inside the web image build with no diagnostics ("Failed to type
@@ -205,7 +242,8 @@ export class KukanPipelineStack extends cdk.Stack {
         // publishing has for the Next.js build in it
         ...(dockerSynth && {
           buildEnvironment: {
-            computeType: codebuild.ComputeType.MEDIUM,
+            // LARGE to build several brands at once (above)
+            computeType: webFunction ? codebuild.ComputeType.LARGE : codebuild.ComputeType.MEDIUM,
             buildImage: ARCHITECTURES.arm64.assetBuildImage,
           },
         }),
@@ -213,7 +251,9 @@ export class KukanPipelineStack extends cdk.Stack {
         // CodeBuild moves as versions reach end of life.
         partialBuildSpec: codebuild.BuildSpec.fromObject({
           phases: { install: { 'runtime-versions': { nodejs: NODE_MAJOR } } },
+          ...(synthCache && { cache: { paths: SYNTH_CACHE_PATHS } }),
         }),
+        ...(synthCache && { cache: codebuild.Cache.bucket(synthCache) }),
         rolePolicy: [
           // Allow CDK context lookups (AZs, CloudFront prefix list via
           // PrefixList.fromLookup) during synth by assuming the bootstrap lookup

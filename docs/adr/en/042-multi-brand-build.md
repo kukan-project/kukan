@@ -95,7 +95,7 @@ The theme-token contract — the `--color-*` mappings and `@theme inline` in `gl
 
 ## Trade-offs
 
-- **Build time is linear in the number of brands**: the Next.js build for web runs once per site. Docker layers up to pnpm install are shared across brands, so the delta is effectively the single Next.js build stage. Mitigate with parallel asset builds and ECR layer caching (`cacheFrom`)
+- **Build time is linear in the number of brands**: the Next.js build for web runs once per site. Docker layers up to pnpm install are shared across brands, so the delta is effectively the single Next.js build stage. Mitigate with parallel asset builds and ECR layer caching (`cacheFrom`). In a Web Functions environment, a deploy that leaves web alone takes the last assets from the synth's cache (ADR-068 §Decision 7)
 - **Brand changes also require a rebuild**: even swapping a single logo triggers an image build. If "change without rebuild" demand grows, migrate only the data-like items to option C (ADR-036 runtime settings) gradually
 - **Two resolution paths**: the default goes through tsconfig paths while a set brand goes through the next.config alias (and vitest keeps its own alias). Strict per-brand type checking (including `@/brand` resolution) would need a separate `typecheck:brand` script that swaps paths
 

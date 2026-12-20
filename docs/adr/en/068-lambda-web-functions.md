@@ -336,6 +336,30 @@ split the record, so store it in the DB.
   output (Docker build contexts of source only, a few MB each compressed in CI) is far from the
   limit, but CloudFormation does not read it either. CDK Pipelines has no setting for this, so the
   built pipeline is rewritten at the L1.
+- **The synth's assets carry over to the next synth.** The Docker builds of each brand's zip and
+  static files take about 100 s a brand, one after another. The synth's CodeBuild gets a fresh
+  host every time, so even a change that leaves web alone (one line of settings) built them all
+  again. A web asset's hash comes from its sources (per `.dockerignore`) and build args, and CDK
+  skips the bundling when output of the same hash is in `cdk.out`. So in a
+  `webCompute: 'web-function'` environment the synth's CodeBuild gets an S3 cache (a bucket of its
+  own, expiring after 7 days) that carries the web assets over (`infra/lib/synth-cache.ts`). They
+  are put back before the synth and, only when the synth passes, the web assets it used are saved
+  as one tar. A tar, so that nothing the cache's globs would not match (dot files) is dropped. Only
+  on a pass, because the zip's pages name the static files by build ID, so a brand's zip and static
+  files must not come from different builds (a synth that fails part way can leave only one).
+  `cdk synth` only adds to `cdk.out`, so before saving, the `asset.*` entries no asset manifest
+  names are removed, keeping old ones out of the synth output. The hash comes from all the sources
+  but `infra/`, `docs/` and `*.md`, so this helps a deploy that changes only those; a deploy that
+  changes the sources builds every brand again. While the sources stay the same, what the build
+  fetches (DuckDB's extensions) stays as it was too.
+- **The brands are built in parallel.** CDK bundles the assets one by one, so the first asset that
+  needs bundling builds the zip and static files of every brand in the environment, and each asset
+  takes its output from there (`infra/lib/constructs/web-function-builds.ts`). A change to the
+  sources changes every brand's hash, so building them all wastes nothing (only a brand added to an
+  unchanged tree builds the existing brands once more). The shared `web-function-deps` is built
+  once first, then the brands `KUKAN_WEB_BUILD_CONCURRENCY` at a time. A Next.js build takes a few
+  GB, so the pipeline gives a Web Functions environment's synth a LARGE instance (ARM, 16 GB) and
+  builds 3 at once. A manual deploy without the variable builds one by one, as before.
 - Build with the L2 (`aws-cdk-lib` 2.276.0 or later). Pass the code with
   `WebFunctionCode.fromAssetToManagedBucket()` and leave the copy and version-ID pinning to the L2
   (§Context 6). The bootstrap is left alone. Whether the L2's packaging drops `*.pem` is to be

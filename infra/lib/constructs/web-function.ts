@@ -6,10 +6,8 @@
  * bucket of their own, which CloudFront serves them from.
  */
 
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import * as cdk from 'aws-cdk-lib'
 import type * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
 import * as ec2 from 'aws-cdk-lib/aws-ec2'
@@ -19,14 +17,18 @@ import * as logs from 'aws-cdk-lib/aws-logs'
 import * as s3 from 'aws-cdk-lib/aws-s3'
 import type * as s3assets from 'aws-cdk-lib/aws-s3-assets'
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment'
-import { Construct } from 'constructs'
+import { Construct, type IConstruct } from 'constructs'
 import { envPrefix, webFunctionRoleName } from '../naming.js'
+import {
+  buildOne,
+  REPO_ROOT,
+  takePlannedBuild,
+  type WebFunctionTarget,
+} from './web-function-builds.js'
 import { configureWebApp, type WebAppProps } from './web-service.js'
 
 /** Where Web Functions unpack the zip. */
 const CODE_ROOT = '/var/task'
-
-const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
 export interface WebFunctionProps extends WebAppProps {
   vpc: ec2.IVpc
@@ -121,7 +123,7 @@ export class WebFunctionConstruct extends Construct {
     })
     const staticFiles = s3deploy.Source.asset(
       REPO_ROOT,
-      dockerTargetAsset('web-function-static', props.imageBuildArgs ?? {})
+      dockerTargetAsset(this, 'web-function-static', props.imageBuildArgs ?? {})
     )
     const deployments = [
       new s3deploy.BucketDeployment(this, 'StaticImmutable', {
@@ -146,7 +148,7 @@ export class WebFunctionConstruct extends Construct {
     this.webFunction = new lambda.WebFunction(this, 'Function', {
       code: lambda.WebFunctionCode.fromAssetToManagedBucket(
         REPO_ROOT,
-        dockerTargetAsset('web-function', props.imageBuildArgs ?? {})
+        dockerTargetAsset(this, 'web-function', props.imageBuildArgs ?? {})
       ),
       runtime: lambda.WebFunctionRuntime.NODEJS_26_X,
       entryPoint: 'apps/web/start.mjs',
@@ -196,10 +198,12 @@ const STATIC_DEPLOYMENT_SIZE = {
  * `web-function-static` (its static files) — built with the site's brand.
  * Hashed on the same sources as the images (.dockerignore), so an unchanged
  * tree reuses the staged output instead of building again; and the two
- * targets share the build in Docker's cache.
+ * targets share the build in Docker's cache. With every brand's builds planned
+ * (web-function-builds.ts), the first bundling builds them all at once.
  */
 function dockerTargetAsset(
-  target: string,
+  scope: IConstruct,
+  target: WebFunctionTarget,
   buildArgs: Record<string, string>
 ): s3assets.AssetOptions {
   return {
@@ -213,24 +217,9 @@ function dockerTargetAsset(
       environment: { ...buildArgs, KUKAN_DOCKER_TARGET: target },
       local: {
         tryBundle(outputDir) {
-          execFileSync(
-            'docker',
-            [
-              'build',
-              '--target',
-              target,
-              ...Object.entries(buildArgs).flatMap(([key, value]) => [
-                '--build-arg',
-                `${key}=${value}`,
-              ]),
-              '--output',
-              `type=local,dest=${outputDir}`,
-              '--file',
-              path.join(REPO_ROOT, 'Dockerfile'),
-              REPO_ROOT,
-            ],
-            { stdio: 'inherit', env: { ...process.env, DOCKER_BUILDKIT: '1' } }
-          )
+          if (!takePlannedBuild(scope, target, buildArgs, outputDir)) {
+            buildOne(target, buildArgs, outputDir)
+          }
           return true
         },
       },

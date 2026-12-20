@@ -28,9 +28,10 @@ import {
 } from '../config.js'
 import { envName, pascal } from '../naming.js'
 import { KukanGlobalStack, managesWebAcl } from './global-stack.js'
+import { planWebFunctionBuilds } from '../constructs/web-function-builds.js'
 import { KukanStack } from './kukan-stack.js'
 import { KukanSharedStack } from './shared-stack.js'
-import { KukanSiteStack } from './site-stack.js'
+import { KukanSiteStack, webImageBuildArgs } from './site-stack.js'
 
 /**
  * Construct ids of the stacks a stage deploys, which CDK Pipelines also uses to
@@ -85,6 +86,12 @@ export class KukanStage extends cdk.Stage {
         env: { account, region },
         envConfig: config,
       })
+      if (resolveWebCompute(config) === 'web-function') {
+        planWebFunctionBuilds(
+          this,
+          config.sites.map((site) => webImageBuildArgs(site) ?? {})
+        )
+      }
       const siteStacks = config.sites.map(
         (site) =>
           new KukanSiteStack(this, siteStackId(site.name), {

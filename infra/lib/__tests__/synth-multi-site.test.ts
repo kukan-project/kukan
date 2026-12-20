@@ -639,16 +639,29 @@ describe('pipeline mode', () => {
     expect(dockerAssetBuilds({ cpuArchitecture: 'x86_64' })).toEqual([x86, x86])
   })
 
-  /** The synth step's CodeBuild project: its environment. */
+  /** The synth step's CodeBuild project: its environment, cache and build spec. */
   const synthBuild = (extra: Partial<EnvironmentConfig> = {}) => {
-    const [project] = Object.values(notifications(extra).findResources('AWS::CodeBuild::Project'))
+    const template = notifications(extra)
+    const [project] = Object.values(template.findResources('AWS::CodeBuild::Project'))
       .map(
         (p) =>
-          p.Properties as { Environment: Record<string, unknown>; Source: { BuildSpec: string } }
+          p.Properties as {
+            Environment: Record<string, unknown>
+            Source: { BuildSpec: string }
+            Cache?: { Type: string; Location: unknown }
+          }
       )
       .filter((p) => p.Source.BuildSpec.includes('cdk synth'))
     const { Image, Type, ComputeType, PrivilegedMode } = project.Environment
-    return { environment: { Image, Type, ComputeType, PrivilegedMode } }
+    return {
+      template,
+      environment: { Image, Type, ComputeType, PrivilegedMode },
+      cache: project.Cache,
+      buildSpec: JSON.parse(project.Source.BuildSpec) as {
+        phases: { build: { commands: string[] } }
+        cache?: { paths: string[] }
+      },
+    }
   }
 
   it('synthesizes on ARM with Docker before any switch to Web Functions (ADR-068)', () => {
@@ -661,11 +674,40 @@ describe('pipeline mode', () => {
     // The commit that switches is synthesized by the project as it was, so a
     // Fargate environment's synth is ready for the zip already
     expect(synthBuild().environment).toEqual(arm)
+    // Larger with Web Functions, to build several brands at once
     expect(
       synthBuild({ webCompute: 'web-function', sites: [WEB_FUNCTION_SITE] }).environment
-    ).toEqual(arm)
+    ).toEqual({ ...arm, ComputeType: 'BUILD_GENERAL1_LARGE' })
     // x86_64 (no ARM CodeBuild) keeps the default synth until it switches
     expect(synthBuild({ cpuArchitecture: 'x86_64' }).environment.PrivilegedMode).toBeFalsy()
+  })
+
+  it("keeps a Web Function environment's staged assets from one synth to the next", () => {
+    const web = synthBuild({ webCompute: 'web-function', sites: [WEB_FUNCTION_SITE] })
+    // A bucket of its own, which forgets a cache no synth has read for a week
+    expect(web.cache?.Type).toBe('S3')
+    const [bucket] = Object.keys(
+      web.template.findResources('AWS::S3::Bucket', {
+        Properties: {
+          LifecycleConfiguration: {
+            Rules: [Match.objectLike({ ExpirationInDays: 7, Status: 'Enabled' })],
+          },
+        },
+      })
+    )
+    expect(JSON.stringify(web.cache?.Location)).toContain(bucket)
+    expect(web.buildSpec.cache?.paths).toEqual(['infra/.synth-cache/**/*'])
+    // Put back before the synth, saved after it only if it passed
+    const { commands } = web.buildSpec.phases.build
+    expect(commands.at(-3)).toBe('npx tsx infra/bin/synth-cache.ts restore infra/cdk.out')
+    expect(commands.at(-2)).toMatch(/cdk synth/)
+    expect(commands.at(-1)).toBe('npx tsx bin/synth-cache.ts save cdk.out')
+
+    // The rest bundle in seconds: nothing to keep
+    const fargate = synthBuild()
+    expect(fargate.cache).toEqual({ Type: 'NO_CACHE' })
+    expect(fargate.buildSpec.cache).toBeUndefined()
+    expect(fargate.buildSpec.phases.build.commands.join('\n')).not.toContain('synth-cache')
   })
 
   /** The rendered pipeline's stages, by name, and its CloudFormation actions that read an artifact. */

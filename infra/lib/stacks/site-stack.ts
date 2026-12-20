@@ -27,6 +27,12 @@ import { envPrefix, sharedParamName, type SharedParam, type SiteScopedStack } fr
 import { BackupConstruct } from '../constructs/backup.js'
 import { SiteDatabaseConstruct } from '../constructs/site-database.js'
 
+/** The site's build args of the web: its brand (ADR-042). */
+export function webImageBuildArgs(site: SiteConfig): Record<string, string> | undefined {
+  // 'default' == unset: no build arg → resolved via the @/brand tsconfig path
+  return site.brand && site.brand !== 'default' ? { KUKAN_BRAND: site.brand } : undefined
+}
+
 export interface KukanSiteStackProps extends cdk.StackProps {
   envConfig: EnvironmentConfig
   site: SiteConfig
@@ -145,11 +151,7 @@ export class KukanSiteStack extends cdk.Stack implements SiteScopedStack {
           : undefined,
         // kukan-<env>-<site> → index kukan-<env>-<site>-search on the shared domain
         searchIndexPrefix: envPrefix(this),
-        // 'default' == unset: no build arg → resolved via the @/brand tsconfig path (ADR-042)
-        webImageBuildArgs:
-          props.site.brand && props.site.brand !== 'default'
-            ? { KUKAN_BRAND: props.site.brand }
-            : undefined,
+        webImageBuildArgs: webImageBuildArgs(props.site),
       },
       {
         certificateArn: props.globalCertificateArn,
