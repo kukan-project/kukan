@@ -95,17 +95,19 @@ CDK は、選べる版それぞれのパラメータグループを作る（RDS 
   - 版の変更は、ほかの変更と同じデプロイに入れない。版が上がった後で別のリソースが失敗すると、CloudFormation は 16 へ戻そうとして失敗し、スタックが `UPDATE_ROLLBACK_FAILED` で止まる。事前の検査で止まったときは、DB は 16 のまま残る。
   - 上げた後、`ALTER EXTENSION vector UPDATE;` を実行する（サイトごとの DB があればそれぞれで）。
 - **Blue/Green で上げる**（止まるのは切り替えの 1 分前後）:
-  1. `postgresLogicalReplication: true` にしてデプロイし、DB を再起動する（Aurora はライターのインスタンス）。`SHOW wal_level` が `logical` であることを確かめる。
+  1. `postgresLogicalReplication: true` にしてデプロイし、DB を再起動する（Aurora はライターのインスタンス）。`SHOW wal_level` が `logical` であることを確かめる。マルチサイトでは、再起動の前に 16 と 18 のパラメータグループへ `max_logical_replication_workers`（データベースの数 + 2。`postgres` と `rdsadmin` の分）と、それが収まる `max_worker_processes`（目安はそれ + `autovacuum_max_workers` + `max_parallel_workers`）を手で入れる。Blue/Green はデータベースごとにワーカーを使い、既定の 4 ではサイト 3 つ以上で作成が `INVALID_CONFIGURATION` になる。CDK はこの 2 つを管理しない。
   2. 主キーのない表がないことを確かめる（論理レプリケーション中、その表の UPDATE・DELETE は失敗する）:
      `SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);`
+     `ducklake` スキーマの表は ADR-067 の前の共有カタログの残りで、`drop-shared-lake-catalog.js --commit` で先に消す（新しい DB へ持ち越さないため）。
   3. Blue/Green を作る。版は `aws rds describe-db-engine-versions` で選んだ 18 の minor、パラメータグループは CDK が作った 18 のもの:
      `aws rds create-blue-green-deployment --blue-green-deployment-name <名前> --source <DB の ARN> --target-engine-version <18.x> --target-db-cluster-parameter-group-name <接頭辞>-aurora-postgresql18`（RDS は `--target-db-parameter-group-name <接頭辞>-postgres18`）
+     作成に失敗したら、Green の削除保護を外してから（元の DB から引き継ぐ）`aws rds delete-blue-green-deployment --delete-target` で消し、元の DB が `available` に戻ってから直して作り直す。
   4. 作成から切り替えまで、デプロイを流さない（マイグレーションの DDL は Green に複製されない）。
   5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のまま。
   6. `ALTER EXTENSION vector UPDATE;` を実行する（サイトごとの DB があればそれぞれで）。
   7. `postgresVersion: '18'` にしてデプロイし、テンプレートを実物に合わせる。
   8. `aws rds delete-blue-green-deployment` で Blue/Green を消し、古い DB（名前に `-old1` が付く）を、削除保護を外してから消す。
-  9. `postgresLogicalReplication` を外してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。
+  9. `postgresLogicalReplication` を外してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。手順 1 でワーカー数を上げたときは、再起動の前に 18 のグループで既定に戻す（`reset-db-parameter-group`）。
 
 ## コスト試算
 

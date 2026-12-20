@@ -98,6 +98,21 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
 
 1. 環境エントリに `postgresLogicalReplication: true` を書いてデプロイし、DB を再起動する（Aurora はライターのインスタンス）。`SHOW wal_level;` が `logical` であることを確かめる。論理レプリケーションが有効な間、Aurora は 0 ACU で自動停止しません。
 
+   **マルチサイトでは、再起動の前に論理レプリケーションのワーカー数も上げてください。** Blue/Green はデータベースごとにワーカーを 1 つ使います。必要な数は、サイトのデータベースの数に `postgres` と `rdsadmin` の 2 を足した数です。既定の `max_logical_replication_workers` は 4 なので、サイトが 3 つ以上あると、Blue/Green の作成が `INVALID_CONFIGURATION`（`max_logical_replication_workers must be at least 9` など）で失敗します。シングルサイト（必要なのは 3）は既定で足ります。
+
+   ワーカーは `max_worker_processes` の枠から取られるので、こちらも上げます。目安は `max_logical_replication_workers` + `autovacuum_max_workers`（既定 3）+ `max_parallel_workers`（既定 8）です。たとえばサイトが 7 つなら、9 と 20 にします。どちらも再起動で反映される値で、`postgresLogicalReplication: true` を書いても CDK は入れません。16 と 18 の両方のパラメータグループに入れてください（Green も受け手としてワーカーを使います）。
+
+   ```bash
+   # RDS（Aurora はクラスターのパラメータグループに modify-db-cluster-parameter-group で）
+   for g in <接頭辞>-postgres16 <接頭辞>-postgres18; do
+     aws rds modify-db-parameter-group --db-parameter-group-name "$g" --parameters \
+       "ParameterName=max_logical_replication_workers,ParameterValue=9,ApplyMethod=pending-reboot" \
+       "ParameterName=max_worker_processes,ParameterValue=20,ApplyMethod=pending-reboot"
+   done
+   ```
+
+   CDK はこの 2 つを管理しないので、手で入れた値はデプロイでは変わりません。手順 9 で戻します。
+
    この設定を含むリリースを初めてデプロイするときは、そのデプロイで `postgresVersion: '16'` と一緒に `postgresLogicalReplication: true` を書けます。パラメータグループの付け替え（上の注意）も論理レプリケーションの設定も再起動で反映されるので、デプロイの後の再起動は 1 回で済みます。続けて Blue/Green を行う環境でだけ、こうしてください。Blue/Green を作るのは、このデプロイと再起動が終わってからです。
 
 2. 主キーのない表がないことを確かめる。論理レプリケーションの間、そうした表の UPDATE と DELETE は失敗します。
@@ -108,6 +123,8 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
     WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
       AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);
    ```
+
+   `ducklake` スキーマの表が出たら、v0.36.0 より前の DuckLake の記録（サイト全体の共有カタログ）の残りです。読み書きされないので Blue/Green の妨げにはなりませんが、新しい DB へ持ち越さないよう、先に削除してください。削除のしかたは[アップデート](/ja/system-admin-guide/#アップデート)の「行差分の保存形式をリソースごとに変えたリリースへ上げるとき」にあります（デプロイ済みのコンテナ内で `node apps/worker/dist/drop-shared-lake-catalog.js --commit`、マルチサイトはサイトごとに）。それ以外の表が出たら、Blue/Green を作る前に原因を確かめてください。
 
 3. Blue/Green を作る。版は `aws rds describe-db-engine-versions` で選んだ 18 のマイナー版、パラメータグループは KUKAN が作った 18 のものを指定します。
 
@@ -122,9 +139,28 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
      --target-db-parameter-group-name <接頭辞>-postgres18
    ```
 
+   **作成に失敗したとき**は、原因を直してから、Blue/Green を Green ごと消して作り直します。Green は元の DB の削除保護を引き継ぐので、先に外します。
+
+   ```bash
+   # RDS（Aurora は modify-db-cluster --db-cluster-identifier <Green のクラスター>）
+   aws rds modify-db-instance --db-instance-identifier <Green の識別子> \
+     --no-deletion-protection --apply-immediately
+   aws rds delete-blue-green-deployment \
+     --blue-green-deployment-identifier <Blue/Green の ID> --delete-target
+   ```
+
+   消した後しばらく、元の DB は `modifying` になり、その間は再起動できません。`available` に戻るのを待ってから、パラメータを直して再起動し、手順 3 からやり直します。
+
 4. 作ってから切り替えるまで、KUKAN をデプロイしない。マイグレーションによるテーブルの変更は、Green に写りません。
 5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のままです。
 6. `ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
 7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。手順 9 とは別のデプロイにしてください。
 8. `aws rds delete-blue-green-deployment` で Blue/Green を消す。古い DB（名前の末尾に `-old1`）は、確かめた後に削除保護を外して消す。
-9. `postgresLogicalReplication` を消してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。
+9. `postgresLogicalReplication` を消してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。手順 1 でワーカー数を上げたときは、再起動の前に 18 のパラメータグループで既定に戻します。残しても動作に害はありませんが、CDK の設定と実物がずれたままになります。
+
+   ```bash
+   # RDS（Aurora は reset-db-cluster-parameter-group で）
+   aws rds reset-db-parameter-group --db-parameter-group-name <接頭辞>-postgres18 --parameters \
+     "ParameterName=max_logical_replication_workers,ApplyMethod=pending-reboot" \
+     "ParameterName=max_worker_processes,ApplyMethod=pending-reboot"
+   ```

@@ -98,6 +98,21 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
 
 1. Add `postgresLogicalReplication: true` to the environment entry, deploy, and reboot the database (on Aurora, the writer instance). Check that `SHOW wal_level;` returns `logical`. While logical replication is on, Aurora does not pause at 0 ACUs.
 
+   **On a multi-site deployment, raise the number of logical replication workers too, before the reboot.** Blue/green takes one worker per database: the sites' databases plus two, for `postgres` and `rdsadmin`. `max_logical_replication_workers` defaults to 4, so with three sites or more, creating the blue/green deployment fails with `INVALID_CONFIGURATION` (`max_logical_replication_workers must be at least 9`, for example). A single site needs 3, which the default covers.
+
+   The workers come out of `max_worker_processes`, so raise that as well, to about `max_logical_replication_workers` + `autovacuum_max_workers` (3 by default) + `max_parallel_workers` (8 by default). With seven sites, for example, set 9 and 20. Both take effect on a reboot, and `postgresLogicalReplication: true` does not set them. Put them in both the 16 and the 18 parameter group (green uses workers too, on the receiving side).
+
+   ```bash
+   # RDS (on Aurora, the cluster parameter groups, with modify-db-cluster-parameter-group)
+   for g in <prefix>-postgres16 <prefix>-postgres18; do
+     aws rds modify-db-parameter-group --db-parameter-group-name "$g" --parameters \
+       "ParameterName=max_logical_replication_workers,ParameterValue=9,ApplyMethod=pending-reboot" \
+       "ParameterName=max_worker_processes,ParameterValue=20,ApplyMethod=pending-reboot"
+   done
+   ```
+
+   CDK does not manage these two, so a deploy leaves values set by hand as they are. Step 9 puts them back.
+
    When this is the first deploy of the release that brings this setting, you can add `postgresLogicalReplication: true` in that same deploy, next to `postgresVersion: '16'`. The switch of parameter group (see the caution above) and the logical replication setting both take effect on a reboot, so one reboot after the deploy covers both. Do this only where Blue/Green follows soon. Create the Blue/Green deployment only after this deploy and the reboot are done.
 
 2. Check that no table lacks a primary key. During logical replication, UPDATE and DELETE on such a table fail.
@@ -108,6 +123,8 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
     WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema')
       AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);
    ```
+
+   Tables in the `ducklake` schema are what is left of the DuckLake record from before v0.36.0 (the site-wide shared catalog). Nothing reads or writes them, so they do not stand in the way of blue/green, but drop them first so they are not carried over to the new database. [Updating](/en/system-admin-guide/#updating), under "Upgrading to the release that keeps row diffs per resource", says how (`node apps/worker/dist/drop-shared-lake-catalog.js --commit` inside a deployed container, once per site on a multi-site deployment). If any other table shows up, find out why before creating the blue/green deployment.
 
 3. Create the blue/green deployment, with an 18 minor version chosen from `aws rds describe-db-engine-versions` and the 18 parameter group KUKAN created.
 
@@ -122,9 +139,28 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
      --target-db-parameter-group-name <prefix>-postgres18
    ```
 
+   **If creating it fails**, fix the cause, then delete the deployment together with green and create it again. Green inherits the deletion protection of the original database, so turn that off first.
+
+   ```bash
+   # RDS (on Aurora, modify-db-cluster --db-cluster-identifier <green cluster>)
+   aws rds modify-db-instance --db-instance-identifier <green identifier> \
+     --no-deletion-protection --apply-immediately
+   aws rds delete-blue-green-deployment \
+     --blue-green-deployment-identifier <deployment ID> --delete-target
+   ```
+
+   For a while after the deletion the original database is `modifying`, and cannot be rebooted. Wait for `available`, fix the parameters, reboot, and start again from step 3.
+
 4. Do not deploy KUKAN between creating it and switching over. Table changes made by migrations are not copied to green.
 5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
 6. Run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
 7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database. Keep this deploy separate from step 9.
 8. Delete the deployment with `aws rds delete-blue-green-deployment`. Once you have checked everything, turn off the old database's deletion protection (its name ends in `-old1`) and delete it.
-9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again).
+9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again). If you raised the number of workers in step 1, reset them in the 18 parameter group before the reboot. Left as they are they do no harm, but the CDK settings and the actual database stay apart.
+
+   ```bash
+   # RDS (on Aurora, reset-db-cluster-parameter-group)
+   aws rds reset-db-parameter-group --db-parameter-group-name <prefix>-postgres18 --parameters \
+     "ParameterName=max_logical_replication_workers,ApplyMethod=pending-reboot" \
+     "ParameterName=max_worker_processes,ApplyMethod=pending-reboot"
+   ```

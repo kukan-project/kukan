@@ -97,17 +97,19 @@ There are two ways to upgrade.
   - Deploy the version change on its own. If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. If the upgrade's own checks stop it, the database stays on 16.
   - Afterwards, run `ALTER EXTENSION vector UPDATE;` (in each site's database, if any).
 - **Blue/green** (down for about a minute at the switchover):
-  1. Set `postgresLogicalReplication: true`, deploy, and reboot the database (on Aurora, the writer instance). Check that `SHOW wal_level` is `logical`.
+  1. Set `postgresLogicalReplication: true`, deploy, and reboot the database (on Aurora, the writer instance). Check that `SHOW wal_level` is `logical`. On a multi-site deployment, before the reboot, set by hand in the 16 and 18 parameter groups `max_logical_replication_workers` (the number of databases + 2, for `postgres` and `rdsadmin`) and a `max_worker_processes` that holds it (about that + `autovacuum_max_workers` + `max_parallel_workers`). Blue/green takes a worker per database, and with the default of 4, creation fails with `INVALID_CONFIGURATION` at three sites or more. CDK does not manage these two.
   2. Check that no table lacks a primary key (during logical replication, UPDATE and DELETE on such a table fail):
      `SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND NOT EXISTS (SELECT FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary);`
+     Tables in the `ducklake` schema are left from the shared catalog before ADR-067: drop them first with `drop-shared-lake-catalog.js --commit` (so they are not carried over to the new database).
   3. Create the blue/green deployment, with an 18 minor chosen from `aws rds describe-db-engine-versions` and the 18 parameter group CDK created:
      `aws rds create-blue-green-deployment --blue-green-deployment-name <name> --source <database ARN> --target-engine-version <18.x> --target-db-cluster-parameter-group-name <prefix>-aurora-postgresql18` (RDS: `--target-db-parameter-group-name <prefix>-postgres18`)
+     If creation fails, turn off green's deletion protection (inherited from the original database), delete with `aws rds delete-blue-green-deployment --delete-target`, wait for the original database to be `available` again, fix the cause, and create it again.
   4. Deploy nothing between creation and switchover (migration DDL is not replicated to green).
   5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
   6. Run `ALTER EXTENSION vector UPDATE;` (in each site's database, if any).
   7. Set `postgresVersion: '18'` and deploy, bringing the template in line with the database.
   8. Delete the deployment with `aws rds delete-blue-green-deployment`, then the old database (its name ends in `-old1`) after turning off its deletion protection.
-  9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again).
+  9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again). If step 1 raised the number of workers, reset them in the 18 group before the reboot (`reset-db-parameter-group`).
 
 ## Cost Estimates
 
