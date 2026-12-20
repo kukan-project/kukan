@@ -6,6 +6,62 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.60.0] - 2026-12-20
+
+**Highlights**
+
+- **Ichitaro files are now shown with ibisOffice too.** The original layout of an Ichitaro document (JTD, JTT) is drawn by the same viewer as Word, Excel and PowerPoint files, raised to ibisOffice 0.8.13. Ruled tables no longer break apart, and pages are drawn at their paper size. The previous Ichitaro viewer (EZPZ File JTD) is removed (#1511).
+
+**Features**
+
+- **Ichitaro originals with ibisOffice 0.8.13 (#1511).** Ichitaro files open in the same viewer as Office files, and stay on ibisOffice even where a site has chosen Office Online Viewer for Office files (Office Online Viewer cannot read Ichitaro). A document with two or more sheets is drawn as continuous pages, in place of the former list of sheets. Like Office originals, Ichitaro originals now need a browser with WebGPU or WebGL2; where neither is available, the page points to the extracted text. In some documents, paragraph indents or alignment differ from the original, or table rows overlap; these are being reported upstream.
+
+**Performance**
+
+- **Faster pipeline builds for Web Functions environments (#1510).** On an environment whose web runs on Web Functions, the pipeline's Build step now builds every site's web assets in parallel (three at a time on a larger build machine), and carries them over to the next Build in a cache that expires after 7 days. A push that changes only the infrastructure code or the documentation skips these builds altogether. Environments running the web on Fargate are unchanged.
+
+**Documentation**
+
+- **Upgrading PostgreSQL (16 → 18)**: Aurora also takes a snapshot on its own before a major upgrade (the guide said it did not). On Aurora Serverless v2 with a maximum of 2 ACU, the upgrade fails for lack of memory; the guide now shows how to raise the capacity to 4 ACU for the upgrade and set it back afterwards, with the measured downtime (#1514).
+
+**Known Issues**
+
+- In a PowerPoint file saved with drawing guides, ibisOffice 0.8.13 shows the guides (red dotted lines) in the viewer. This has been reported upstream ([ibisjp/ibis-office#481](https://github.com/ibisjp/ibis-office/issues/481)).
+
+**Upgrade Notes** (for system administrators)
+
+- No reprocessing is needed.
+- **Closed networks**: replace the zip placed in `apps/web/vendor/ibis-office/` with `ibisOffice-0.8.13-Web.zip`.
+- **Web Functions environments with a pipeline**: the first Build after this release still builds the sites one by one; the pipeline then updates itself, and parallel builds and the cache start from the next Build. The pipeline gains an S3 bucket for the cache, and its Build step runs on a larger machine.
+
+---
+
+**ハイライト**
+
+- **一太郎のファイルも ibisOffice で表示するようになりました。** 一太郎の文書（JTD・JTT）の原本の見た目を、Word・Excel・PowerPoint と同じビューアーで描きます。ibisOffice は 0.8.13 に上げました。罫線の表が途切れず、用紙の大きさのページで描かれます。これまでの一太郎のビューアー（EZPZ File JTD）は外しました（#1511）。
+
+**新機能**
+
+- **一太郎の原本を ibisOffice 0.8.13 で描きます（#1511）。** 一太郎のファイルは Office のファイルと同じビューアーで開きます。サイトが Office に Office Online Viewer を選んでいても、一太郎は ibisOffice で描きます（Office Online Viewer は一太郎を読めないため）。シートが 2 枚以上ある文書は、これまでのシートの一覧の代わりに、続いたページとして描きます。Office の原本と同じく、一太郎の原本にも WebGPU か WebGL2 に対応したブラウザが要るようになりました。描けないブラウザでは、抽出したテキストへ案内します。文書によっては、段落の字下げや寄せ方が原本とずれたり、表の行が重なったりします。見つけたものから開発元に報告しています。
+
+**性能**
+
+- **Web Functions の環境で、パイプラインのビルドが速くなりました（#1510）。** web を Web Functions で動かす環境では、パイプラインの Build で、各サイトの web の成果物を並列に作るようにしました（大きめのビルド用マシンで 3 つずつ）。作ったものは次の Build に持ち越し、キャッシュは 7 日で失効します。インフラのコードか文書だけを変えた push では、このビルドを丸ごと飛ばします。web を Fargate で動かす環境は変わりません。
+
+**ドキュメント**
+
+- **PostgreSQL のアップグレード（16 → 18）**：Aurora もメジャー版の更新の前にスナップショットを自動で取ります（ガイドは「取らない」と誤っていました）。Aurora Serverless v2 で容量の上限が 2 ACU だと、メモリが足りずに更新が失敗します。更新の間だけ容量を 4 ACU に上げて終わったら戻す手順と、実際に止まった時間を載せました（#1514）。
+
+**既知の問題**
+
+- 描画のガイド線を保存した PowerPoint のファイルでは、ibisOffice 0.8.13 のビューアーにガイド線（赤い点線）が出ます。開発元に報告済みです（[ibisjp/ibis-office#481](https://github.com/ibisjp/ibis-office/issues/481)）。
+
+**アップグレードの注意**（システム管理者向け）
+
+- 再処理は要りません。
+- **閉域網**：`apps/web/vendor/ibis-office/` に置く zip を `ibisOffice-0.8.13-Web.zip` に置き直してください。
+- **パイプラインでデプロイする Web Functions の環境**：このリリースの後の最初の Build では、これまでどおりサイトを 1 つずつ作ります。そこでパイプラインが自身を更新し、次の Build から並列のビルドとキャッシュが使われます。パイプラインには、キャッシュ用の S3 バケットが 1 つ加わり、Build はより大きなマシンで動きます。
+
 ## [0.59.0] - 2026-12-20
 
 **Highlights**
