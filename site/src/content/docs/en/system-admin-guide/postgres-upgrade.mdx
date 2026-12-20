@@ -82,9 +82,14 @@ The environment entry's `postgresVersion` picks the version ([Environment config
 The database moves from AWS's default parameter group to one KUKAN creates (RDS: `<prefix>-postgres<version>`; Aurora, cluster groups: `<prefix>-aurora-postgresql<version>`; the prefix is e.g. `kukan-dev`). Its values are the defaults. RDS may reboot during the deploy for the change.
 :::
 
-There are two ways to upgrade. Where some downtime is acceptable, upgrading in place takes the fewest steps; a production environment that must stay up upgrades by blue/green. Before a production blue/green upgrade, run the same steps once on a staging environment.
+There are two ways to upgrade.
 
-### In place (down for tens of minutes)
+- **Where some downtime is acceptable, upgrade in place.** The data carries over on the same storage, and nothing needs preparing. A small database is down for a few minutes (see below).
+- **Blue/green is for a production environment that must stay up.** It is down for only about a minute at the switchover, but it takes more preparation and has more pitfalls, and creating it takes time (about 20 minutes for seven sites' small databases). Before using it, run the same steps once on a staging environment.
+
+### In place (down for a few minutes on a small database)
+
+Most of the downtime is the backup AWS takes before the upgrade. Upgrading an RDS db.t4g.small (gp2, 20 GB, seven sites' databases) from 16 to 18, the database was unavailable for about 3 minutes 15 seconds: about 2 minutes 30 seconds of backup before the upgrade, and about 23 seconds for the engine upgrade itself. The backup after the upgrade runs while connections are accepted. A larger database takes longer, for both the backup and the upgrade.
 
 1. Take a snapshot. RDS takes one before and after the upgrade on its own; Aurora does not.
 2. Set `postgresVersion: '18'` and deploy. **Do not deploy it together with other changes.** If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. Where `postgresMinorVersion` is set, the database goes to that version.

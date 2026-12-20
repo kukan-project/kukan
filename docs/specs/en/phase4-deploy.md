@@ -92,9 +92,9 @@ CDK creates a parameter group for each version offered (RDS: `<prefix>-postgres<
 
 **The first deploy of a release with this option to an existing environment** moves the database from the default parameter group to its own (with the same values). RDS may reboot during the deploy for the change.
 
-There are two ways to upgrade.
+There are two ways to upgrade. Where some downtime is acceptable, upgrading in place is recommended. Blue/green is for a production environment that must stay up, and takes more preparation and has more pitfalls (logical replication workers, tables without a primary key, a failed create, a minor newer than the default).
 
-- **In place**: set `postgresVersion: '18'` and deploy. CloudFormation upgrades the database on its own storage (the data carries over), and it is down meanwhile (tens of minutes).
+- **In place**: set `postgresVersion: '18'` and deploy. CloudFormation upgrades the database on its own storage (the data carries over), and it is down meanwhile. Most of the downtime is the backup before the upgrade: an RDS db.t4g.small (gp2, 20 GB, seven sites) was down for about 3 minutes 15 seconds (about 2 minutes 30 seconds of backup, about 23 seconds for the engine upgrade). A larger database takes longer.
   - Take a snapshot first. RDS takes one before and after on its own; Aurora does not.
   - Deploy the version change on its own. If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. If the upgrade's own checks stop it, the database stays on 16.
   - Afterwards, run `ALTER EXTENSION vector UPDATE;` (in each site's database, if any).
