@@ -85,10 +85,13 @@ export class DatabaseConstruct extends Construct {
       // The major alone: Aurora creates a cluster on its current default minor,
       // and a minor pinned here fails to create once AWS stops offering it. The
       // template's value changes only with `postgresVersion`, so a deployment
-      // never moves the minor; the automatic minor upgrade does
-      const engineOf = (v: PostgresVersion) =>
+      // never moves the minor; the automatic minor upgrade does.
+      // `postgresMinorVersion` names a full version on the cluster alone, for an
+      // existing environment to match a database on a newer minor than the
+      // default; a new environment leaves it out
+      const engineOf = (v: PostgresVersion, full: string = v) =>
         rds.DatabaseClusterEngine.auroraPostgres({
-          version: rds.AuroraPostgresEngineVersion.of(v, v),
+          version: rds.AuroraPostgresEngineVersion.of(full, v),
         })
       // A group for every version offered, not only the one in use: a
       // blue/green deployment names the newer one for green, and the older one
@@ -108,7 +111,7 @@ export class DatabaseConstruct extends Construct {
       )
       const cluster = new rds.DatabaseCluster(this, 'AuroraCluster', {
         clusterIdentifier: envPrefix(this),
-        engine: engineOf(version),
+        engine: engineOf(version, config.postgresMinorVersion),
         parameterGroup: parameterGroups.get(version),
         serverlessV2MinCapacity: config.db.minAcu ?? 0,
         serverlessV2MaxCapacity: config.db.maxAcu ?? 2,
@@ -131,8 +134,12 @@ export class DatabaseConstruct extends Construct {
       this.port = cluster.clusterEndpoint.port
       this.dbArn = cluster.clusterArn
     } else {
-      const engineOf = (v: PostgresVersion) =>
-        rds.DatabaseInstanceEngine.postgres({ version: RDS_ENGINE_VERSIONS[v] })
+      // The group's family comes from the major; the instance may name a full
+      // version (`postgresMinorVersion`, as for Aurora above)
+      const engineOf = (v: PostgresVersion, full?: string) =>
+        rds.DatabaseInstanceEngine.postgres({
+          version: full ? rds.PostgresEngineVersion.of(full, v) : RDS_ENGINE_VERSIONS[v],
+        })
       // One per version offered, as for Aurora above
       const parameterGroups = new Map(
         POSTGRES_VERSIONS.map((v) => {
@@ -148,7 +155,7 @@ export class DatabaseConstruct extends Construct {
       )
       const instance = new rds.DatabaseInstance(this, 'RdsInstance', {
         instanceIdentifier: envPrefix(this),
-        engine: engineOf(version),
+        engine: engineOf(version, config.postgresMinorVersion),
         parameterGroup: parameterGroups.get(version),
         // Lets raising `postgresVersion` upgrade in place; the version moves
         // only when the template's does

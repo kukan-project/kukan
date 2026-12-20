@@ -383,6 +383,30 @@ export function resolvePostgresVersion(
 }
 
 /**
+ * Validated `postgresMinorVersion`: `<major>.<minor>`, its major the
+ * environment's `postgresVersion`. A mismatch would name another major than
+ * the parameter group's family.
+ */
+export function resolvePostgresMinorVersion(
+  env: Partial<Pick<EnvironmentConfig, 'postgresMinorVersion'>>,
+  major: PostgresVersion
+): string | undefined {
+  const minor = env.postgresMinorVersion
+  if (minor === undefined) return undefined
+  if (typeof minor !== 'string' || !/^\d+\.\d+$/.test(minor)) {
+    throw new Error(
+      `postgresMinorVersion must be <major>.<minor>, e.g. '18.7' (got ${JSON.stringify(minor)})`
+    )
+  }
+  if (minor.split('.')[0] !== major) {
+    throw new Error(
+      `postgresMinorVersion '${minor}' is not a version of postgresVersion '${major}'`
+    )
+  }
+  return minor
+}
+
+/**
  * Resolve the AWS environment (account/region) for an environment definition.
  * `account` is mandatory — the explicit account makes CDK reject deploys whose
  * active credentials target a different account (misdeployment guard, ADR-031).
@@ -501,6 +525,8 @@ export function loadConfig(
   // env-only (no ctx): a -c would upgrade the database for one deploy and
   // leave the entry naming the old version
   const postgresVersion = resolvePostgresVersion(env)
+  // env-only (no ctx), as postgresVersion
+  const postgresMinorVersion = resolvePostgresMinorVersion(env, postgresVersion)
   const postgresLogicalReplication = env.postgresLogicalReplication ?? false
   const allowedIpRanges = ctx<string[]>('allowedIpRanges') ?? env.allowedIpRanges
   // Read as written, an empty allowlist admits nobody; the viewer-request
@@ -622,6 +648,7 @@ export function loadConfig(
     webFunctionNetwork,
     rdsCaCertificate,
     postgresVersion,
+    ...(postgresMinorVersion && { postgresMinorVersion }),
     postgresLogicalReplication,
     enableWaf,
     allowedIpRanges,

@@ -87,7 +87,7 @@ DB は、AWS の既定のパラメータグループから KUKAN が作るグル
 ### その場で上げる（止まる時間: 数十分）
 
 1. スナップショットを取る。RDS はアップグレードの前後に自動で取りますが、Aurora は取りません。
-2. `postgresVersion: '18'` にしてデプロイする。**ほかの変更と同じデプロイに入れないでください。** 版が上がった後で別のリソースが失敗すると、CloudFormation は 16 へ戻そうとして失敗し、スタックが `UPDATE_ROLLBACK_FAILED` で止まります。
+2. `postgresVersion: '18'` にしてデプロイする。**ほかの変更と同じデプロイに入れないでください。** 版が上がった後で別のリソースが失敗すると、CloudFormation は 16 へ戻そうとして失敗し、スタックが `UPDATE_ROLLBACK_FAILED` で止まります。`postgresMinorVersion` を書いている環境では、その版に上がります。
 3. 上げた後、`ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
 
 データは同じストレージの上でそのまま 18 に引き継がれます。AWS の事前の検査で非互換が見つかったときはアップグレードが中止され、DB は 16 のまま残ります。
@@ -139,6 +139,15 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
      --target-db-parameter-group-name <接頭辞>-postgres18
    ```
 
+   コンソールの Blue/Green の作成画面は、上げられる先のうち最新のマイナー版を「推奨」と表示します。これは、メジャー版だけを指定したときに使われる**既定のマイナー版**より新しいことがあります。既定のマイナー版は次で確かめられます。
+
+   ```bash
+   aws rds describe-db-engine-versions --engine postgres --engine-version 18 --default-only \
+     --query 'DBEngineVersions[0].EngineVersion' --output text   # Aurora は --engine aurora-postgresql
+   ```
+
+   どちらを選んでもかまいません。既定と違う版を選んだときは、手順 7 で `postgresMinorVersion` を書きます。
+
    **作成に失敗したとき**は、原因を直してから、Blue/Green を Green ごと消して作り直します。Green は元の DB の削除保護を引き継ぐので、先に外します。
 
    ```bash
@@ -154,7 +163,23 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
 4. 作ってから切り替えるまで、KUKAN をデプロイしない。マイグレーションによるテーブルの変更は、Green に写りません。
 5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のままです。
 6. `ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
-7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。手順 9 とは別のデプロイにしてください。
+7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。手順 9 とは別のデプロイにしてください。Green のマイナー版が既定のマイナー版（手順 3）と違うときは、一緒に `postgresMinorVersion: '<Green の版>'`（例 `'18.7'`）を書きます。
+
+   書かずにデプロイすると、CloudFormation は版を `18` とだけ渡し、RDS はこれを既定のマイナー版への変更と受け取ります。既定が実物より古いと `Cannot upgrade postgres from 18.7 to 18.3` のように失敗します。ロールバックも 16 のパラメータグループに戻せず、共有スタックが `UPDATE_ROLLBACK_FAILED` で止まります。
+
+   **止まったとき**は、次の順に直します。
+
+   1. DB を飛ばしてロールバックを終える。DB には触れません。DB の論理 ID は、スタックのイベントで `UPDATE_FAILED` になった行で分かります（RDS は `DatabaseRdsInstance…`、Aurora はクラスターの `DatabaseAuroraCluster…` とライターの `DatabaseAuroraClusterWriter…`）。
+
+      ```bash
+      aws cloudformation continue-update-rollback --stack-name <共有スタック> \
+        --resources-to-skip <DB の論理 ID>
+      ```
+
+   2. `postgresMinorVersion` に実物の版を書いて、もう一度デプロイする。CloudFormation の記録は 16 のままですが、送られる版とパラメータグループは実物と同じなので、DB は変わりません。
+
+   **`postgresMinorVersion` を外すとき**：消すとテンプレートの版が `18` に戻り、RDS は既定のマイナー版への変更と受け取ります。外すのは、手順 3 のコマンドで既定のマイナー版が実物以上になってからにしてください。書いたままでも、値を変えない限り版は送られないので害はありません。自動マイナーバージョンアップで実物が上がっても問題ありません。版を上げたいときは、実物以上の値に書き換えます。
+
 8. `aws rds delete-blue-green-deployment` で Blue/Green を消す。古い DB（名前の末尾に `-old1`）は、確かめた後に削除保護を外して消す。
 9. `postgresLogicalReplication` を消してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。手順 1 でワーカー数を上げたときは、再起動の前に 18 のパラメータグループで既定に戻します。残しても動作に害はありませんが、CDK の設定と実物がずれたままになります。
 

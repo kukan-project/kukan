@@ -1220,7 +1220,11 @@ describe('rdsCaCertificate', () => {
 })
 
 describe('postgresVersion', () => {
-  type Db = { postgresVersion?: '16' | '18'; postgresLogicalReplication?: boolean }
+  type Db = {
+    postgresVersion?: '16' | '18'
+    postgresMinorVersion?: string
+    postgresLogicalReplication?: boolean
+  }
   const synth = (dbEngine: 'rds' | 'aurora', db: Db = {}) =>
     stackTemplate(
       synthStage({
@@ -1297,6 +1301,53 @@ describe('postgresVersion', () => {
         '1',
       ])
     }
+  })
+
+  // After a blue/green switchover onto a minor newer than the default: the
+  // major alone would ask RDS to go down to the default minor
+  it('names a full version on the database alone when postgresMinorVersion is set', () => {
+    const groupNames = (dbEngine: 'rds' | 'aurora', db?: Db) =>
+      Object.values(synth(dbEngine, db).findResources(groupType[dbEngine])).map(
+        (g) => g.Properties[groupNameKey[dbEngine]] as string
+      )
+    for (const dbEngine of ['rds', 'aurora'] as const) {
+      const family = dbEngine === 'rds' ? 'postgres' : 'aurora-postgresql'
+      expect(database(dbEngine, { postgresVersion: '18', postgresMinorVersion: '18.7' })).toEqual({
+        version: '18.7',
+        used: `${family}18`,
+        families: [`${family}16`, `${family}18`],
+        replication: [undefined, undefined],
+      })
+      expect(groupNames(dbEngine, { postgresVersion: '18', postgresMinorVersion: '18.7' })).toEqual(
+        groupNames(dbEngine, { postgresVersion: '18' })
+      )
+    }
+  })
+
+  it('rejects a postgresMinorVersion that is not <major>.<minor> of postgresVersion', () => {
+    expect(() => synthStage({ postgresVersion: '18', postgresMinorVersion: '18' })).toThrow(
+      /postgresMinorVersion must be <major>\.<minor>, e\.g\. '18\.7' \(got "18"\)/
+    )
+    expect(() => synthStage({ postgresVersion: '18', postgresMinorVersion: '18.7.1' })).toThrow(
+      /postgresMinorVersion must be <major>\.<minor>/
+    )
+    expect(() => synthStage({ postgresVersion: '18', postgresMinorVersion: '16.13' })).toThrow(
+      "postgresMinorVersion '16.13' is not a version of postgresVersion '18'"
+    )
+  })
+
+  // Env-only, as postgresVersion: a -c would move the version for one deploy
+  it('ignores postgresMinorVersion from -c', () => {
+    const version = (context: Record<string, unknown>) => {
+      const [instance] = Object.values(
+        stackTemplate(
+          synthStage({ enableOpenSearch: false, bedrock: false, postgresVersion: '18' }, context),
+          'KukanStack'
+        ).findResources('AWS::RDS::DBInstance')
+      )
+      return instance.Properties.EngineVersion as string
+    }
+    expect(version({ postgresMinorVersion: '18.7' })).toBe('18')
   })
 
   it('warns at synth while the database is behind the recommended version', () => {

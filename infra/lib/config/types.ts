@@ -235,6 +235,22 @@ export interface EnvironmentConfig {
    */
   postgresVersion: PostgresVersion
   /**
+   * Full engine version of the database (`<major>.<minor>`, e.g. '18.7'), for
+   * an environment whose database runs a minor other than the default one. With
+   * the major alone the template names `18`, which RDS and Aurora read as the
+   * default minor: after a blue/green switchover onto a newer minor, raising
+   * `postgresVersion` would then ask them to go down to it, which fails and
+   * rolls back to UPDATE_ROLLBACK_FAILED. Its major must be `postgresVersion`.
+   * Not for a new environment: a minor AWS no longer offers fails to create.
+   * The automatic minor upgrade stays on; CloudFormation sends the version
+   * only when this value changes, so a database moved past it is left alone.
+   * Removing it changes the template's version back to the major, which RDS
+   * reads as the default minor again: remove it only once
+   * `describe-db-engine-versions --default-only` names a minor at or past the
+   * one the database runs. Omit → the major alone.
+   */
+  postgresMinorVersion?: string
+  /**
    * Logical replication on the database (`rds.logical_replication`), which a
    * blue/green upgrade needs on the old database. Takes effect at the next
    * reboot. Omit → off: on Aurora it keeps the writer from pausing at 0 ACUs,
@@ -550,6 +566,7 @@ export interface KukanConfig extends ScaleComputed {
   webFunctionNetwork: boolean
   rdsCaCertificate: RdsCaCertificate
   postgresVersion: PostgresVersion
+  postgresMinorVersion?: string
   postgresLogicalReplication: boolean
   enableWaf: boolean
   allowedIpRanges?: string[]

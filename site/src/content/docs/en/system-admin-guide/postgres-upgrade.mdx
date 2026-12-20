@@ -87,7 +87,7 @@ There are two ways to upgrade. Where some downtime is acceptable, upgrading in p
 ### In place (down for tens of minutes)
 
 1. Take a snapshot. RDS takes one before and after the upgrade on its own; Aurora does not.
-2. Set `postgresVersion: '18'` and deploy. **Do not deploy it together with other changes.** If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`.
+2. Set `postgresVersion: '18'` and deploy. **Do not deploy it together with other changes.** If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. Where `postgresMinorVersion` is set, the database goes to that version.
 3. Afterwards, run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
 
 The data carries over to 18 on the same storage. If AWS's pre-upgrade checks find an incompatibility, the upgrade is cancelled and the database stays on 16.
@@ -139,6 +139,15 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
      --target-db-parameter-group-name <prefix>-postgres18
    ```
 
+   The console's blue/green page marks the newest minor it can upgrade to as "recommended". That can be newer than the **default minor**, the one used when only the major is named. To check the default minor:
+
+   ```bash
+   aws rds describe-db-engine-versions --engine postgres --engine-version 18 --default-only \
+     --query 'DBEngineVersions[0].EngineVersion' --output text   # Aurora: --engine aurora-postgresql
+   ```
+
+   Either will do. If you choose a version other than the default, set `postgresMinorVersion` in step 7.
+
    **If creating it fails**, fix the cause, then delete the deployment together with green and create it again. Green inherits the deletion protection of the original database, so turn that off first.
 
    ```bash
@@ -154,7 +163,23 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
 4. Do not deploy KUKAN between creating it and switching over. Table changes made by migrations are not copied to green.
 5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
 6. Run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
-7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database. Keep this deploy separate from step 9.
+7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database. Keep this deploy separate from step 9. If green's minor differs from the default minor (step 3), also set `postgresMinorVersion: '<green's version>'` (e.g. `'18.7'`).
+
+   Deployed without it, CloudFormation passes the version as just `18`, which RDS reads as a change to the default minor. If the default is older than the database, it fails with something like `Cannot upgrade postgres from 18.7 to 18.3`. The rollback cannot return to the 16 parameter group either, and the shared stack stops at `UPDATE_ROLLBACK_FAILED`.
+
+   **If it stops**, fix it in this order.
+
+   1. Finish the rollback, skipping the database; the database is not touched. Its logical ID is on the `UPDATE_FAILED` line of the stack's events (RDS: `DatabaseRdsInstance…`; Aurora: the cluster's `DatabaseAuroraCluster…` and the writer's `DatabaseAuroraClusterWriter…`).
+
+      ```bash
+      aws cloudformation continue-update-rollback --stack-name <shared stack> \
+        --resources-to-skip <the database's logical ID>
+      ```
+
+   2. Set `postgresMinorVersion` to the database's version and deploy again. CloudFormation's record still says 16, but the version and parameter group it sends match the database, so nothing changes.
+
+   **Removing `postgresMinorVersion`**: removing it turns the template's version back to `18`, which RDS reads as a change to the default minor. Remove it only once the command in step 3 shows a default minor at or past the database's. Left in place it does no harm, since the version is sent only when the value changes, and the automatic minor upgrade may move the database past it. To upgrade, change it to a version at or past the database's.
+
 8. Delete the deployment with `aws rds delete-blue-green-deployment`. Once you have checked everything, turn off the old database's deletion protection (its name ends in `-old1`) and delete it.
 9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again). If you raised the number of workers in step 1, reset them in the 18 parameter group before the reboot. Left as they are they do no harm, but the CDK settings and the actual database stay apart.
 

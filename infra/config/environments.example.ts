@@ -36,8 +36,9 @@
  *
  * Where each field goes:
  *   - Environment entry ONLY (the shared boxes + CI/CD):
- *       account, region, scale, dbEngine, postgresVersion, postgresLogicalReplication,
- *       enableOpenSearch, cpuArchitecture, rdsCaCertificate, bedrock, waf, githubRepo, deployBranch
+ *       account, region, scale, dbEngine, postgresVersion, postgresMinorVersion,
+ *       postgresLogicalReplication, enableOpenSearch, cpuArchitecture, rdsCaCertificate, bedrock,
+ *       waf, githubRepo, deployBranch
  *   - Site entries ONLY (rejected on the environment entry):
  *       name, brand, domainName, hostedZoneId, hostedZoneName, certificateArn,
  *       webAclArn, enableWaf, allowedIpRanges, basicAuth, enableIpv6Dns,
@@ -98,6 +99,8 @@ export const environments = {
     postgresVersion: '18', // REQUIRED: '16' | '18' — the database's PostgreSQL major; '16' for an environment
     //                        created before the option (it runs 16). Raising it upgrades in place (with
     //                        downtime); see docs/specs/en/phase4-deploy.md for blue/green
+    // postgresMinorVersion: '18.7', // only after a blue/green switchover onto a minor newer than the
+    //                                // default; never on a new environment (docs/specs/en/phase4-deploy.md)
     // postgresLogicalReplication: true, // only while upgrading by blue/green (takes a reboot); it keeps
     //                                   // an Aurora writer from pausing at 0 ACUs
     // enableOpenSearch: true, // false → PostgreSQL full-text fallback

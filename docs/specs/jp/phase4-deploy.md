@@ -86,6 +86,8 @@ CDK は、選べる版それぞれのパラメータグループを作る（RDS 
 
 `postgresLogicalReplication: true` にすると、どのグループも `rds.logical_replication=1` になり、DB が Blue/Green の元（Blue）になれる。既定は off。論理レプリケーションが有効な Aurora のライターは 0 ACU で自動停止しないので、Blue/Green で上げる間だけ有効にする。この値は静的で、DB の再起動の後に効く。
 
+`postgresMinorVersion`（任意、`'18.7'` など）を書くと、DB のエンジンにだけ完全な版を渡す（パラメータグループはメジャー版のまま）。メジャー版は `postgresVersion` と一致しなければ synth で止まる。`postgresVersion` と同じく env 専用で、`-c` では受け付けない。メジャー版だけだと RDS・Aurora は既定のマイナー版への変更と受け取るので、Blue/Green で既定より新しいマイナー版に切り替えた環境は、`postgresVersion` を上げるデプロイで `Cannot upgrade postgres from 18.7 to 18.3` のように失敗し、ロールバックも 16 のパラメータグループに戻せず `UPDATE_ROLLBACK_FAILED` で止まる。その環境で実物と合わせるために書く。新しい環境では書かない（AWS が提供をやめたマイナー版は作成に失敗する）。自動マイナーバージョンアップは切らない。値を変えない限り CloudFormation は版を送らないので、実物が先へ上がっても害はない。外すとテンプレートの版がメジャー版に戻るので、外すのは `--default-only` の既定のマイナー版が実物以上になってから。
+
 **この設定が入った版を既存の環境に初めてデプロイするとき**、DB は既定のパラメータグループから自前のグループに付け替わる（中身は既定と同じ）。RDS はこの付け替えでデプロイ中に再起動することがある。
 
 上げ方は 2 つある。
@@ -101,11 +103,12 @@ CDK は、選べる版それぞれのパラメータグループを作る（RDS 
      `ducklake` スキーマの表は ADR-067 の前の共有カタログの残りで、`drop-shared-lake-catalog.js --commit` で先に消す（新しい DB へ持ち越さないため）。
   3. Blue/Green を作る。版は `aws rds describe-db-engine-versions` で選んだ 18 の minor、パラメータグループは CDK が作った 18 のもの:
      `aws rds create-blue-green-deployment --blue-green-deployment-name <名前> --source <DB の ARN> --target-engine-version <18.x> --target-db-cluster-parameter-group-name <接頭辞>-aurora-postgresql18`（RDS は `--target-db-parameter-group-name <接頭辞>-postgres18`）
+     コンソールは上げられる先の最新を「推奨」と出し、既定のマイナー版（`aws rds describe-db-engine-versions --engine postgres --engine-version 18 --default-only`、Aurora は `--engine aurora-postgresql`）より新しいことがある。既定と違う版を選んだら、手順 7 で `postgresMinorVersion` が要る。
      作成に失敗したら、Green の削除保護を外してから（元の DB から引き継ぐ）`aws rds delete-blue-green-deployment --delete-target` で消し、元の DB が `available` に戻ってから直して作り直す。
   4. 作成から切り替えまで、デプロイを流さない（マイグレーションの DDL は Green に複製されない）。
   5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のまま。
   6. `ALTER EXTENSION vector UPDATE;` を実行する（サイトごとの DB があればそれぞれで）。
-  7. `postgresVersion: '18'` にしてデプロイし、テンプレートを実物に合わせる。
+  7. `postgresVersion: '18'` にしてデプロイし、テンプレートを実物に合わせる。Green のマイナー版が既定と違えば `postgresMinorVersion: '<Green の版>'` も書く。書かずに `UPDATE_ROLLBACK_FAILED` で止まったら、`aws cloudformation continue-update-rollback --resources-to-skip <DB の論理 ID>` でロールバックを終え（DB には触れない）、`postgresMinorVersion` を書いてデプロイし直す。
   8. `aws rds delete-blue-green-deployment` で Blue/Green を消し、古い DB（名前に `-old1` が付く）を、削除保護を外してから消す。
   9. `postgresLogicalReplication` を外してデプロイし、都合のよい時間に DB を再起動する（Aurora が 0 ACU で自動停止できるように戻す）。手順 1 でワーカー数を上げたときは、再起動の前に 18 のグループで既定に戻す（`reset-db-parameter-group`）。
 

@@ -88,6 +88,8 @@ CDK creates a parameter group for each version offered (RDS: `<prefix>-postgres<
 
 `postgresLogicalReplication: true` sets `rds.logical_replication=1` on every group, so the database can be the blue side of a blue/green deployment. It is off by default: an Aurora writer with logical replication on does not pause at 0 ACUs, so turn it on only while upgrading by blue/green. The value is static and takes effect after the database reboots.
 
+`postgresMinorVersion` (optional, e.g. `'18.7'`) passes a full version to the database's engine alone (the parameter groups stay on the major). Its major must match `postgresVersion`, or synth stops. Env-only like `postgresVersion`: `-c` is not read. With the major alone, RDS and Aurora read the version as a change to the default minor, so an environment switched over by blue/green onto a minor newer than the default fails the deploy that raises `postgresVersion` (`Cannot upgrade postgres from 18.7 to 18.3`), and the rollback cannot return to the 16 parameter group, stopping at `UPDATE_ROLLBACK_FAILED`. Set it there, to match the database. Not for a new environment (a minor AWS no longer offers fails to create). The automatic minor upgrade stays on: CloudFormation sends the version only when the value changes, so a database moved past it is left alone. Removing it turns the template's version back to the major, so remove it only once the `--default-only` default minor is at or past the database's.
+
 **The first deploy of a release with this option to an existing environment** moves the database from the default parameter group to its own (with the same values). RDS may reboot during the deploy for the change.
 
 There are two ways to upgrade.
@@ -103,11 +105,12 @@ There are two ways to upgrade.
      Tables in the `ducklake` schema are left from the shared catalog before ADR-067: drop them first with `drop-shared-lake-catalog.js --commit` (so they are not carried over to the new database).
   3. Create the blue/green deployment, with an 18 minor chosen from `aws rds describe-db-engine-versions` and the 18 parameter group CDK created:
      `aws rds create-blue-green-deployment --blue-green-deployment-name <name> --source <database ARN> --target-engine-version <18.x> --target-db-cluster-parameter-group-name <prefix>-aurora-postgresql18` (RDS: `--target-db-parameter-group-name <prefix>-postgres18`)
+     The console marks the newest target as "recommended", which can be newer than the default minor (`aws rds describe-db-engine-versions --engine postgres --engine-version 18 --default-only`; Aurora: `--engine aurora-postgresql`). If you choose another than the default, step 7 needs `postgresMinorVersion`.
      If creation fails, turn off green's deletion protection (inherited from the original database), delete with `aws rds delete-blue-green-deployment --delete-target`, wait for the original database to be `available` again, fix the cause, and create it again.
   4. Deploy nothing between creation and switchover (migration DDL is not replicated to green).
   5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
   6. Run `ALTER EXTENSION vector UPDATE;` (in each site's database, if any).
-  7. Set `postgresVersion: '18'` and deploy, bringing the template in line with the database.
+  7. Set `postgresVersion: '18'` and deploy, bringing the template in line with the database. If green's minor differs from the default, also set `postgresMinorVersion: '<green's version>'`. If the deploy stopped at `UPDATE_ROLLBACK_FAILED` without it, finish the rollback with `aws cloudformation continue-update-rollback --resources-to-skip <the database's logical ID>` (the database is not touched), set `postgresMinorVersion`, and deploy again.
   8. Delete the deployment with `aws rds delete-blue-green-deployment`, then the old database (its name ends in `-old1`) after turning off its deletion protection.
   9. Remove `postgresLogicalReplication`, deploy, and reboot the database at a convenient time (so Aurora can pause at 0 ACUs again). If step 1 raised the number of workers, reset them in the 18 group before the reboot (`reset-db-parameter-group`).
 
