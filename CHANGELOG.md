@@ -6,6 +6,52 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.58.1] - 2026-12-20
+
+**Highlights**
+
+- **Upgrading PostgreSQL to 18 on AWS is easier to get right.** Where some downtime is acceptable, the System Admin Guide now recommends upgrading in place: a small database measured about 3 minutes of downtime, most of it the backup AWS takes first. Blue/Green stays for production environments that must not stop, and its steps now cover what tripped up a multi-site run (#1498, #1503).
+
+**Bug Fixes**
+
+- **An environment switched over by Blue/Green onto a newer minor version can now be deployed with `postgresVersion: '18'`.** The RDS console recommends the newest minor version (for example 18.7), which can be newer than the default one that a template naming only `18` stands for (for example 18.3). The deploy then asked RDS to go back down, failed, and stopped at `UPDATE_ROLLBACK_FAILED`. The new optional setting `postgresMinorVersion` (for example `'18.7'`) names the database's full version so the template matches it. It is meant only for this case, not for new environments; environments that do not set it are unchanged (#1502).
+
+**Documentation**
+
+- **Upgrading PostgreSQL (16 → 18)**, Blue/Green: on a multi-site deployment, raise `max_logical_replication_workers` and `max_worker_processes` before the reboot, since Blue/Green takes one worker per database; drop tables left in the old `ducklake` schema with `drop-shared-lake-catalog.js --commit`; how to delete a failed Blue/Green deployment together with its green database; how to recover when the deploy after the switchover stops at `UPDATE_ROLLBACK_FAILED` (#1498, #1502).
+- **Upgrading PostgreSQL (16 → 18)**, in place: the downtime estimate changes from tens of minutes to a few minutes for a small database, from a measured run (#1503).
+- The first deploy of v0.58.0 can also turn on logical replication, so one reboot covers both changes before a Blue/Green upgrade (#1494).
+- The environment settings page lists `postgresMinorVersion` (#1502).
+
+**Upgrade Notes** (for system administrators)
+
+- No action is needed for environments that are not upgrading PostgreSQL.
+- **Switched over by Blue/Green and not yet deployed with `postgresVersion: '18'`:** compare the database's version with the default minor (`aws rds describe-db-engine-versions --engine postgres --engine-version 18 --default-only`). If the database is newer, set `postgresMinorVersion` to its version in the same deploy.
+- **Already stopped at `UPDATE_ROLLBACK_FAILED`, or kept on `postgresVersion: '16'` to avoid it:** follow "If it stops" in step 7 of the guide's Blue/Green section, then deploy with `postgresVersion: '18'` and `postgresMinorVersion`.
+
+---
+
+**ハイライト**
+
+- **AWS で PostgreSQL を 18 に上げる手順を、間違えにくくしました。** 止まる時間を許せる環境には、システム管理者ガイドでその場で上げることを勧めるようにしました。小さな DB では止まったのは約 3 分で、その大半は AWS が先に取るバックアップでした。Blue/Green は止めたくない本番のためのものとして残し、マルチサイトで通したときにつまずいた点を手順に加えました（#1498、#1503）。
+
+**不具合の修正**
+
+- **Blue/Green で新しいマイナー版に切り替えた環境を、`postgresVersion: '18'` でデプロイできるようにしました。** RDS のコンソールは最新のマイナー版（例 18.7）を推奨と表示しますが、これは、テンプレートが `18` とだけ書いたときに使われる既定のマイナー版（例 18.3）より新しいことがあります。その場合、デプロイが RDS に版を下げるよう求めて失敗し、`UPDATE_ROLLBACK_FAILED` で止まっていました。新しい任意の設定 `postgresMinorVersion`（例 `'18.7'`）で DB の完全な版を書けば、テンプレートが実物と一致します。この場合のためだけの設定で、新しい環境では書きません。書かない環境は何も変わりません（#1502）。
+
+**ドキュメント**
+
+- 「**PostgreSQL のアップグレード（16 → 18）**」の Blue/Green：Blue/Green はデータベースごとにワーカーを使うので、マルチサイトでは再起動の前に `max_logical_replication_workers` と `max_worker_processes` を上げること、古い `ducklake` スキーマの表を `drop-shared-lake-catalog.js --commit` で消すこと、作成に失敗した Blue/Green を Green ごと消す方法、切り替えの後のデプロイが `UPDATE_ROLLBACK_FAILED` で止まったときの直し方を加えました（#1498、#1502）。
+- 「**PostgreSQL のアップグレード（16 → 18）**」のその場で上げる：止まる時間の目安を、実測をもとに「数十分」から「小さな DB で数分」に直しました（#1503）。
+- v0.58.0 を初めてデプロイするときに論理レプリケーションも有効にでき、Blue/Green の前の再起動が 1 回で済むことを書きました（#1494）。
+- 環境設定のページに `postgresMinorVersion` を加えました（#1502）。
+
+**アップグレードの注意**（システム管理者向け）
+
+- PostgreSQL を上げていない環境では、作業は要りません。
+- **Blue/Green で切り替えて、まだ `postgresVersion: '18'` でデプロイしていない環境：** DB の版を、既定のマイナー版（`aws rds describe-db-engine-versions --engine postgres --engine-version 18 --default-only`）と比べてください。DB のほうが新しければ、同じデプロイで `postgresMinorVersion` に DB の版を書きます。
+- **すでに `UPDATE_ROLLBACK_FAILED` で止まった環境、またはそれを避けて `postgresVersion: '16'` のままにしている環境：** ガイドの Blue/Green の手順 7 にある「止まったとき」に従い、そのうえで `postgresVersion: '18'` と `postgresMinorVersion` を書いてデプロイしてください。
+
 ## [0.58.0] - 2026-12-19
 
 **Breaking Changes**
