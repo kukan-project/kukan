@@ -1,17 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react'
 
 /**
- * Whether to run: from when the element is first scrolled to, until a `hidden`
- * ancestor takes its size away. Scrolling away keeps it running, to keep the
- * place in the document.
- */
-export function useShown(ref: RefObject<HTMLElement | null>): boolean {
-  return useSight(ref).shown
-}
-
-/**
- * {@link useShown}, with whether the element has its size: `displayed` is true
- * once a `hidden` ancestor gives it back, scrolled to or not.
+ * Whether to run (`shown`): from when the element is first scrolled to, until a
+ * `hidden` ancestor takes its size away. Scrolling away keeps it running, to
+ * keep the place in the document. `displayed` is true once a `hidden` ancestor
+ * gives the element its size back, scrolled to or not.
  */
 export function useSight(ref: RefObject<HTMLElement | null>): {
   shown: boolean

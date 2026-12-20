@@ -32,8 +32,8 @@ const PACKAGE_CHECK_TIMEOUT_MS = 10_000
 type Failure = 'too-large' | 'unreadable'
 
 /**
- * An Office file's original, drawn by ibisOffice in a sandboxed iframe
- * (ADR-065 decision 2). The frame's origin is opaque and its CSP lets it load
+ * An Office or Ichitaro original, drawn by ibisOffice in a sandboxed iframe
+ * (ADR-065 decision 2, ADR-077). The frame's origin is opaque and its CSP lets it load
  * only the app; once it has booted, this page fetches the document and the
  * app's WASM (the frame's own fetches would bypass the HTTP cache) and posts
  * both to it once.

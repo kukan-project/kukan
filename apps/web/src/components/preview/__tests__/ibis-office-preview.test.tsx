@@ -128,6 +128,16 @@ describe('IbisOfficePreview (ADR-065)', () => {
     expect(postMessage.mock.calls[0]![0]).toMatchObject({ name })
   })
 
+  it.each([
+    ['JTD', 'document.jtd'],
+    ['JTT', 'document.jtt'],
+  ])('names an Ichitaro %s document by its format', async (format, name) => {
+    const { postMessage } = renderWith(new Response(XLS), format)
+    fromFrame('boot')
+    await waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1))
+    expect(postMessage.mock.calls[0]![0]).toMatchObject({ name })
+  })
+
   it('does not hand over a package that is not plainly built', async () => {
     verdict = 'refused'
     const { postMessage } = renderWith(new Response(XLSX))

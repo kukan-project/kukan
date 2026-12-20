@@ -5,7 +5,7 @@ site/src/pages/index.astro
 # Vendored third-party assets (DuckDB-WASM minified workers) — not formatted.
 apps/web/public/duckdb/
 
-# Vendored EZPZ File JTD build (wasm-bindgen glue) — not formatted.
+# Vendored builds (ibisOffice, unpacked at build time) — not formatted.
 apps/web/public/vendor/
 
 # Vendored shadcn skill (shadcn/ui's skills/shadcn) — kept as upstream writes it.

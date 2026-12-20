@@ -35,7 +35,6 @@ import { ZipPreview } from './zip-preview'
 import { ImagePreview } from './image-preview'
 import { AudioPreview } from './audio-preview'
 import { DocumentTextPreview } from './document-text-preview'
-import { IchitaroPreview } from './ichitaro-preview'
 import { IbisOfficePreview } from './ibis-office-preview'
 import { crashedBefore } from '@/lib/original-draw-marks'
 import { OFFICE_ONLINE_VIEWER } from '@/lib/csp'
@@ -244,7 +243,7 @@ function PreviewOf({
       <JsonPreview resourceId={resourceId} />
     )
   if (isZipFormat(f)) return <ZipPreview resourceId={resourceId} />
-  if (f && isOfficeFormat(f)) {
+  if (f && (isOfficeFormat(f) || isIchitaroFormat(f))) {
     const original = officeOriginal({
       resourceId,
       format: f,
@@ -271,23 +270,6 @@ function PreviewOf({
       />
     )
   }
-  if (isIchitaroFormat(f))
-    return (
-      <RememberedOriginal
-        key={doc}
-        resourceId={resourceId}
-        format={f!}
-        doc={doc}
-        original={
-          <IchitaroPreview
-            resourceId={resourceId}
-            doc={doc}
-            size={size}
-            fallback={<OriginalNotShown message="previewIchitaroOriginal" />}
-          />
-        }
-      />
-    )
   if (isMarkdownFormat(f)) return <MarkdownPreview key={resourceId} resourceId={resourceId} />
   if (isTextFormat(f)) return <TextOnlyPreview resourceId={resourceId} />
   if (isDocumentFormat(f)) return <DocumentTextPreview resourceId={resourceId} />
@@ -295,7 +277,7 @@ function PreviewOf({
 }
 
 /**
- * What draws an Office file's original, or nothing where none may be drawn (a
+ * What draws an Office or Ichitaro original, or nothing where none may be drawn (a
  * private file and Microsoft's viewer). ibisOffice draws in the visitor's
  * browser, from the file the visitor may read, so a private dataset's files
  * are drawn too.
@@ -317,7 +299,9 @@ function officeOriginal({
   officePreviewViewer: OfficePreviewViewer
   doc: string
 }): ReactNode | undefined {
-  if (officePreviewViewer === 'ibis-office')
+  // Office Online Viewer does not read Ichitaro: ibisOffice draws it whichever
+  // the site chose (ADR-077)
+  if (officePreviewViewer === 'ibis-office' || isIchitaroFormat(format))
     return <IbisOfficePreview resourceId={resourceId} doc={doc} format={format} size={size} />
   if (notPublic) return undefined
   return <OfficeOnlinePreview resourceId={resourceId} url={url} size={size} />
@@ -933,18 +917,6 @@ function OfficeOnlinePreview({
 }
 
 // --- Shared UI ---
-
-/** In place of an original no browser can show: what to open it in instead. */
-function OriginalNotShown({ message }: { message: 'previewIchitaroOriginal' }) {
-  const t = useTranslations('resource')
-  return (
-    <Card>
-      <CardContent className="py-8 text-center text-sm text-muted-foreground">
-        {t(message)}
-      </CardContent>
-    </Card>
-  )
-}
 
 function PreviewNotAvailable() {
   const t = useTranslations('resource')

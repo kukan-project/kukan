@@ -4,8 +4,7 @@
  * `LayoutBoxText`, where newer versions keep the text of their layout boxes.
  * The first sheet's streams are at the top of the file, and each sheet after
  * it in a storage under `ObjectSheets/DocSheet/`, taken in the order of their
- * names — the order EZPZ File JTD shows them in, so the preview's sheet
- * numbers are the text's. The format has no published
+ * names. The format has no published
  * specification: what is read follows the OpenJTD project's observations
  * (RFC 0003, Apache-2.0), not a reverse engineering of our own.
  *

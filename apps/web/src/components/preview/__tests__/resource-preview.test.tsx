@@ -417,21 +417,18 @@ describe('ResourcePreview', () => {
       expect(screen.queryByText('Preview is not available for this format')).not.toBeInTheDocument()
     })
 
-    it('says where to open an Ichitaro original it cannot draw, beside its extracted text', async () => {
-      stubObservers()
-      mockClientFetch.mockResolvedValue(new Response(null, { status: 404 }))
-      render(<ResourcePreview resourceId="r1" format="JTD" />)
-      expect(screen.getByText('Original (JTD)')).toBeInTheDocument()
-      expect(screen.getByText('Extracted text')).toBeInTheDocument()
-      expect(
-        await screen.findByText(
-          'This Ichitaro document could not be shown in the browser (a compressed or broken file, or one too long, for instance). Download it and open it in Ichitaro or Ichitaro Viewer (both for Windows). If its text could be extracted, it can be read under Extracted text.'
+    it('draws an Ichitaro original in ibisOffice, whichever viewer the site chose for Office', () => {
+      for (const format of ['JTD', 'JTT']) {
+        const { unmount } = render(
+          <ResourcePreview resourceId="r1" format={format} officePreviewViewer="office-online" />
         )
-      ).toBeInTheDocument()
-      expect(mockClientFetch).toHaveBeenCalledWith(
-        '/api/v1/resources/r1/preview',
-        expect.anything()
-      )
+        expect(screen.getByText(`Original (${format})`)).toBeInTheDocument()
+        expect(screen.getByText('Extracted text')).toBeInTheDocument()
+        expect(screen.getByTestId('ibis-office-preview')).toHaveTextContent(
+          `ibisOffice ${format} r1`
+        )
+        unmount()
+      }
     })
 
     it('offers the extracted text of the formats before 2007, as of the ones after', () => {

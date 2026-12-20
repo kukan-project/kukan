@@ -125,7 +125,9 @@ describe('viewer-request access control', () => {
       expect(h(event('8.8.8.8', { uri })).statusCode).toBe(401)
     })
     it('gates the rest of the vendored files', () => {
-      expect(h(event('8.8.8.8', { uri: '/vendor/ezpzjtd/ezpz.wasm' })).statusCode).toBe(401)
+      expect(
+        h(event('8.8.8.8', { uri: '/vendor/duckdb-extensions/spatial.wasm' })).statusCode
+      ).toBe(401)
     })
   })
 

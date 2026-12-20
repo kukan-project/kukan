@@ -1,6 +1,6 @@
 /**
- * A mark in this browser that a document's original is open, in ibisOffice or
- * EZPZ File JTD (ADR-065 decision 3). What takes a tab down leaves nothing but this behind: the mark outlives
+ * A mark in this browser that a document's original is open in ibisOffice
+ * (ADR-065 decision 3). What takes a tab down leaves nothing but this behind: the mark outlives
  * the tab, stops being renewed, and tells the next visit to open on the extracted
  * text. It stays in the visitor's browser, and where storage is unavailable none
  * of this happens.

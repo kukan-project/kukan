@@ -64,6 +64,14 @@ globalThis.ibisOfficeSubsetsInfo = () => ''
 globalThis.ibisOfficeSubsetFetch = none
 globalThis.ibisOfficeLocalFontsStart = () => {}
 globalThis.ibisOfficeLocalFontFace = () => Promise.resolve(null)
+// Verifiable credentials: no keys to hold, sign with or post from a read-only view
+globalThis.ibisOfficePickVcKeyFile = () => Promise.resolve(null)
+globalThis.ibisOfficeVcKeyInfo = () => Promise.resolve(null)
+globalThis.ibisOfficeVcKeyCreate = none
+globalThis.ibisOfficeVcKeyImport = none
+globalThis.ibisOfficeVcKeyDelete = none
+globalThis.ibisOfficeVcSign = none
+globalThis.ibisOfficeVcDirectPost = none
 // The document it was given could not be opened (an old format it does not read,
 // or a damaged file): it says so once, and the window stays blank
 globalThis.ibisOfficeOpenFailed = () => tell('error')

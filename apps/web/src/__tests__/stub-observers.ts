@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 /**
- * The observers a preview waits on (useShown), which happy-dom does not drive: by
+ * The observers a preview waits on (useSight), which happy-dom does not drive: by
  * default scrolled to and laid out. `hide` and `show` are what a tab switch does.
  */
 export function stubObservers({

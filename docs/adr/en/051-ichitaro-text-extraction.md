@@ -4,7 +4,7 @@
 
 ## Status
 
-**Accepted** — drafted 2026-09-11; revised to match the implementation and accepted 2026-10-08.
+**Accepted** — drafted 2026-09-11; revised to match the implementation and accepted 2026-10-08. The part of decision 7 that draws the original with EZPZ File JTD is superseded by ADR-077 (originals are drawn by ibisOffice).
 
 Extract the body text of Ichitaro documents (`.jtd` / `.jtt`) **into the same document text
 artifact as other documents**. Extract it with a small compound-file (OLE2) parser in the
@@ -245,6 +245,9 @@ on a document's total text (`DOCUMENT_TEXT_MAX_BYTES`, 256 MB) apply to every do
 forms are usually under 1 MB; a cap per format no longer earns its place.
 
 ### 7. The original is drawn in the browser by EZPZ File JTD; the extracted text's preview is shown too
+
+> The part that draws the original is superseded by ADR-077 (originals are drawn by ibisOffice, and EZPZ File JTD
+> is removed). Showing the extracted text's preview stands.
 
 The draft produced no preview of the original, as there was no way to reproduce its appearance.
 OpenJTD's PDF output is blank (content streams contain only white rectangles) and its SVG output

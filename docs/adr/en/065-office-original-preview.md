@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** — 2026-11-28 (proposed 2026-10-11), implemented (option I added on 2026-10-27, measured on 2026-10-29, and the
-decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document; on 2026-12-14 raised to 0.8.12, whose word that the first view is drawn ends the loading)
+decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document; on 2026-12-14 raised to 0.8.12, whose word that the first view is drawn ends the loading; on 2026-12-20 raised to 0.8.13, which now draws Ichitaro originals too — ADR-077)
 
 Make Office documents (XLSX, XLS, DOCX, PPTX, PPT) viewable without relying on Microsoft's Office
 Online Viewer. **Bundle ibisOffice (an office suite written in Rust and compiled to WebAssembly)
@@ -506,7 +506,7 @@ needs a way to pick the file by `Accept-Encoding`, and saves only each viewer's 
 cached for a year), so it is left out for now (open question 5). Compose's Caddy also gets wasm in
 its compression list.
 
-**Licence and attribution.** As with EZPZ for Ichitaro (ADR-051), `LICENSE`, `NOTICE` and `SOURCE`
+**Licence and attribution.** As with EZPZ for Ichitaro (ADR-051, removed by ADR-077), `LICENSE`, `NOTICE` and `SOURCE`
 sit beside it; the zip holds none of them, so they live in the repository. `SOURCE` records the zip
 it comes from and the corresponding source (upstream's tag and the submodule commits). ibisOffice is
 dual-licensed AGPL-3.0-only and commercial; KUKAN is AGPL-3.0 too, so serving it unmodified,
@@ -519,7 +519,7 @@ includes ibisOffice must display "Powered by ibisOffice" with a link to
 https://github.com/ibisjp/ibis-office in its user interface (`docs/TRADEMARK.md` marks this as
 required). The embedded viewer hides the menu bar, so ibisOffice's own "About" screen is not
 visible; KUKAN therefore shows that text and link next to the viewer in the "Original" tab. This
-follows the Ichitaro preview, which shows "Powered by EZPZ File"; it uses text only, not
+follows the Ichitaro preview, which showed "Powered by EZPZ File"; it uses text only, not
 ibisOffice's logo (the name and logo are trademarks).
 
 ### 2. Boot in an isolated iframe, handing over bytes
@@ -678,9 +678,7 @@ release notes must say.
     counting the output and discarding it, and stops once the expanded total exceeds 128 MB or 10 s
     pass. Sizes written in the directory are not trusted
   - An Office compound file gets no check beyond its size and signature; tricks in its structure are
-    caught by the WASM memory ceiling. The Ichitaro original uses the same parts (the fetch limit, the
-    signature, the memory ceiling, the crash mark, starting when in view), with its values in ADR-051
-    decision 7
+    caught by the WASM memory ceiling. So does an Ichitaro compound file (ADR-077)
 - **Why 128 MB.** Tables and documents are mostly XML, and WASM memory grew at 8 to 16 times the
   expanded size (16 MB to 223 MB for a 430k-cell sheet, 3.2 MB to 52 MB for a document, 70.4 MB to
   590 MB for a large public sheet, §Measurements). About 70 to 120 MB expanded fits in 1 GiB, and the
@@ -824,6 +822,6 @@ LibreOffice is not added to the worker image, and the implementation that assume
 ## Related ADRs
 
 - ADR-007 (Data Editor; editing belongs there), ADR-017 (`/preview`), ADR-051 (Ichitaro in the
-  browser, the precedent for bundling)
+  browser, the precedent for bundling), ADR-077 (Ichitaro originals drawn by this too)
 - Referred to when weighing F: ADR-046 (interpretation artifacts), ADR-048 (table preview), ADR-057
   (XLSX as tables), ADR-059 (worker child process)

@@ -83,7 +83,7 @@ When you add an ADR, add a line here too. Each entry links the authoritative Jap
 - テーブルプレビューの一枚化（閲覧=Range 配信 / 対話=クライアント計算、解析モードトグル廃止） → [`docs/adr/jp/048-modeless-table-preview.md`](jp/048-modeless-table-preview.md)（ADR-016 を置換）
 - マルチサイトの ALB 統合（共有 ALB + オリジンカスタムヘッダールーティング） → [`docs/adr/jp/049-shared-alb-multi-site.md`](jp/049-shared-alb-multi-site.md)（ADR-041 拡張）
 - リソースのセクション分け（`position` は 1 本のまま、`section` は表示ラベル、公開側は `/` で入れ子表示） → [`docs/adr/jp/050-resource-section.md`](jp/050-resource-section.md)
-- 一太郎文書のテキスト抽出（自前の複合文書パーサ、Ver.8 以降の非圧縮のみ、シートごとに読む。原本は EZPZ File JTD の WASM でブラウザ内に描く） → [`docs/adr/jp/051-ichitaro-text-extraction.md`](jp/051-ichitaro-text-extraction.md)
+- 一太郎文書のテキスト抽出（自前の複合文書パーサ、Ver.8 以降の非圧縮のみ、シートごとに読む。原本を EZPZ File JTD で描く部分は ADR-077 で置換） → [`docs/adr/jp/051-ichitaro-text-extraction.md`](jp/051-ichitaro-text-extraction.md)
 - シェープファイルの地図プレビュー（ZIP 内の SHP を GeoJSON として解釈、提案・着手保留） → [`docs/adr/jp/052-shapefile-map-preview.md`](jp/052-shapefile-map-preview.md)
 - リソースの AI 生成抄録（推論はサマリー文に限り、値は生成しない） → [`docs/adr/jp/053-ai-resource-summary.md`](jp/053-ai-resource-summary.md)
 - 埋め込みの単位はリソース（「どの表を開けばよいか」に答える、ADR-034 の単位部分を置換） → [`docs/adr/jp/054-resource-embedding-unit.md`](jp/054-resource-embedding-unit.md)
@@ -107,3 +107,4 @@ When you add an ADR, add a line here too. Each entry links the authoritative Jap
 - 列に語彙を割り当てる（概念・体系・表現の 3 層。概念は国を問わず、体系は国・地域の束、表現は 6 桁・5 桁・名称などの書き方。最初は行政区域と日本の束、核に国固有のものを置かない。推定は解釈が規則で、確定は `column_settings.concepts` で版を増やさない。登録簿は最初プリセットだけ（コード表・対応表は束の中のファイル、サイトで更新できる段階 4 から有効期間付きのリソース）、提案） → [`docs/adr/jp/073-column-vocabulary.md`](jp/073-column-vocabulary.md)
 - パイプラインのスタックを環境ごとに分ける（`KukanPipeline-<Env>`、self-mutation は自分のスタックだけ。Stage は App 直下の `KukanPipeline` の下に置きアプリのスタックのパスを変えない。パイプラインのアカウントと接続を環境ごとに選べる、ADR-030 / ADR-031 の一部を置換） → [`docs/adr/jp/074-pipeline-stack-per-environment.md`](jp/074-pipeline-stack-per-environment.md)
 - OIDC による SSO ログイン（`@better-auth/sso`、IdP はサイトごとに 1 つで管理画面から設定し `sso_provider` の行は KUKAN が書く（保存時にパスワード再入力、client secret は DB に平文）、閉域網は discovery なし。DB アダプタのトランザクションを有効に。同定は provider + `sub`、メールでの名寄せは列挙したドメインで IdP とローカルの両方が確かめたメールに限り（ローカルは sysadmin が決めたメールを確認済みとする）、ほかは sysadmin の予約で紐づける。初回ログインで作成し、SSO 経由では sysadmin に昇格しない。IdP の属性を対応表で組織・グループのロールにし、ログインのたびに同期、手動の所属には触れない。パスワードログインを sysadmin だけに限る設定、ADR-003 を補う、一部実装済み） → [`docs/adr/jp/076-sso-oidc-sign-in.md`](jp/076-sso-oidc-sign-in.md)
+- 一太郎の原本も ibisOffice で描く（Office Online Viewer を選んだサイトでも、EZPZ File JTD を外す、ADR-051 決定 7 の原本の部分を置換） → [`docs/adr/jp/077-ichitaro-original-on-ibis-office.md`](jp/077-ichitaro-original-on-ibis-office.md)
