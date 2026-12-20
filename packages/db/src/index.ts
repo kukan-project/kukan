@@ -10,4 +10,4 @@ export * from './client'
 export * from './schema'
 
 // Migration utility
-export { runMigrations, isLockTimeout, MIGRATIONS_FOLDER } from './migrate'
+export { runMigrations, updateExtensions, isLockTimeout, MIGRATIONS_FOLDER } from './migrate'

@@ -3,12 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const queryMock = vi.fn()
 const connectMock = vi.fn()
 const endMock = vi.fn()
-const clientConfigs: Array<{ database?: string }> = []
+const clientConfigs: Array<{ database?: string; user?: string }> = []
 
 vi.mock('pg', () => ({
   default: {
     Client: class {
-      constructor(config: { database?: string }) {
+      constructor(config: { database?: string; user?: string }) {
         clientConfigs.push(config)
       }
       connect = connectMock
@@ -63,7 +63,7 @@ function expectNoPassword(sql: string[]) {
 
 describe('site-db-handler', () => {
   it('creates role and database when neither exists', async () => {
-    queryMock.mockResolvedValue({ rowCount: 0 })
+    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
 
     const result = await handler(event('Create'))
 
@@ -81,7 +81,7 @@ describe('site-db-handler', () => {
   })
 
   it('grants the master SET on the site role before creating the database', async () => {
-    queryMock.mockResolvedValue({ rowCount: 0 })
+    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
 
     await handler(event('Create'))
 
@@ -92,7 +92,7 @@ describe('site-db-handler', () => {
   })
 
   it('creates required extensions in the site database as master', async () => {
-    queryMock.mockResolvedValue({ rowCount: 0 })
+    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
 
     await handler(event('Create'))
 
@@ -101,6 +101,69 @@ describe('site-db-handler', () => {
     expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS vector')
     // Bootstrap runs against the `postgres` db; extensions against the site db.
     expect(clientConfigs.map((c) => c.database)).toEqual(['postgres', 'kukan_citya'])
+  })
+
+  it('updates an extension that is behind after creating them, in the site database as master', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    for (const requestType of ['Create', 'Update'] as const) {
+      queryMock.mockReset()
+      clientConfigs.length = 0
+      // vector moves from 0.8.1 to 0.8.6 on its ALTER; pg_trgm is current
+      let vectorUpdated = false
+      queryMock.mockImplementation((sql: string, params?: unknown[]) => {
+        if (sql === 'ALTER EXTENSION vector UPDATE') vectorUpdated = true
+        if (sql.includes('FROM pg_extension')) {
+          const rows =
+            params?.[0] === 'vector'
+              ? [{ installed: vectorUpdated ? '0.8.6' : '0.8.1', available: '0.8.6' }]
+              : [{ installed: '1.6', available: '1.6' }]
+          return { rowCount: 1, rows }
+        }
+        return { rowCount: requestType === 'Create' ? 0 : 1, rows: [] }
+      })
+
+      await handler(event(requestType))
+
+      const sql = queryMock.mock.calls.map((c: unknown[]) => c[0] as string)
+      const created = sql.indexOf('CREATE EXTENSION IF NOT EXISTS vector')
+      expect(sql.indexOf('ALTER EXTENSION vector UPDATE')).toBeGreaterThan(created)
+      // Only when behind: the script runs as the master on a schema the site role writes to
+      expect(sql).not.toContain('ALTER EXTENSION pg_trgm UPDATE')
+      // On the second connection: the site database, with the master's credentials
+      expect(clientConfigs.map((c) => c.database)).toEqual(['postgres', 'kukan_citya'])
+      expect(clientConfigs[1].user).toBe('postgres')
+      expect(log).toHaveBeenCalledWith('[site-db] kukan_citya vector 0.8.1 -> 0.8.6')
+      expect(log).toHaveBeenCalledWith('[site-db] kukan_citya pg_trgm 1.6 up to date')
+    }
+    log.mockRestore()
+  })
+
+  it('warns instead of failing when an extension cannot be updated', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    queryMock.mockImplementation((sql: string, params?: unknown[]) => {
+      if (sql === 'ALTER EXTENSION vector UPDATE') throw new Error('no update path')
+      if (sql.includes('FROM pg_extension')) {
+        const rows =
+          params?.[0] === 'vector'
+            ? [{ installed: '0.8.1', available: '0.8.6' }]
+            : [{ installed: '1.6', available: '1.6' }]
+        return { rowCount: 1, rows }
+      }
+      return { rowCount: 1, rows: [] }
+    })
+
+    const result = await handler(event('Update'))
+
+    expect(result.PhysicalResourceId).toBe('db.example.internal/kukan_citya')
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\[site-db\] kukan_citya ALTER EXTENSION vector UPDATE failed, staying on 0\.8\.1: /
+      )
+    )
+    warn.mockRestore()
+    log.mockRestore()
   })
 
   it('converges an existing role/database instead of failing (idempotent re-create)', async () => {

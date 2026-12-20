@@ -65,6 +65,7 @@ Every site's database and role move together, and `docker/multi-site/.env` gets 
 ### Afterwards
 
 - Check the site in the admin screens (dataset list, search, file downloads).
+- The extensions (`vector` and `pg_trgm`) are created afresh at the versions 18 offers when the dump is restored. The worker has nothing to update when it starts, so its log shows nothing. Check the versions by running `SELECT extname, extversion FROM pg_extension;` in each database (open `psql` with `docker compose ... exec postgres psql -U kukan -d <database>`, giving the same arguments as when you start the services).
 - Once you are satisfied, remove the 16 volume and the dump. The dump holds all the data and the password hashes: if you keep it, move it somewhere safe.
 
   ```bash
@@ -93,7 +94,11 @@ Most of the downtime is the backup AWS takes before the upgrade. Upgrading an RD
 
 1. Take a snapshot. RDS takes one before and after the upgrade on its own; Aurora does not.
 2. Set `postgresVersion: '18'` and deploy. **Do not deploy it together with other changes.** If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. Where `postgresMinorVersion` is set, the database goes to that version.
-3. Afterwards, run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
+3. The extensions (`vector` and `pg_trgm`) are updated to the new versions by the deploy after the upgrade. There is no need to run `ALTER EXTENSION` by hand.
+   - Single site: the worker updates them when it starts. If the deploy that upgraded the database did not replace the worker, the next deploy or a restart of the worker does. Its log shows a line like `[Migrate] vector 0.8.1 -> 0.8.6`.
+   - Multi-site: on every deploy of a site's stack, the Lambda that manages the site's database updates them. Its log shows `[site-db] kukan_<site> vector 0.8.1 -> 0.8.6` (or `up to date`).
+
+After RDS's or Aurora's automatic minor upgrade too, the extensions catch up on the next deploy (on a single site, a restart of the worker).
 
 The data carries over to 18 on the same storage. If AWS's pre-upgrade checks find an incompatibility, the upgrade is cancelled and the database stays on 16.
 
@@ -167,7 +172,7 @@ Both RDS and Aurora can be upgraded with a blue/green deployment: the current da
 
 4. Do not deploy KUKAN between creating it and switching over. Table changes made by migrations are not copied to green.
 5. When green is ready, switch over with `aws rds switchover-blue-green-deployment`. The identifier, endpoint and ARN stay the same.
-6. Run `ALTER EXTENSION vector UPDATE;` (on multi-site, in each site's database).
+6. The extensions are updated by the deploy in step 7 (as in step 3 of the in-place upgrade). There is nothing to run by hand.
 7. Set `postgresVersion: '18'` and deploy, bringing the CDK settings in line with the actual database. Keep this deploy separate from step 9. If green's minor differs from the default minor (step 3), also set `postgresMinorVersion: '<green's version>'` (e.g. `'18.7'`).
 
    Deployed without it, CloudFormation passes the version as just `18`, which RDS reads as a change to the default minor. If the default is older than the database, it fails with something like `Cannot upgrade postgres from 18.7 to 18.3`. The rollback cannot return to the 16 parameter group either, and the shared stack stops at `UPDATE_ROLLBACK_FAILED`.

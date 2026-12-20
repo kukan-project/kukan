@@ -65,6 +65,7 @@ docker compose -f docker/multi-site/compose.site.yml \
 ### 移した後
 
 - 管理画面でサイトの動作を確かめる（データセットの一覧・検索・ファイルのダウンロード）。
+- 拡張機能（`vector` と `pg_trgm`）は、ダンプから戻すときに 18 が提供する版で作り直されます。worker の起動時に更新するものはないので、ログには出ません。版は、各データベースで `SELECT extname, extversion FROM pg_extension;` を実行して確かめられます（`psql` は、ふだんの起動と同じ引数を付けた `docker compose ... exec postgres psql -U kukan -d <データベース>` で開きます）。
 - しばらく様子を見て問題がなければ、16 のボリュームとダンプを消す。ダンプには全データとパスワードのハッシュが入っているので、残すなら安全な場所へ移す。
 
   ```bash
@@ -93,7 +94,11 @@ DB は、AWS の既定のパラメータグループから KUKAN が作るグル
 
 1. スナップショットを取る。RDS はアップグレードの前後に自動で取りますが、Aurora は取りません。
 2. `postgresVersion: '18'` にしてデプロイする。**ほかの変更と同じデプロイに入れないでください。** 版が上がった後で別のリソースが失敗すると、CloudFormation は 16 へ戻そうとして失敗し、スタックが `UPDATE_ROLLBACK_FAILED` で止まります。`postgresMinorVersion` を書いている環境では、その版に上がります。
-3. 上げた後、`ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
+3. 拡張機能（`vector` と `pg_trgm`）は、上げた後のデプロイで新しい版に更新されます。手で `ALTER EXTENSION` を実行する必要はありません。
+   - シングルサイト：worker が起動するときに更新します。版を上げたデプロイで worker が入れ替わらなかったときは、次のデプロイか worker の再起動で更新されます。worker のログに `[Migrate] vector 0.8.1 -> 0.8.6` のように出ます。
+   - マルチサイト：サイトのスタックのデプロイのたびに、サイトのデータベースを管理する Lambda が更新します。その Lambda のログに `[site-db] kukan_<サイト> vector 0.8.1 -> 0.8.6`（変わらなければ `up to date`）と出ます。
+
+RDS・Aurora の自動マイナーバージョンアップの後も、拡張機能は次のデプロイ（シングルサイトは worker の再起動）で追いつきます。
 
 データは同じストレージの上でそのまま 18 に引き継がれます。AWS の事前の検査で非互換が見つかったときはアップグレードが中止され、DB は 16 のまま残ります。
 
@@ -167,7 +172,7 @@ RDS・Aurora とも、Blue/Green デプロイで上げられます。今の DB�
 
 4. 作ってから切り替えるまで、KUKAN をデプロイしない。マイグレーションによるテーブルの変更は、Green に写りません。
 5. Green の準備ができたら `aws rds switchover-blue-green-deployment` で切り替える。識別子・エンドポイント・ARN は元のままです。
-6. `ALTER EXTENSION vector UPDATE;` を実行する（マルチサイトはサイトの DB ごとに）。
+6. 拡張機能は、手順 7 のデプロイで新しい版に更新されます（「その場で上げる」の手順 3 と同じ）。手で実行する必要はありません。
 7. `postgresVersion: '18'` にしてデプロイし、CDK の設定を実際の DB に合わせる。手順 9 とは別のデプロイにしてください。Green のマイナー版が既定のマイナー版（手順 3）と違うときは、一緒に `postgresMinorVersion: '<Green の版>'`（例 `'18.7'`）を書きます。
 
    書かずにデプロイすると、CloudFormation は版を `18` とだけ渡し、RDS はこれを既定のマイナー版への変更と受け取ります。既定が実物より古いと `Cannot upgrade postgres from 18.7 to 18.3` のように失敗します。ロールバックも 16 のパラメータグループに戻せず、共有スタックが `UPDATE_ROLLBACK_FAILED` で止まります。

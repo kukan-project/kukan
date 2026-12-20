@@ -70,6 +70,54 @@ export function isLockTimeout(err: unknown): boolean {
   return false
 }
 
+/** The extensions KUKAN uses, which a newer PostgreSQL may offer a newer version of. */
+const EXTENSIONS = ['pg_trgm', 'vector']
+
+/**
+ * Bring KUKAN's extensions up to the version this PostgreSQL offers.
+ *
+ * A new major or minor (an upgrade, or RDS's automatic minor upgrade) installs
+ * newer extension files, but a database keeps the version it has until
+ * `ALTER EXTENSION ... UPDATE` runs. Only the extension's owner (or a
+ * superuser) may run it. Where this role is not the owner — a site's role on
+ * a multi-site deployment, whose extensions the master created — the
+ * deployment's site-db-handler updates them, so this only warns. Never throws:
+ * a failed boot here would trip the ECS circuit breaker.
+ */
+export async function updateExtensions(client: Client): Promise<void> {
+  const { rows } = await client.query<{
+    name: string
+    installed: string
+    available: string
+    allowed: boolean
+  }>(
+    `SELECT e.extname AS name, e.extversion AS installed, a.default_version AS available,
+            pg_has_role(current_user, e.extowner, 'USAGE')
+              OR (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+              OR EXISTS (SELECT FROM pg_roles r WHERE r.rolname = 'rds_superuser'
+                           AND pg_has_role(current_user, r.oid, 'MEMBER')) AS allowed
+       FROM pg_extension e JOIN pg_available_extensions a ON a.name = e.extname
+      WHERE e.extname = ANY($1) AND e.extversion <> a.default_version`,
+    [EXTENSIONS]
+  )
+  for (const { name, installed, available, allowed } of rows) {
+    if (!allowed) {
+      console.warn(
+        `[Migrate] ${name} ${installed} is older than the available ${available}; ` +
+          `this role does not own it, so the next deploy's site-db-handler updates it`
+      )
+      continue
+    }
+    try {
+      // The name is one of EXTENSIONS, never input
+      await client.query(`ALTER EXTENSION ${name} UPDATE`)
+      console.log(`[Migrate] ${name} ${installed} -> ${available}`)
+    } catch (err) {
+      console.warn(`[Migrate] ALTER EXTENSION ${name} UPDATE failed: ${String(err)}`)
+    }
+  }
+}
+
 /**
  * Run all pending database migrations.
  *
@@ -96,6 +144,7 @@ export async function runMigrations(
 
     // Ensure required extensions exist (not managed by Drizzle)
     await client.query('CREATE EXTENSION IF NOT EXISTS pg_trgm')
+    await updateExtensions(client)
 
     console.log('[Migrate] Running migrations...')
     // Drizzle applies every pending migration in one transaction, so a timed-out

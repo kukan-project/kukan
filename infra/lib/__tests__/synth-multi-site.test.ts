@@ -317,6 +317,15 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
     })
   })
 
+  // A value new on every synth sends every deploy an Update, so the handler
+  // updates the extensions after an automatic minor upgrade too
+  it('gives the site database custom resource a value new on every synth', () => {
+    for (const site of [siteA, siteB]) {
+      const [resource] = Object.values(site.findResources('Custom::KukanSiteDatabase'))
+      expect(resource.Properties.DeployNonce).toEqual(expect.any(String))
+    }
+  })
+
   it('uses no CloudFormation exports between stacks', () => {
     for (const template of [shared, siteA, siteB]) {
       const outputs = (template.toJSON() as { Outputs?: Record<string, { Export?: unknown }> })

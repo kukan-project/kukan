@@ -20,6 +20,8 @@ interface SiteDbProperties {
   DbName: string
   /** Unused by the handler; changing it makes CloudFormation send an Update. */
   Revision?: string
+  /** Unused by the handler; new on every synth, so every deploy sends an Update. */
+  DeployNonce?: string
 }
 
 interface CustomResourceEvent {
@@ -29,6 +31,23 @@ interface CustomResourceEvent {
 }
 
 const secrets = new SecretsManagerClient({})
+
+/** The extensions created in every site database, kept at the version PostgreSQL offers. */
+const EXTENSIONS = ['pg_trgm', 'vector'] as const
+
+/** An extension's installed version and the one this PostgreSQL offers. */
+async function extensionVersions(
+  client: pg.Client,
+  name: string
+): Promise<{ installed?: string; available?: string }> {
+  const { rows } = await client.query<{ installed: string; available: string }>(
+    `SELECT e.extversion AS installed, a.default_version AS available
+       FROM pg_extension e JOIN pg_available_extensions a ON a.name = e.extname
+      WHERE e.extname = $1`,
+    [name]
+  )
+  return rows[0] ?? {}
+}
 
 /**
  * Databases every cluster has that PUBLIC may connect to (template0 refuses
@@ -163,6 +182,30 @@ export async function handler(event: CustomResourceEvent): Promise<{
   try {
     await siteClient.query('CREATE EXTENSION IF NOT EXISTS pg_trgm')
     await siteClient.query('CREATE EXTENSION IF NOT EXISTS vector')
+    // A new PostgreSQL (an upgrade, or the automatic minor one) offers newer
+    // extension versions, which a database takes only on ALTER EXTENSION ...
+    // UPDATE — and only the owner, the master, may run it. Only when behind:
+    // the update script runs as the master with the site's `public`, which the
+    // site role can write to, on its search path. Warn rather than throw: this
+    // runs on every deploy and on rollback, and the old version still works
+    for (const extension of EXTENSIONS) {
+      const before = await extensionVersions(siteClient, extension)
+      if (before.installed === before.available) {
+        console.log(`[site-db] ${dbName} ${extension} ${before.installed} up to date`)
+        continue
+      }
+      try {
+        await siteClient.query(`ALTER EXTENSION ${extension} UPDATE`)
+      } catch (err) {
+        console.warn(
+          `[site-db] ${dbName} ALTER EXTENSION ${extension} UPDATE failed, ` +
+            `staying on ${before.installed}: ${String(err)}`
+        )
+        continue
+      }
+      const after = await extensionVersions(siteClient, extension)
+      console.log(`[site-db] ${dbName} ${extension} ${before.installed} -> ${after.installed}`)
+    }
   } finally {
     await siteClient.end()
   }

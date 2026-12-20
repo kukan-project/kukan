@@ -18,7 +18,15 @@ import { Construct } from 'constructs'
 import { POSTGRES_TLS_ENVIRONMENT, type DbAccess } from './database.js'
 
 /** Bump when the handler's SQL changes and existing sites must converge to it. */
-const SITE_DB_HANDLER_REVISION = '3'
+const SITE_DB_HANDLER_REVISION = '4'
+
+/**
+ * Changes with every synth, so every deploy sends the sites an Update and the
+ * handler brings the extensions up to what the database offers. Keyed on the
+ * configured version instead, it would miss RDS's and Aurora's automatic minor
+ * upgrade, which goes around CloudFormation. The handler is idempotent.
+ */
+const DEPLOY_NONCE = new Date().toISOString()
 
 export interface SiteDatabaseProps {
   /** Validated site name (config.validateSites) — becomes `kukan_<site>` in PostgreSQL. */
@@ -116,6 +124,7 @@ export class SiteDatabaseConstruct extends Construct implements DbAccess {
         // A change here is what makes CloudFormation send existing sites an
         // Update; a new handler bundle alone does not
         Revision: SITE_DB_HANDLER_REVISION,
+        DeployNonce: DEPLOY_NONCE,
       },
     })
   }

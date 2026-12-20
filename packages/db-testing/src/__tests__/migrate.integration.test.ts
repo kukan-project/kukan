@@ -11,7 +11,7 @@
 import { describe, it, expect, inject, vi, afterEach } from 'vitest'
 import { Client } from 'pg'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { runMigrations } from '@kukan/db'
+import { runMigrations, updateExtensions } from '@kukan/db'
 import { createEmptyDatabase, testDatabaseName, testDatabaseUrl } from '../index'
 
 // Empty, not a copy of the migrated template: an already-migrated database
@@ -108,6 +108,90 @@ describe('runMigrations', () => {
     } finally {
       await holder.query('ROLLBACK')
       await holder.end()
+    }
+  })
+})
+
+/**
+ * A newer PostgreSQL offers newer extension versions, which a database takes
+ * only on ALTER EXTENSION ... UPDATE. pg_trgm stands in for vector: its older
+ * versions can be installed, so a database can be put behind.
+ */
+describe('updateExtensions', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** A fresh database with pg_trgm one version behind, and a client on it. */
+  async function behind(): Promise<{ url: string; available: string }> {
+    const url = await freshDatabase()
+    const admin = new Client({ connectionString: url })
+    await admin.connect()
+    try {
+      const { rows } = await admin.query<{ v: string }>(
+        `SELECT max(version) AS v FROM pg_available_extension_versions
+          WHERE name = 'pg_trgm' AND version < (SELECT default_version FROM pg_available_extensions WHERE name = 'pg_trgm')`
+      )
+      await admin.query(`CREATE EXTENSION pg_trgm VERSION '${rows[0].v}'`)
+      const available = await admin.query<{ v: string }>(
+        `SELECT default_version AS v FROM pg_available_extensions WHERE name = 'pg_trgm'`
+      )
+      return { url, available: available.rows[0].v }
+    } finally {
+      await admin.end()
+    }
+  }
+
+  async function installed(client: Client): Promise<string> {
+    const { rows } = await client.query<{ v: string }>(
+      `SELECT extversion AS v FROM pg_extension WHERE extname = 'pg_trgm'`
+    )
+    return rows[0].v
+  }
+
+  it('updates an extension it owns, and leaves one already current alone', async () => {
+    const { url, available } = await behind()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const client = new Client({ connectionString: url })
+    await client.connect()
+    try {
+      const before = await installed(client)
+      await updateExtensions(client)
+      expect(await installed(client)).toBe(available)
+      expect(log).toHaveBeenCalledWith(`[Migrate] pg_trgm ${before} -> ${available}`)
+
+      const query = vi.spyOn(client, 'query')
+      await updateExtensions(client)
+      expect(query.mock.calls.some(([sql]) => String(sql).startsWith('ALTER EXTENSION'))).toBe(
+        false
+      )
+    } finally {
+      await client.end()
+    }
+  })
+
+  // A site's role on a multi-site deployment: the master owns its extensions
+  it('only warns, without failing, where this role does not own the extension', async () => {
+    const { url } = await behind()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const role = `kukan_ext_${process.pid}`
+    const admin = new Client({ connectionString: url })
+    await admin.connect()
+    await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD 'ext'`)
+    const asRole = new URL(url)
+    asRole.username = role
+    asRole.password = 'ext'
+    const client = new Client({ connectionString: asRole.toString() })
+    try {
+      await client.connect()
+      const before = await installed(client)
+      await expect(updateExtensions(client)).resolves.toBeUndefined()
+      expect(await installed(client)).toBe(before)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('this role does not own it'))
+    } finally {
+      await client.end()
+      await admin.query(`DROP ROLE ${role}`)
+      await admin.end()
     }
   })
 })

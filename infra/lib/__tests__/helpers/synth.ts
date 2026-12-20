@@ -204,5 +204,10 @@ export function taskRoleNames(template: Template): string[] {
 
 /** Replace 64-hex asset hashes so app-source changes don't churn infra snapshots. */
 export function normalize(template: Template): unknown {
-  return JSON.parse(JSON.stringify(template.toJSON()).replace(/[0-9a-f]{64}/g, 'ASSET_HASH'))
+  return JSON.parse(
+    JSON.stringify(template.toJSON())
+      .replace(/[0-9a-f]{64}/g, 'ASSET_HASH')
+      // A site database's per-synth value (site-database.ts)
+      .replace(/"DeployNonce":"[^"]*"/g, '"DeployNonce":"DEPLOY_NONCE"')
+  )
 }
