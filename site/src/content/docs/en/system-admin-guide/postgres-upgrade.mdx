@@ -92,11 +92,33 @@ There are two ways to upgrade.
 
 Most of the downtime is the backup AWS takes before the upgrade. Upgrading an RDS db.t4g.small (gp2, 20 GB, seven sites' databases) from 16 to 18, the database was unavailable for about 3 minutes 15 seconds: about 2 minutes 30 seconds of backup before the upgrade, and about 23 seconds for the engine upgrade itself. The backup after the upgrade runs while connections are accepted. A larger database takes longer, for both the backup and the upgrade.
 
-1. Take a snapshot. RDS takes one before and after the upgrade on its own; Aurora does not.
+On Aurora Serverless v2 (a small database, raised to 4 ACU as in step 1 below), the database was unavailable for about 11 minutes 30 seconds: about 3 minutes for the snapshot before the upgrade, about 2 minutes for cloning the volume, and about 6 minutes for updating the writer.
+
+AWS takes the snapshot before the upgrade on its own, on RDS and Aurora alike (RDS takes one after the upgrade too), so there is no need to take one by hand. Aurora's is kept as a manual snapshot named `preupgrade-<cluster>-16-13-to-18-3-<time>`. One is kept for each failed attempt too, so delete them once they are no longer needed.
+
+:::caution[Aurora Serverless v2 cannot be upgraded with a small maximum capacity]
+With a maximum of 2 ACU (the `medium` default), `pg_upgrade` inside AWS stops when it starts the 16 database, for lack of shared memory. The log (`error/pg_upgrade_server.log.*`) shows:
+
+```
+FATAL:  shared memory segment sizes are configured too large; total requested: 6327779328 (...), system total memory: 5158047744.
+```
+
+The RDS event reads `Database cluster is in a state that cannot be upgraded: Postgres cluster is in a state where pg_upgrade can not be completed successfully.` CloudFormation rolls back cleanly and the database stays usable on 16 (a failed attempt still takes it down for about 7 minutes). Raise the capacity as in step 1 below, then retry the pipeline stage (or the deploy, on a standalone environment). It has been confirmed to pass at 4 ACU (3 ACU is untested).
+:::
+
+1. On Aurora Serverless v2, raise the capacity to 4 ACU for the time being and reboot the writer. Settings such as `max_connections` follow the maximum capacity and change only on a reboot. CloudFormation sends only the version for the upgrade, so the capacity raised by hand stays in use during the deploy.
+
+   ```bash
+   aws rds modify-db-cluster --db-cluster-identifier <cluster> \
+     --serverless-v2-scaling-configuration MinCapacity=4,MaxCapacity=4 --apply-immediately
+   aws rds reboot-db-instance --db-instance-identifier <writer instance>
+   ```
+
 2. Set `postgresVersion: '18'` and deploy. **Do not deploy it together with other changes.** If another resource fails after the upgrade, CloudFormation tries to go back to 16, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED`. Where `postgresMinorVersion` is set, the database goes to that version.
 3. The extensions (`vector` and `pg_trgm`) are updated to the new versions by the deploy after the upgrade. There is no need to run `ALTER EXTENSION` by hand.
    - Single site: the worker updates them when it starts. If the deploy that upgraded the database did not replace the worker, the next deploy or a restart of the worker does. Its log shows a line like `[Migrate] vector 0.8.1 -> 0.8.6`.
    - Multi-site: on every deploy of a site's stack, the Lambda that manages the site's database updates them. Its log shows `[site-db] kukan_<site> vector 0.8.1 -> 0.8.6` (or `up to date`).
+4. If you raised the capacity in step 1, set it back to the environment's values (`minAcu` and `maxAcu` in `overrides.db`; if unset, the scale's defaults, 0.5 and 2 for `medium`) and reboot the writer again. Otherwise the actual database and the configuration stay out of step.
 
 After RDS's or Aurora's automatic minor upgrade too, the extensions catch up on the next deploy (on a single site, a restart of the worker).
 
