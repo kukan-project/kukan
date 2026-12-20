@@ -6,6 +6,48 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.59.0] - 2026-12-20
+
+**Highlights**
+
+- **The `vector` and `pg_trgm` extensions now keep up with PostgreSQL by themselves.** A new PostgreSQL version (a major upgrade, a minor upgrade, or the automatic minor upgrade of RDS and Aurora) brings newer versions of these extensions, but a database keeps the old ones until someone runs `ALTER EXTENSION ... UPDATE` — which on AWS needs the master's credentials. That step is now done by KUKAN on the deploy after the upgrade, and the guide no longer asks for it (#1505).
+
+**Features**
+
+- **Extensions are updated on deploy (#1505).** On a multi-site deployment, the Lambda that manages each site's database checks the extensions on every deploy of the site's stack and updates those behind, as the master. Its log shows `[site-db] kukan_<site> vector 0.8.1 -> 0.8.6` (or `up to date`). On a single site and with Docker Compose, the worker does the same when it starts, where its database role owns the extensions; otherwise it only logs a warning. A failed update only logs a warning too, so it never stops a deploy, and the old version keeps working.
+- **The Slack deploy notification shows the version (#1507).** Every message now carries a line such as `version v0.59.0 (release notes)`. Until now the version appeared only when the deployed commit was the release commit itself, so a fork deploying a merge commit saw none. Between releases the line shows the last release's version.
+
+**Documentation**
+
+- **Upgrading PostgreSQL (16 → 18)**: the manual `ALTER EXTENSION vector UPDATE` steps are replaced by how to check that the deploy updated the extensions. After a Docker Compose upgrade, the extensions are already at the new versions (the restore creates them so); the guide shows how to check (#1505).
+
+**Upgrade Notes** (for system administrators)
+
+- No action is needed.
+- On a multi-site deployment, every deploy now updates each site's database resource in CloudFormation (`Custom::KukanSiteDatabase`), so that the extension check runs even when nothing else changed. This is expected.
+- If you upgraded PostgreSQL without running `ALTER EXTENSION vector UPDATE`, the first deploy of this version updates the extensions.
+
+---
+
+**ハイライト**
+
+- **拡張機能の `vector` と `pg_trgm` が、PostgreSQL の版に自動で追いつくようになりました。** PostgreSQL の版が上がる（メジャー・マイナーの版上げ、RDS・Aurora の自動マイナーバージョンアップ）と、これらの拡張機能の新しい版が使えるようになります。ただ、データベースは `ALTER EXTENSION ... UPDATE` を実行するまで古い版のままで、AWS ではこの実行にマスターの資格情報が要りました。版上げの後のデプロイで KUKAN がこれを行うようにし、ガイドの手作業の手順も外しました（#1505）。
+
+**新機能**
+
+- **拡張機能をデプロイで更新します（#1505）。** マルチサイトでは、各サイトのデータベースを管理する Lambda が、サイトのスタックのデプロイのたびに拡張機能を確かめ、版が遅れているものをマスターの権限で更新します。ログには `[site-db] kukan_<サイト> vector 0.8.1 -> 0.8.6`（または `up to date`）と出ます。シングルサイトと Docker Compose では、worker が起動するときに同じことを行います（データベースのロールが拡張機能の持ち主のとき。そうでなければ警告をログに出すだけです）。更新に失敗しても警告を出すだけで、デプロイは止まらず、古い版のまま動き続けます。
+- **Slack のデプロイ通知に版が出るようになりました（#1507）。** 通知に `version v0.59.0 (release notes)` のような行が入ります。これまでは、デプロイしたコミットがリリースのコミットそのもののときだけ版が出ていたので、マージコミットをデプロイするフォークでは出ませんでした。リリースの間のデプロイには、直前のリリースの版が出ます。
+
+**ドキュメント**
+
+- **PostgreSQL のアップグレード（16 → 18）**：手作業の `ALTER EXTENSION vector UPDATE` を外し、デプロイで拡張機能が更新されたことの確かめ方に置き換えました。Docker Compose で移したときは、復元の時点で拡張機能が新しい版で作られるので、その確かめ方を載せました（#1505）。
+
+**アップグレードの注意**（システム管理者向け）
+
+- 作業は要りません。
+- マルチサイトでは、何も変えていないデプロイでも拡張機能を確かめるため、デプロイのたびに CloudFormation で各サイトのデータベースのリソース（`Custom::KukanSiteDatabase`）が更新されます。想定どおりの動きです。
+- `ALTER EXTENSION vector UPDATE` を実行せずに PostgreSQL を上げた環境では、この版の最初のデプロイで拡張機能が更新されます。
+
 ## [0.58.1] - 2026-12-20
 
 **Highlights**
