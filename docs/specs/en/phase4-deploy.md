@@ -1368,8 +1368,8 @@ after creation — a literal placeholder would be written back over the real URL
 next deploy.
 
 **What the message carries**: the outcome, the deployed commit's subject and short SHA,
-the sites that were updated, a link to the release notes (only when the commit is
-`chore(release): vX.Y.Z` — ADR-035), and a console link to the pipeline execution.
+the sites that were updated, the version with a link to its release notes (ADR-035), and a console
+link to the pipeline execution.
 
 The commit message is read from CodePipeline's `revisionSummary`. With a CodeConnections source this is
 not the message itself but a JSON string, `{"ProviderType":"GitHub","CommitMessage":"…"}`, so the
@@ -1380,8 +1380,16 @@ The release-notes link is added when any line of the message, not only the subje
 `chore(release): vX.Y.Z`. A fork usually deploys the merge commit of its own pull request, whose subject
 is `Merge pull request #…` and whose third line is the pull request's title. Starting the title of the
 pull request that brings in an upstream version with `chore(release): vX.Y.Z` gets the link to that
-version's notes; other merges get none. Reading the merged version from the repository instead would
-mean giving the notification function read access to a private repository, so it is not done.
+version's notes.
+
+When the message names no version, the function shows the `version` of the root `package.json`, read
+at synth and passed in the environment variable `KUKAN_VERSION`. The pipeline updates its own stack
+before it deploys the sites, so at notification time the function carries the version of the commit
+the execution built — except when executions overlap: the version belongs to the function, not to an
+execution, so when a later execution updates the pipeline stack while an earlier one is still deploying
+the sites, the earlier one's notification shows the later version. The short SHA in the message tells
+which commit it was. The `package.json` version moves only at a release, so a deploy between releases
+shows the last release's version.
 
 A site name links to the site itself when that site sets `domainName`; a site without one
 is named but not linked, because its CloudFront domain is decided inside the stage's own

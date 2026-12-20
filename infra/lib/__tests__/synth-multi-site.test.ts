@@ -8,6 +8,8 @@
 import { describe, it, expect } from 'vitest'
 import { Match, Template } from 'aws-cdk-lib/assertions'
 import * as cdk from 'aws-cdk-lib'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import {
   DERIVED_ALB_PRIORITY_MAX,
   DERIVED_ALB_PRIORITY_MIN,
@@ -734,6 +736,13 @@ describe('pipeline mode', () => {
       GenerateSecretString: { PasswordLength: 32 },
     })
     template.resourceCountIs('AWS::SNS::Topic', 1)
+    // The version of the commit the pipeline built, read at synth
+    const { version } = JSON.parse(
+      readFileSync(fileURLToPath(new URL('../../../package.json', import.meta.url)), 'utf-8')
+    ) as { version: string }
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ KUKAN_VERSION: version }) },
+    })
     // The handler reads its own pipeline's executions, by that pipeline's reference
     const [pipelineId] = Object.keys(template.findResources('AWS::CodePipeline::Pipeline'))
     template.hasResourceProperties('AWS::IAM::Policy', {

@@ -11,6 +11,7 @@ import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager'
 import * as sns from 'aws-cdk-lib/aws-sns'
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions'
 import { Construct } from 'constructs'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 export interface DeployNotificationProps {
@@ -54,7 +55,7 @@ export class DeployNotificationConstruct extends Construct {
      * (ADR-049), so a table of long site names and domains can reach it —
      * failing at CreateFunction, which takes the whole pipeline stack with it.
      * Stop at synth instead, with the size named. The budget leaves room for
-     * the two other variables (a secret ARN and the environment name).
+     * the other variables (a secret ARN, the environment name, a version).
      */
     const siteStacks = JSON.stringify(props.siteStacks)
     if (siteStacks.length > 3072) {
@@ -75,6 +76,7 @@ export class DeployNotificationConstruct extends Construct {
         WEBHOOK_SECRET_ARN: secret.secretArn,
         KUKAN_ENVIRONMENT: props.environmentName,
         SITE_STACKS: siteStacks,
+        KUKAN_VERSION: releaseVersion(),
       },
       logGroup: new logs.LogGroup(this, 'HandlerLogs', {
         retention: logs.RetentionDays.ONE_MONTH,
@@ -112,4 +114,10 @@ export class DeployNotificationConstruct extends Construct {
       description: `Paste the Slack incoming webhook URL into this secret to turn on ${props.environmentName} deploy notifications`,
     })
   }
+}
+
+/** The version in the root package.json, which a release raises (ADR-035). */
+function releaseVersion(): string {
+  const path = fileURLToPath(new URL('../../../package.json', import.meta.url))
+  return (JSON.parse(readFileSync(path, 'utf-8')) as { version: string }).version
 }

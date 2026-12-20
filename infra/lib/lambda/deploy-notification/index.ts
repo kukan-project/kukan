@@ -20,6 +20,12 @@ const secrets = new SecretsManagerClient({})
 const SECRET_ARN = process.env.WEBHOOK_SECRET_ARN
 const ENVIRONMENT = process.env.KUKAN_ENVIRONMENT ?? 'unknown'
 const CONSOLE_REGION = process.env.AWS_REGION ?? 'ap-northeast-1'
+/** The root package.json's version at synth. The pipeline updates its own
+ *  stack before it deploys the sites, so this is the version of the commit the
+ *  execution built — unless a later execution updated it meanwhile, which the
+ *  short SHA in the message shows. It moves only at a release, so a deploy
+ *  between releases names the last one. */
+const VERSION = process.env.KUKAN_VERSION
 
 /** Where the release notes live — not where the pipeline deploys from: every
  *  environment builds from a private repository, while the notes are published
@@ -142,10 +148,13 @@ export function message(execution: {
   executionId: string
   revision: { id?: string; summary?: string; message?: string }
   stacks: { name: string; status: string }[]
+  version?: string
 }): string {
   const { state, pipeline, executionId, revision, stacks } = execution
   const succeeded = state === 'SUCCEEDED'
-  const tag = releaseTag(revision.message ?? revision.summary)
+  const tag =
+    releaseTag(revision.message ?? revision.summary) ??
+    (execution.version ? `v${execution.version}` : null)
   const sites = stacks
     .flatMap((s) => {
       const site = SITE_STACKS[s.name]
@@ -161,7 +170,9 @@ export function message(execution: {
       ? `• ${escape(revision.summary)}${revision.id ? ` (\`${revision.id}\`)` : ''}`
       : null,
     sites ? `• sites: ${sites}` : null,
-    tag ? `• <https://github.com/${RELEASE_REPO}/releases/tag/${tag}|release notes ${tag}>` : null,
+    tag
+      ? `• version ${tag} (<https://github.com/${RELEASE_REPO}/releases/tag/${tag}|release notes>)`
+      : null,
     `• <https://${CONSOLE_REGION}.console.aws.amazon.com/codesuite/codepipeline/pipelines/${pipeline}/executions/${executionId}|pipeline execution>`,
   ]
     .filter((line) => line !== null)
@@ -198,7 +209,9 @@ export async function handler(event: {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: message({ state, pipeline, executionId, revision, stacks }) }),
+      body: JSON.stringify({
+        text: message({ state, pipeline, executionId, revision, stacks, version: VERSION }),
+      }),
     })
     // Slack answers `ok` in the body, not only in the status
     if (!response.ok) {

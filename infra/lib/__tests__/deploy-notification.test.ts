@@ -36,6 +36,7 @@ vi.mock('@aws-sdk/client-codepipeline', () => ({
 // The module reads its environment once, at load.
 process.env.KUKAN_ENVIRONMENT = 'demo'
 process.env.AWS_REGION = 'ap-northeast-1'
+process.env.KUKAN_VERSION = '1.2.0'
 process.env.SITE_STACKS = JSON.stringify({
   KukanSiteStackMain: { label: 'main', url: 'https://demo.kukan.dev' },
   KukanSiteStackAomori: { label: 'aomori' },
@@ -104,7 +105,7 @@ describe('message', () => {
       "✅ *demo* deploy succeeded
       • chore(release): v0.30.3 (\`9aa974f7\`)
       • sites: <https://demo.kukan.dev|main>, aomori
-      • <https://github.com/kukan-project/kukan/releases/tag/v0.30.3|release notes v0.30.3>
+      • version v0.30.3 (<https://github.com/kukan-project/kukan/releases/tag/v0.30.3|release notes>)
       • <https://ap-northeast-1.console.aws.amazon.com/codesuite/codepipeline/pipelines/KukanPipeline/executions/b0a1c2d3-4e5f-6789-abcd-ef0123456789|pipeline execution>"
     `)
   })
@@ -127,6 +128,26 @@ describe('message', () => {
       • sites: <https://demo.kukan.dev|main>, aomori (Failed)
       • <https://ap-northeast-1.console.aws.amazon.com/codesuite/codepipeline/pipelines/KukanPipeline/executions/b0a1c2d3-4e5f-6789-abcd-ef0123456789|pipeline execution>"
     `)
+  })
+})
+
+describe('version', () => {
+  const configChange = { id: '1c2b3a49', summary: 'chore(infra): give aomori its own model' }
+
+  it('names the version the package carries when the commit is not a release', () => {
+    expect(message({ ...execution, revision: configChange, version: '0.58.1' })).toContain(
+      '• version v0.58.1 (<https://github.com/kukan-project/kukan/releases/tag/v0.58.1|release notes>)'
+    )
+  })
+
+  it('takes the release commit over the package', () => {
+    const text = message({ ...execution, version: '0.30.2' })
+    expect(text).toContain('• version v0.30.3 (')
+    expect(text).not.toContain('v0.30.2')
+  })
+
+  it('has no version line when neither names one', () => {
+    expect(message({ ...execution, revision: configChange })).not.toContain('version')
   })
 })
 
@@ -184,7 +205,7 @@ describe('untrusted commit subjects', () => {
   it('still reads the release version off the unescaped subject', () => {
     expect(
       message({ ...execution, revision: { summary: 'chore(release): v9.9.9 & more' } })
-    ).toContain('releases/tag/v9.9.9|release notes v9.9.9>')
+    ).toContain('• version v9.9.9 (<https://github.com/kukan-project/kukan/releases/tag/v9.9.9|')
   })
 })
 
@@ -279,6 +300,7 @@ describe('handler', () => {
 
     expect(posted().split('\n')).toEqual([
       '✅ *demo* deploy succeeded',
+      '• version v1.2.0 (<https://github.com/kukan-project/kukan/releases/tag/v1.2.0|release notes>)',
       '• <https://ap-northeast-1.console.aws.amazon.com/codesuite/codepipeline/pipelines/KukanPipeline/executions/e1|pipeline execution>',
     ])
   })
@@ -302,7 +324,10 @@ describe('handler', () => {
       recorded('Merge pull request #7 from acme/demo\n\nchore: promote demo to main (add prd)')
       await run()
       expect(posted().split('\n')[1]).toBe('• Merge pull request #7 from acme/demo (`1012b9bf`)')
-      expect(posted()).not.toContain('release notes')
+      // Not a release: the version is the package's, the last release's
+      expect(posted().split('\n')[2]).toBe(
+        '• version v1.2.0 (<https://github.com/kukan-project/kukan/releases/tag/v1.2.0|release notes>)'
+      )
     })
 
     it('links the release notes of a release commit', async () => {
@@ -310,14 +335,18 @@ describe('handler', () => {
       recorded('chore(release): v1.2.3 (squashed)\n\n## What changed')
       await run()
       expect(posted()).toContain('• chore(release): v1.2.3 (squashed) (`1012b9bf`)')
-      expect(posted()).toContain('releases/tag/v1.2.3|release notes v1.2.3>')
+      expect(posted()).toContain(
+        '• version v1.2.3 (<https://github.com/kukan-project/kukan/releases/tag/v1.2.3|'
+      )
     })
 
     it('links the release notes of a merge whose pull request is the release', async () => {
       recorded('Merge pull request #2 from x/release\n\nchore(release): v1.2.3')
       await run()
       expect(posted()).toContain('• Merge pull request #2 from x/release (`1012b9bf`)')
-      expect(posted()).toContain('releases/tag/v1.2.3|release notes v1.2.3>')
+      expect(posted()).toContain(
+        '• version v1.2.3 (<https://github.com/kukan-project/kukan/releases/tag/v1.2.3|'
+      )
     })
 
     it('escapes markup carried inside the message', async () => {
@@ -333,7 +362,8 @@ describe('handler', () => {
         fetchMock.mockClear()
         recorded(summary)
         await run()
-        expect(posted().split('\n')[1]).toMatch(/^• <https:\/\/ap-northeast-1\.console/)
+        expect(posted().split('\n')[1]).toMatch(/^• version v1\.2\.0 /)
+        expect(posted().split('\n')[2]).toMatch(/^• <https:\/\/ap-northeast-1\.console/)
       }
     })
 
