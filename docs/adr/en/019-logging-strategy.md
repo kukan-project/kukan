@@ -58,7 +58,8 @@ Application code is identical across AWS and on-premises. Environment-specific d
 
 ### On-premises environment: Fluent Bit + Loki + Grafana
 
-Three components are added to `compose.yml`:
+Three components collect the logs. They are not part of KUKAN's `compose.yml`: a site that wants to store and search its logs
+sets them up in its own deployment (the app only writes JSON to stdout, so the app needs no change):
 
 #### Fluent Bit (log collection)
 
@@ -253,10 +254,10 @@ Following ADR-005's principle, no log adapter is needed in application code:
 ### Implementation Scope
 
 - **pino introduction**: Add pino to `packages/api` and `apps/worker`, replace existing `console.log` calls
-- **compose.yml**: Add 3 services for Fluent Bit / Loki / Grafana (separable via profile)
+- **compose.yml**: Fluent Bit / Loki / Grafana are not included (a site sets them up in its own deployment, as above)
 - **CDK**: Explicitly configure CloudWatch Logs for Web (ECS Fargate)
 
-Implemented. The logger factory is at `packages/shared/src/logger.ts`, and the oxlint `no-console` rule prevents future `console.*` usage.
+pino and the CDK log settings are implemented. The logger factory is at `packages/shared/src/logger.ts`, and the oxlint `no-console` rule prevents future `console.*` usage.
 
 ## Related
 

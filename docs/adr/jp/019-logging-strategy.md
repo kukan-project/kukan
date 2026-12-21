@@ -56,7 +56,8 @@ ADR-005 で「メトリクス / ロギングはアダプター不要、ロガー
 
 ### オンプレ環境: Fluent Bit + Loki + Grafana
 
-3つのコンポーネントを `compose.yml` に追加する:
+3 つのコンポーネントで収集する。KUKAN の `compose.yml` には含めず、ログを貯めて検索したいサイトが構成側で用意する
+（アプリは stdout に JSON を出すだけなので、アプリ側の変更は要らない）:
 
 #### Fluent Bit（ログ収集）
 
@@ -251,10 +252,10 @@ ADR-005 の方針に沿い、アプリコードにログアダプターは不要
 ### 実装範囲
 
 - **pino 導入**: `packages/api` と `apps/worker` に pino を追加、既存 `console.log` を置換
-- **compose.yml**: Fluent Bit / Loki / Grafana の3サービスを追加（profile で分離可能）
+- **compose.yml**: Fluent Bit / Loki / Grafana は入れていない（上記のとおりサイトの構成で用意する）
 - **CDK**: Web（ECS Fargate）の CloudWatch Logs 設定を明示化
 
-実装済み。ロガーファクトリは `packages/shared/src/logger.ts`、oxlint の `no-console` ルールで今後の `console.*` 混入を防止。
+pino の導入と CDK のログ設定は実装済み。ロガーファクトリは `packages/shared/src/logger.ts`、oxlint の `no-console` ルールで今後の `console.*` 混入を防止。
 
 ## 関連
 
