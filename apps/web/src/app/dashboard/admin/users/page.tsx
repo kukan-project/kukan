@@ -590,9 +590,10 @@ export default function AdminUsersPage() {
         <p className="py-12 text-center text-muted-foreground">{t('noUsers')}</p>
       ) : (
         <>
-          {/* The fixed columns take 670px; below this the user column, the only
-              one left to give, would lose the email. The table scrolls instead. */}
-          <Table className="min-w-[900px] table-fixed">
+          {/* The fixed columns take 640px; below this the user column, the only
+              one left to give, would lose the email. The table scrolls instead.
+              Keep it under the dashboard's widest content (895px), or it always scrolls. */}
+          <Table className="min-w-[870px] table-fixed">
             <TableHeader>
               <TableRow>
                 {sortableHead('name', t('colUser'))}
@@ -600,7 +601,8 @@ export default function AdminUsersPage() {
                 <TableHead className="w-[150px]">{t('colMemberships')}</TableHead>
                 <TableHead className="w-[120px]">{t('colSignIn')}</TableHead>
                 {sortableHead('created', t('colCreated'), 'w-[110px]')}
-                <TableHead className="w-[150px]">{t('colActions')}</TableHead>
+                {/* Three 32px icon buttons, 4px apart, inside 8px padding */}
+                <TableHead className="w-[120px]">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
