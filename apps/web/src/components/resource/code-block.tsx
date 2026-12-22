@@ -14,7 +14,14 @@ import { Check, Copy } from 'lucide-react'
 import { Button, cn } from '@kukan/ui'
 import { highlight, useHighlighter, type HighlightLang } from '@/hooks/use-shiki'
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({
+  text,
+  className = 'absolute top-1 right-1',
+}: {
+  text: string
+  /** Where the button sits; by default the top right corner of a code block */
+  className?: string
+}) {
   const t = useTranslations('resource')
   const [copied, setCopied] = useState(false)
 
@@ -29,7 +36,7 @@ export function CopyButton({ text }: { text: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className="absolute top-1 right-1 h-7 w-7"
+      className={cn('h-7 w-7', className)}
       onClick={copy}
       title={label}
       aria-label={label}

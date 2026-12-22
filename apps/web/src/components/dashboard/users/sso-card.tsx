@@ -17,6 +17,7 @@ import {
   Input,
 } from '@kukan/ui'
 import { PasswordField } from '@/components/auth/password-field'
+import { CopyButton } from '@/components/resource/code-block'
 import { SwitchField } from '@/components/switch-field'
 import { clientFetch, readProblem } from '@/lib/client-api'
 
@@ -252,9 +253,12 @@ export function SsoCard() {
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1 text-sm">
               <span className="font-medium">{t('ssoCallbackUrl')}</span>
-              <code className="w-fit rounded bg-muted px-2 py-1 font-mono text-xs break-all">
-                {callbackUrl}
-              </code>
+              <div className="flex items-center gap-1">
+                <code className="w-fit rounded bg-muted px-2 py-1 font-mono text-xs break-all">
+                  {callbackUrl}
+                </code>
+                <CopyButton text={callbackUrl} className="shrink-0" />
+              </div>
               <span className="text-muted-foreground">{t('ssoCallbackUrlHelp')}</span>
             </div>
 

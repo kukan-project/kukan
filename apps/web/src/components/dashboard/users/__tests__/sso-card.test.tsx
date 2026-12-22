@@ -66,6 +66,18 @@ describe('SsoCard', () => {
     expect(screen.getByText(CALLBACK)).toBeInTheDocument()
   })
 
+  it('copies the redirect URI', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('switch', { name: /Turn SSO on/ }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith(CALLBACK)
+  })
+
   it('needs a secret and the password before saving a new IdP', async () => {
     await renderLoaded()
     fireEvent.click(screen.getByRole('switch', { name: /Turn SSO on/ }))
