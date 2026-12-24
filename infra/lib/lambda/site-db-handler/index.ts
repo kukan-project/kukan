@@ -177,11 +177,17 @@ export async function handler(event: CustomResourceEvent): Promise<{
     password: master.password,
     ssl: true,
     connectionTimeoutMillis: 15_000,
+    // The site role owns this database and could set its default search_path,
+    // changing what the master's statements refer to; a connection option
+    // outranks it
+    options: '-c search_path=pg_catalog,pg_temp',
   })
   await siteClient.connect()
   try {
-    await siteClient.query('CREATE EXTENSION IF NOT EXISTS pg_trgm')
-    await siteClient.query('CREATE EXTENSION IF NOT EXISTS vector')
+    for (const extension of EXTENSIONS) {
+      // The schema named, as `public` is not on this connection's search_path
+      await siteClient.query(`CREATE EXTENSION IF NOT EXISTS ${extension} SCHEMA public`)
+    }
     // A new PostgreSQL (an upgrade, or the automatic minor one) offers newer
     // extension versions, which a database takes only on ALTER EXTENSION ...
     // UPDATE — and only the owner, the master, may run it. Only when behind:

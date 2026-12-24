@@ -3,12 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const queryMock = vi.fn()
 const connectMock = vi.fn()
 const endMock = vi.fn()
-const clientConfigs: Array<{ database?: string; user?: string }> = []
+const clientConfigs: Array<{ database?: string; user?: string; options?: string }> = []
 
 vi.mock('pg', () => ({
   default: {
     Client: class {
-      constructor(config: { database?: string; user?: string }) {
+      constructor(config: (typeof clientConfigs)[number]) {
         clientConfigs.push(config)
       }
       connect = connectMock
@@ -97,10 +97,21 @@ describe('site-db-handler', () => {
     await handler(event('Create'))
 
     const sql = queryMock.mock.calls.map((c: unknown[]) => c[0] as string)
-    expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm')
-    expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS vector')
+    expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public')
+    expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS vector SCHEMA public')
     // Bootstrap runs against the `postgres` db; extensions against the site db.
     expect(clientConfigs.map((c) => c.database)).toEqual(['postgres', 'kukan_citya'])
+  })
+
+  it("does not take the search_path of the site's database for the master's session", async () => {
+    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
+
+    await handler(event('Create'))
+
+    expect(clientConfigs[1]).toMatchObject({
+      database: 'kukan_citya',
+      options: '-c search_path=pg_catalog,pg_temp',
+    })
   })
 
   it('updates an extension that is behind after creating them, in the site database as master', async () => {
@@ -125,7 +136,7 @@ describe('site-db-handler', () => {
       await handler(event(requestType))
 
       const sql = queryMock.mock.calls.map((c: unknown[]) => c[0] as string)
-      const created = sql.indexOf('CREATE EXTENSION IF NOT EXISTS vector')
+      const created = sql.indexOf('CREATE EXTENSION IF NOT EXISTS vector SCHEMA public')
       expect(sql.indexOf('ALTER EXTENSION vector UPDATE')).toBeGreaterThan(created)
       // Only when behind: the script runs as the master on a schema the site role writes to
       expect(sql).not.toContain('ALTER EXTENSION pg_trgm UPDATE')
