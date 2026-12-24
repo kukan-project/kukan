@@ -1,7 +1,12 @@
 /** The metadata rebuild overwrites, then drops what is left over. */
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { packageTable, resource } from '@kukan/db'
-import type { DatasetDoc, ResourceDoc, SearchAdapter } from '@kukan/search-adapter'
+import {
+  BulkIndexError,
+  type DatasetDoc,
+  type ResourceDoc,
+  type SearchAdapter,
+} from '@kukan/search-adapter'
 import { createLogger } from '@kukan/shared'
 import { rebuildMetadataIndex } from '../../../services/search/search-index'
 import { getTestDb, cleanDatabase, closeTestDb } from '../../test-helpers/test-db'
@@ -100,6 +105,34 @@ describe('rebuildMetadataIndex', () => {
       // The draft's and the vanished package's went with their parents
       resourcesRemoved: 1,
     })
+  })
+
+  it('goes on past the documents the index refuses and fails at the end, but stops at an outage', async () => {
+    const live = await seedPackage()
+    const kept = await seedResource(live)
+    const refused = await seedResource(live)
+    const index = memoryIndex()
+    await index.search.bulkIndexResources([
+      { id: refused, packageId: live, name: 'older' },
+      { id: crypto.randomUUID(), packageId: live, name: 'gone' },
+    ])
+    const write = index.search.bulkIndexResources
+    index.search.bulkIndexResources = async (docs) => {
+      await write(docs.filter((d) => d.id !== refused))
+      throw new BulkIndexError([refused])
+    }
+
+    await expect(rebuildMetadataIndex(db, index.search, log)).rejects.toMatchObject({
+      name: 'BulkIndexError',
+      failedIds: [refused],
+    })
+    expect(new Set(index.resources.keys())).toEqual(new Set([kept, refused]))
+    expect([...index.packages.keys()]).toEqual([live])
+
+    index.search.bulkIndexPackages = async () => {
+      throw new Error('connect ECONNREFUSED')
+    }
+    await expect(rebuildMetadataIndex(db, index.search, log)).rejects.toThrow('ECONNREFUSED')
   })
 
   it('never leaves the index without package documents while it runs', async () => {

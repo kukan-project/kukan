@@ -54,7 +54,7 @@ async function firstRow<T>(rel: SettledRelation, sql: string): Promise<T> {
   return (await rel.rows(sql))[0] as T
 }
 
-/** Values sampled where a column did not convert, and how much of each is kept. */
+/** Values sampled where a column did not convert, and how much is kept of each, and of a mark. */
 const SAMPLES = 10
 const SAMPLE_CHARS = 100
 /** DuckDB's widest decimal, and its default where nothing decides the digits. */
@@ -309,7 +309,7 @@ export async function settledMarks(
   return {
     noValueMarks: {
       count: rows.reduce((sum, row) => sum + Number(row.n), 0),
-      examples: rows.slice(0, MARK_EXAMPLES).map((row) => row.v),
+      examples: rows.slice(0, MARK_EXAMPLES).map((row) => row.v.slice(0, SAMPLE_CHARS)),
     },
   }
 }
@@ -329,7 +329,7 @@ export async function settledFailures(
     castFailures: Number(rows[0].n),
     castFailureSamples: rows.map((row) => ({
       row: Number(row.r) + 1,
-      value: row.v.length > SAMPLE_CHARS ? row.v.slice(0, SAMPLE_CHARS) : row.v,
+      value: row.v.slice(0, SAMPLE_CHARS),
     })),
   }
 }

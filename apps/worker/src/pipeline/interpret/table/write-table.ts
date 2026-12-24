@@ -24,6 +24,7 @@ import type {
   ResourceColumnType,
   ResourceSchema,
 } from '@kukan/shared'
+import { MAX_COLUMN_NAMES_BYTES } from '@/config'
 import { aggregateByColumn } from './column-batches'
 import { addLocation, type TableLocation } from './location'
 import { profileTable, type InterpretedProfile } from './table-profile'
@@ -67,6 +68,15 @@ export interface InterpretedTableFile {
  */
 export function isOutOfMemory(err: unknown): boolean {
   return err instanceof Error && /Out of Memory Error/.test(err.message)
+}
+
+/**
+ * Whether the column names, given by their lengths in bytes, are past what a
+ * schema carries. Settled as `column-names-too-long`, like a width past
+ * `MAX_TABLE_COLUMNS`: the file decides it, so reading it again ends the same way.
+ */
+export function columnNamesTooLong(bytes: readonly number[]): boolean {
+  return bytes.reduce((sum, n) => sum + n, 0) > MAX_COLUMN_NAMES_BYTES
 }
 
 /** A DuckDB type name, folded to the semantic type persisted on the schema. */

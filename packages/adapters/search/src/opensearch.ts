@@ -224,6 +224,42 @@ function isNotFoundError(err: unknown): boolean {
   return Boolean(err && typeof err === 'object' && 'statusCode' in err && err.statusCode === 404)
 }
 
+/** Whether the backend refused a request for its size, whatever it held. */
+function isRequestTooLarge(err: unknown): boolean {
+  return err instanceof osErrors.ResponseError && err.statusCode === 413
+}
+
+/** A document of a bulk request: where it goes, and what it is. */
+type BulkEntry = [
+  action: { index: { _index: string; _id: string; routing?: string } },
+  doc: Record<string, unknown>,
+]
+
+/**
+ * How much one bulk request carries. Half of the 10 MiB the smaller Amazon
+ * OpenSearch instances take in one request, and little enough to answer within
+ * the client's timeout; a batch of ordinary documents is one request.
+ */
+const BULK_REQUEST_BYTES = 5 * 1024 * 1024
+
+/** The entries in order, as many to a request as its bytes allow; a larger one goes alone. */
+function* bulkRequests(entries: BulkEntry[]): Generator<BulkEntry[]> {
+  let request: BulkEntry[] = []
+  let bytes = 0
+  for (const entry of entries) {
+    // Each line of the body ends with a newline
+    const size = entry.reduce((sum, line) => sum + Buffer.byteLength(JSON.stringify(line)) + 1, 0)
+    if (request.length > 0 && bytes + size > BULK_REQUEST_BYTES) {
+      yield request
+      request = []
+      bytes = 0
+    }
+    request.push(entry)
+    bytes += size
+  }
+  if (request.length > 0) yield request
+}
+
 /**
  * Whether a failed write met the search backend unavailable — down, overloaded,
  * or refusing this client's credentials — rather than refusing what was sent.
@@ -259,10 +295,13 @@ function isBackendUnavailable(err: unknown): boolean {
     return true
   }
   if (err instanceof osErrors.ResponseError) {
-    const status = err.statusCode ?? 0
-    return status >= 500 || status === 429 || status === 401 || status === 403
+    return isUnavailableStatus(err.statusCode ?? 0)
   }
   return false
+}
+
+function isUnavailableStatus(status: number): boolean {
+  return status >= 500 || status === 429 || status === 401 || status === 403
 }
 
 /**
@@ -1081,6 +1120,49 @@ export class OpenSearchAdapter implements SearchAdapter {
     await this.mapping
   }
 
+  /**
+   * Write documents in requests bounded by bytes, each document on its own
+   * terms: what is refused is named in one {@link BulkIndexError} once the
+   * rest are written. A request that fails otherwise fails the whole write.
+   */
+  private async bulkIndex(entries: BulkEntry[]): Promise<void> {
+    const failed: string[] = []
+    for (const request of bulkRequests(entries)) failed.push(...(await this.sendBulk(request)))
+    if (failed.length > 0) throw new BulkIndexError(failed)
+  }
+
+  /**
+   * Send one bulk request, and return the ids it refused; what the backend had
+   * no room for is its failure, not the document's. One refused whole for
+   * its size is halved until the document too large on its own is left: what a
+   * request may weigh is the domain's setting, and can be under
+   * {@link BULK_REQUEST_BYTES}.
+   */
+  private async sendBulk(entries: BulkEntry[]): Promise<string[]> {
+    try {
+      const response = await this.client.bulk({ body: entries.flat(), refresh: 'wait_for' })
+      const { body } = response
+      if (!body.errors) return []
+      for (const { index } of body.items) {
+        if (!index?.error || !isUnavailableStatus(index.status)) continue
+        throw new osErrors.ResponseError({
+          ...response,
+          statusCode: index.status,
+          body: { error: index.error },
+        })
+      }
+      return body.items.flatMap((item, i) =>
+        item.index?.error ? [item.index._id ?? entries[i][0].index._id] : []
+      )
+    } catch (err: unknown) {
+      if (!isRequestTooLarge(err)) throw err
+      if (entries.length === 1) return [entries[0][0].index._id]
+      const half = Math.ceil(entries.length / 2)
+      const first = await this.sendBulk(entries.slice(0, half))
+      return [...first, ...(await this.sendBulk(entries.slice(half)))]
+    }
+  }
+
   /** Delete a single document, ignoring 404 */
   private async deleteDoc(index: string, id: string): Promise<void> {
     try {
@@ -1144,17 +1226,11 @@ export class OpenSearchAdapter implements SearchAdapter {
     if (docs.length === 0) return
     await this.ensureWritableIndex()
 
-    const body = docs.flatMap(({ extras, ...doc }) => [
+    const entries = docs.map(({ extras, ...doc }): BulkEntry => [
       { index: { _index: this.searchIndex, _id: doc.id } },
       { ...doc, extras_pairs: extrasPairs(extras), join_field: 'package' },
     ])
-    const response = await this.client.bulk({ body, refresh: 'wait_for' })
-    if (response.body.errors) {
-      const failed = response.body.items.flatMap((item) =>
-        item.index?.error && item.index._id ? [item.index._id] : []
-      )
-      throw new BulkIndexError(failed)
-    }
+    await this.bulkIndex(entries)
   }
 
   // ------------------------------------------------------------------
@@ -1186,7 +1262,7 @@ export class OpenSearchAdapter implements SearchAdapter {
     if (docs.length === 0) return
     await this.ensureWritableIndex()
 
-    const body = docs.flatMap(({ extras, ...doc }) => [
+    const entries = docs.map(({ extras, ...doc }): BulkEntry => [
       { index: { _index: this.searchIndex, _id: doc.id, routing: doc.packageId } },
       {
         ...doc,
@@ -1194,13 +1270,7 @@ export class OpenSearchAdapter implements SearchAdapter {
         join_field: { name: 'resource', parent: doc.packageId },
       },
     ])
-    const response = await this.client.bulk({ body, refresh: 'wait_for' })
-    if (response.body.errors) {
-      const failed = response.body.items.flatMap((item) =>
-        item.index?.error && item.index._id ? [item.index._id] : []
-      )
-      throw new BulkIndexError(failed)
-    }
+    await this.bulkIndex(entries)
   }
 
   // ------------------------------------------------------------------

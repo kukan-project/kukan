@@ -38,6 +38,7 @@ import {
   MAX_TABLE_COLUMNS,
 } from '@/config'
 import {
+  columnNamesTooLong,
   describe,
   isOutOfMemory,
   semanticType,
@@ -298,10 +299,12 @@ async function readRecords(
   const fields = structFields(records.type)
   if (fields === null) return { reason: 'not-records' }
 
-  const leaves = flatten(fields, records.extra, records.root)
-  if (leaves.length === 0) return { reason: 'no-columns' }
-  if (leaves.length > MAX_TABLE_COLUMNS) return { reason: 'too-many-columns' }
-  return { records, leaves }
+  // Before the names are joined: a parent's key is written into every column under it
+  const names = [...leafNameBytes(fields), ...records.extra.map((l) => Buffer.byteLength(l.name))]
+  if (names.length === 0) return { reason: 'no-columns' }
+  if (names.length > MAX_TABLE_COLUMNS) return { reason: 'too-many-columns' }
+  if (columnNamesTooLong(names)) return { reason: 'column-names-too-long' }
+  return { records, leaves: flatten(fields, records.extra, records.root) }
 }
 
 /** What the reader made of each leaf, by name, before any is read again as text. */
@@ -631,6 +634,17 @@ async function describedTypes(conn: DuckDBConnection, query: string): Promise<st
   return rows.map((r) => r.column_type)
 }
 
+/** The shapes GeoJSON has (RFC 7946 §1.4); any other `type` is no shape, however it is spelled. */
+const GEOJSON_GEOMETRY_TYPES = [
+  'Point',
+  'MultiPoint',
+  'LineString',
+  'MultiLineString',
+  'Polygon',
+  'MultiPolygon',
+  'GeometryCollection',
+]
+
 /**
  * The kinds of shape among the features, read off the list in the one row of
  * `src` rather than by unnesting it: the coordinates are most of the file, and
@@ -639,7 +653,9 @@ async function describedTypes(conn: DuckDBConnection, query: string): Promise<st
 async function distinctGeometryTypes(conn: DuckDBConnection, typeExpr: string): Promise<string[]> {
   const [[types]] = (
     await conn.runAndReadAll(
-      `SELECT list_sort(list_distinct(list_transform(features, lambda f: (${typeExpr})::VARCHAR))) FROM src`
+      `SELECT list_sort(list_distinct(list_filter(` +
+        `list_transform(features, lambda f: (${typeExpr})::VARCHAR), ` +
+        `lambda t: t IN (${GEOJSON_GEOMETRY_TYPES.map(sqlLiteral).join(', ')})))) FROM src`
     )
   ).getRowsJson() as [[string[] | null]]
   return types ?? []
@@ -716,6 +732,17 @@ function leafSql(expr: string, type: string): string {
 
 /** Between the keys of a path, since `.` makes the name no OData identifier (ADR-055). */
 const PATH_SEPARATOR = '_'
+
+/** The bytes of each name {@link flatten} joins, short of a suffix; `above` is the path's so far. */
+export function leafNameBytes(fields: Field[], above = 0): number[] {
+  return fields.flatMap((f) => {
+    const bytes = above + Buffer.byteLength(f.name)
+    const nested = structFields(f.type)
+    return nested && nested.length > 0
+      ? leafNameBytes(nested, bytes + PATH_SEPARATOR.length)
+      : [bytes]
+  })
+}
 
 /**
  * The record's fields as columns: a nested object by its fields, named by the

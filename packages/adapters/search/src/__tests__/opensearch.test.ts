@@ -1324,6 +1324,92 @@ describe('OpenSearchAdapter', () => {
       await expect(write).rejects.toBeInstanceOf(BulkIndexError)
       await expect(write).rejects.toMatchObject({ failedIds: ['res-2'] })
     })
+
+    it('fails the write whole when the index had no room for a document', async () => {
+      mockClient.bulk.mockResolvedValue({
+        body: {
+          errors: true,
+          items: [
+            { index: { _id: 'res-1', status: 400, error: { type: 'mapper_parsing_exception' } } },
+            { index: { _id: 'res-2', status: 429, error: { type: 'rejected_execution' } } },
+          ],
+        },
+      })
+
+      const err = await adapter
+        .bulkIndexResources(['res-1', 'res-2'].map((id) => ({ id, packageId: 'pkg-1' })))
+        .catch((e: unknown) => e)
+
+      expect(err).not.toBeInstanceOf(BulkIndexError)
+      expect(isSearchWriteUnavailable(err)).toBe(true)
+    })
+
+    type BulkCall = { body: { index?: { _id: string } }[] }
+    const idsOf = ({ body }: BulkCall) => body.flatMap((line) => line.index?._id ?? [])
+    const sent = () => mockClient.bulk.mock.calls.map(([call]) => idsOf(call as BulkCall))
+    const refusedWith = (statusCode: number) =>
+      new osErrors.ResponseError({
+        body: 'Request size exceeded',
+        statusCode,
+        headers: {},
+        warnings: null,
+        meta: {} as never,
+      })
+
+    it('splits a write by its bytes, in order, a larger document alone', async () => {
+      mockClient.bulk.mockResolvedValue({ body: { errors: false, items: [] } })
+      const doc = (id: string, mb: number) => ({
+        id,
+        packageId: 'pkg-1',
+        // Three bytes a character: bytes are what is counted
+        description: 'あ'.repeat((mb * 1024 * 1024) / 3),
+      })
+
+      await adapter.bulkIndexResources([
+        doc('a', 2),
+        doc('b', 2),
+        doc('c', 2),
+        doc('d', 6),
+        doc('e', 1),
+      ])
+
+      expect(sent()).toEqual([['a', 'b'], ['c'], ['d'], ['e']])
+    })
+
+    it('splits a request refused whole for its size down to the document too large', async () => {
+      mockClient.bulk.mockImplementation(async (call: BulkCall) => {
+        if (idsOf(call).includes('r3')) throw refusedWith(413)
+        return { body: { errors: false, items: [] } }
+      })
+
+      const write = adapter.bulkIndexResources(
+        ['r1', 'r2', 'r3', 'r4', 'r5'].map((id) => ({ id, packageId: 'pkg-1' }))
+      )
+
+      await expect(write).rejects.toBeInstanceOf(BulkIndexError)
+      await expect(write).rejects.toMatchObject({ failedIds: ['r3'] })
+      await expect(write).rejects.toThrow('r3')
+      expect(sent()).toEqual([
+        ['r1', 'r2', 'r3', 'r4', 'r5'],
+        ['r1', 'r2', 'r3'],
+        ['r1', 'r2'],
+        ['r3'],
+        ['r4', 'r5'],
+      ])
+    })
+
+    it.each([
+      ['an outage', refusedWith(503)],
+      ['too many requests', refusedWith(429)],
+      ['a timeout', new osErrors.TimeoutError('Request timed out', {} as never)],
+    ])('fails the write whole on %s, without splitting it', async (_, err) => {
+      mockClient.bulk.mockRejectedValue(err)
+
+      await expect(
+        adapter.bulkIndexResources(['r1', 'r2'].map((id) => ({ id, packageId: 'pkg-1' })))
+      ).rejects.toBe(err)
+      expect(mockClient.bulk).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('highlight sanitization', () => {

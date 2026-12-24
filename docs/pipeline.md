@@ -649,6 +649,7 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 | 文書の成果物（展開後）                | 512 MB     | `apps/worker/src/config.ts`                               |
 | 成果物の 1 行の長さ                   | 1 MB 相当  | `packages/shared/src/lines-node.ts`                       |
 | 索引に読む 1 行の長さ                 | 1 MB 相当  | `apps/worker/src/pipeline/steps/index-content.ts`         |
+| 表の列名（全列の合計、UTF-8）         | 256 KB     | `apps/worker/src/config.ts`                               |
 | ZIP マニフェスト（エントリ数）        | 1 万件     | `apps/worker/src/pipeline/interpret/zip.ts`               |
 | ZIP マニフェスト（エントリ名の合計）  | 200 万文字 | `apps/worker/src/pipeline/interpret/zip.ts`               |
 | Office の原本（ibisOffice、ファイル） | 64 MB      | `apps/web/src/components/preview/ibis-office-preview.tsx` |
@@ -662,6 +663,10 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 
 抄録が切り出す PDF の先頭 50 ページは、原本と同じ 16 MB を上限とする。超えたときは子プロセスが書かずに
 返し、抽出テキストがあればそれを、無ければ大きすぎるものとして扱う。
+
+列名の上限を超えたファイルは、CSV・Excel・JSON のどれでも `column-names-too-long` で表にしない（JSON は入れ子の
+キーをつないだ後の長さで数える）。検査するのは解釈のときだけで、上限ができる前に表になった版は、読み直すまで
+そのまま読める。索引の 1 行ごとに付ける列名は、先頭の 200 文字までにする。
 
 XLSX は自前の読み取りで読み、それが失敗したとき（壊れた XML など）だけ officeparser で読み直す。読み直しは
 どちらかの上限を超えると読み始める前に失敗する（officeparser は要素ごとに 1 KB 前後を持つため、メモリで決めた値）。

@@ -3282,7 +3282,7 @@ implementation, and left as prose they would go quietly stale with DuckLake upda
    and this is its inverse (erase the bytes, keep `ducklake_snapshot_id`). Three things need
    designing:
    - **Only target versions layer 2 can answer for.** Non-tabular versions and those with
-     `too-large` / `too-many-columns` / `no-columns` have no layer 2, so erasing the bytes loses the
+     `too-large` / `too-many-columns` / `column-names-too-long` / `no-columns` have no layer 2, so erasing the bytes loses the
      content entirely. The material for deciding is available from §6.6's `no_table_reason`
    - **"No bytes but there is data" cannot be expressed.** `state` has four values and `storage_key`
      is `NOT NULL`. Reusing `purged` is impossible because it is displayed as a purge tombstone. The

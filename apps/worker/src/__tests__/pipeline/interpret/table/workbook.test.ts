@@ -185,6 +185,20 @@ describe('interpretWorkbook', () => {
     expect(existsSync(join(dir, 'out.parquet'))).toBe(false)
   })
 
+  it('makes no table of headings too long for a schema, even past what a CSV line may be', async () => {
+    const heading = (i: number) => ({ inline: `${i}${'あ'.repeat(10_000)}` })
+    const rows = [
+      Array.from({ length: 100 }, (_, i) => heading(i)),
+      ...Array.from({ length: 12 }, () => Array.from({ length: 100 }, (_, i) => i)),
+    ]
+    const result = await interpret(await xlsxBuffer({ shared: [], sheets: { 1: rows } }))
+
+    expect(result).toEqual({
+      schema: { rowCount: 0, columns: [] },
+      reason: 'column-names-too-long',
+    })
+  })
+
   it('reads a plain XLS sheet the same way', async () => {
     const cells = [
       cell.labelSst(0, 0, 0),

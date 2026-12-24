@@ -1283,6 +1283,7 @@
       "noTable": {
         "no-columns": "No columns",
         "too-many-columns": "Too many columns to preview",
+        "column-names-too-long": "Column names too long to preview",
         "too-large": "Too large to preview",
         "out-of-memory": "Ran out of memory interpreting it",
         "timed-out": "Took too long to interpret",

@@ -353,6 +353,35 @@ describe('executeIndexContent', () => {
       ).rejects.toThrow('connection reset')
     })
 
+    it('repeats only the head of a long heading', async () => {
+      const ctx = createMockCtx()
+      const column = 'あ'.repeat(900)
+      ctx.storage.download.mockResolvedValue(
+        artifact(
+          Array.from({ length: 60 }, (_, i) => ({
+            kind: 'value',
+            column,
+            text: `施設${String(i).padStart(4, '0')}`,
+            count: 1,
+            row: i + 1,
+          }))
+        )
+      )
+
+      await executeIndexContent(
+        'res-1',
+        'pkg-1',
+        'resources/pkg-1/res-1',
+        'CSV',
+        profiled({ columns: [], key: 'k' }),
+        ctx
+      )
+
+      const lines = texts(ctx).join('\n').split('\n').filter(Boolean)
+      expect(lines.length).toBeGreaterThan(1)
+      for (const line of lines) expect(line.startsWith(`${'あ'.repeat(200)}…: 施設`)).toBe(true)
+    })
+
     it('leaves out an artifact line past the line cap, and indexes the rest', async () => {
       const ctx = createMockCtx()
       ctx.storage.download.mockResolvedValue(

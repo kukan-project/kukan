@@ -84,6 +84,15 @@ export const MAX_ADDRESSES_PER_NAME = 16
 export const MAX_TABLE_COLUMNS = 500
 
 /**
+ * Longest a table's column names may be together, in UTF-8, for the file to be
+ * read as a table: `MAX_TABLE_COLUMNS` columns of about 170 Japanese characters.
+ * The names go into the schema every version keeps and every reader of it loads,
+ * and into the search document. No bound on one name: a CSV without headings is
+ * read with its first record as them, whatever text that holds.
+ */
+export const MAX_COLUMN_NAMES_BYTES = 256 * 1024
+
+/**
  * Largest JSON file that is one object an interpretation reads (ADR-063
  * extension): a GeoJSON FeatureCollection, or records under a single key. The
  * reader holds such a file whole while it reads it, where a top-level array is

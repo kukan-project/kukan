@@ -2899,7 +2899,7 @@ DuckDB 1.5.4 / ducklake `d318a545`。アサーションは
    機構は既にある — パージの墓標が「行は残してバイト列を消す」形で、これはその逆（バイト列を
    消して `ducklake_snapshot_id` は残す）。設計が要るのは 3 点:
    - **層 2 が答えられる版だけを対象にする。** 非表形式や `too-large` / `too-many-columns` /
-     `no-columns` の版には層 2 が無く、バイト列を消すと内容が完全に失われる。判定材料は
+     `column-names-too-long` / `no-columns` の版には層 2 が無く、バイト列を消すと内容が完全に失われる。判定材料は
      §6.6 の `no_table_reason` で揃う
    - **「バイト列は無いがデータはある」を表せない。** `state` は 4 値、`storage_key` は
      `NOT NULL`。`purged` の流用はパージの墓標として表示されるので不可。版履歴 UI が

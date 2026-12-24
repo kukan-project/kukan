@@ -83,6 +83,14 @@ describe('interpretCsv — settled types', () => {
     expect(await preview('n')).toEqual(['1', null, null, null, null, '6'])
   })
 
+  it('keeps the head of a long mark as its example', async () => {
+    const { schema } = await interpret(`n\n1\n${'-'.repeat(5_000)}\n`, { types: { n: 'integer' } })
+    expect(column(schema.columns, 'n').noValueMarks).toEqual({
+      count: 1,
+      examples: ['-'.repeat(100)],
+    })
+  })
+
   it('does not round a fraction into an integer column, and reads grouped digits', async () => {
     const { schema } = await interpret('n\n"1,234"\n1.5\n 7 \n', { types: { n: 'integer' } })
     expect(await preview('n')).toEqual(['1234', null, '7'])

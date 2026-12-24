@@ -21,7 +21,7 @@ import { judgePlainTable, type PlainTableReading } from './plain-table'
 import type { SettledReading } from './settled-types'
 import { xlsWorkbook } from './xls-grid'
 import { xlsxWorkbook } from './xlsx-grid'
-import type { InterpretedTableFile, ProfileRequest } from './write-table'
+import { columnNamesTooLong, type InterpretedTableFile, type ProfileRequest } from './write-table'
 
 /** What interpreting a workbook gave: the table where it was a plain one, or why not. */
 export interface InterpretedWorkbook extends InterpretedTableFile {
@@ -92,6 +92,10 @@ async function workbookCsv(
     const { range } = judged.reading
     if (range.right - range.left + 1 > MAX_TABLE_COLUMNS) {
       return { answer: { schema: NO_TABLE, reason: 'too-many-columns' } }
+    }
+    // Before the CSV: a line past what its reader takes would fail there, not settle
+    if (columnNamesTooLong(judged.reading.columnNames.map((n) => Buffer.byteLength(n)))) {
+      return { answer: { schema: NO_TABLE, reason: 'column-names-too-long' } }
     }
     const written = await writeRangeCsv(workbook.sheets(), judged.reading, csvPath)
     // Settled like a JSON object over its cap: the bytes decide it, so reading

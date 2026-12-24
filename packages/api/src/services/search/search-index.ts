@@ -720,6 +720,8 @@ export interface RebuildMetadataResult {
  * and it answers by queueing a reindex of the whole catalogue, contents and
  * embeddings included. Emptying first opened that window on every rebuild, and
  * public search answered nothing while it was open.
+ *
+ * @throws BulkIndexError once the rest is done, when the index refused documents
  */
 export async function rebuildMetadataIndex(
   db: Database,
@@ -732,6 +734,22 @@ export async function rebuildMetadataIndex(
     .select({ id: packageTable.id })
     .from(packageTable)
     .where(eq(packageTable.state, 'active'))
+
+  // A document the index refuses costs only itself, as in the sync: thrown, it
+  // would leave every batch after it unwritten and stop each rebuild there again.
+  // Thrown at the end instead: the older document it was to replace is still there
+  const refused: string[] = []
+  const written = async (write: Promise<void>, count: number) => {
+    try {
+      await write
+      return count
+    } catch (err) {
+      if (!(err instanceof BulkIndexError)) throw err
+      log.error({ err, refused: err.failedIds }, 'The index refused documents of a rebuild')
+      refused.push(...err.failedIds)
+      return count - err.failedIds.length
+    }
+  }
 
   let packagesIndexed = 0
   let resourcesIndexed = 0
@@ -747,25 +765,26 @@ export async function rebuildMetadataIndex(
     // waiting. The datasets' go the same way, below.
     let after: string | undefined
     for (;;) {
-      const written = await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
+      const batchRows = await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
         const rows = await activeResourceDocRows(
           tx,
           and(inArray(resource.packageId, batchIds), after ? gt(resource.id, after) : undefined)
         )
           .orderBy(asc(resource.id))
           .limit(DOC_SYNC_BATCH)
-        if (rows.length > 0) await search.bulkIndexResources(rows.map(buildResourceDoc))
+        if (rows.length > 0) {
+          const docs = rows.map(buildResourceDoc)
+          resourcesIndexed += await written(search.bulkIndexResources(docs), docs.length)
+        }
         return rows
       })
-      resourcesIndexed += written.length
-      if (written.length < DOC_SYNC_BATCH) break
-      after = written[written.length - 1].id
+      if (batchRows.length < DOC_SYNC_BATCH) break
+      after = batchRows[batchRows.length - 1].id
     }
 
     packagesIndexed += await withGlobalAdvisoryLock(db, SEARCH_DOC_SYNC_LOCK, async (tx) => {
       const docs = await buildDatasetDocs(tx, batchIds)
-      await search.bulkIndexPackages(docs)
-      return docs.length
+      return written(search.bulkIndexPackages(docs), docs.length)
     })
   }
 
@@ -796,6 +815,7 @@ export async function rebuildMetadataIndex(
   )
 
   const result = { packagesIndexed, resourcesIndexed, packagesRemoved, resourcesRemoved }
+  if (refused.length > 0) throw new BulkIndexError(refused)
   log.info(result, 'Metadata index rebuild complete')
   return result
 }

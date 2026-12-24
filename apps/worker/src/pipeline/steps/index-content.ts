@@ -15,6 +15,7 @@
  */
 
 import {
+  clipText,
   contentTypeOf,
   type ContentType,
   type TableProfile,
@@ -163,13 +164,16 @@ async function indexTableProfile(
  */
 const PROFILE_LINE_CHARS = 120
 
+/** Characters of the heading each line repeats: past this it would outweigh the values. */
+const PROFILE_HEADING_CHARS = 200
+
 /** The artifact's lines as text to index. */
 async function* profileLines(ndjson: AsyncIterable<string>): AsyncGenerator<string> {
   let heading: string | null = null
   let values: string[] = []
   let chars = 0
   const flush = () => {
-    const line = `${heading}: ${values.join('、')}`
+    const line = `${clipText(heading ?? '', PROFILE_HEADING_CHARS)}: ${values.join('、')}`
     values = []
     chars = 0
     return line

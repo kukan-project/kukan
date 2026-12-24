@@ -45,6 +45,23 @@ describe('interpretCsv — reading the file', () => {
     }
   }
 
+  it('makes no table of names longer together than a schema carries', async () => {
+    const all = Array.from({ length: 100 }, (_, i) => `${i}${'あ'.repeat(900)}`)
+    const result = await interpret(`${all.join(',')}\n${all.map(() => 1).join(',')}\n`)
+    expect(result).toEqual({
+      schema: { rowCount: 0, columns: [] },
+      reason: 'column-names-too-long',
+    })
+    expect(existsSync(join(dir, 'out.parquet'))).toBe(false)
+  })
+
+  it('reads one long heading, as the first record of a file without headings gives', async () => {
+    const name = 'あ'.repeat(5_000)
+    const { schema, reason } = await interpret(`${name},b\n1,2\n`)
+    expect(reason).toBeUndefined()
+    expect(names(schema.columns)).toEqual([name, 'b'])
+  })
+
   it('skips the title rows the caller found above the header', async () => {
     const { schema } = await interpret('人口統計\n単位: 人\nname,count\na,1\nb,2\n', 2)
 

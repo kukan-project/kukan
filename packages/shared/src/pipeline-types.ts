@@ -814,7 +814,8 @@ export interface OdataKey {
  * to load — which is what stops the hourly lake sweep handing the file out
  * every hour for good. It does not say *which* nothing, and they are not the
  * same thing to whoever is asking why there is no preview: a file with no
- * columns at all, one wider than a preview can carry, one too large to
+ * columns at all, one wider than a preview can carry, one whose column names
+ * are longer than a schema is to carry, one too large to
  * interpret, and one whose rows do not agree on how many fields they have.
  *
  * `ragged-rows` is the last of those, and it is a refusal rather than a limit.
@@ -853,6 +854,7 @@ export interface OdataKey {
 export type NoTableReason =
   | 'no-columns'
   | 'too-many-columns'
+  | 'column-names-too-long'
   | 'too-large'
   | 'out-of-memory'
   | 'timed-out'

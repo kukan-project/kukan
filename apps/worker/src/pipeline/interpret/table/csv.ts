@@ -33,6 +33,7 @@ import {
   type TableBody,
 } from './csv-sign-off'
 import {
+  columnNamesTooLong,
   describe,
   isOutOfMemory,
   semanticType,
@@ -186,6 +187,9 @@ export async function interpretCsv(
     // which on 27MB cost as much again as the load itself.
     const lenient = await load(conn, csvPath, head, textColumns)
     let columns = await describe(conn)
+    if (columnNamesTooLong(columns.map((c) => Buffer.byteLength(c.name)))) {
+      return { schema: { rowCount: 0, columns: [] }, reason: 'column-names-too-long' }
+    }
 
     // Settled columns are read as text, and cast once the table is settled
     // (§8.3); by the names the first read gave, as `types` wants them. Matched

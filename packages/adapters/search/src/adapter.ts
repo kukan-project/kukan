@@ -350,7 +350,8 @@ export interface IndexContentOptions {
  */
 export class BulkIndexError extends Error {
   constructor(readonly failedIds: string[]) {
-    super(`Bulk indexing failed for ${failedIds.length} documents`)
+    const named = failedIds.slice(0, 10).join(', ')
+    super(`Bulk indexing failed for ${failedIds.length} documents: ${named}`)
     this.name = 'BulkIndexError'
   }
 }

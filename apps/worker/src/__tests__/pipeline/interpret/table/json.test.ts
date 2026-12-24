@@ -11,6 +11,7 @@ import {
   interpretJson,
   jsonNestsDeeperThan,
   jsonStartsWithObject,
+  leafNameBytes,
   settledReason,
   structFields,
 } from '@/pipeline/interpret/table/json'
@@ -434,6 +435,13 @@ describe('interpretJson', () => {
     expect(schema.columns.map((c) => c.name)).toEqual(['id', 'tags'])
   })
 
+  it('makes no table where a key repeated in the names under it makes them too long', async () => {
+    const nested = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`k${i}`, i]))
+    const { schema, reason } = await interpret(JSON.stringify([{ ['p'.repeat(900)]: nested }]))
+    expect(schema.columns).toEqual([])
+    expect(reason).toBe('column-names-too-long')
+  })
+
   it('refuses a file that is one object past the size one value may have as too large, not as no record', async () => {
     // The reader buffers a value at least 16MB whatever it is told, so only a
     // file past that reaches the refusal
@@ -459,7 +467,8 @@ describe('interpretJson', () => {
       { type: 'Feature', properties: { id: 'b' }, geometry: { type: 1, coordinates: [] } },
     ]
     const { schema } = await interpret(JSON.stringify({ type: 'FeatureCollection', features }))
-    expect(schema.geometryTypes).toEqual(['1', 'Point'])
+    // `1` is no shape GeoJSON has
+    expect(schema.geometryTypes).toEqual(['Point'])
     expect(schema.columns.map((c) => c.name)).toEqual([
       'id',
       'geometry',
@@ -723,6 +732,16 @@ describe('structFields', () => {
     ])
     expect(structFields('VARCHAR')).toBeNull()
     expect(structFields('STRUCT(a VARCHAR)[]')).toBeNull()
+  })
+})
+
+describe('leafNameBytes', () => {
+  it('measures the names flatten gives, without joining them', () => {
+    const fields = [
+      { name: '名称', type: 'VARCHAR' },
+      { name: '連絡先', type: 'STRUCT(tel VARCHAR, "住所" STRUCT(city VARCHAR), links VARCHAR[])' },
+    ]
+    expect(leafNameBytes(fields)).toEqual(flatten(fields).map((l) => Buffer.byteLength(l.name)))
   })
 })
 
