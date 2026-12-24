@@ -461,7 +461,8 @@ export const HEALTH_CHECK_PER_HOST_CONCURRENCY = 2
  * {@link HEALTH_CHECK_BATCH_BUDGET_MS} — two hundred rows want four hundred
  * seconds — so its tail is deferred rather than checked. Deferred rows keep the
  * `healthCheckedAt` they arrived with and the batch is read in that order, so
- * they are the front of the next tick rather than a set that starves.
+ * they are the front of the next tick rather than a set that starves. A row
+ * asked without reaching a verdict goes behind them (`lastNoVerdictAt`).
  *
  * Not the pipeline's {@link FETCH_RATE_LIMIT_INTERVAL_S}, which is a row in the
  * database and holds across every process where this holds only within the

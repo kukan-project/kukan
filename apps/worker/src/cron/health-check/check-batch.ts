@@ -287,11 +287,16 @@ export async function checkBatch(
         or(isNull(resource.healthCheckedAt), lt(resource.healthCheckedAt, staleThreshold))
       )
     )
+    // Least recently tried first, verdict or not: a row whose checks never reach
+    // one stays due, and would otherwise be read ahead of the rest every tick.
     // `id` breaks the tie so the order is the same from one tick to the next:
     // rows the budget deferred share a `healthCheckedAt` with the rows around
     // them, and without it the tail that gets deferred is a different set each
     // time rather than the one the last tick stopped at.
-    .orderBy(sql`${resource.healthCheckedAt} ASC NULLS FIRST`, resource.id)
+    .orderBy(
+      sql`GREATEST(${resource.healthCheckedAt}, to_timestamp((${resource.healthCheckState}->>'lastNoVerdictAt')::float8 / 1000)) ASC NULLS FIRST`,
+      resource.id
+    )
     .limit(HEALTH_CHECK_BATCH_SIZE)
 
   summary.total = batch.length
@@ -361,7 +366,10 @@ export async function checkBatch(
       } finally {
         lease.release()
       }
-      if (result === null) return false
+      if (result === null) {
+        await updateHealthStatus(db, res, null, { lastNoVerdictAt: Date.now() })
+        return false
+      }
       summary.checked++
 
       // 3. Update DB: healthStatus, healthCheckedAt, healthCheckState (jsonb merge)
@@ -430,8 +438,8 @@ export async function checkBatch(
       return true
     })
 
-    // Its turn, or a redirect target's, fell outside the budget — so it was
-    // never asked, and nothing about it was recorded.
+    // Its turn, or a redirect target's, fell outside the budget, so there is no
+    // verdict on it to record.
     if (started !== true) summary.deferred++
   })
 

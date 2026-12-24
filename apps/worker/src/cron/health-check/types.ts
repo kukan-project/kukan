@@ -41,9 +41,10 @@ export interface BatchSummary {
   changed: number
   enqueuedForFullFetch: number
   /**
-   * Selected but never started, because its turn fell outside the batch's
-   * budget. The row keeps the `healthCheckedAt` it had, so the next tick reads
-   * it first and the batch goes on from where it stopped.
+   * Selected but given no verdict, because its turn, or a redirect target's,
+   * fell outside the batch's budget. The row keeps the `healthCheckedAt` it had.
+   * One never started is read first next tick, so the batch goes on from where
+   * it stopped; one refused at a redirect goes behind the others.
    */
   deferred: number
   /**

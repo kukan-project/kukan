@@ -65,6 +65,8 @@ export interface HealthCheckState {
   httpStatus?: number
   /** Epoch ms. Absent reads as overdue, so a lost value re-fetches the body. */
   lastFullFetchAt?: number
+  /** Epoch ms of the last check that reached no verdict. Only orders the batch. */
+  lastNoVerdictAt?: number
 }
 
 export const resource = pgTable(

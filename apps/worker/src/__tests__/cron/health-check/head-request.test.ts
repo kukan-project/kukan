@@ -136,6 +136,18 @@ describe('executeHeadCheck', () => {
     expect(result.httpStatus).toBe(500)
   })
 
+  it('takes a NUL out of the reason phrase, which jsonb would refuse', async () => {
+    // A stand-in: `Response` refuses to be built with one, but undici hands on
+    // what the server sent.
+    const answered = new Response(null, { status: 500 })
+    Object.defineProperty(answered, 'statusText', { value: 'Internal\0 Error' })
+    fetchSpy.mockResolvedValue(answered)
+
+    const result = await check(makeResource())
+
+    expect(result.errorMessage).toBe('HTTP 500 Internal Error')
+  })
+
   it('returns error on network failure', async () => {
     fetchSpy.mockRejectedValue(new Error('getaddrinfo ENOTFOUND example.com'))
 

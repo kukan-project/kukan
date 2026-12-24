@@ -14,7 +14,7 @@ import type { HeadCheckResult, ResourceForHealthCheck } from './types'
  *
  * Never throws — always returns a structured result, or null when a host the
  * chain redirected to would not have it inside the batch's budget. That is not
- * a fact about the resource, so it is not recorded against it.
+ * a fact about the resource, so it is no verdict on it.
  */
 export async function executeHeadCheck(
   res: ResourceForHealthCheck,
@@ -43,7 +43,8 @@ export async function executeHeadCheck(
         etag,
         lastModified,
         changed: false,
-        errorMessage: `HTTP ${response.status} ${response.statusText}`,
+        // The server's own words, and jsonb refuses a NUL: the write would fail
+        errorMessage: `HTTP ${response.status} ${response.statusText}`.replaceAll('\0', ''),
         errorDetail: null,
       }
     }
@@ -70,7 +71,7 @@ export async function executeHeadCheck(
     }
   } catch (err) {
     // The chain reached a host whose turn was past the batch's budget. Nothing
-    // is wrong with the resource — it simply was not asked.
+    // is wrong with the resource — there is only no verdict on it.
     if (err instanceof HopRefusedError) return null
     const message = err instanceof Error ? err.message : String(err)
     // `fetch` says only `fetch failed` and leaves the reason underneath. It
