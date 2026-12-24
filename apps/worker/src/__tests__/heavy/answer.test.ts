@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PDFDocument, PDFString } from '@cantoo/pdf-lib'
+import { PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib'
 import sharp from 'sharp'
+import { SUMMARY_MAX_DOC_BYTES } from '@kukan/shared'
 import { answer } from '../../heavy/answer'
 
 // The abstract's kinds, answered in this process: the same code the heavy
@@ -54,6 +57,23 @@ describe('read-pdf', () => {
 
   it('does not cut one short of where the caller would send the cut', async () => {
     expect(await read(await pdfFile(9), 9)).toEqual({ pages: 9, cut: false })
+  })
+
+  it('will not write a cut that comes to more than the document limit', async () => {
+    // What the page tree holds for every page is written into each one copied
+    const doc = await PDFDocument.create()
+    for (let i = 0; i < 9; i++) doc.addPage([200, 200]).node.delete(PDFName.of('Resources'))
+    const shared = randomBytes(SUMMARY_MAX_DOC_BYTES / 4).toString('hex')
+    doc.catalog
+      .Pages()
+      .set(PDFName.of('Resources'), doc.context.obj({ Shared: PDFHexString.of(shared) }))
+    const pdfPath = join(dir, 'in.pdf')
+    const original = await doc.save()
+    expect(original.length).toBeLessThan(SUMMARY_MAX_DOC_BYTES)
+    await writeFile(pdfPath, original)
+
+    expect(await read(pdfPath)).toEqual({ pages: 9, cut: false, why: expect.any(String) })
+    expect(existsSync(join(dir, 'front.pdf'))).toBe(false)
   })
 
   it('counts an encrypted one, and will not cut it, whose pages would come out blank', async () => {

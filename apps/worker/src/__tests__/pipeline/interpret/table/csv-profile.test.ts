@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   COLUMN_VALUES_KEPT,
+  MAX_CONTENT_CHUNK_SIZE,
   TABLE_SENTENCES_MAX_BYTES,
   type AreaVocabulary,
   type ColumnProfile,
@@ -420,6 +421,26 @@ describe('interpretCsv — the profile artifact', () => {
         count: 1,
         row: 4,
       },
+    ])
+  })
+
+  it('cuts a text at what a chunk of the index can hold', async () => {
+    const long = `${'長'.repeat(70_000)}。`
+    const { read } = await profile([
+      '区分,備考',
+      `公園,${long}`,
+      '公園,雨天時は、閉鎖します。',
+      `${'園'.repeat(70_000)},駐車場は、正面にあります。`,
+    ])
+    const lines = read()
+    const value = lines.find((l) => l.column === '区分' && l.text.startsWith('園'))
+    expect(value?.text).toBe('園'.repeat(MAX_CONTENT_CHUNK_SIZE))
+    const sentences = lines.filter((l) => l.kind === 'sentence').map((l) => l.text)
+    expect(sentences).toHaveLength(3)
+    expect(sentences.map((s) => s.length).sort((a, b) => a - b)).toEqual([
+      '区分: 公園 / 備考: 雨天時は、閉鎖します。'.length,
+      MAX_CONTENT_CHUNK_SIZE,
+      MAX_CONTENT_CHUNK_SIZE,
     ])
   })
 

@@ -217,6 +217,35 @@ describe('executeIndexContent', () => {
       expect(result?.contentTruncated).toBe(true)
     })
 
+    it.each(['TXT', 'XML', 'JSON'])(
+      'holds a %s line no further than the line cap, indexing what a chunk took of it',
+      async (format) => {
+        const line = (chars: number) => `before\n${'あ'.repeat(chars)}\nafter`
+        const indexed = async (text: string) => {
+          const ctx = createMockCtx()
+          vi.mocked(ctx.storage.download).mockResolvedValue(bufferToStream(Buffer.from(text)))
+          const result = await executeIndexContent(
+            'res-1',
+            'pkg-1',
+            'key',
+            format,
+            defaultInterpretResult,
+            ctx
+          )
+          return { result, docs: ctx.indexContent.mock.calls.map(([doc]) => doc) }
+        }
+
+        const over = await indexed(line(1024 * 1024 + 1))
+        const under = await indexed(line(100_000))
+        expect(over.docs).toHaveLength(3)
+        expect(over.docs).toEqual(under.docs)
+        expect(over.result?.contentTruncated).toBe(true)
+        expect(under.result?.contentTruncated).toBe(false)
+        // The rest of the line was dropped as it was read, not held
+        expect(over.result?.contentOriginalSize).toBe(3 * 1024 * 1024 + 'before\n\nafter'.length)
+      }
+    )
+
     it('should strip HTML tags for HTML format', async () => {
       const html = '<html><body><h1>Title</h1><p>Hello <b>world</b></p></body></html>'
       const ctx = createMockCtx()
@@ -322,6 +351,29 @@ describe('executeIndexContent', () => {
           ctx
         )
       ).rejects.toThrow('connection reset')
+    })
+
+    it('leaves out an artifact line past the line cap, and indexes the rest', async () => {
+      const ctx = createMockCtx()
+      ctx.storage.download.mockResolvedValue(
+        artifact([
+          { kind: 'value', column: '区分', text: '公園', count: 3, row: 1 },
+          { kind: 'value', column: '区分', text: 'x'.repeat(1024 * 1024), count: 1, row: 2 },
+          { kind: 'value', column: '区分', text: '広場', count: 1, row: 3 },
+        ])
+      )
+
+      const result = await executeIndexContent(
+        'res-1',
+        'pkg-1',
+        'resources/pkg-1/res-1',
+        'CSV',
+        profiled({ columns: [], key: 'k' }),
+        ctx
+      )
+
+      expect(texts(ctx)).toEqual(['区分: 公園、広場'])
+      expect(result).toMatchObject({ contentIndexed: true, contentTruncated: true })
     })
 
     it('puts the heading on every short line of a long list of values', async () => {

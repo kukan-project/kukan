@@ -11,7 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { PDFDocument } from '@cantoo/pdf-lib'
 import sharp from 'sharp'
-import { SUMMARY_IMAGE_RESIZE_PX } from '@kukan/shared'
+import { SUMMARY_IMAGE_RESIZE_PX, SUMMARY_MAX_DOC_BYTES } from '@kukan/shared'
 import { SUMMARY_IMAGE_MAX_INPUT_PIXELS } from '@/config'
 
 export interface ReadPdf {
@@ -64,7 +64,12 @@ export async function readPdf(
     const cut = await PDFDocument.create()
     const copied = await cut.copyPages(src, [...Array(cutTo).keys()])
     for (const page of copied) cut.addPage(page)
-    await writeFile(outPath, await cut.save())
+    // The original's limit does not bound the cut, which the worker reads whole
+    const bytes = await cut.save()
+    if (bytes.length > SUMMARY_MAX_DOC_BYTES) {
+      return { pages, cut: false, why: `the first ${cutTo} pages come to ${bytes.length} bytes` }
+    }
+    await writeFile(outPath, bytes)
     return { pages, cut: true }
   } catch (err) {
     return { pages, cut: false, why: (err as Error).message }

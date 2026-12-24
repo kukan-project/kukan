@@ -497,11 +497,11 @@ async function planPdf(
     // either way, because that ceiling *is* this limit. What the reader is owed
     // is knowing it happened, and the notice says so from the coverage below.
     if (pages !== null && pages > SUMMARY_MAX_PDF_PAGES) {
-      // A file we cannot cut is one that is encrypted, or one pdf-lib could
-      // count but not copy — the latter untested, because a document that
-      // parses far enough for the first and not the second is not something we
-      // could construct. The text layer is the only path left, and below the
-      // floor there is none.
+      // A file we cannot cut is one that is encrypted, one whose cut is itself
+      // too large, or one pdf-lib could count but not copy — the last untested,
+      // because a document that parses far enough for the first and not the
+      // second is not something we could construct. The text layer is the only
+      // path left, and below the floor there is none.
       if (!read.cut) {
         if (read.encrypted) {
           deps.log.info(

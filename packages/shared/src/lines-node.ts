@@ -13,10 +13,20 @@ import { toCharset } from './formats'
 /**
  * The lines of a zstd-compressed UTF-8 stream — the NDJSON artifacts the
  * pipeline writes beside a preview. Through `pipeline`, not `pipe`: a read
- * that fails midway has to fail the lines.
+ * that fails midway has to fail the lines. `maxLineChars` and `onCut` as
+ * {@link streamLines} takes them.
  */
-export function zstdLines(stream: Readable): AsyncGenerator<string> {
-  return streamLines(pipeline(stream, createZstdDecompress(), () => {}))
+export function zstdLines(
+  stream: Readable,
+  maxLineChars?: number,
+  onCut?: () => void
+): AsyncGenerator<string> {
+  return streamLines(
+    pipeline(stream, createZstdDecompress(), () => {}),
+    'utf-8',
+    maxLineChars,
+    onCut
+  )
 }
 
 /**

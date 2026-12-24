@@ -132,12 +132,17 @@ async function indexTableProfile(
   ctx: PipelineContext
 ): Promise<IndexContentResult> {
   await ctx.deleteContent(resourceId)
+  let truncated = false
   const written = profile.key
     ? await writeChunks(
         resourceId,
         packageId,
         'tabular',
-        profileLines(zstdLines(await ctx.storage.download(profile.key))),
+        profileLines(
+          zstdLines(await ctx.storage.download(profile.key), LINE_MAX_CHARS, () => {
+            truncated = true
+          })
+        ),
         ctx
       )
     : { chunks: 0, indexedBytes: 0, originalBytes: 0 }
@@ -146,7 +151,7 @@ async function indexTableProfile(
     contentType: 'tabular',
     contentOriginalSize: written.originalBytes,
     contentIndexedSize: written.indexedBytes,
-    contentTruncated: false,
+    contentTruncated: truncated,
     contentChunks: written.chunks,
   }
 }
@@ -170,7 +175,9 @@ async function* profileLines(ndjson: AsyncIterable<string>): AsyncGenerator<stri
     return line
   }
   for await (const raw of ndjson) {
-    if (!raw.trim()) continue
+    // A line cut at the limit is no longer JSON: one with a very long heading, or
+    // from before `writeProfile` capped the text
+    if (!raw.trim() || raw.length >= LINE_MAX_CHARS) continue
     const line = JSON.parse(raw) as TableProfileLine
     if (line.kind === 'sentence') {
       if (values.length > 0) yield flush()
@@ -310,8 +317,8 @@ async function indexTextStream(
       .replace(/\n$/, '')
       .split('\n')
   } else {
-    // Tags are taken off a line held whole, and markup need have no line breaks
-    lines = streamLines(stream, encoding, isHtml ? HTML_LINE_MAX_CHARS : undefined, () => {
+    // A line is held whole, and a file need have no line breaks
+    lines = streamLines(stream, encoding, LINE_MAX_CHARS, () => {
       truncated = true
     })
   }
@@ -335,11 +342,12 @@ async function indexTextStream(
 }
 
 /**
- * How much of one HTML line is read for its text. A chunk keeps the first
+ * How much of one line is read for its text. A chunk keeps the first
  * `MAX_CONTENT_CHUNK_SIZE` bytes of a line's text and no more, so this only
- * has to leave room for the markup around that much text.
+ * has to leave room for what is around that much text: an HTML line's markup,
+ * a profile line's JSON.
  */
-const HTML_LINE_MAX_CHARS = 1024 * 1024
+const LINE_MAX_CHARS = 1024 * 1024
 
 /** HTML lines as their text, the lines left with none dropped */
 async function* withoutTags(lines: AsyncIterable<string> | Iterable<string>) {

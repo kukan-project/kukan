@@ -11,6 +11,7 @@ import type { DuckDBConnection } from '@duckdb/node-api'
 import { NO_VALUE_MARK, isNoValueMark, readsAsNumber, sqlIdentifier, sqlLiteral } from '@kukan/lake'
 import {
   COLUMN_VALUES_KEPT,
+  MAX_CONTENT_CHUNK_SIZE,
   TABLE_SENTENCES_MAX_BYTES,
   isLocationVocabulary,
   vocabularySearchFields,
@@ -593,7 +594,8 @@ async function countValues(
 
 /**
  * How much of a value the profile keeps. The profile is stored on the row and
- * read with it, and a cell may hold megabytes; the artifact has every value whole.
+ * read with it, and a cell may hold megabytes; the artifact has every value, each
+ * as far as the index reads it.
  */
 const KEPT_VALUE_CHARS = 500
 
@@ -620,7 +622,8 @@ async function mostFrequentValues(conn: DuckDBConnection): Promise<Map<number, s
  * sentence per row of the `sentence` columns in row order — the context, then
  * the free text — for each row with free text in it.
  * Written by DuckDB straight to disk, since a column of names runs as long as
- * the file.
+ * the file. A text is cut at the characters a chunk of the index has bytes for:
+ * the index keeps no more of a line, and the worker holds each line whole.
  *
  * @returns the distinct sentences left out at {@link TABLE_SENTENCES_MAX_BYTES}.
  */
@@ -664,7 +667,7 @@ async function writeProfile(
   const headings = described.map((c, i) => `(${i}, ${sqlLiteral(c.name)})`).join(', ')
   await conn.run(`
     COPY (
-      SELECT p.kind, h.name AS "column", p.text, p.count, p."row"
+      SELECT p.kind, h.name AS "column", left(p.text, ${MAX_CONTENT_CHUNK_SIZE}) AS text, p.count, p."row"
       FROM (${parts.join(' UNION ALL ')}) p
       LEFT JOIN (VALUES ${headings}) h(ord, name) ON p.kind = 'value' AND h.ord = p.ord
       ORDER BY p.part, p.ord, CASE WHEN p.part = 0 THEN -p.count END, p."row"
