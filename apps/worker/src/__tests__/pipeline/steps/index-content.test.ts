@@ -557,7 +557,7 @@ describe('executeIndexContent', () => {
       expect(result).toMatchObject({ contentIndexed: true, contentType: 'document' })
     })
 
-    it('leaves what was indexed before for a document with no text', async () => {
+    it('takes out what was indexed before for a document with no text', async () => {
       const ctx = createMockCtx()
       const interpreted = documentInterpreted(ctx, [
         { loc: { page: 1 }, text: '', unreadable: 'no-text' },
@@ -566,7 +566,16 @@ describe('executeIndexContent', () => {
       const result = await executeIndexContent('res-1', 'pkg-1', 'key', 'PDF', interpreted, ctx)
 
       expect(result).toMatchObject({ contentIndexed: false, contentChunks: 0 })
-      expect(ctx.deleteContent).not.toHaveBeenCalled()
+      expect(ctx.deleteContent).toHaveBeenCalledWith('res-1')
+      expect(ctx.indexContent).not.toHaveBeenCalled()
+    })
+
+    it('takes out what was indexed before for a workbook read as encrypted', async () => {
+      const ctx = createMockCtx()
+      const encrypted = { previewKey: null, encoding: 'UTF8', reason: 'encrypted' as const }
+
+      expect(await executeIndexContent('res-1', 'pkg-1', 'key', 'XLSX', encrypted, ctx)).toBeNull()
+      expect(ctx.deleteContent).toHaveBeenCalledWith('res-1')
       expect(ctx.indexContent).not.toHaveBeenCalled()
     })
 

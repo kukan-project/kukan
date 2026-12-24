@@ -664,8 +664,8 @@ await queue.process({
   // Make one resource version unobtainable (ADR-043 §5, ADR-067 §4): its file
   // goes, and its resource's layer 2 is rebuilt without it. When the purged version is
   // the one being served, the preview and the search index go with it and the
-  // live version rolls back to the previous one; for any other version they
-  // describe content this purge does not touch and are left alone.
+  // live version rolls back to the previous one; for any other version they are
+  // left alone unless they were, or may have been, made from it.
   [PURGE_VERSION_JOB_TYPE]: async (job: Job) => {
     const data = parseJobPayload(job, purgeVersionJobSchema)
     if (!data) return

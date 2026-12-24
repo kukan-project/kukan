@@ -525,7 +525,7 @@ describe('executePurge', () => {
       resourceId,
       status: 'complete',
       previewKey: 'previews/pkg/res.live.parquet',
-      metadata: { sourceHash: 'sha256:v2', sourceVersion: 2 },
+      metadata: { sourceHash: 'sha256:v2', sourceVersion: 2, contentIndexed: true },
     })
     await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
 
@@ -539,6 +539,29 @@ describe('executePurge', () => {
       .from(resourcePipeline)
       .where(eq(resourcePipeline.resourceId, resourceId))
     expect(pipe.previewKey).toBe('previews/pkg/res.live.parquet')
+  })
+
+  it('empties the index with a historical version where the live content was not indexed', async () => {
+    // What replaced v1 was read and gave the index nothing, so what the index
+    // still holds may be v1's — or the live content's, from before a run that
+    // failed, which the mark has the sweep put back. The live preview stays
+    await addVersion(1, 'sha256:v1')
+    await addVersion(2, 'sha256:v2') // live
+    await db.insert(resourcePipeline).values({
+      resourceId,
+      status: 'complete',
+      previewKey: 'previews/pkg/res.live.parquet',
+      metadata: { sourceHash: 'sha256:v2', sourceVersion: 2, contentIndexed: false },
+    })
+    await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
+
+    const deps = mockDeps()
+    await service.executePurge(resourceId, 1, deps)
+
+    expect(deps.search.deleteContent).toHaveBeenCalledWith(resourceId)
+    expect(deps.storage.deleteMany).not.toHaveBeenCalled()
+    const [res] = await db.select().from(resource).where(eq(resource.id, resourceId))
+    expect(res.contentIndexDueAt).not.toBeNull()
   })
 
   it('finishes the regeneration a retry finds already half done', async () => {

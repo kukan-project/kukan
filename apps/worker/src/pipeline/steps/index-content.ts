@@ -22,7 +22,7 @@ import {
 } from '@kukan/shared'
 import type { ContentDoc } from '@kukan/search-adapter'
 import type { PipelineContext } from '../run/types'
-import type { InterpretedDocument, InterpretResult } from './interpret'
+import type { InterpretResult } from './interpret'
 import { documentTextLines } from '../interpret/document/document-text-lines'
 import { streamLines, streamToBuffer, zstdLines } from '../node-utils'
 import { bufferToUtf8, stripTrailingReplacementChar } from '@kukan/shared/encoding-node'
@@ -80,7 +80,7 @@ export async function executeIndexContent(
   }
 
   if (contentType === 'document') {
-    return indexDocument(resourceId, packageId, contentType, interpretResult?.documentText, ctx)
+    return indexDocument(resourceId, packageId, contentType, interpretResult, ctx)
   }
 
   // A table by its profile (ADR-063 §決定 7). One the interpretation made no
@@ -229,29 +229,21 @@ async function indexManifest(
  * Index a document's content from the text artifact its interpretation wrote
  * (see `interpretDocument`).
  *
- * A document with no text, or none interpreted this run, leaves what was
- * indexed before as it was: the old chunks are deleted only once there are
- * new ones to write.
+ * One read and found to have no text — a scan, an encrypted workbook — takes
+ * out what was indexed before, which is an earlier content's. One not read this
+ * run leaves it as it was.
  */
 async function indexDocument(
   resourceId: string,
   packageId: string,
   contentType: ContentType,
-  text: InterpretedDocument | undefined,
+  interpretResult: InterpretResult | null,
   ctx: PipelineContext
 ): Promise<IndexContentResult | null> {
-  if (!text) return null
-  if (text.bytes === 0) {
-    return {
-      contentIndexed: false,
-      contentType,
-      contentOriginalSize: 0,
-      contentIndexedSize: 0,
-      contentTruncated: false,
-      contentChunks: 0,
-    }
-  }
+  if (!interpretResult) return null
   await ctx.deleteContent(resourceId)
+  const text = interpretResult.documentText
+  if (!text) return null
   const written = await writeChunks(
     resourceId,
     packageId,

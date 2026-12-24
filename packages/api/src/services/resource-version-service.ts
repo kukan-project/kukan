@@ -1920,6 +1920,13 @@ export class ResourceVersionService {
         if (deps.search) await deps.search.deleteContent(resourceId)
         await markContentUnindexed(this.db, { resourceId })
         await this.setPurgeRebuildPending(resourceId, true)
+      } else if (deps.search && !(await this.pipelineFlag(resourceId, 'contentIndexed'))) {
+        // No run says the index holds what is served now, so what it does hold
+        // may be this version's: a content that gave the index nothing (a ZIP
+        // that would not open) leaves the last one's there. Marked first, as it
+        // may also be the live content's, from before a run that failed
+        await markContentIndexDue(this.db, { resourceId })
+        await deps.search.deleteContent(resourceId)
       }
       // Layer 2 need not be free of it either — it stands on the newest version
       // it took, which is this one whenever nothing above it reached the lake —
@@ -1946,7 +1953,7 @@ export class ResourceVersionService {
     // The rebuild's job and the marker's clearing commit together (ADR-058):
     // apart, an attempt that died between them would leave the marker for the
     // next one to queue the rebuild a second time.
-    if (await this.purgeRebuildPending(resourceId)) {
+    if (await this.pipelineFlag(resourceId, 'purgeRebuildPending')) {
       const rebuild = await this.hasLiveContent(resourceId)
       await deps.queue.transaction(this.db, async (tx) => {
         if (rebuild) {
@@ -3301,15 +3308,17 @@ export class ResourceVersionService {
     `)
   }
 
-  private async purgeRebuildPending(resourceId: string): Promise<boolean> {
+  /** Whether the resource's pipeline row says so; `contentIndexed` is the last run's record. */
+  private async pipelineFlag(
+    resourceId: string,
+    key: 'purgeRebuildPending' | 'contentIndexed'
+  ): Promise<boolean> {
     const [row] = await this.db
-      .select({
-        pending: sql<boolean | null>`${resourcePipeline.metadata} -> 'purgeRebuildPending'`,
-      })
+      .select({ value: sql<boolean | null>`${resourcePipeline.metadata} -> ${key}::text` })
       .from(resourcePipeline)
       .where(eq(resourcePipeline.resourceId, resourceId))
       .limit(1)
-    return row?.pending === true
+    return row?.value === true
   }
 
   /**

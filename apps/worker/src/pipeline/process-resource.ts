@@ -473,11 +473,10 @@ async function runIndexStep(
     await tracker.raiseContentIndexMark()
     return
   }
-  // A marked resource whose step kept the content as it was — a document that
-  // read as no text, a dataset no longer active — may be keeping what a revert
-  // or a delete failed to remove. Removed here; after a failed interpretation
-  // nothing says what the content should be, so the mark waits for a run that
-  // reads it.
+  // A marked resource whose step kept the content as it was — a dataset no
+  // longer active — may be keeping what a revert or a delete failed to remove.
+  // Removed here; after a failed interpretation nothing says what the content
+  // should be, so the mark waits for a run that reads it.
   if (!replaced && mark !== null && interpretResult !== null) {
     try {
       await indexCtx.deleteContent(resourceId)

@@ -752,7 +752,7 @@ describe('processResource', () => {
     })
 
     it('removes the content a step kept before lowering the mark', async () => {
-      // A document read as no text keeps what was indexed — perhaps a reverted
+      // A dataset no longer active keeps what was indexed — perhaps a reverted
       // version's, whose removal failed
       vi.mocked(executeInterpret).mockResolvedValue(interpreted)
       vi.mocked(executeIndexContent).mockResolvedValue(null)
