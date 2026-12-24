@@ -27,6 +27,7 @@ import {
 import type { MatchedResource, MatchedResourcesCount, SearchFilters } from '@kukan/search-adapter'
 import {
   checkOrgRole,
+  checkPackageWrite,
   makePackageAuthorize,
   resolveUserOrgIds,
   buildVisibilityFilters,
@@ -50,7 +51,6 @@ import { suggestRateLimiter } from '../services/suggest/rate-limit'
 import { getSuggestAvailability } from '../services/suggest/availability'
 import { addExtrasCondition, extrasField, type ExtrasFilters } from './extras-filter'
 import type { AppContext } from '../context'
-import type { Database } from '@kukan/db'
 import type { PackageAuthorize } from '../services/package-service'
 
 export const packagesRouter = new Hono<{ Variables: AppContext }>()
@@ -60,10 +60,9 @@ export const packagesRouter = new Hono<{ Variables: AppContext }>()
  * draft has an ownerOrg, editor rights in that org are re-verified at publish
  * time, so a creator who left the org cannot publish in its name.
  */
-function makePublishAuthorize(db: Database, user: AuthUser): PackageAuthorize {
-  const base = makePackageAuthorize(db, user, 'editor')
-  return async (existing) => {
-    await base(existing)
+function makePublishAuthorize(user: AuthUser): PackageAuthorize {
+  return async (existing, db) => {
+    await checkPackageWrite(db, user, existing, 'editor')
     if (existing.state === 'draft' && existing.ownerOrg) {
       await checkOrgRole(db, user, existing.ownerOrg, 'editor')
     }
@@ -458,12 +457,12 @@ packagesRouter.put('/:nameOrId', zValidator('json', updatePackageSchema), async 
   await service.getByNameOrIdWithAccessCheck(nameOrId, user, ['active', 'draft'])
 
   let before: { private: boolean; ownerOrg: string | null } | undefined
-  const pkg = await service.update(nameOrId, input, async (existing) => {
+  const pkg = await service.update(nameOrId, input, async (existing, tx) => {
     before = existing
-    await makePackageAuthorize(db, user, 'editor')(existing)
+    await checkPackageWrite(tx, user, existing, 'editor')
     // Changing ownerOrg requires editor role in the target org
     if (input.ownerOrg && input.ownerOrg !== existing.ownerOrg) {
-      await checkOrgRole(db, user, input.ownerOrg, 'editor')
+      await checkOrgRole(tx, user, input.ownerOrg, 'editor')
     }
   })
 
@@ -496,12 +495,12 @@ packagesRouter.delete('/:nameOrId', async (c) => {
     const purged = await service.purgeDraft(
       existing.id,
       { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue') },
-      makePackageAuthorize(db, user, 'editor')
+      makePackageAuthorize(user, 'editor')
     )
     return c.json(purged)
   }
 
-  const pkg = await service.delete(nameOrId, makePackageAuthorize(db, user, 'editor'))
+  const pkg = await service.delete(nameOrId, makePackageAuthorize(user, 'editor'))
 
   // The delete marked the dataset: its document goes under the sync's lock,
   // taking the resource and content documents with it — or, the lock held,
@@ -526,7 +525,7 @@ packagesRouter.post('/:nameOrId/publish', async (c) => {
   const service = new PackageService(db)
   await service.getByNameOrIdWithAccessCheck(nameOrId, user, ['draft', 'active'])
 
-  const pkg = await service.publish(nameOrId, makePublishAuthorize(db, user))
+  const pkg = await service.publish(nameOrId, makePublishAuthorize(user))
 
   await rebuildPackageSearch(db, c.var, pkg.id)
   return c.json(pkg)
@@ -553,7 +552,7 @@ packagesRouter.post(
       'active',
       'draft',
     ])
-    await makePackageAuthorize(db, user, 'editor')(pkg)
+    await checkPackageWrite(db, user, pkg, 'editor')
 
     // After authorization so denied requests never consume quota
     suggestRateLimiter.check(user.id)
@@ -588,7 +587,7 @@ packagesRouter.post('/:nameOrId/purge', async (c) => {
   const pkg = await service.purge(
     nameOrId,
     { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue') },
-    makePackageAuthorize(db, user, 'admin')
+    makePackageAuthorize(user, 'admin')
   )
   return c.json(pkg)
 })
@@ -607,7 +606,7 @@ packagesRouter.post('/:nameOrId/restore', zValidator('json', restorePackageSchem
   const pkg = await service.restore(
     nameOrId,
     c.req.valid('json'),
-    makePackageAuthorize(db, user, 'admin')
+    makePackageAuthorize(user, 'admin')
   )
 
   await rebuildPackageSearch(db, c.var, pkg.id, { fromStoredContent: true })
@@ -630,7 +629,7 @@ packagesRouter.put(
       'active',
       'draft',
     ])
-    await makePackageAuthorize(db, user, 'editor')(pkg)
+    await checkPackageWrite(db, user, pkg, 'editor')
 
     const { resourceIds, sections } = c.req.valid('json')
     const resourceService = new ResourceService(db)
@@ -674,7 +673,7 @@ packagesRouter.post(
       'active',
       'draft',
     ])
-    await makePackageAuthorize(db, user, 'editor')(pkg)
+    await checkPackageWrite(db, user, pkg, 'editor')
 
     const resourceService = new ResourceService(db)
     const resource = await resourceService.create({

@@ -17,6 +17,9 @@ import { ForbiddenError, SysadminRequiredError } from '@kukan/shared'
 
 export type MembershipRole = 'admin' | 'editor' | 'member'
 
+/** What a check reads roles through: the pool, or a caller's open transaction */
+type RoleReader = Pick<Database, 'select'>
+
 export interface AuthUser {
   id: string
   sysadmin: boolean
@@ -57,7 +60,7 @@ const GROUP_MEMBERSHIP: MembershipConfig = {
  * in a membership table. Sysadmins always pass.
  */
 async function hasMembershipRole(
-  db: Database,
+  db: RoleReader,
   user: AuthUser,
   entityId: string,
   requiredRole: MembershipRole,
@@ -77,7 +80,7 @@ async function hasMembershipRole(
 
 /** Throwing variant of {@link hasMembershipRole}. */
 async function checkMembershipRole(
-  db: Database,
+  db: RoleReader,
   user: AuthUser,
   entityId: string,
   requiredRole: MembershipRole,
@@ -96,7 +99,7 @@ async function checkMembershipRole(
  * Check if a user has a specific role (or higher) in an organization.
  */
 export async function checkOrgRole(
-  db: Database,
+  db: RoleReader,
   user: AuthUser,
   organizationId: string,
   requiredRole: MembershipRole
@@ -231,7 +234,7 @@ export function orgDeletedDatasetCountSql(viewer?: AuthUser): SQL<number | null>
  * role (or higher) in the organization. Sysadmins always pass.
  */
 export async function hasOrgRole(
-  db: Database,
+  db: RoleReader,
   viewer: AuthUser,
   organizationId: string,
   requiredRole: MembershipRole
@@ -244,7 +247,7 @@ export async function hasOrgRole(
  * sysadmins, and — once ownerOrg is set — that organization's editors.
  */
 export async function hasDraftAccess(
-  db: Database,
+  db: RoleReader,
   pkg: { creatorUserId: string | null; ownerOrg: string | null },
   viewer?: AuthUser
 ): Promise<boolean> {
@@ -268,7 +271,7 @@ interface PackageOwnership {
  * be re-run to finish the cleanup.
  */
 async function packageWriteDenial(
-  db: Database,
+  db: RoleReader,
   user: AuthUser,
   pkg: PackageOwnership,
   role: MembershipRole
@@ -293,7 +296,7 @@ async function packageWriteDenial(
 }
 
 /**
- * Boolean variant of {@link makePackageAuthorize}, for callers that shape a
+ * Boolean variant of {@link checkPackageWrite}, for callers that shape a
  * response rather than reject a request.
  */
 export async function canWritePackage(
@@ -305,15 +308,25 @@ export async function canWritePackage(
   return (await packageWriteDenial(db, user, pkg, role)) === null
 }
 
+/** Throwing variant of {@link canWritePackage}. */
+export async function checkPackageWrite(
+  db: RoleReader,
+  user: AuthUser,
+  pkg: PackageOwnership,
+  role: MembershipRole
+): Promise<void> {
+  const denial = await packageWriteDenial(db, user, pkg, role)
+  if (denial) throw denial
+}
+
 /**
- * Standard package write authorization, shaped for PackageService's
- * `authorize` callbacks and reused for resource mutations.
+ * {@link checkPackageWrite} shaped for PackageService's `authorize` callbacks.
+ * The connection comes with the call: inside a transaction, a check through the
+ * pool would hold one connection while waiting for a second, and enough writes
+ * at once would wait for each other.
  */
-export function makePackageAuthorize(db: Database, user: AuthUser, role: MembershipRole) {
-  return async (existing: PackageOwnership): Promise<void> => {
-    const denial = await packageWriteDenial(db, user, existing, role)
-    if (denial) throw denial
-  }
+export function makePackageAuthorize(user: AuthUser, role: MembershipRole) {
+  return (pkg: PackageOwnership, db: RoleReader) => checkPackageWrite(db, user, pkg, role)
 }
 
 /**

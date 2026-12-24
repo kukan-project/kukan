@@ -127,7 +127,8 @@ function byPackage<T extends { packageId: string }>(rows: T[]): Map<string, T[]>
 }
 
 type PackageRow = Omit<typeof packageTable.$inferSelect, 'docSyncDueAt'>
-export type PackageAuthorize = (pkg: PackageRow) => Promise<void>
+/** `db` is what to query through: the transaction, where the caller runs inside one */
+export type PackageAuthorize = (pkg: PackageRow, db: Pick<Database, 'select'>) => Promise<void>
 
 export interface PackageFilterParams {
   /** Package IDs from SearchAdapter */
@@ -769,7 +770,7 @@ export class PackageService {
         tx,
         forUpdate: true,
       })
-      if (authorize) await authorize(existing)
+      if (authorize) await authorize(existing, tx)
 
       // Only drafts may leave name/ownerOrg unset (ADR-039)
       if (existing.state === 'active' && (!input.name || !input.ownerOrg)) {
@@ -882,7 +883,7 @@ export class PackageService {
   async delete(nameOrId: string, authorize?: PackageAuthorize) {
     return await this.db.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, 'active', { tx, forUpdate: true })
-      if (authorize) await authorize(existing)
+      if (authorize) await authorize(existing, tx)
 
       const [deleted] = await tx
         .update(packageTable)
@@ -928,7 +929,7 @@ export class PackageService {
     authorize?: PackageAuthorize
   ) {
     const target = await this.getByNameOrId(nameOrId, 'deleted')
-    if (authorize) await authorize(target)
+    if (authorize) await authorize(target, this.db)
     // Read while the rows still exist — the delete below takes them with it.
     const { resourceIds } = await listPurgeTargets(this.db, [target.id])
 
@@ -1037,7 +1038,7 @@ export class PackageService {
         tx,
         forUpdate: true,
       })
-      if (authorize) await authorize(existing)
+      if (authorize) await authorize(existing, tx)
       // The input is ignored: a retry must not become a way to change the
       // visibility of a package that is no longer in the trash
       if (existing.state === 'active') {
@@ -1089,7 +1090,7 @@ export class PackageService {
         tx,
         forUpdate: true,
       })
-      if (authorize) await authorize(existing)
+      if (authorize) await authorize(existing, tx)
 
       if (existing.state === 'active') {
         await markForSyncRetry(tx, existing.id)
@@ -1151,7 +1152,7 @@ export class PackageService {
    */
   async claimDraftForPurge(nameOrId: string, authorize?: PackageAuthorize) {
     const existing = await this.getByNameOrId(nameOrId, ['draft', 'purging'])
-    if (authorize) await authorize(existing)
+    if (authorize) await authorize(existing, this.db)
 
     const [claimed] = await this.db
       .update(packageTable)

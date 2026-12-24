@@ -79,7 +79,7 @@ import {
 import { JsonMinifyStream } from '../streams/json-minify-stream'
 import {
   canWritePackage,
-  makePackageAuthorize,
+  checkPackageWrite,
   resolveUserOrgIds,
   buildVisibilityFilters,
   MANAGE_ROLE,
@@ -261,7 +261,7 @@ async function checkResourcePermission(
   // wherever the id's own row is out of the states asked for (in the trash).
   // A resource the caller cannot see is not there, as the reads say
   const { pkg } = await resourceService.getByIdWithOwnership(resourceId, user)
-  await makePackageAuthorize(db, user, 'editor')(pkg)
+  await checkPackageWrite(db, user, pkg, 'editor')
   return resourceService.getById(resourceId)
 }
 

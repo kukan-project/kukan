@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { Pool } from 'pg'
+import * as schema from '@kukan/db/schema'
 import { createTestApp, mockSearch, mockQueue, rankingSearch } from '../test-helpers/test-app'
 import { PIPELINE_JOB_TYPE, problemTypeUri, type ResourceSchema } from '@kukan/shared'
 import {
   getTestDb,
+  getTestDatabaseUrl,
   cleanDatabase,
   closeTestDb,
   ensureTestUser,
@@ -1726,6 +1730,41 @@ describe('Packages API Routes', () => {
       expect(res.status).toBe(201)
       return res.json()
     }
+
+    it('writes through one connection, the permission check included', async () => {
+      const ownerOrg = await ensureTestOrg()
+      const draft = await createDraft({ name: 'one-connection', ownerOrg, licenseId: 'cc-by' })
+      const joined = await app.request(
+        `/api/v1/organizations/${ownerOrg}/members`,
+        json({ user_id: OUTSIDER_USER_ID, role: 'admin' })
+      )
+      expect(joined.status).toBe(201)
+      // With a second connection never to be had, a write that needs one fails
+      const pool = new Pool({
+        connectionString: getTestDatabaseUrl(),
+        max: 1,
+        connectionTimeoutMillis: 3_000,
+      })
+      const single = drizzle(pool, { schema })
+      const editorApp = createTestApp(single, {
+        search: new PostgresSearchAdapter(single),
+        user: member,
+      })
+      const send = async (method: string, path = '', body: Record<string, unknown> = {}) =>
+        (await editorApp.request(`/api/v1/packages/${draft.id}${path}`, { ...json(body), method }))
+          .status
+
+      try {
+        expect(await send('POST', '/publish')).toBe(200)
+        // The role in the target organization is checked as well
+        expect(await send('PUT', '', { ownerOrg: crypto.randomUUID() })).toBe(403)
+        expect(await send('PUT', '', { name: 'one-connection', ownerOrg })).toBe(200)
+        expect(await send('DELETE')).toBe(200)
+        expect(await send('POST', '/restore')).toBe(200)
+      } finally {
+        await pool.end()
+      }
+    })
 
     it('should create a draft with a placeholder name from an empty body', async () => {
       const draft = await createDraft()
