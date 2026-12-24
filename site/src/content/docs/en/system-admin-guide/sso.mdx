@@ -150,7 +150,8 @@ the user list.
 - A reservation too needs the IdP to have verified the address.
 - **Linking by reservation a user whose address KUKAN does not count as verified ends their password, sessions
   and API tokens.** Someone else may have registered with that address first. If it was the person themselves,
-  they issue their API tokens again. Sysadmins are spared this.
+  they issue their API tokens again. After that, their address counts as verified if it is the one the IdP
+  returned. Sysadmins are spared this, and their address stays unverified.
 - The dialog shows whether the next sign-in links automatically, and the last refused sign-in with its reason.
   If the reason is that the IdP did not mark the address as verified, check the IdP's settings (`xms_edov` in
   Entra ID, Email verified in Keycloak).

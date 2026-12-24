@@ -615,12 +615,14 @@ describe('linking an SSO sign-in to a local user', () => {
       expect(await db.select().from(ssoLinkReservation)).toEqual([])
       const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, 'sso-link'))
       expect(audit.changes).toMatchObject({ by: 'reservation', accessRevoked: true })
+      // Nobody else's access is left, and the IdP vouched for this address
+      expect((await userByEmail(EMAIL)).emailVerified).toBe(true)
     })
 
     it.each([
       ['an address known to be theirs', { emailVerified: true }],
       ['a sysadmin, who may be the only one with a password', { role: 'sysadmin' }],
-    ])('keeps the password of %s', async (_, overrides) => {
+    ])('keeps the password and the mark of %s', async (_, overrides) => {
       localId = await localUser(overrides)
       await links.reserve(localId, EMAIL, ADMIN)
 
@@ -629,6 +631,7 @@ describe('linking an SSO sign-in to a local user', () => {
       const left = await db.select().from(account).where(eq(account.userId, localId))
       expect(left.map((a) => a.providerId).sort()).toEqual(['credential', providerId].sort())
       expect(await db.select().from(apiToken).where(eq(apiToken.userId, localId))).toHaveLength(1)
+      expect((await userByEmail(EMAIL)).emailVerified).toBe('emailVerified' in overrides)
     })
 
     it("links a user whose own address differs from the IdP's", async () => {
@@ -640,6 +643,8 @@ describe('linking an SSO sign-in to a local user', () => {
 
       expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
       expect(await linkedTo(localId)).toHaveLength(1)
+      // The IdP said nothing of the address KUKAN keeps
+      expect((await userByEmail('old@example.net')).emailVerified).toBe(false)
     })
 
     it('is not used for an address the IdP has not verified', async () => {

@@ -856,6 +856,21 @@ describe('Admin Users API', () => {
       expect(res.status).toBe(400)
     })
 
+    it.each([true, false])('keeps emailVerified (%s) when the email changes', async (verified) => {
+      await db.execute(sql`UPDATE "user" SET "emailVerified" = ${verified} WHERE id = ${targetId}`)
+      const res = await app.request(`/api/v1/admin/users/${targetId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'moved@example.com' }),
+      })
+      expect(res.status).toBe(200)
+
+      const { rows } = await db.execute(
+        sql`SELECT email, "emailVerified" FROM "user" WHERE id = ${targetId}`
+      )
+      expect(rows).toEqual([{ email: 'moved@example.com', emailVerified: verified }])
+    })
+
     it('should change the email, lowercased, and audit it', async () => {
       const res = await app.request(`/api/v1/admin/users/${targetId}`, {
         method: 'PATCH',
@@ -865,8 +880,6 @@ describe('Admin Users API', () => {
       expect(res.status).toBe(200)
       expect((await res.json()).email).toBe('moved@example.com')
 
-      const row = await db.execute(sql`SELECT "emailVerified" FROM "user" WHERE id = ${targetId}`)
-      expect((row.rows[0] as { emailVerified: boolean }).emailVerified).toBe(true)
       const audit = await db.execute(
         sql`SELECT action, changes FROM audit_log WHERE changes->>'userId' = ${targetId}`
       )

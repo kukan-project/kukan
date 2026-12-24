@@ -214,9 +214,12 @@ would differ between AWS and on-premises.
 - **The "email verified" mark is set on users who did not choose their own email.** Only
   self-registration, where people choose their own, lets someone register first with another person's
   email.
-  - Users a sysadmin created in the admin screens or with the CLI, and users whose email a sysadmin
-    changed. The sysadmin chose the address and gave the account to the person, so nobody else can have
-    registered it first.
+  - Users a sysadmin created in the admin screens or with the CLI. The sysadmin chose the address and the
+    first password and gave the account to the person, so nobody else can have registered it first.
+  - A sysadmin changing the email does not change the mark: users marked when created stay marked, and
+    self-registered users stay unmarked. Whoever set the address, the password and API tokens of the person
+    who registered are still there. With the mark, they would keep working after the right person is linked,
+    if the registrant was someone else.
   - The first sysadmin from bootstrap. ADR-038 trusts the first registrant, so their email is trusted too.
   - Users created at their first SSO sign-in, if the IdP vouched for the email in that sign-in. The IdP gave
     the address, not a self-registrant. When their link is removed, or the app registration is recreated
@@ -240,6 +243,9 @@ would differ between AWS and on-premises.
     the KUKAN account. If someone else self-registered it first, the registrant's password and API tokens
     would remain. So the password (the credential account), sessions and API tokens are removed. If the
     account was the person's own, they issue tokens again. "Email verified" users keep theirs as before.
+    Once revoked, no earlier access is left, so the user becomes "email verified" if their KUKAN email is the
+    one the IdP vouched for. When the reservation named a different email, the KUKAN email has not been
+    verified, and the user stays unmarked.
   - **Sysadmins are exempt from this revocation.** A self-registered user later raised to sysadmin has no
     mark, so would be linked by reservation and lose their password. On a site with a single sysadmin,
     nobody could get in while the IdP is down (losing the emergency path in 8 below). The sysadmin role

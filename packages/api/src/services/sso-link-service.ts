@@ -144,7 +144,7 @@ export class SsoLinkService {
         )
         .returning({ id: ssoLinkReservation.id })
       if (!consumed) return linkRequired
-      return this.link(reservation.userId, input.providerId, {
+      return this.link(reservation.userId, input.providerId, email, {
         by: 'reservation',
         reservedBy: reservation.createdBy,
       })
@@ -152,7 +152,7 @@ export class SsoLinkService {
     // No reservation, so the target is `local`
     const refusal = emailLinkRefusal(linking, local!)
     if (refusal) return this.refuse(target, refusal)
-    return this.link(target, input.providerId, { by: 'email' })
+    return this.link(target, input.providerId, email, { by: 'email' })
   }
 
   /**
@@ -175,16 +175,24 @@ export class SsoLinkService {
    * Link this sign-in to an existing user. Whoever registered the address
    * before them keeps nothing: the user's password, sessions and API tokens
    * go, unless the address was verified; never a sysadmin's, who may be the
-   * only one left with a password (ADR-076 §4, §8). `this.db` is the sign-in's
+   * only one left with a password (ADR-076 §4, §8). With that access gone, the
+   * address counts as verified if it is the one the IdP vouched for (`email`),
+   * not merely one the reservation named. `this.db` is the sign-in's
    * transaction, so all of it rolls back with a sign-in that fails.
    */
   private async link(
     userId: string,
     providerId: string,
+    email: string,
     how: Record<string, unknown>
   ): Promise<SSOUserResolution> {
     const [target] = await this.db
-      .select({ state: user.state, role: user.role, emailVerified: user.emailVerified })
+      .select({
+        state: user.state,
+        role: user.role,
+        email: user.email,
+        emailVerified: user.emailVerified,
+      })
       .from(user)
       .where(eq(user.id, userId))
       // Not `update`: the refusal written outside this transaction references the row
@@ -201,6 +209,12 @@ export class SsoLinkService {
         .delete(account)
         .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
       await revokeAccess(this.db, userId)
+      if (target.email === email) {
+        await this.db
+          .update(user)
+          .set({ emailVerified: true, updatedAt: new Date() })
+          .where(eq(user.id, userId))
+      }
     }
     await this.db.delete(ssoLinkRefusal).where(eq(ssoLinkRefusal.userId, userId))
     await writeAudit(

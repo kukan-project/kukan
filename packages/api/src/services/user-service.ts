@@ -319,8 +319,9 @@ export class UserService {
       const emailChanged = updates.email !== undefined && updates.email !== before.email
       const [updated] = await tx
         .update(user)
-        // Only a sysadmin changes an address, and one they set counts as verified (ADR-076 §4)
-        .set({ ...updates, ...(emailChanged && { emailVerified: true }), updatedAt: new Date() })
+        // `emailVerified` stays as it was: whoever registered the account still
+        // holds its password, whoever's the new address is (ADR-076 §4)
+        .set({ ...updates, updatedAt: new Date() })
         .where(eq(user.id, userId))
         .returning({
           id: user.id,
