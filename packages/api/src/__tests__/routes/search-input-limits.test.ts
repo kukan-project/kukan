@@ -9,6 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createLogger, SEARCH_QUERY_MAX_CHARS, SEARCH_RESULT_WINDOW } from '@kukan/shared'
+import { FORMAT_FILTERS_MAX } from '../../config'
 import type { AppContext } from '../../context'
 import { errorHandler } from '../../middleware/error-handler'
 import { packagesRouter } from '../../routes/packages'
@@ -63,6 +64,17 @@ describe('GET /api/v1/packages bounds', () => {
     expect(res.status).toBe(400)
     expect((await res.json()).detail).toContain(`offset + limit must be at most`)
     expect(reached).toBe(0)
+  })
+
+  it('refuses more formats than the cap', async () => {
+    const formats = (n: number) => Array.from({ length: n }, (_, i) => `res_format=f${i}`).join('&')
+    const res = await app.request(`/api/v1/packages?${formats(FORMAT_FILTERS_MAX + 1)}`)
+    expect(res.status).toBe(400)
+    expect((await res.json()).detail).toMatch(/^res_format: /)
+    expect(reached).toBe(0)
+
+    await app.request(`/api/v1/packages?${formats(FORMAT_FILTERS_MAX)}`)
+    expect(reached).toBeGreaterThan(0)
   })
 
   it('lets the last page inside the window through', async () => {

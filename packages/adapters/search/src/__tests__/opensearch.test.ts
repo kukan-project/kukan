@@ -508,6 +508,26 @@ describe('OpenSearchAdapter', () => {
       expect(JSON.stringify(body.query)).toContain('"_source":{"excludes":["extras_pairs"]}')
     })
 
+    it('asks for no matched resources or highlights where the caller reads none', async () => {
+      const hit = {
+        _id: 'pkg-1',
+        _source: { name: 'test', join_field: 'package' },
+        inner_hits: {
+          content_hits: { hits: { hits: [{ _id: 'c', _source: { resourceId: 'res-1' } }] } },
+        },
+      }
+      mockClient.search.mockResolvedValue({ body: { hits: { total: { value: 1 }, hits: [hit] } } })
+
+      const result = await adapter.search({ q: 'word other', minWords: 1, matchDetails: false })
+
+      const { body } = mockClient.search.mock.calls[0][0]
+      expect(JSON.stringify(body)).not.toMatch(/inner_hits|highlight/)
+      // Still matched on, and scored by, the resources and their text
+      expect(body.query.bool.must[0].bool.should).toHaveLength(3)
+      expect(mockClient.mget).not.toHaveBeenCalled()
+      expect(result.total).toBe(1)
+    })
+
     it('should use single search with has_child for keyword queries', async () => {
       mockClient.search.mockResolvedValue({
         body: {
@@ -634,6 +654,29 @@ describe('OpenSearchAdapter', () => {
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
         })
+      })
+
+      it('does not send a search that timed out again', async () => {
+        mockClient.search.mockRejectedValue(new osErrors.TimeoutError('timed out', meta(0)))
+        await expect(adapter.search({ q: 'x' })).rejects.toMatchObject({ status: 503 })
+        expect(mockClient.search).toHaveBeenCalledTimes(1)
+        // Nor does the client, on its own
+        expect(mockClient.search.mock.calls[0][1]).toEqual({ maxRetries: 0 })
+      })
+
+      it('sends a search again past every stale connection, up to three times', async () => {
+        const lost = new osErrors.ConnectionError('socket hang up', meta(0))
+        mockClient.search
+          .mockRejectedValueOnce(lost)
+          .mockRejectedValueOnce(lost)
+          .mockRejectedValueOnce(lost)
+          .mockResolvedValueOnce({ body: { hits: { total: { value: 0 }, hits: [] } } })
+        await expect(adapter.search({ q: 'x' })).resolves.toMatchObject({ total: 0 })
+        expect(mockClient.search).toHaveBeenCalledTimes(4)
+
+        mockClient.search.mockClear().mockRejectedValue(lost)
+        await expect(adapter.search({ q: 'x' })).rejects.toMatchObject({ status: 503 })
+        expect(mockClient.search).toHaveBeenCalledTimes(4)
       })
 
       it('maps a 429 circuit-breaker response to ServiceUnavailableError (503)', async () => {
@@ -908,7 +951,7 @@ describe('OpenSearchAdapter', () => {
       const callArgs = mockClient.search.mock.calls[0][0]
       expect(callArgs.body.query.bool.filter).toEqual(
         expect.arrayContaining(
-          ['geojson', 'CSV'].map((value) => ({
+          ['GEOJSON', 'CSV'].map((value) => ({
             has_child: {
               type: 'resource',
               query: { term: { format: { value, case_insensitive: true } } },
@@ -916,6 +959,15 @@ describe('OpenSearchAdapter', () => {
           }))
         )
       )
+    })
+
+    it('joins the resources once for a format given in several spellings', async () => {
+      mockClient.search.mockResolvedValue({ body: { hits: { total: { value: 0 }, hits: [] } } })
+
+      await adapter.search({ q: '', filters: { formats: ['CSV', 'csv', 'Csv', 'PDF'] } })
+
+      const { filter } = mockClient.search.mock.calls[0][0].body.query.bool
+      expect(filter.filter((f: object) => 'has_child' in f)).toHaveLength(2)
     })
 
     it('filters extras by pair: the dataset its own, each resource condition on some resource', async () => {

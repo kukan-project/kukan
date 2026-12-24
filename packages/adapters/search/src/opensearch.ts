@@ -1424,7 +1424,8 @@ export class OpenSearchAdapter implements SearchAdapter {
     // documents are the only place formats are kept. Case-insensitive rather
     // than capitalised, so an index from before `format_upper` still matches
     if (filters?.formats?.length) {
-      for (const fmt of filters.formats) {
+      // One join per format, so CSV and csv are asked for once
+      for (const fmt of new Set(filters.formats.map((f) => f.toUpperCase()))) {
         clauses.push({
           has_child: {
             type: 'resource',
@@ -1512,6 +1513,23 @@ export class OpenSearchAdapter implements SearchAdapter {
     throw err
   }
 
+  /**
+   * Send a search a reader waits on. The client would send one that timed out
+   * again, up to `maxRetries` times, while the cluster may still be running the
+   * first: more load just when it is behind. Only a lost connection is tried
+   * again, which a kept-alive socket closed at the other end looks like; the
+   * next one the pool hands out may be another such.
+   */
+  private async sendSearch(params: Parameters<Client['search']>[0]) {
+    for (let resends = 3; ; resends--) {
+      try {
+        return await this.client.search(params, { maxRetries: 0 })
+      } catch (err) {
+        if (resends === 0 || !(err instanceof osErrors.ConnectionError)) throw err
+      }
+    }
+  }
+
   readonly countsWords = true
 
   async search(query: SearchQuery): Promise<SearchResult> {
@@ -1525,6 +1543,7 @@ export class OpenSearchAdapter implements SearchAdapter {
     const offset = query.offset ?? 0
     const limit = query.limit ?? 20
     const hasQuery = Boolean(query.q?.trim())
+    const matchDetails = hasQuery && query.matchDetails !== false
 
     // Filters apply at the package (parent) level
     const filter: Record<string, unknown>[] = [{ term: { join_field: 'package' } }]
@@ -1573,35 +1592,37 @@ export class OpenSearchAdapter implements SearchAdapter {
                 query: match(resourceMatch),
                 score_mode: 'max',
                 boost: RESOURCE_LEG_WEIGHT,
-                inner_hits: {
-                  size: MAX_MATCHED_RESOURCES_PER_PACKAGE,
-                  _source: { excludes: ['extras_pairs'] },
-                  highlight: {
-                    fields: {
-                      name: WHOLE_FIELD_HIGHLIGHT,
-                      description: {
-                        fragment_size: 200,
-                        number_of_fragments: 1,
-                        pre_tags: ['<mark>'],
-                        post_tags: ['</mark>'],
-                      },
-                      section: WHOLE_FIELD_HIGHLIGHT,
-                      // Exactly as a description is treated: the abstract is
-                      // prose on the metadata document, so it needs the same
-                      // fragment around the match and the same marking of it.
-                      // What keeps it quiet is the label and the muted styling
-                      // on the card, not withholding the mark — a fragment with
-                      // nothing marked reads as a wall of text that never says
-                      // why the resource is a hit.
-                      summary: {
-                        fragment_size: 200,
-                        number_of_fragments: 1,
-                        pre_tags: ['<mark>'],
-                        post_tags: ['</mark>'],
+                ...(matchDetails && {
+                  inner_hits: {
+                    size: MAX_MATCHED_RESOURCES_PER_PACKAGE,
+                    _source: { excludes: ['extras_pairs'] },
+                    highlight: {
+                      fields: {
+                        name: WHOLE_FIELD_HIGHLIGHT,
+                        description: {
+                          fragment_size: 200,
+                          number_of_fragments: 1,
+                          pre_tags: ['<mark>'],
+                          post_tags: ['</mark>'],
+                        },
+                        section: WHOLE_FIELD_HIGHLIGHT,
+                        // Exactly as a description is treated: the abstract is
+                        // prose on the metadata document, so it needs the same
+                        // fragment around the match and the same marking of it.
+                        // What keeps it quiet is the label and the muted styling
+                        // on the card, not withholding the mark — a fragment with
+                        // nothing marked reads as a wall of text that never says
+                        // why the resource is a hit.
+                        summary: {
+                          fragment_size: 200,
+                          number_of_fragments: 1,
+                          pre_tags: ['<mark>'],
+                          post_tags: ['</mark>'],
+                        },
                       },
                     },
                   },
-                },
+                }),
               },
             },
             {
@@ -1610,11 +1631,13 @@ export class OpenSearchAdapter implements SearchAdapter {
                 query: match(contentMatch),
                 score_mode: 'max',
                 boost: CONTENT_LEG_WEIGHT,
-                inner_hits: {
-                  size: MAX_MATCHED_RESOURCES_PER_PACKAGE,
-                  _source: ['resourceId', 'packageId'],
-                  name: 'content_hits',
-                },
+                ...(matchDetails && {
+                  inner_hits: {
+                    size: MAX_MATCHED_RESOURCES_PER_PACKAGE,
+                    _source: ['resourceId', 'packageId'],
+                    name: 'content_hits',
+                  },
+                }),
               },
             },
           ],
@@ -1653,7 +1676,7 @@ export class OpenSearchAdapter implements SearchAdapter {
         }
       : undefined
 
-    const highlight = hasQuery
+    const highlight = matchDetails
       ? {
           fields: {
             title: WHOLE_FIELD_HIGHLIGHT,
@@ -1680,7 +1703,7 @@ export class OpenSearchAdapter implements SearchAdapter {
 
     try {
       const t0 = Date.now()
-      const response = await this.client.search({ index: this.searchIndex, body })
+      const response = await this.sendSearch({ index: this.searchIndex, body })
       const elapsed = Date.now() - t0
 
       const result = this.parseSearchResponse(
@@ -1693,7 +1716,7 @@ export class OpenSearchAdapter implements SearchAdapter {
       result.minWords = minWords
 
       // For content-only matches, fetch resource metadata (name, format) via mget
-      if (hasQuery) {
+      if (matchDetails) {
         await this.enrichContentMatchMetadata(result)
       }
 
@@ -1894,7 +1917,7 @@ export class OpenSearchAdapter implements SearchAdapter {
     if (resourceIds.length === 0) return []
     try {
       await this.ensureIndex()
-      const response = await this.client.search({
+      const response = await this.sendSearch({
         index: this.searchIndex,
         body: {
           size: resourceIds.length,
@@ -1970,7 +1993,7 @@ export class OpenSearchAdapter implements SearchAdapter {
     await this.ensureIndex()
 
     try {
-      const response = await this.client.search({
+      const response = await this.sendSearch({
         index: this.searchIndex,
         body: {
           size: chunkDocIds.length,

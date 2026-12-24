@@ -38,5 +38,6 @@ export const packageTag = pgTable(
   (table) => [
     unique('uq_package_tag').on(table.packageId, table.tagId),
     index('idx_package_tag_package_id').on(table.packageId),
+    index('idx_package_tag_tag_id').on(table.tagId),
   ]
 )

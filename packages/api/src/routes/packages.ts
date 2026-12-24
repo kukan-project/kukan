@@ -51,6 +51,7 @@ import { MetadataSuggestService } from '../services/suggest/metadata-suggest-ser
 import { suggestRateLimiter } from '../services/suggest/rate-limit'
 import { getSuggestAvailability } from '../services/suggest/availability'
 import { addExtrasCondition, extrasField, type ExtrasFilters } from './extras-filter'
+import { FORMAT_FILTERS_MAX } from '../config'
 import type { AppContext } from '../context'
 import type { PackageAuthorize } from '../services/package-service'
 
@@ -101,7 +102,7 @@ packagesRouter.get(
       organization: repeatedParam,
       groups: repeatedParam,
       tags: repeatedParam,
-      res_format: repeatedParam,
+      res_format: repeatedParam.pipe(z.array(z.string()).max(FORMAT_FILTERS_MAX).optional()),
       license_id: repeatedParam,
       // What some resource's columns stand for (ADR-073 Step 1c; experimental)
       area: repeatedParam,

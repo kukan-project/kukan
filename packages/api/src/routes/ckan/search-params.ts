@@ -9,7 +9,7 @@
 
 import { isUuid } from '@kukan/shared'
 import type { SearchFilters, SearchQuery } from '@kukan/search-adapter'
-import { CKAN_FQ_MAX_CHARS } from '../../config'
+import { CKAN_FQ_MAX_CHARS, FORMAT_FILTERS_MAX } from '../../config'
 import { addExtrasCondition, extrasField } from '../extras-filter'
 
 /** A refusal in CKAN's validation shape: the parameter, and what is wrong with it. */
@@ -185,6 +185,9 @@ export function parseFq(fq: string | undefined, fqList: string[] = []): ParsedFq
           if (SINGLE_VALUED.has(field) && list.length > 0) empty = true
           filters[key] = [...list, value]
         }
+        if ((filters.formats?.length ?? 0) > FORMAT_FILTERS_MAX) {
+          throw refuse(`At most ${FORMAT_FILTERS_MAX} res_format filters are supported`)
+        }
       } else if (field === 'capacity') {
         if (value !== 'public' && value !== 'private') throw refuse('Unknown capacity')
         const isPrivate = value === 'private'
@@ -276,5 +279,5 @@ export function parseFacetFields(value: unknown): FacetField[] {
       throw new CkanValidationError({ 'facet.field': [`Unsupported facet field: ${field}`] })
     }
   }
-  return list as FacetField[]
+  return [...new Set(list as FacetField[])]
 }

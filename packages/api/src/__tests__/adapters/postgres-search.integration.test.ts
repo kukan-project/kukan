@@ -131,6 +131,10 @@ describe('PostgresSearchAdapter', () => {
       expect(result.items[0].name).toBe('data-pkg')
       expect(result.items[0].matchedResources).toHaveLength(1)
       expect(result.items[0].matchedResources![0].name).toBe('quarterly-report.csv')
+
+      const plain = await adapter.search({ q: 'quarterly-report', matchDetails: false })
+      expect(plain.items.map((i) => i.name)).toEqual(['data-pkg'])
+      expect(plain.items[0].matchedResources).toBeUndefined()
     })
 
     it('should return all active packages for empty query', async () => {

@@ -8,6 +8,7 @@ import { createTestApp, mockSearch, mockQueue, rankingSearch } from '../test-hel
 import { PIPELINE_JOB_TYPE, problemTypeUri, type ResourceSchema } from '@kukan/shared'
 import {
   getTestDb,
+  createQueryRecorder,
   getTestDatabaseUrl,
   cleanDatabase,
   closeTestDb,
@@ -65,6 +66,12 @@ async function tieOnUpdated(names: string[]) {
     )
   }
 }
+
+const json = (data: Record<string, unknown>) => ({
+  method: 'POST' as const,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(data),
+})
 
 async function createPackage(data: Record<string, unknown>) {
   const orgId = await ensureTestOrg()
@@ -632,6 +639,54 @@ describe('Packages API Routes', () => {
       const detail = await detailRes.json()
       const groupNames = detail.groups.map((g: { name: string }) => g.name).sort()
       expect(groupNames).toEqual(['grp-create-a', 'grp-create-b'])
+    })
+
+    it('links tags and groups named twice once, finding the free tags there are', async () => {
+      const [controlled] = await db
+        .insert(schema.vocabulary)
+        .values({ name: 'controlled' })
+        .returning()
+      await db.insert(schema.tag).values({ name: 'known', vocabularyId: controlled.id })
+      await createPackage({ name: 'tags-before', tags: [{ name: 'known' }] })
+      await app.request('/api/v1/groups', json({ name: 'grp-twice', title: 'Twice' }))
+
+      const res = await createPackage({
+        name: 'tags-twice',
+        tags: ['known', 'new "one"', 'new "one"', 'known'].map((name) => ({ name })),
+        groups: [{ name: 'grp-twice' }, { name: 'grp-twice' }],
+      })
+      expect(res.status).toBe(201)
+
+      const detail = await (await app.request('/api/v1/packages/tags-twice')).json()
+      expect(detail.tags.map((t: { name: string }) => t.name).sort()).toEqual([
+        'known',
+        'new "one"',
+      ])
+      expect(detail.groups).toHaveLength(1)
+      // The free tag was reused, and the vocabulary's tag of its name left alone
+      const { rows } = await db.execute(sql`
+        SELECT t.vocabulary_id IS NULL AS free, count(pt.id)::int AS links
+        FROM tag t LEFT JOIN package_tag pt ON pt.tag_id = t.id
+        WHERE t.name = 'known' GROUP BY t.id ORDER BY free
+      `)
+      expect(rows).toEqual([
+        { free: false, links: 0 },
+        { free: true, links: 2 },
+      ])
+    })
+
+    it('links any number of tags in the same few statements', async () => {
+      const recorder = createQueryRecorder()
+      const recorded = createTestApp(recorder.db, { search })
+      const ownerOrg = await ensureTestOrg()
+      const statements = async (name: string, count: number) => {
+        recorder.queries.length = 0
+        const tags = Array.from({ length: count }, (_, i) => ({ name: `${name}-${i}` }))
+        const res = await recorded.request('/api/v1/packages', json({ name, ownerOrg, tags }))
+        expect(res.status).toBe(201)
+        return recorder.queries.length
+      }
+      expect(await statements('many', 1000)).toBe(await statements('one', 1))
     })
 
     it('should reject non-existent group with 404', async () => {
@@ -1756,12 +1811,6 @@ describe('Packages API Routes', () => {
   })
 
   describe('Draft packages (ADR-039)', () => {
-    const json = (data: Record<string, unknown>) => ({
-      method: 'POST' as const,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    })
-
     async function createDraft(data: Record<string, unknown> = {}, requestApp: typeof app = app) {
       const res = await requestApp.request('/api/v1/packages/drafts', json(data))
       expect(res.status).toBe(201)

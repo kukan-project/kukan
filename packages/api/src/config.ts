@@ -672,6 +672,10 @@ export const SECTION_HEADING_MAX_CHARS = 2000
  *  a POST body would otherwise carry as many terms as fit in it */
 export const CKAN_FQ_MAX_CHARS = 10_000
 
+/** The resource formats one search may ask for, at most. Each is a join to the
+ *  resources, as an extras condition on them is, and bounded alike */
+export const FORMAT_FILTERS_MAX = 20
+
 /** Occurrences of one matched word a passage records, at most: a word that is
  *  everywhere in a passage says no more after a few dozen. Counted per word, so
  *  every word the passage holds is recorded however often another repeats */

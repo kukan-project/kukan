@@ -334,7 +334,7 @@ export class PostgresSearchAdapter implements SearchAdapter {
           .innerJoin(tag, eq(packageTag.tagId, tag.id))
           .where(inArray(packageTag.packageId, packageIds))
           .orderBy(tag.name),
-        hasQuery
+        hasQuery && query.matchDetails !== false
           ? this.db
               .select({
                 id: resource.id,

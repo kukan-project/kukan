@@ -76,6 +76,12 @@ describe('parseFq', () => {
     expect(() => parseFq('spatial_unit:市町村')).toThrow(CkanValidationError)
   })
 
+  it('refuses more formats than the limit, over fq and fq_list together', () => {
+    const formats = Array.from({ length: 21 }, (_, i) => `res_format:f${i}`)
+    expect(parseFq(formats.slice(1).join(' ')).filters.formats).toHaveLength(20)
+    expect(() => parseFq(formats.slice(1).join(' '), [formats[0]])).toThrow(CkanValidationError)
+  })
+
   it('refuses Solr syntax in an extras value rather than matching it as written', () => {
     for (const fq of [
       'extras_k:*',
@@ -213,6 +219,7 @@ describe('parseFacetFields', () => {
     expect(parseFacetFields('["tags","res_format"]')).toEqual(['tags', 'res_format'])
     expect(parseFacetFields(['organization'])).toEqual(['organization'])
     expect(parseFacetFields(undefined)).toEqual([])
+    expect(parseFacetFields(['tags', 'groups', 'tags'])).toEqual(['tags', 'groups'])
   })
 
   it.each(['tags', '["author"]', '{"a":1}', [1], '["constructor"]', ['__proto__']])(

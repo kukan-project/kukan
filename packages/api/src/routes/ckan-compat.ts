@@ -332,6 +332,7 @@ async function searchPackages(c: Ctx, args: PackageSearchArgs) {
     limit: args.rows,
     filters: { ...args.filters, ...(await searchVisibility(c, args.includePrivate)) },
     facets: !!args.facets?.length,
+    matchDetails: false,
     ...args.sort,
   })
   const service = new PackageService(c.get('db'))

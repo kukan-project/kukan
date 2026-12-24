@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { createTestApp, rankingSearch } from '../test-helpers/test-app'
 import {
   getTestDb,
@@ -1001,6 +1001,13 @@ describe('CKAN-Compatible API (/api/3/action)', () => {
       expect(await names('+res_extras_lang:"ja"')).toEqual(['fq-pref'])
       // Compared whole, where CKAN's text field would match a word of it
       expect(await names('extras_spatial_unit:市')).toEqual([])
+    })
+
+    it('asks the search for which datasets match, not for what matched in them', async () => {
+      const asked = vi.spyOn(PostgresSearchAdapter.prototype, 'search')
+      await search('q=anything')
+      expect(asked).toHaveBeenCalledWith(expect.objectContaining({ matchDetails: false }))
+      asked.mockRestore()
     })
 
     it('refuses what it cannot answer rather than returning more', async () => {

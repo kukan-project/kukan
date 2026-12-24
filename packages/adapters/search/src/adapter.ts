@@ -279,6 +279,11 @@ export interface SearchQuery {
    * them when omitted. Ignored by an adapter without `countsWords`.
    */
   minWords?: number
+  /**
+   * `false` where the caller reads only which datasets matched: the results
+   * come without `matchedResources` and highlights, the costly part of a long page
+   */
+  matchDetails?: boolean
 }
 
 /**

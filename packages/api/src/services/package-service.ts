@@ -4,7 +4,19 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { eq, and, or, sql, count, getTableColumns, inArray, asc, desc, ilike } from 'drizzle-orm'
+import {
+  eq,
+  and,
+  or,
+  sql,
+  count,
+  getTableColumns,
+  inArray,
+  asc,
+  desc,
+  ilike,
+  isNull,
+} from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { Database, Transaction } from '@kukan/db'
 import {
@@ -945,45 +957,54 @@ export class PackageService {
     })
   }
 
-  /** Find-or-create tags by name and link them to a package. Returns their ids. */
+  /**
+   * Find-or-create tags by name and link them to a package. Returns their ids.
+   * The same few statements however many tags, each list one array parameter:
+   * a parameter per name could pass PostgreSQL's 65,535.
+   */
   private async linkTags(tx: Transaction, packageId: string, tags: { name: string }[]) {
-    const ids: string[] = []
-    for (const tagInput of tags) {
-      let [existingTag] = await tx
-        .select()
-        .from(tag)
-        .where(and(eq(tag.name, tagInput.name), sql`${tag.vocabularyId} IS NULL`))
-        .limit(1)
+    const names = [...new Set(tags.map((t) => t.name))]
+    if (names.length === 0) return []
+    // No unique key covers free tags (vocabulary_id is NULL), so a name can have two rows
+    const found = await tx
+      .selectDistinctOn([tag.name], { id: tag.id, name: tag.name })
+      .from(tag)
+      .where(and(isNull(tag.vocabularyId), sql`${tag.name} = ANY(${sql.param(names)}::text[])`))
+      .orderBy(tag.name, tag.id)
+    const ids = found.map((t) => t.id)
 
-      if (!existingTag) {
-        const [newTag] = await tx
-          .insert(tag)
-          .values({ name: tagInput.name, vocabularyId: null })
-          .returning()
-        existingTag = newTag
-      }
-
-      await tx.insert(packageTag).values({ packageId, tagId: existingTag.id })
-      ids.push(existingTag.id)
+    const known = new Set(found.map((t) => t.name))
+    const missing = names.filter((name) => !known.has(name))
+    if (missing.length > 0) {
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        INSERT INTO tag (name) SELECT unnest(${sql.param(missing)}::text[]) RETURNING id
+      `)
+      ids.push(...rows.map((r) => r.id))
     }
+
+    await tx.execute(sql`
+      INSERT INTO package_tag (package_id, tag_id)
+      SELECT ${packageId}::uuid, unnest(${sql.param(ids)}::uuid[])
+    `)
     return ids
   }
 
   /** Look up active groups by name and link them to a package. Throws if any group is missing. */
   private async linkGroups(tx: Transaction, packageId: string, groups: { name: string }[]) {
-    for (const groupInput of groups) {
-      const [existingGroup] = await tx
-        .select({ id: group.id })
-        .from(group)
-        .where(and(eq(group.name, groupInput.name), eq(group.state, 'active')))
-        .limit(1)
+    const names = [...new Set(groups.map((g) => g.name))]
+    if (names.length === 0) return
+    const found = await tx
+      .select({ id: group.id, name: group.name })
+      .from(group)
+      .where(and(eq(group.state, 'active'), sql`${group.name} = ANY(${sql.param(names)}::text[])`))
+    const known = new Set(found.map((g) => g.name))
+    const missing = names.find((name) => !known.has(name))
+    if (missing !== undefined) throw new NotFoundError('Group', missing)
 
-      if (!existingGroup) {
-        throw new NotFoundError('Group', groupInput.name)
-      }
-
-      await tx.insert(packageGroup).values({ packageId, groupId: existingGroup.id })
-    }
+    await tx.execute(sql`
+      INSERT INTO package_group (package_id, group_id)
+      SELECT ${packageId}::uuid, unnest(${sql.param(found.map((g) => g.id))}::uuid[])
+    `)
   }
 
   /**

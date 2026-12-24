@@ -1,0 +1,1 @@
+CREATE INDEX "idx_package_tag_tag_id" ON "package_tag" USING btree ("tag_id");
