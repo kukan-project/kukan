@@ -28,6 +28,7 @@ import { mapStorage } from '../test-helpers/fixtures'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { CLAIM_STALE_AFTER_MS } from '../../services/pipeline/pipeline-claim'
 import { ResourceService } from '../../services/resource-service'
+import { ARTIFACT_LINE_MAX_CHARS } from '@kukan/shared/lines-node'
 import { encodeSectionCursor } from '../../services/document-text'
 import { SECTION_HEADING_MAX_CHARS } from '../../config'
 import {
@@ -431,6 +432,22 @@ describe('Resources API Routes', () => {
 
       const res = await outsiderApp.request(`/api/v1/resources/${resource.id}/document-text`)
       expect(res.status).toBe(404)
+    })
+
+    it('answers 413, on all three reads, where a line is too long to be read', async () => {
+      const pkg = await createPackage('document-text-line-pkg')
+      const resource = await createResource(pkg.id, { name: 'a.xlsx' })
+      await withDocumentText(resource.id)
+      const block = { loc: { sheet: 1, sheetName: 'x'.repeat(ARTIFACT_LINE_MAX_CHARS) }, text: 'a' }
+      const reading = appReading(artifact([{ schema: 1 }, block]))
+
+      for (const read of ['document-text', 'document-outline', 'document-section']) {
+        const res = await reading.request(`/api/v1/resources/${resource.id}/${read}`)
+        expect(res.status).toBe(413)
+        const problem = await res.json()
+        expect(problem.title).toBe('PAYLOAD_TOO_LARGE')
+        expect(problem.detail).toContain('too long to read')
+      }
     })
 
     it('stops at the preview limit, at the end of the block that crosses it', async () => {

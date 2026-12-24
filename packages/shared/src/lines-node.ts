@@ -8,24 +8,38 @@
 
 import { pipeline, type Readable } from 'node:stream'
 import { createZstdDecompress } from 'node:zlib'
+import { PayloadTooLargeError } from './errors'
 import { toCharset } from './formats'
+
+/**
+ * Characters of an artifact's line that are read. The longest of a document
+ * is about half of this: 32,000 characters of text, up to six each once
+ * escaped, a path of 64 headings of 200, or the numbers of 16,000 rows.
+ */
+export const ARTIFACT_LINE_MAX_CHARS = 1024 * 1024
 
 /**
  * The lines of a zstd-compressed UTF-8 stream — the NDJSON artifacts the
  * pipeline writes beside a preview. Through `pipeline`, not `pipe`: a read
- * that fails midway has to fail the lines. `maxLineChars` and `onCut` as
- * {@link streamLines} takes them.
+ * that fails midway has to fail the lines. A line is read to
+ * {@link ARTIFACT_LINE_MAX_CHARS}: cut there it is no JSON, so a longer one
+ * fails the read, unless `onCut` is there to be told and the caller skips it.
  */
 export function zstdLines(
   stream: Readable,
-  maxLineChars?: number,
-  onCut?: () => void
+  onCut: () => void = refuseLongLine
 ): AsyncGenerator<string> {
   return streamLines(
     pipeline(stream, createZstdDecompress(), () => {}),
     'utf-8',
-    maxLineChars,
+    ARTIFACT_LINE_MAX_CHARS,
     onCut
+  )
+}
+
+function refuseLongLine(): never {
+  throw new PayloadTooLargeError(
+    `What was extracted from this file has a line over ${ARTIFACT_LINE_MAX_CHARS} characters, too long to read; processing the file again may shorten it`
   )
 }
 

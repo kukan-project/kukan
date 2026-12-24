@@ -1,7 +1,33 @@
 /// <reference types="node" />
 import { describe, it, expect } from 'vitest'
 import { Readable } from 'node:stream'
-import { streamLines } from '../lines-node'
+import { zstdCompressSync } from 'node:zlib'
+import { PayloadTooLargeError } from '../errors'
+import { ARTIFACT_LINE_MAX_CHARS, streamLines, zstdLines } from '../lines-node'
+
+describe('zstdLines', () => {
+  it('fails at a line over the limit, giving those before it', async () => {
+    const longest = 'x'.repeat(ARTIFACT_LINE_MAX_CHARS)
+    const artifact = zstdCompressSync(`${longest}\n${longest}y\nz\n`)
+    const lengths: number[] = []
+    const read = async () => {
+      for await (const line of zstdLines(Readable.from([artifact]))) lengths.push(line.length)
+    }
+    await expect(read()).rejects.toThrow(PayloadTooLargeError)
+    expect(lengths).toEqual([ARTIFACT_LINE_MAX_CHARS])
+  })
+
+  it('cuts such a line and reads on where the caller is told', async () => {
+    const artifact = zstdCompressSync(`${'x'.repeat(ARTIFACT_LINE_MAX_CHARS + 1)}\nz\n`)
+    let cuts = 0
+    const lengths: number[] = []
+    for await (const line of zstdLines(Readable.from([artifact]), () => cuts++)) {
+      lengths.push(line.length)
+    }
+    expect(lengths).toEqual([ARTIFACT_LINE_MAX_CHARS, 1])
+    expect(cuts).toBe(1)
+  })
+})
 
 describe('streamLines', () => {
   it('should yield lines from a simple stream', async () => {

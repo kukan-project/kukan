@@ -13,7 +13,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { packageTable, resource, type Database } from '@kukan/db'
 import type { SearchFilters } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
-import type { DocumentTextLoc, SemanticState } from '@kukan/shared'
+import { PayloadTooLargeError, type DocumentTextLoc, type SemanticState } from '@kukan/shared'
 import type { AuthUser } from '../../auth/permissions'
 import { ResourceService, latestLiveVersionAgg } from '../resource-service'
 import { PipelineService, type DocumentTextTarget } from '../pipeline/pipeline-service'
@@ -191,7 +191,10 @@ async function loadSources(
   })
 }
 
-/** The passages of one resource, or none where its text has gone since the key was read. */
+/**
+ * The passages of one resource, or none where its text cannot be read — gone
+ * since the key was read, or with a line too long — for the others' to be given.
+ */
 async function cutFrom(
   storage: StorageAdapter,
   source: PassageSource,
@@ -206,7 +209,7 @@ async function cutFrom(
       PASSAGE_SCAN_MAX_PASSAGES
     )
   } catch (err) {
-    if (isGone(err)) return []
+    if (isGone(err) || err instanceof PayloadTooLargeError) return []
     throw err
   }
 }

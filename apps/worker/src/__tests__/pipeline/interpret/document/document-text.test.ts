@@ -15,6 +15,7 @@ import {
 } from '@cantoo/pdf-lib'
 import JSZip from 'jszip'
 import { DOCUMENT_TEXT_SCHEMA, type DocumentTextBlock } from '@kukan/shared'
+import { ARTIFACT_LINE_MAX_CHARS } from '@kukan/shared/lines-node'
 import { artifactBlocks } from '../../../test-helpers/document-text'
 import { documentBlocks, extractDocumentText } from '@/pipeline/interpret/document/document-text'
 import {
@@ -51,6 +52,7 @@ vi.mock('@/config', async (original) => ({
   XLSX_MAX_ENTRIES: 10,
   XLSX_MAX_SHARED_STRINGS: 5_000,
   DOCUMENT_TEXT_MAX_BYTES: 512 * 1024,
+  DOCUMENT_ARTIFACT_MAX_BYTES: 1024 * 1024,
 }))
 
 vi.mock('officeparser', () => ({ OfficeParser: { parseOffice: vi.fn() } }))
@@ -2472,6 +2474,101 @@ describe('the artifact', () => {
       // A private-use code is pdf.js's to explain, which an Office document did not pass through
       { loc: {}, headings: ['日付'], text: '日付\n活用 する \tこと\uF039' },
     ])
+  })
+
+  /** The artifact of the document at `path`, as text. */
+  async function artifactText(path: string, format: string): Promise<string> {
+    const artifact = join(dir, 'text.ndjson.zst')
+    await extractDocumentText(path, format, artifact)
+    return zstdDecompressSync(await readFile(artifact)).toString('utf-8')
+  }
+
+  it("writes the longest line of a sheet within the reader's limit, its name cut short", async () => {
+    // One character a row, and the longest row number there is
+    const row = '<row r="1.7976931348623157e308"><c><v>1</v></c></row>'
+    const base = await xlsxBuffer({
+      sheets: {},
+      raw: { 1: `<worksheet><sheetData>${row.repeat(16_500)}</sheetData></worksheet>` },
+      tabs: [1],
+    })
+    const zip = await JSZip.loadAsync(base)
+    const xml = await zip.file('xl/workbook.xml')!.async('string')
+    zip.file('xl/workbook.xml', xml.replace('name="s1"', `name="${'名'.repeat(100_000)}"`))
+    const path = await file('names.xlsx', await zip.generateAsync({ type: 'nodebuffer' }))
+
+    const lines = (await artifactText(path, 'xlsx')).split('\n')
+
+    const longest = Math.max(...lines.map((line) => line.length))
+    expect(longest).toBeGreaterThan(350_000)
+    expect(longest).toBeLessThan(ARTIFACT_LINE_MAX_CHARS)
+    expect(JSON.parse(lines[1]!).loc.sheetName).toBe('名'.repeat(200))
+  })
+
+  it("cuts a page's label and an ODS sheet's name short, on every block", async () => {
+    parseOffice.mockResolvedValue(
+      astOf([page(1, 'x'.repeat(40_000), { pageLabel: 'A'.repeat(300) })], {
+        metadata: { pages: 1 },
+      })
+    )
+    const pdf = await artifactText(await file('labels.pdf', Buffer.alloc(10)), 'pdf')
+    parseOffice.mockResolvedValue(
+      astOf([
+        node('sheet', '1', { sheetName: 'B'.repeat(300) }, [
+          node('text', '1'),
+          node('image', '', { attachmentName: 'Pictures/a.png' }),
+        ]),
+      ])
+    )
+    const ods = await artifactText(await file('names.ods', Buffer.alloc(10)), 'ods')
+
+    const locs = (text: string) =>
+      text
+        .trimEnd()
+        .split('\n')
+        .slice(1)
+        .map((line) => JSON.parse(line).loc)
+    expect(locs(pdf)).toEqual(Array(2).fill({ page: 1, label: 'A'.repeat(200) }))
+    expect(locs(ods)).toEqual(Array(2).fill({ sheet: 1, sheetName: 'B'.repeat(200) }))
+  })
+
+  it("leaves out a figure whose reference is too long to be a part's name", async () => {
+    parseOffice.mockResolvedValue(
+      astOf([
+        node('slide', 'text', { slideNumber: 1 }, [
+          node('text', 'text'),
+          node('image', '', { attachmentName: `media/${'x'.repeat(1_000)}`, altText: 'long' }),
+          node('image', '', { attachmentName: 'media/a.png', altText: 'short' }),
+        ]),
+      ])
+    )
+    const path = await file('refs.odp', Buffer.alloc(10))
+
+    expect((await blocks(path, 'odp')).map((b) => b.text)).toEqual(['text', 'short'])
+  })
+
+  it.each([
+    ['ever deeper', (i: number) => i + 1],
+    ['no number', () => NaN],
+  ])('keeps the path of headings short where their levels are %s', async (_, level) => {
+    parseOffice.mockResolvedValue(astOf(Array.from({ length: 50 }, (_, i) => h(level(i), `H${i}`))))
+    const path = await file('levels.odt', Buffer.alloc(10))
+
+    const paths = (await blocks(path, 'odt')).map((b) => b.headings!)
+
+    expect(Math.max(...paths.map((p) => p.length))).toBeLessThanOrEqual(10)
+    expect(paths.at(-1)!.at(-1)).toBe('H49')
+  })
+
+  it('refuses a document whose blocks repeat more than its text, text under its limit', async () => {
+    const image = node('image', '', { attachmentName: `media/${'x'.repeat(900)}` })
+    parseOffice.mockResolvedValue(
+      astOf([node('slide', 'a', { slideNumber: 1 }, Array(1_200).fill(image))])
+    )
+    const path = await file('figures.odp', Buffer.alloc(10))
+
+    await expect(extractDocumentText(path, 'odp', join(dir, 'out.zst'))).rejects.toThrow(
+      'with its headings and figures is over'
+    )
   })
 
   it('says there is no text when every block is blank', async () => {

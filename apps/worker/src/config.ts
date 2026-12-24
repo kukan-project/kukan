@@ -374,6 +374,14 @@ export const XLSX_FALLBACK_MAX_XML_ELEMENTS = 200_000
  */
 export const DOCUMENT_TEXT_MAX_BYTES = 256 * 1024 * 1024
 
+/**
+ * Bytes a document's text artifact may come to, uncompressed: its lines whole,
+ * with the headings, places and figures of every block, which a file can repeat
+ * without adding to its text. Twice the text's limit: that 68 MB workbook,
+ * with its escaped tabs and row numbers, stays under 200 MB.
+ */
+export const DOCUMENT_ARTIFACT_MAX_BYTES = 512 * 1024 * 1024
+
 // ── Semantic Search Embedding (ADR-034) ──
 
 /** Maximum characters of the embedding source text — conservative bound for the

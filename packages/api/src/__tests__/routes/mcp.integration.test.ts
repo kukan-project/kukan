@@ -12,6 +12,7 @@ import { PASSAGE_MARK, PostgresSearchAdapter, type SearchAdapter } from '@kukan/
 import { resource, resourcePipeline, resourceVersion, systemSetting } from '@kukan/db'
 import { Readable } from 'node:stream'
 import { SEARCH_RESULT_WINDOW, type DocumentTextBlock } from '@kukan/shared'
+import { ARTIFACT_LINE_MAX_CHARS } from '@kukan/shared/lines-node'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { MCP_SERVER_VERSION } from '../../mcp/server'
 
@@ -1737,6 +1738,25 @@ describe('MCP Server', () => {
           },
         }
       }
+
+      it("gives the other documents' passages where one has a line too long to be read", async () => {
+        const artifacts: Record<string, DocumentTextBlock[]> = {
+          'k/long': [{ loc: {}, text: `汚泥${'x'.repeat(ARTIFACT_LINE_MAX_CHARS)}` }],
+          'k/plain': [{ loc: {}, text: '汚泥の記述' }],
+        }
+        const setup = passageApp(artifacts)
+        const found = [
+          await createPdf(setup, { name: 'ds-long', title: 'Long' }, 'long.docx', 'k/long'),
+          await createPdf(setup, { name: 'ds-plain', title: 'Plain' }, 'plain.docx', 'k/plain'),
+        ]
+
+        const text = await call(passageApp(artifacts, { search: namingSearch(found) }), {
+          q: '汚泥',
+        })
+
+        expect(text).toContain('Passages for "汚泥": 1, best first.')
+        expect(text).toContain('Source: plain.docx')
+      })
 
       it('says where a passage is on a slide, a sheet, across pages, and where there is no place', async () => {
         const artifacts: Record<string, DocumentTextBlock[]> = {

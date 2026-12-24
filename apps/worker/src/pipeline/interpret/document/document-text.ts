@@ -51,6 +51,7 @@ import {
   type DocumentTextLoc,
 } from '@kukan/shared'
 import {
+  DOCUMENT_ARTIFACT_MAX_BYTES,
   DOCUMENT_TEXT_MAX_BYTES,
   PDF_RANGE_BYTES,
   PDF_RANGE_MAX_PAGES,
@@ -62,6 +63,9 @@ import {
 import { docText } from './legacy/doc'
 import {
   BLOCK_MAX_CHARS,
+  FIGURE_REF_MAX_CHARS,
+  HEADING_MAX_CHARS,
+  HEADING_MAX_LEVEL,
   headingsOf,
   headingsOver,
   oneHeading,
@@ -158,9 +162,16 @@ async function writeBlocks(
   // Handled from the start: a write that fails while blocks are still being
   // read is awaited below, and ends the wait for a 'drain' that will not come
   written.catch(() => {})
+  let artifactBytes = 0
   const put = async (value: DocumentTextHeader | DocumentTextBlock) => {
-    if (!zstd.write(JSON.stringify(value) + '\n'))
-      await Promise.race([once(zstd, 'drain'), written])
+    const line = JSON.stringify(value) + '\n'
+    artifactBytes += Buffer.byteLength(line, 'utf-8')
+    if (artifactBytes > DOCUMENT_ARTIFACT_MAX_BYTES) {
+      throw new LimitError(
+        `Document text with its headings and figures is over ${DOCUMENT_ARTIFACT_MAX_BYTES} bytes`
+      )
+    }
+    if (!zstd.write(line)) await Promise.race([once(zstd, 'drain'), written])
   }
   let hasText = false
   let bytes = 0
@@ -207,9 +218,20 @@ function cleanText(text: string): string {
   return text.replace(STRAY_CHARACTERS, (c) => (c < '\u00A0' ? ' ' : c.normalize('NFKC')))
 }
 
+/** `loc` with its names cut short: the text's part of a block is bounded, and these come with each. */
+function shortLoc(loc: DocumentTextLoc): DocumentTextLoc {
+  const { label, sheetName } = loc
+  return {
+    ...loc,
+    ...(label !== undefined && { label: label.slice(0, HEADING_MAX_CHARS) }),
+    ...(sheetName !== undefined && { sheetName: sheetName.slice(0, HEADING_MAX_CHARS) }),
+  }
+}
+
 function cleaned(block: DocumentTextBlock): DocumentTextBlock {
   return {
     ...block,
+    loc: shortLoc(block.loc),
     ...(block.headings && { headings: block.headings.map(cleanText) }),
     text: cleanText(block.text),
   }
@@ -405,11 +427,14 @@ async function* figureBlocks(
   for (const image of nodes.flatMap((node) => findNodes(node, (n) => n.type === 'image'))) {
     const meta = image.metadata as { attachmentName?: string; altText?: string } | undefined
     if (!meta?.attachmentName) continue
+    const ref = await partOf(meta.attachmentName)
+    // Too long to be the name of a part
+    if (ref.length > FIGURE_REF_MAX_CHARS) continue
     yield {
       loc,
       ...under,
       text: (meta.altText ?? '').trim(),
-      figure: { ref: await partOf(meta.attachmentName) },
+      figure: { ref },
     }
   }
 }
@@ -459,7 +484,10 @@ function findNodes(
 
 /** `path` with `heading` read: it closes the headings at its level and below. */
 function enterHeading(path: HeadingPath, heading: OfficeContentNode, title = headingText(heading)) {
-  pushHeading(path, (heading.metadata as { level?: number } | undefined)?.level ?? 1, title)
+  const level = (heading.metadata as { level?: number } | undefined)?.level ?? 1
+  // An ODT's is parsed from whatever its attribute says, NaN where that is no number
+  const depth = Number.isFinite(level) ? Math.min(Math.max(level, 1), HEADING_MAX_LEVEL) : 1
+  pushHeading(path, depth, title)
 }
 
 /** A page's text, or a run of it, under the headings it reads under. */

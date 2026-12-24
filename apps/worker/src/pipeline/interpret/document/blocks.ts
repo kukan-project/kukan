@@ -5,8 +5,20 @@
  * joins.
  */
 
-/** Characters of a heading kept; a "heading" longer than this is a paragraph styled as one. */
+/**
+ * Characters kept of a heading, a sheet's name or a page's label, which every
+ * block under it repeats. A "heading" longer than this is a paragraph styled as one.
+ */
 export const HEADING_MAX_CHARS = 200
+
+/** Characters a figure's reference may have; the parts of real packages have tens. */
+export const FIGURE_REF_MAX_CHARS = 1_000
+
+/**
+ * The deepest level a heading is read at: Word marks 9, OpenDocument 10. Past
+ * it, or with no number for a level, headings would nest without end.
+ */
+export const HEADING_MAX_LEVEL = 10
 
 /** Characters of text a block holds at most; a longer run is written as several. */
 export const BLOCK_MAX_CHARS = 32_000

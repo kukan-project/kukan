@@ -297,6 +297,8 @@ with the page, slide or sheet and the headings each part is under — the same r
   `unmatched.units` gives the range of the document's pages.
 - A broken cursor gets 400; a cursor from another document, or from before this one was extracted again, gets
   409 — read again without it.
+- All three answer 413 where the extracted text has a line too long to read. Processing the resource again may
+  make it readable.
 
 All three return the versions (`latestVersion` for the file the resource holds now, `sourceVersion` for the
 file the text was extracted from, and `describesLiveContent`). Where `describesLiveContent` is `false`, the

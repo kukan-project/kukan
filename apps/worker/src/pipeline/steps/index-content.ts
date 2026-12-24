@@ -25,7 +25,7 @@ import type { PipelineContext } from '../run/types'
 import type { InterpretResult } from './interpret'
 import { documentTextLines } from '../interpret/document/document-text-lines'
 import { streamToBuffer } from '../node-utils'
-import { streamLines, zstdLines } from '@kukan/shared/lines-node'
+import { ARTIFACT_LINE_MAX_CHARS, streamLines, zstdLines } from '@kukan/shared/lines-node'
 import { bufferToUtf8, stripTrailingReplacementChar } from '@kukan/shared/encoding-node'
 import { ContentChunkCutter } from '@kukan/shared/content-chunks'
 import { UNPROFILED_TABLE_HEAD_SIZE } from '@/config'
@@ -139,7 +139,7 @@ async function indexTableProfile(
         packageId,
         'tabular',
         profileLines(
-          zstdLines(await ctx.storage.download(profile.key), LINE_MAX_CHARS, () => {
+          zstdLines(await ctx.storage.download(profile.key), () => {
             truncated = true
           })
         ),
@@ -177,7 +177,7 @@ async function* profileLines(ndjson: AsyncIterable<string>): AsyncGenerator<stri
   for await (const raw of ndjson) {
     // A line cut at the limit is no longer JSON: one with a very long heading, or
     // from before `writeProfile` capped the text
-    if (!raw.trim() || raw.length >= LINE_MAX_CHARS) continue
+    if (!raw.trim() || raw.length >= ARTIFACT_LINE_MAX_CHARS) continue
     const line = JSON.parse(raw) as TableProfileLine
     if (line.kind === 'sentence') {
       if (values.length > 0) yield flush()
@@ -344,8 +344,7 @@ async function indexTextStream(
 /**
  * How much of one line is read for its text. A chunk keeps the first
  * `MAX_CONTENT_CHUNK_SIZE` bytes of a line's text and no more, so this only
- * has to leave room for what is around that much text: an HTML line's markup,
- * a profile line's JSON.
+ * has to leave room for the markup around that much text.
  */
 const LINE_MAX_CHARS = 1024 * 1024
 

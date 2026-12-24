@@ -345,7 +345,11 @@ Markdown はテキスト形式でもあるが（`isTextFormat`、テキスト表
 抄録が原本を送るときも同じ判定に従う）。暗号化されたもの、Word 95 以前のもの、複合文書でも ZIP でもないもの
 （HTML を `.xls` と名乗らせたものなど）は読まず、Interpret が失敗する（パイプラインは続く）。
 本文が `DOCUMENT_TEXT_MAX_BYTES`（256 MB）を超える文書も同じく失敗にする。共有文字列やスライドを繰り返し
-指せば、小さなファイルから桁違いの本文が作れるため。
+指せば、小さなファイルから桁違いの本文が作れるため。見出し・シート名・図などを含めた成果物全体（展開後）も
+`DOCUMENT_ARTIFACT_MAX_BYTES`（512 MB）までにする。シート名とページのラベルは先頭の 200 文字、見出しのレベルは
+10 までに丸め、1,000 文字を超える図の参照は図ごと省く。読む側（API・検索・Index）は 1 行 1,048,576 文字
+（`ARTIFACT_LINE_MAX_CHARS`）を超える文書の成果物を読まない（表のプロファイルは、その行だけを飛ばす）。API は 413 を返し、パッセージ検索はその文書だけを飛ばし、
+Index は失敗として記録して再試行しない（リソースの「再処理」で書き直せる）。
 `previews/{package}/{resource}.{token}.text.ndjson.zst` に書き、`updateInterpretResult` で参照する。
 本文の UTF-8 バイト数（本文が無ければ 0）を `documentTextBytes` に並べて持つ。text head（AI 提案・
 抄録の材料）は別のオブジェクトにせず、読み手がこのファイルの先頭から切り出す。Index は
@@ -642,6 +646,8 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 | JSON の原本の表示（整形して見せる分） | 1 MB       | `packages/shared/src/formats.ts`                          |
 | XLSX の読み直し（展開後）             | 4 MB       | `apps/worker/src/config.ts`                               |
 | XLSX の読み直し（XML 要素）           | 20 万個    | `apps/worker/src/config.ts`                               |
+| 文書の成果物（展開後）                | 512 MB     | `apps/worker/src/config.ts`                               |
+| 成果物の 1 行の長さ                   | 1 MB 相当  | `packages/shared/src/lines-node.ts`                       |
 | 索引に読む 1 行の長さ                 | 1 MB 相当  | `apps/worker/src/pipeline/steps/index-content.ts`         |
 | ZIP マニフェスト（エントリ数）        | 1 万件     | `apps/worker/src/pipeline/interpret/zip.ts`               |
 | ZIP マニフェスト（エントリ名の合計）  | 200 万文字 | `apps/worker/src/pipeline/interpret/zip.ts`               |
