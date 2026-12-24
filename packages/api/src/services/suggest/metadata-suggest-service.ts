@@ -40,6 +40,10 @@ import {
   resourceLlmOutputSchema,
   datasetLlmOutputSchema,
   RESOURCE_OUTPUT_JSON_SCHEMA,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_MATERIAL_NAME_CHARS,
+  MAX_MATERIAL_TAGS,
+  MAX_TITLE_LENGTH,
   type ResourceMaterial,
   type DatasetMaterials,
 } from './prompt'
@@ -64,19 +68,15 @@ import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
 const MAX_NEW_TAGS = 2
 const MAX_TAGS = 5
 const MAX_GROUPS = 3
-/** Length clamps — the LLM schema cannot carry constraints (strict subset) */
-const MAX_TITLE_LENGTH = 200
+/** Length clamp — the LLM schema cannot carry constraints (strict subset) */
 const MAX_NOTES_LENGTH = 4000
-const MAX_DESCRIPTION_LENGTH = 1000
 /** Matches the tag.name column (varchar 200) */
 const MAX_TAG_LENGTH = 200
 /** Description clamp applied when metadata alone exceeds the prompt budget */
 const TRIMMED_DESCRIPTION_CHARS = 100
-/** Material clamps for free-text DB columns (text type, unbounded) — together
- *  they make the post-ladder prompt provably smaller than the byte budget */
-const MAX_MATERIAL_NAME_CHARS = 200
+/** With the clamps next to the prompts, makes the post-ladder prompt provably
+ *  smaller than the byte budget */
 const MAX_MATERIAL_URL_CHARS = 500
-const MAX_MATERIAL_TAGS = 30
 
 /** Numeric suffixes tried when the generated slug collides */
 const NAME_SUFFIX_ATTEMPTS = 8

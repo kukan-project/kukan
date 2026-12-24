@@ -190,6 +190,10 @@ It is passed as `datasetContext`, **kept apart** from the resource's own materia
 is context, not material** — a resource with no material is not "generatable because it has
 metadata".
 
+The rest of the metadata is cut at the limits the AI suggestions use (1,000 characters for a
+resource description; 200 for a title, an organization, a resource name or a column name; 30 tags).
+Metadata of ordinary length is passed unchanged.
+
 ## 4. Data model
 
 ### 4.1 Columns

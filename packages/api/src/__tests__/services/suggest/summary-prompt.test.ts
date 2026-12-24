@@ -67,6 +67,92 @@ describe('summary prompt (ADR-053)', () => {
     expect(parsed.resource.title).toBeUndefined()
   })
 
+  it('shows metadata of ordinary length as it is', () => {
+    const table: ResourceMaterial = {
+      ...material,
+      description: '市内の年齢別人口をまとめた表。',
+      schema: {
+        columns: [
+          { name: '年齢', type: 'integer', nullable: false, nullCount: 0 },
+          { name: '人口', type: 'integer', nullable: false, nullCount: 0 },
+        ],
+        rowCount: 101,
+      },
+      sampleRows: [{ 年齢: 0, 人口: 812 }],
+      textHead: null,
+    }
+    expect(buildSummaryUserContent(table, context)).toMatchInlineSnapshot(`
+      "{
+       "datasetContext": {
+        "title": "年齢別推計人口",
+        "organization": "統計課",
+        "tags": [
+         "人口",
+         "統計"
+        ],
+        "notes": "毎年公開している推計人口です。"
+       },
+       "resource": {
+        "name": "年齢別人口",
+        "description": "市内の年齢別人口をまとめた表。",
+        "format": "CSV",
+        "size": 4096,
+        "columns": [
+         {
+          "name": "年齢",
+          "type": "integer"
+         },
+         {
+          "name": "人口",
+          "type": "integer"
+         }
+        ],
+        "columnCount": 2,
+        "rowCount": 101,
+        "sampleRows": [
+         {
+          "年齢": 0,
+          "人口": 812
+         }
+        ]
+       }
+      }"
+    `)
+  })
+
+  it('bounds metadata of any length', () => {
+    const long = '長'.repeat(50_000)
+    const parsed = JSON.parse(
+      buildSummaryUserContent(
+        {
+          ...material,
+          // Cut before the pair that crosses the limit, not through it
+          name: `${'n'.repeat(199)}😀${long}`,
+          description: long,
+          schema: {
+            columns: [{ name: long, type: 'string', nullable: false, nullCount: 0 }],
+            rowCount: 1,
+          },
+          sampleRows: [{ [long]: 'v' }],
+        },
+        {
+          ...context,
+          title: long,
+          organization: long,
+          tags: Array.from({ length: 500 }, (_, i) => `tag${i}`),
+        }
+      )
+    )
+    expect(parsed.resource.name).toBe('n'.repeat(199))
+    expect(parsed.resource.description).toHaveLength(1000)
+    const column = '長'.repeat(200)
+    expect(parsed.resource.columns).toEqual([{ name: column, type: 'string' }])
+    expect(parsed.resource.sampleRows).toEqual([{ [column]: 'v' }])
+    expect(parsed.datasetContext.title).toHaveLength(200)
+    expect(parsed.datasetContext.organization).toHaveLength(200)
+    expect(parsed.datasetContext.tags).toHaveLength(30)
+  })
+
   it('forbids writing about the material rather than the file', () => {
     // Given five rows it wrote that a column "was null in the sample rows" —
     // grounded, and meaningless to a reader who was never told there were

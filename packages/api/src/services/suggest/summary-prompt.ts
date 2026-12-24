@@ -12,11 +12,15 @@
 import { z } from 'zod'
 import {
   GROUNDING_RULES,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_MATERIAL_NAME_CHARS,
+  MAX_MATERIAL_TAGS,
+  MAX_TITLE_LENGTH,
   OUTPUT_LANGUAGE,
   serializeResource,
   type ResourceMaterial,
 } from './prompt'
-import type { SummaryLocale } from '@kukan/shared'
+import { cutText, type SummaryLocale } from '@kukan/shared'
 
 /** Re-exported so the prompt and its version are edited in one place */
 export { SUMMARY_GENERATION_VERSION } from '@kukan/shared'
@@ -234,10 +238,34 @@ export function buildSummarySystemPrompt(locale: SummaryLocale): string {
   ].join('\n')
 }
 
-/** The user message: material as JSON, so its text cannot read as instructions */
+const cut = (text: string | null, max: number) => text && cutText(text, max)
+
+/**
+ * The user message: material as JSON, so its text cannot read as instructions.
+ *
+ * Metadata has no length limit of its own, so it is cut here, to what the
+ * suggestions show. Not a reason to raise the generation: metadata of ordinary
+ * length reads as it did.
+ */
 export function buildSummaryUserContent(
   material: ResourceMaterial,
   context: SummaryDatasetContext
 ): string {
-  return JSON.stringify({ datasetContext: context, resource: serializeResource(material) }, null, 1)
+  return JSON.stringify(
+    {
+      datasetContext: {
+        ...context,
+        title: cut(context.title, MAX_TITLE_LENGTH),
+        organization: cut(context.organization, MAX_TITLE_LENGTH),
+        tags: context.tags.slice(0, MAX_MATERIAL_TAGS),
+      },
+      resource: serializeResource({
+        ...material,
+        name: cut(material.name, MAX_MATERIAL_NAME_CHARS),
+        description: cut(material.description, MAX_DESCRIPTION_LENGTH),
+      }),
+    },
+    null,
+    1
+  )
 }

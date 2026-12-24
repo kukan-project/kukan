@@ -21,7 +21,8 @@ suggest() starts … deadlineAt = now + SUGGEST_TOTAL_DEADLINE_MS (110s)
   │    Per-resource material clamps:
   │      textHead      [SUGGEST_TEXT_HEAD_BYTES: 16KB read]
   │      sample rows   [SUGGEST_SAMPLE_ROWS: 5 × SUGGEST_SAMPLE_CELL_CHARS: 200 chars/cell]
-  │      columns       [SUGGEST_MAX_COLUMNS: 20] (applied in buildUserContent)
+  │      columns       [SUGGEST_MAX_COLUMNS: 20 × MAX_MATERIAL_NAME_CHARS: 200 chars/name]
+  │                     (applied in serializeResource)
   │      ZIP           [SUGGEST_ZIP_MANIFEST_ENTRIES: 50 / SUGGEST_ZIP_MANIFEST_MAX_BYTES: 5MB]
   │      metadata      [MAX_MATERIAL_NAME_CHARS: 200 / MAX_MATERIAL_URL_CHARS: 500 /
   │                     MAX_MATERIAL_TAGS: 30 / MAX_TITLE_LENGTH: 200 / MAX_NOTES_LENGTH: 4000]
@@ -151,7 +152,8 @@ suggest() 開始 … deadlineAt = now + SUGGEST_TOTAL_DEADLINE_MS (110s)
   │    リソースごとの素材クランプ:
   │      textHead      [SUGGEST_TEXT_HEAD_BYTES: 16KB 読み]
   │      サンプル行     [SUGGEST_SAMPLE_ROWS: 5行 × SUGGEST_SAMPLE_CELL_CHARS: 200字/セル]
-  │      列            [SUGGEST_MAX_COLUMNS: 20列]（buildUserContent 時に適用）
+  │      列            [SUGGEST_MAX_COLUMNS: 20列 × MAX_MATERIAL_NAME_CHARS: 列名 200字]
+  │                     （serializeResource で適用）
   │      ZIP           [SUGGEST_ZIP_MANIFEST_ENTRIES: 50件 / SUGGEST_ZIP_MANIFEST_MAX_BYTES: 5MB]
   │      メタデータ     [MAX_MATERIAL_NAME_CHARS: 200 / MAX_MATERIAL_URL_CHARS: 500 /
   │                     MAX_MATERIAL_TAGS: 30 / MAX_TITLE_LENGTH: 200 / MAX_NOTES_LENGTH: 4000]

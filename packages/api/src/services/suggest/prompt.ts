@@ -14,8 +14,14 @@
  */
 
 import { z } from 'zod'
-import type { ResourceSchema } from '@kukan/shared'
+import { cutText, type ResourceSchema } from '@kukan/shared'
 import { SUGGEST_MAX_COLUMNS } from '../../config'
+
+/** Clamps for free text of no set length, shared with the abstract's prompt */
+export const MAX_TITLE_LENGTH = 200
+export const MAX_DESCRIPTION_LENGTH = 1000
+export const MAX_MATERIAL_NAME_CHARS = 200
+export const MAX_MATERIAL_TAGS = 30
 
 // --- Phase 1: one resource per completion ---
 
@@ -101,6 +107,7 @@ export function serializeResource(r: ResourceMaterial) {
   // Cap columns and project the sample rows onto the same set, so a wide
   // table's SELECT * rows don't bloat the prompt past the column cap
   const columns = r.schema?.columns.slice(0, SUGGEST_MAX_COLUMNS)
+  const shown = (name: string) => cutText(name, MAX_MATERIAL_NAME_CHARS)
   return {
     name: r.name,
     description: r.description,
@@ -108,7 +115,7 @@ export function serializeResource(r: ResourceMaterial) {
     size: r.size,
     ...(r.schema &&
       columns && {
-        columns: columns.map((col) => ({ name: col.name, type: col.type })),
+        columns: columns.map((col) => ({ name: shown(col.name), type: col.type })),
         // columnCount preserves the true width when columns are capped
         columnCount: r.schema.columns.length,
         rowCount: r.schema.rowCount,
@@ -116,7 +123,9 @@ export function serializeResource(r: ResourceMaterial) {
     ...(r.sampleRows?.length &&
       columns && {
         sampleRows: r.sampleRows.map((row) =>
-          Object.fromEntries(columns.filter((c) => c.name in row).map((c) => [c.name, row[c.name]]))
+          Object.fromEntries(
+            columns.filter((c) => c.name in row).map((c) => [shown(c.name), row[c.name]])
+          )
         ),
       }),
     ...(r.textHead && { textHead: r.textHead }),
