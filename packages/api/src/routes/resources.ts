@@ -558,11 +558,12 @@ resourcesRouter.get('/:id/preview', async (c) => {
   const baseHeaders = {
     // Security headers for user-uploaded content served inline:
     // - nosniff: prevent MIME-sniffing (e.g. HTML disguised as .png)
-    // - CSP: block script execution in SVG opened directly in browser tab
+    // - CSP: no script, form or access to the site's origin in SVG opened
+    //   directly in browser tab
     //   (<img> tags ignore CSP on sub-resource loads, so preview rendering is unaffected)
     'X-Content-Type-Options': 'nosniff',
     ...(contentType === 'image/svg+xml' && {
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+      'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
     }),
     'Content-Type': contentType,
     'Accept-Ranges': 'bytes',

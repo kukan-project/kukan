@@ -744,7 +744,7 @@ describe('Resources API Routes', () => {
       expect(res.status).toBe(200)
       expect(res.headers.get('Content-Type')).toBe('image/svg+xml')
       expect(res.headers.get('Content-Security-Policy')).toBe(
-        "default-src 'none'; style-src 'unsafe-inline'"
+        "sandbox; default-src 'none'; style-src 'unsafe-inline'"
       )
     })
 
