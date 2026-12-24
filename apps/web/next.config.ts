@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { config } from 'dotenv'
 import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
+import ibisOffice from './vendor/ibis-office/manifest.json'
 
 config({ path: '../../.env' })
 
@@ -63,9 +64,11 @@ const nextConfig: NextConfig = {
       headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
     },
     // The app's own files sit under a directory named by its version, so they never
-    // change (KUKAN's boot page and SOURCE beside them may)
+    // change (KUKAN's boot page and SOURCE beside them may). This build's version
+    // alone: the header goes on a 404 too, and a server still on the old version
+    // must not have the new one's files cached as missing for a year
     {
-      source: '/vendor/ibis-office/:version/:dir(pkg|assets)/:path*',
+      source: `/vendor/ibis-office/${ibisOffice.version}/:dir(pkg|assets)/:path*`,
       headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
     },
     // DuckDB's extensions, under a directory named by the DuckDB they are built for

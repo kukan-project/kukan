@@ -20,6 +20,14 @@ test.describe('Brand pages', () => {
 
     await expect(page.locator('h1')).toHaveText('404')
   })
+
+  test('a missing static file renders no page', async ({ request }) => {
+    for (const path of ['/vendor/ibis-office/missing.js', '/_next/static/missing.js']) {
+      const response = await request.get(path)
+      expect(response.status(), path).toBe(404)
+      expect(await response.text(), path).toBe('')
+    }
+  })
 })
 
 test.describe('Brand config', () => {
