@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { DuckDBInstance } from '@duckdb/node-api'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { DuckDBConnection, DuckDBInstance } from '@duckdb/node-api'
 import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -258,6 +258,38 @@ describe('interpretCsv — reading the file', () => {
     expect(reason).toBe('ragged-rows')
     expect(schema).toMatchObject({ columns: [], droppedLines: [3], lenient: true })
     expect(existsSync(join(dir, 'out.parquet'))).toBe(false)
+  })
+
+  it('judges every refused line of a file with thousands, in one query for them all', async () => {
+    const rows = Array.from({ length: 50 }, (_, i) =>
+      Array.from({ length: 8 }, (_, j) => i + j).join(',')
+    )
+    const notes = Array.from({ length: 5000 }, (_, i) => `note ${i}`)
+    const file = (...last: string[]) =>
+      ['a,b,c,d,e,f,g,h', ...rows, ...notes, ...last].join('\n') + '\n'
+    const queries = [
+      vi.spyOn(DuckDBConnection.prototype, 'runAndReadAll'),
+      vi.spyOn(DuckDBConnection.prototype, 'stream'),
+    ]
+    try {
+      const { schema, reason } = await interpret(file())
+      expect(reason).toBeUndefined()
+      expect(schema.rowCount).toBe(50)
+      expect(schema.droppedRows).toBe(5000)
+      const shapes = queries.flatMap((q) => q.mock.calls).filter(([sql]) => /csv_line/.test(sql))
+      expect(shapes).toHaveLength(1)
+    } finally {
+      for (const q of queries) q.mockRestore()
+    }
+
+    // The last of them a row that broke
+    const broken = await interpret(file('1,2,3,4,5,6,7'))
+    expect(broken.reason).toBe('ragged-rows')
+    expect(broken.schema.droppedRows).toBe(5001)
+
+    // And the first, which ends the reading of them early
+    const first = file().replace('note 0\n', '1,2,3,4,5,6,7\n')
+    expect((await interpret(first)).reason).toBe('ragged-rows')
   })
 
   it('refuses a short line shaped like the rows of its table', async () => {

@@ -188,8 +188,8 @@ describe('interpretWorkbook', () => {
   it('makes no table of headings too long for a schema, even past what a CSV line may be', async () => {
     const heading = (i: number) => ({ inline: `${i}${'あ'.repeat(10_000)}` })
     const rows = [
-      Array.from({ length: 100 }, (_, i) => heading(i)),
-      ...Array.from({ length: 12 }, () => Array.from({ length: 100 }, (_, i) => i)),
+      Array.from({ length: 90 }, (_, i) => heading(i)),
+      ...Array.from({ length: 12 }, () => Array.from({ length: 90 }, (_, i) => i)),
     ]
     const result = await interpret(await xlsxBuffer({ shared: [], sheets: { 1: rows } }))
 

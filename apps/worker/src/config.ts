@@ -346,6 +346,15 @@ export const PDF_RANGE_MAX_PAGES = 200
 export const XLSX_MAX_PART_BYTES = 512 * 1024 * 1024
 
 /**
+ * Bytes all the parts read of one XLSX may expand to, together. A cell with no
+ * value adds nothing to the text, so parts of them alone would be read until
+ * the heavy process's time limit. The largest real workbook measured came to
+ * 99 MB, from 11 MB, and none over 1 MB to more than 9 times its size: at that,
+ * a file of the 100 MB upload limit is still within this.
+ */
+export const XLSX_MAX_EXPANDED_BYTES = 1024 * 1024 * 1024
+
+/**
  * Entries an XLSX may have to be read: a crafted archive of millions would
  * hold that many in memory before a sheet was. officeparser's limit.
  */

@@ -58,15 +58,6 @@ import { settleColumns, withSettledNotes, type SettledReading } from './settled-
 const OVERSIZE_INTEGER = '1e15'
 
 /**
- * Refused lines read at a time when deciding whether they are all sign-offs.
- *
- * Every one of them is judged, and a file can be refused from end to end, so the
- * read is batched rather than bounded — this caps what is held at once, not what
- * is looked at.
- */
-const REJECT_BATCH = 500
-
-/**
  * `sample_size = -1` reads every row before deciding a type. The default of
  * 20480 breaks two ways: a value below it that does not fit fails the read with
  * a conversion error, and one that *does* fit — a `0123` code among integers —
@@ -464,7 +455,7 @@ async function rejectedLines(
     count: Number(n),
     lines: rows.map((row) => Number(row.line)),
     dialect,
-    notes: await refusedShapes(conn, columns, dialect, Number(n)),
+    notes: await refusedShapes(conn, columns, dialect),
   }
 }
 
@@ -474,7 +465,7 @@ async function rejectedLines(
  *
  * The rule itself is `csv-sign-off.ts`; this fetches what it needs. The lines
  * come back as text because counting their values is a parser's job — the file
- * this exists for quotes every cell — and in batches because a file can be
+ * this exists for quotes every cell — and as a stream because a file can be
  * refused from end to end. **Every refused line is judged**, not a sample of
  * them: how many the schema carries out to a reader is a separate question, and
  * a file with one more note than that must not become a different file. What
@@ -486,24 +477,18 @@ async function rejectedLines(
 async function refusedShapes(
   conn: DuckDBConnection,
   columns: Column[],
-  dialect: CsvDialect,
-  count: number
+  dialect: CsvDialect
 ): Promise<LineShape[] | null> {
   const shapes = new Map<string, LineShape>()
-  for (let seen = 0; seen < count; seen += REJECT_BATCH) {
-    // One row per refused line: a line files an error per column it could not
-    // fill, and they all carry the same text.
-    const rows = (
-      await conn.runAndReadAll(`
-        SELECT line, min(csv_line) AS csv_line FROM reject_errors
-        GROUP BY line ORDER BY line LIMIT ${REJECT_BATCH} OFFSET ${seen}
-      `)
-    ).getRowObjectsJson() as { line: number; csv_line: string | null }[]
-    if (rows.length === 0) break
-
-    for (const row of rows) {
-      const shape =
-        row.csv_line === null ? null : refusedLineShape(row.csv_line, dialect, columns.length)
+  // One row per refused line: a line files an error per column it could not
+  // fill, and they all carry the same text. One query for them all: each run of
+  // it groups the whole table
+  const lines = await conn.stream(`
+    SELECT min(csv_line) AS csv_line FROM reject_errors GROUP BY line ORDER BY line
+  `)
+  for await (const rows of lines.yieldRowsJson()) {
+    for (const [line] of rows as [string | null][]) {
+      const shape = line === null ? null : refusedLineShape(line, dialect, columns.length)
       if (shape === null) return null
       shapes.set(shape.join(), shape)
     }

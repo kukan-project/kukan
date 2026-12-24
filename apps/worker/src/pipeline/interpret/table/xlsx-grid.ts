@@ -13,6 +13,7 @@ import {
   LimitError,
   listEntries,
   openZip,
+  packageBudget,
   readPart,
   SHARED_STRINGS,
   SharedStrings,
@@ -20,6 +21,7 @@ import {
   sheetOrder,
   TextParts,
   WORKBOOK,
+  type PackageBudget,
   type PartParser,
 } from '../document/xlsx-package'
 import {
@@ -78,6 +80,8 @@ interface OpenedXlsx {
   shared: SharedStrings
   facts: WorkbookFacts
   styles: CellStyles
+  /** What opening it left for each pass over its sheets. */
+  budgetLeft: PackageBudget
 }
 
 async function openXlsx(filePath: string): Promise<OpenedXlsx> {
@@ -87,15 +91,16 @@ async function openXlsx(filePath: string): Promise<OpenedXlsx> {
       throw new LimitError(`XLSX has ${zip.entryCount} entries, over ${XLSX_MAX_ENTRIES}`)
     }
     const entries = await listEntries(zip)
+    const budget = packageBudget()
     const shared = new SharedStrings()
     const strings = entries.get(SHARED_STRINGS)
     if (strings) {
-      for await (const text of readPart(zip, strings, sharedStringParser)) shared.add(text)
+      for await (const text of readPart(zip, strings, budget, sharedStringParser)) shared.add(text)
       shared.end()
     }
-    const facts = await workbookFacts(zip, entries)
-    const styles = await cellStyles(zip, entries)
-    return { zip, entries, shared, facts, styles }
+    const facts = await workbookFacts(zip, entries, budget)
+    const styles = await cellStyles(zip, entries, budget)
+    return { zip, entries, shared, facts, styles, budgetLeft: budget }
   } catch (err) {
     zip.close()
     throw err
@@ -108,11 +113,14 @@ async function* sheetsOf({
   shared,
   facts,
   styles,
+  budgetLeft,
 }: OpenedXlsx): AsyncGenerator<GridSheet> {
   const read = new Set<number>()
   // One for this pass over the sheets, so a second pass draws the lines the first did
-  const budget = new DefaultBorderBudget()
-  for (const [index, { part, name }] of (await sheetOrder(zip, entries)).entries()) {
+  const borders = new DefaultBorderBudget()
+  // Its own for each pass: a sheet judged a table is read again for its rows
+  const budget = { ...budgetLeft }
+  for (const [index, { part, name }] of (await sheetOrder(zip, entries, budget)).entries()) {
     const entry = entries.get(part)
     if (!entry || read.has(entry.relativeOffsetOfLocalHeader)) continue
     read.add(entry.relativeOffsetOfLocalHeader)
@@ -125,8 +133,8 @@ async function* sheetsOf({
         ...(titles && { printTitles: titles }),
       },
       (layout) =>
-        readPart<GridRow>(zip, entry, (emit) =>
-          sheetGridParser(emit, layout, shared, styles, facts.date1904, budget)
+        readPart<GridRow>(zip, entry, budget, (emit) =>
+          sheetGridParser(emit, layout, shared, styles, facts.date1904, borders)
         )
     )
   }
@@ -142,7 +150,8 @@ interface WorkbookFacts {
 /** What the workbook part says of its sheets beyond their order. */
 async function workbookFacts(
   zip: yauzl.ZipFile,
-  entries: Map<string, yauzl.Entry>
+  entries: Map<string, yauzl.Entry>,
+  budget: PackageBudget
 ): Promise<WorkbookFacts> {
   const facts: WorkbookFacts = { date1904: false, hidden: new Set(), printTitles: new Map() }
   const workbook = entries.get(WORKBOOK)
@@ -151,7 +160,7 @@ async function workbookFacts(
   const titles: [number, string][] = []
   const text = new TextParts()
   let local: number | undefined
-  const parts = readPart<never>(zip, workbook, () => ({
+  const parts = readPart<never>(zip, workbook, budget, () => ({
     open(tag) {
       if (tag.name === 'workbookPr') facts.date1904 = truthy(tag.attributes.date1904)
       else if (tag.name === 'sheet') {
@@ -228,7 +237,8 @@ function borderStyle(name: string | undefined): BorderStyle | undefined {
 /** What the styles part says of each cell style: its number format and its border. */
 async function cellStyles(
   zip: yauzl.ZipFile,
-  entries: Map<string, yauzl.Entry>
+  entries: Map<string, yauzl.Entry>,
+  budget: PackageBudget
 ): Promise<CellStyles> {
   const styles = entries.get(STYLES)
   if (!styles) return { dates: [], borders: [] }
@@ -240,7 +250,7 @@ async function cellStyles(
   // Differential formats hold `<border>` too; only the `<borders>` list is indexed by `borderId`
   let inBorders = false
   let border: BorderSides | undefined
-  const parts = readPart<never>(zip, styles, () => ({
+  const parts = readPart<never>(zip, styles, budget, () => ({
     open(tag) {
       if (tag.name === 'numFmt') {
         codes.set(Number(tag.attributes.numFmtId), tag.attributes.formatCode ?? '')

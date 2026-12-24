@@ -346,26 +346,40 @@ async function oversizeIntegerLeaves(conn: DuckDBConnection, leaves: Leaf[]): Pr
  */
 async function retypedColumns(conn: DuckDBConnection, leaves: Leaf[]): Promise<string> {
   const columns = await describeTable(conn, 'src')
+  const byColumn = byFirstKey(leaves.map((leaf) => leaf.source!.path))
   const entries = columns.map((c) => {
-    let type = c.duckType
-    for (const leaf of leaves) {
-      const [top, ...rest] = leaf.source!.path
-      if (top === c.name) type = retype(type, rest)
-    }
+    const type = retype(c.duckType, byColumn.get(c.name) ?? [])
     return `${sqlLiteral(c.name)}: ${sqlLiteral(type)}`
   })
   return `{${entries.join(', ')}}`
 }
 
-/** `type` with the field at `path` made VARCHAR; a list's element is passed through. */
-export function retype(type: string, path: string[]): string {
-  if (path.length === 0) return 'VARCHAR'
-  if (type.endsWith('[]')) return `${retype(type.slice(0, -2), path)}[]`
+/** Paths by their first key, each without it. */
+function byFirstKey(paths: string[][]): Map<string, string[][]> {
+  const grouped = new Map<string, string[][]>()
+  for (const [key, ...rest] of paths) {
+    const under = grouped.get(key!)
+    if (under) under.push(rest)
+    else grouped.set(key!, [rest])
+  }
+  return grouped
+}
+
+/**
+ * `type` with the field at each of `paths` made VARCHAR; a list's element is
+ * passed through. All at once: the type is read as text at each level, and one
+ * path at a time would read the whole of it again for each.
+ */
+export function retype(type: string, paths: string[][]): string {
+  if (paths.length === 0) return type
+  if (paths.some((path) => path.length === 0)) return 'VARCHAR'
+  if (type.endsWith('[]')) return `${retype(type.slice(0, -2), paths)}[]`
   const fields = structFields(type)
   if (!fields) return type
+  const under = byFirstKey(paths)
   const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
   return `STRUCT(${fields
-    .map((f) => `${quote(f.name)} ${f.name === path[0] ? retype(f.type, path.slice(1)) : f.type}`)
+    .map((f) => `${quote(f.name)} ${retype(f.type, under.get(f.name) ?? [])}`)
     .join(', ')})`
 }
 
@@ -454,12 +468,17 @@ async function keysDifferOnlyInCase(
   jsonPath: string,
   columns: Column[]
 ): Promise<boolean> {
+  // Each lower-cased name's one spelling, or null where it has several
+  const spellings = new Map<string, string | null>()
+  for (const { name } of columns) {
+    const key = name.toLowerCase()
+    spellings.set(key, spellings.has(key) ? null : name)
+  }
   const suspect = columns.some((c) => {
     const base = c.name.match(/^(.*)_\d+$/)?.[1]
-    return (
-      base !== undefined &&
-      columns.some((o) => o.name !== base && o.name.toLowerCase() === base.toLowerCase())
-    )
+    if (base === undefined) return false
+    const spelling = spellings.get(base.toLowerCase())
+    return spelling !== undefined && spelling !== base
   })
   if (!suspect) return false
   const keys = (

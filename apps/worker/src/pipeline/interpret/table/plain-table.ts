@@ -19,7 +19,9 @@
 
 import { NO_VALUE_MARK } from '@kukan/lake'
 import type { NoTableReason } from '@kukan/shared'
+import { DOCUMENT_TEXT_MAX_BYTES } from '@/config'
 import { EncryptedWorkbookError } from '../document/legacy/xls'
+import { TooMuchTextError } from '../document/xlsx-package'
 import type { CellRange, GridCell, GridRow, GridSheet, SheetLayout } from './grid'
 
 /** Why a workbook is not a plain table, in the order the first one is recorded (spec §5.8). */
@@ -95,6 +97,12 @@ interface ValueCell {
  */
 const EDGE_MAX_ROWS = 1000
 
+/**
+ * Characters a header's cells may come to in all, of those longer than a name:
+ * a header past it is text, not names. Names together this long are no table's.
+ */
+const HEADER_MAX_LONG_CHARS = 1_000_000
+
 interface KeptRow {
   row: number
   cells: ValueCell[]
@@ -158,15 +166,19 @@ interface SheetScan {
  * Whether a workbook is a plain table, and the reading of it if it is. An
  * encrypted workbook is one of the answers, not a failure: its reader throws
  * before the first sheet, and that is the workbook's, not the moment's.
+ *
+ * @throws TooMuchTextError when its cells come to more than `maxChars`.
  */
 export async function judgePlainTable(
-  sheets: AsyncIterable<GridSheet>
+  sheets: AsyncIterable<GridSheet>,
+  maxChars = DOCUMENT_TEXT_MAX_BYTES
 ): Promise<PlainTableJudgment> {
   let candidate: SheetScan | undefined
   let candidates = 0
+  const budget: TextBudget = { chars: maxChars }
   try {
     for await (const sheet of sheets) {
-      const scan = await scanSheet(sheet)
+      const scan = await scanSheet(sheet, budget)
       if (scan.class !== 'candidate') continue
       candidates++
       candidate ??= scan
@@ -181,8 +193,8 @@ export async function judgePlainTable(
 }
 
 /** Read a sheet to its end, keeping what judging it needs. */
-async function scanSheet(sheet: GridSheet): Promise<SheetScan> {
-  const scanner = new SheetScanner()
+async function scanSheet(sheet: GridSheet, budget: TextBudget): Promise<SheetScan> {
+  const scanner = new SheetScanner(budget)
   if (sheet.hidden) {
     // The stream is still drained: the reader moves on to the next sheet only after it
     for await (const _ of sheet.rows) void _
@@ -222,10 +234,15 @@ function judgeSheet(scan: SheetScan): PlainTableJudgment {
 
   // §5.3
   if (header.cells.length < right - left + 1) reasons.add('header-blank')
-  // Also by ASCII case: DuckDB takes `ID` and `id` for one column and renames the second
-  const names = header.cells.map((c) => asciiLower(c.name ?? compareName(c.value)))
-  if (new Set(names).size < names.length) reasons.add('header-duplicate')
   if (header.cells.some((c) => c.kind !== 'text')) reasons.add('header-not-text')
+  // Every cell can name one shared string, and each name is worked out from the whole of it
+  const longText = header.cells.reduce((n, c) => (c.name === undefined ? n + c.value.length : n), 0)
+  if (longText > HEADER_MAX_LONG_CHARS) reasons.add('header-not-text')
+  else {
+    // Also by ASCII case: DuckDB takes `ID` and `id` for one column and renames the second
+    const names = header.cells.map((c) => asciiLower(c.name ?? compareName(c.value)))
+    if (new Set(names).size < names.length) reasons.add('header-duplicate')
+  }
 
   if (hasData) {
     // §5.2 step 5: a text under a numeric column at the bottom is a note or a total's label
@@ -286,8 +303,10 @@ class SheetScanner {
   private multiBlocks = 0
   private lastRow = 0
 
+  constructor(private readonly budget: TextBudget) {}
+
   add(gridRow: GridRow): void {
-    const cells = valueCells(gridRow.cells)
+    const cells = valueCells(gridRow.cells, this.budget)
     if (cells.length === 0 || gridRow.row > this.lastRow + 1) this.closeBlock()
     this.lastRow = gridRow.row
     if (cells.length === 0) return
@@ -394,15 +413,26 @@ function newBlock(top: number): Block {
 }
 
 /**
- * The longest text read as a name or as a mark. Every cell that names a shared
- * string is handed the whole string, so what is done to a text here is done
- * once per cell; past any length a heading has, a text is only a text.
+ * The longest text read as a name or as a mark; past any length a heading has,
+ * a text is only a text.
  */
 const NAME_MAX_CHARS = 1000
 
-function valueCells(cells: GridCell[]): ValueCell[] {
+/**
+ * Characters the cells of a workbook may still come to. Every cell that names a
+ * shared string is handed the whole string, so what is done to a text here is
+ * done once per cell, however few bytes the cell takes in the file.
+ */
+interface TextBudget {
+  chars: number
+}
+
+function valueCells(cells: GridCell[], budget: TextBudget): ValueCell[] {
   const out: ValueCell[] = []
   for (const cell of cells) {
+    // As it is before the trim, which reads the white space too
+    budget.chars -= cell.value.length
+    if (budget.chars < 0) throw new TooMuchTextError()
     const value = cell.value.trim()
     if (value === '') continue
     out.push({

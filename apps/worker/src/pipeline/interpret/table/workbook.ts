@@ -14,6 +14,7 @@ import { hasSignature, MAX_PARQUET_SOURCE_SIZE, ZIP_SIGNATURE } from '@kukan/sha
 import type { NoTableReason } from '@kukan/shared'
 import { MAX_TABLE_COLUMNS } from '@/config'
 import { readHead } from '../../node-utils'
+import { PackageTooLargeError, TooMuchTextError } from '../document/xlsx-package'
 import { interpretCsv } from './csv'
 import type { GridSheet, GridWorkbook } from './grid'
 import { isAllocationFailure } from '../../../heavy/protocol'
@@ -82,6 +83,10 @@ async function workbookCsv(
     } catch (err) {
       // Too large is the request's, and the parent records it as such
       if (isAllocationFailure(err)) throw err
+      // The bytes decide it: read again, it would end the same way
+      if (err instanceof PackageTooLargeError || err instanceof TooMuchTextError) {
+        return { answer: { schema: NO_TABLE, reason: 'too-large' } }
+      }
       return {
         answer: { schema: NO_TABLE, unreadable: err instanceof Error ? err.message : String(err) },
       }

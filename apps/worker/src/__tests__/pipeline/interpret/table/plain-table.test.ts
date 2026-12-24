@@ -14,6 +14,7 @@ import {
   judgePlainTable,
   type PlainTableJudgment,
 } from '@/pipeline/interpret/table/plain-table'
+import { TooMuchTextError } from '@/pipeline/interpret/document/xlsx-package'
 import { xlsxGrid } from '@/pipeline/interpret/table/xlsx-grid'
 import { xlsGrid } from '@/pipeline/interpret/table/xls-grid'
 import { xlsxBuffer } from '../../../test-helpers/xlsx'
@@ -189,13 +190,9 @@ describe('a plain table', () => {
     const long = `a${' '.repeat(300_000)}a`
     const rows: Value[][] = [
       ['名称', '備考', '日付'],
-      ...Array.from({ length: 2000 }, (_, i): Value[] => [
-        `施設${i}`,
-        long,
-        { date: '2026-02-01' },
-      ]),
+      ...Array.from({ length: 800 }, (_, i): Value[] => [`施設${i}`, long, { date: '2026-02-01' }]),
     ]
-    expect(await judge(sheet(rows))).toMatchObject({ reading: { to: 'C2001' } })
+    expect(await judge(sheet(rows))).toMatchObject({ reading: { to: 'C801' } })
     // The header's names are written whole
     const header: Value[][] = [
       ['名称', `人数${' '.repeat(300_000)}\n（人）`, '日付'],
@@ -204,6 +201,23 @@ describe('a plain table', () => {
     expect(await judge(sheet(header))).toMatchObject({
       reading: { columnNames: ['名称', '人数 （人）', '日付'] },
     })
+  })
+
+  it('stops where the cells come to too much text, white space and all', async () => {
+    const rows = Array.from({ length: 30 }, () => [' '.repeat(500), 'x'.repeat(500)])
+    await expect(judgePlainTable(book(sheet(rows)), 29_999)).rejects.toThrow(TooMuchTextError)
+    await expect(judgePlainTable(book(sheet(rows)), 30_000)).resolves.toBeDefined()
+  })
+
+  it('takes a header of long texts for no header, rather than work out a name from each', async () => {
+    const long = 'あ'.repeat(20_000)
+    const wide = (names: string[]): Value[][] => [
+      names,
+      ...Array.from({ length: 8 }, (_, i) => names.map((_, c) => i + c)),
+    ]
+    expect(reasons(await judge(sheet(wide(Array(60).fill(long)))))).toEqual(['header-not-text'])
+    // Fewer are compared as names are
+    expect(reasons(await judge(sheet(wide([long, long, 'x']))))).toEqual(['header-duplicate'])
   })
 
   it('writes column names trimmed and with a line break as a space, but compares them folded', async () => {

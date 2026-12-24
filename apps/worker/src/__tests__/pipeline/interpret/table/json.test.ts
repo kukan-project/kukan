@@ -12,6 +12,7 @@ import {
   jsonNestsDeeperThan,
   jsonStartsWithObject,
   leafNameBytes,
+  retype,
   settledReason,
   structFields,
 } from '@/pipeline/interpret/table/json'
@@ -597,6 +598,9 @@ describe('interpretJson', () => {
     expect((await interpret('[{"id":1,"ID":2,"big":123456789012345678901}]')).reason).toBe(
       'not-records'
     )
+    // A name DuckDB tells apart by more than ASCII case has several spellings
+    const accented = await interpret('[{"ä":1,"Ä":2,"Ä_1":3}]', false)
+    expect(accented.reason).toBe('not-records')
     const legit = await interpret('[{"id":1,"id_1":2}]', false)
     expect(legit.reason).toBeUndefined()
     expect(legit.schema.columns.map((c) => c.name)).toEqual(['id', 'id_1'])
@@ -779,5 +783,21 @@ describe('flatten', () => {
     const leaves = flatten(Array.from({ length: 8_000 }, () => ({ name, type: 'VARCHAR' })))
     expect(performance.now() - started).toBeLessThan(2_000)
     expect(leaves.at(-1)!.name).toBe(`${name}_8000`)
+  })
+})
+
+describe('retype', () => {
+  const type =
+    'STRUCT(id BIGINT, "big one" DOUBLE, items STRUCT(a DOUBLE, "b""c" DOUBLE, d VARCHAR[])[])'
+
+  it('makes every path text at once, through structs and lists', () => {
+    expect(retype(type, [['big one'], ['items', 'b"c'], ['items', 'a']])).toBe(
+      'STRUCT("id" BIGINT, "big one" VARCHAR, "items" STRUCT("a" VARCHAR, "b""c" VARCHAR, "d" VARCHAR[])[])'
+    )
+  })
+
+  it('leaves a type no path goes into as it is', () => {
+    expect(retype(type, [])).toBe(type)
+    expect(retype('DOUBLE', [[]])).toBe('VARCHAR')
   })
 })

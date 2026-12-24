@@ -7,7 +7,12 @@
 import { posix } from 'node:path'
 import yauzl from 'yauzl'
 import { SaxesParser, type SaxesTagPlain } from 'saxes'
-import { DOCUMENT_TEXT_MAX_BYTES, XLSX_MAX_PART_BYTES, XLSX_MAX_SHARED_STRINGS } from '@/config'
+import {
+  DOCUMENT_TEXT_MAX_BYTES,
+  XLSX_MAX_EXPANDED_BYTES,
+  XLSX_MAX_PART_BYTES,
+  XLSX_MAX_SHARED_STRINGS,
+} from '@/config'
 import { openZipFile } from '../zip'
 
 /** A limit the fallback would stop at too, only later and at more cost in memory. */
@@ -17,6 +22,22 @@ export class TooMuchTextError extends LimitError {
   constructor() {
     super(`Document text is over ${DOCUMENT_TEXT_MAX_BYTES} bytes`)
   }
+}
+
+/** The parts of a package expand to more than is read of one, all together. */
+export class PackageTooLargeError extends LimitError {
+  constructor() {
+    super(`XLSX expands to over ${XLSX_MAX_EXPANDED_BYTES} bytes`)
+  }
+}
+
+/** The bytes a package's parts may still expand to: one for all the parts read of it. */
+export interface PackageBudget {
+  bytes: number
+}
+
+export function packageBudget(): PackageBudget {
+  return { bytes: XLSX_MAX_EXPANDED_BYTES }
 }
 
 export const SHARED_STRINGS = 'xl/sharedStrings.xml'
@@ -32,13 +53,14 @@ export const SHEET = /^xl\/worksheets\/sheet(\d+)\.xml$/
  */
 export async function sheetOrder(
   zip: yauzl.ZipFile,
-  entries: Map<string, yauzl.Entry>
+  entries: Map<string, yauzl.Entry>,
+  budget: PackageBudget
 ): Promise<{ part: string; name?: string }[]> {
   const workbook = entries.get(WORKBOOK)
   const rels = entries.get(WORKBOOK_RELS)
   if (workbook && rels) {
     const targets = new Map<string, string>()
-    const relationships = readPart<[string, string]>(zip, rels, (emit) => ({
+    const relationships = readPart<[string, string]>(zip, rels, budget, (emit) => ({
       open(tag) {
         if (tag.name === 'Relationship') emit([tag.attributes.Id, tag.attributes.Target])
       },
@@ -48,7 +70,7 @@ export async function sheetOrder(
       targets.set(id, target.startsWith('/') ? target.slice(1) : posix.join('xl', target))
     }
     // Each <sheet>'s relationship id and name, in the order the tabs stand
-    const tabs = readPart<[string, string | undefined]>(zip, workbook, (emit) => ({
+    const tabs = readPart<[string, string | undefined]>(zip, workbook, budget, (emit) => ({
       open(tag) {
         if (tag.name === 'sheet' && tag.attributes['r:id']) {
           emit([tag.attributes['r:id'], tag.attributes.name])
@@ -210,6 +232,7 @@ export interface PartParser {
 export async function* readPart<T>(
   zip: yauzl.ZipFile,
   entry: yauzl.Entry,
+  budget: PackageBudget,
   parserFor: (emit: (item: T) => void) => PartParser
 ): AsyncGenerator<T> {
   if (entry.uncompressedSize > XLSX_MAX_PART_BYTES) {
@@ -237,6 +260,9 @@ export async function* readPart<T>(
   // A chunk can end inside a multi-byte character
   const decoder = new TextDecoder()
   for await (const chunk of await openEntry(zip, entry)) {
+    // As the stream gives them: entries of other names can share one part's bytes
+    budget.bytes -= (chunk as Buffer).length
+    if (budget.bytes < 0) throw new PackageTooLargeError()
     sax.write(decoder.decode(chunk as Buffer, { stream: true }))
     yield* ready.splice(0)
   }

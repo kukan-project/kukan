@@ -631,6 +631,9 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
   しない（警告を残し、テキストの抽出に進む）。ブックの上限は CSV と同じ 100 MB
 - 中間 CSV も 100 MB まで。超えたら `too-large` で表にしない。ブックは圧縮されているので、100 MB の XLSX の
   表は CSV にすると 2 倍ほどになり、heavy の子プロセスの上限（`HEAVY_PROCESS_MB`）を超える（実測）
+- 見出しの行のうち 1,000 文字を超えるセルが、合わせて 100 万文字を超えたら、`header-not-text` で表にしない
+- 判定で読むセルの文字数の合計が、文書のテキストの上限（256 MB）と同じ数を超えたら、`too-large` で表にしない。
+  どのセルも同じ長い共有文字列を指せるので、小さなファイルでも合計は大きくなる
 
 **サイズ制限:**
 
@@ -644,6 +647,7 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 | JSON（入れ子の深さ）                  | 64 段      | `apps/worker/src/config.ts`                               |
 | JSON・GeoJSON のプレビュー（地図）    | 32 MB      | `packages/shared/src/formats.ts`                          |
 | JSON の原本の表示（整形して見せる分） | 1 MB       | `packages/shared/src/formats.ts`                          |
+| XLSX（展開後の合計）                  | 1 GB       | `apps/worker/src/config.ts`                               |
 | XLSX の読み直し（展開後）             | 4 MB       | `apps/worker/src/config.ts`                               |
 | XLSX の読み直し（XML 要素）           | 20 万個    | `apps/worker/src/config.ts`                               |
 | 文書の成果物（展開後）                | 512 MB     | `apps/worker/src/config.ts`                               |
@@ -671,6 +675,11 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 XLSX は自前の読み取りで読み、それが失敗したとき（壊れた XML など）だけ officeparser で読み直す。読み直しは
 どちらかの上限を超えると読み始める前に失敗する（officeparser は要素ごとに 1 KB 前後を持つため、メモリで決めた値）。
 共有文字列の数・テキストの量などの上限で止めたときは読み直さない。
+
+XLSX は、読んだパーツの展開後のバイト数をブック全体で合計し、1 GB を超えたところで読むのをやめる
+（`XLSX_MAX_EXPANDED_BYTES`）。表は作られず、テキストの抽出が失敗するので、その回の処理は
+失敗になる。表が無い理由（`too-large`）は、レイクの定期再投入が表だけを読み直したときに残る。実測した公開の
+ブックは最大で 99 MB（ファイルは 11 MB）、1 MB を超えるファイルで 9 倍までだった。
 
 ZIP マニフェストはどちらかの上限に達したところで一覧を打ち切り、`truncated` を立てる。件数・サイズの
 合計は一覧に載せた分だけで、書庫自身が名乗るエントリ数は `totalEntries` に残す。

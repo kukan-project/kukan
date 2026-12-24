@@ -80,6 +80,7 @@ import {
   LimitError,
   listEntries,
   openZip,
+  packageBudget,
   readPart,
   SHARED_STRINGS,
   SharedStrings,
@@ -1340,10 +1341,11 @@ async function* xlsxBlocks(filePath: string): AsyncGenerator<DocumentTextBlock> 
       throw new LimitError(`XLSX has ${zip.entryCount} entries, over ${XLSX_MAX_ENTRIES}`)
     }
     const entries = await listEntries(zip)
+    const expanded = packageBudget()
     const shared = new SharedStrings()
     const strings = entries.get(SHARED_STRINGS)
     if (strings) {
-      for await (const text of readPart(zip, strings, sharedStringParser)) {
+      for await (const text of readPart(zip, strings, expanded, sharedStringParser)) {
         shared.add(cellText(text))
       }
       shared.end()
@@ -1352,13 +1354,13 @@ async function* xlsxBlocks(filePath: string): AsyncGenerator<DocumentTextBlock> 
     // entries of other names can point at them too
     const read = new Set<number>()
     const budget = rowBudget()
-    for (const [index, { part, name }] of (await sheetOrder(zip, entries)).entries()) {
+    for (const [index, { part, name }] of (await sheetOrder(zip, entries, expanded)).entries()) {
       const entry = entries.get(part)
       if (!entry || read.has(entry.relativeOffsetOfLocalHeader)) continue
       read.add(entry.relativeOffsetOfLocalHeader)
       yield* sheetBlocks(
         { sheet: index + 1, ...(name !== undefined && { sheetName: name }) },
-        readPart<SheetRow>(zip, entry, (emit) => sheetRowParser(emit, shared, budget))
+        readPart<SheetRow>(zip, entry, expanded, (emit) => sheetRowParser(emit, shared, budget))
       )
     }
   } finally {
