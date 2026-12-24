@@ -3,6 +3,7 @@ import type { ChildProcess, ForkOptions } from 'node:child_process'
 import { readFile, stat, unlink } from 'node:fs/promises'
 import { RequestAbandonedError, RequestTimeoutError, ValidationError } from '@kukan/shared'
 import { writeParquet } from '../../test-helpers/parquet'
+import { QUERY_MAX_ERROR_LENGTH } from '../../../config'
 import type { SandboxLimits } from '../../../services/query/duckdb-sandbox'
 
 // The processes the module under test starts, so a test can reach one the way
@@ -86,6 +87,21 @@ describe('runQueryInProcess', () => {
     await expect(
       runQueryInProcess(fixture, "SELECT * FROM read_csv('/etc/hostname')", LIMITS)
     ).rejects.toThrow(/file system operations are disabled/)
+  })
+
+  it('cuts an error message the query made long, and leaves an ordinary one whole', async () => {
+    const failure = (sql: string) =>
+      runQueryInProcess(fixture, sql, LIMITS).then(
+        () => undefined,
+        (err: Error) => err
+      )
+    const long = await failure(`SELECT CAST(repeat('x', 1000000) AS INT)`)
+    expect(long).toBeInstanceOf(ValidationError)
+    expect(long!.message).toMatch(/^Query failed: Conversion Error: Could not convert string 'xxx/)
+    expect(long!.message).toHaveLength(QUERY_MAX_ERROR_LENGTH + 1) // + the ellipsis
+    expect((await failure('SELECT nam FROM data'))!.message).toBe(
+      'Query failed: Binder Error: Referenced column "nam" not found in FROM clause!'
+    )
   })
 
   it('answers 408 when the child interrupts its own statement', async () => {

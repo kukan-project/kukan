@@ -7,8 +7,11 @@
 /** Maximum rows returned by a single query (excess is truncated). */
 export const QUERY_MAX_ROWS = 10_000
 
-/** Maximum serialized result size before rows are dropped (5 MB). */
+/** Maximum serialized result size, column names included, before rows are dropped (5 MB). */
 export const QUERY_MAX_BYTES = 5 * 1024 * 1024
+
+/** Longest error message a query's process answers with; DuckDB quotes the query's own values. */
+export const QUERY_MAX_ERROR_LENGTH = 2_000
 
 /** Wall-clock timeout per query; the DuckDB connection is interrupted on expiry (ms). */
 export const QUERY_TIMEOUT_MS = 15_000

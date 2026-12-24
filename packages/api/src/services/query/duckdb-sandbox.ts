@@ -50,20 +50,21 @@ export interface SandboxResult {
 }
 
 /**
- * Largest number of leading rows whose JSON serialization stays within maxBytes.
- * Row by row, never the whole set at once: that string can pass V8's length limit.
+ * Largest number of leading items (rows, or column names) whose JSON serialization
+ * stays within maxBytes, and the bytes counted. Item by item, never the whole set at
+ * once: that string can pass V8's length limit.
  */
-function rowsWithinByteLimit(rows: unknown[], maxBytes: number): number {
-  let total = 2 // the enclosing "[]"
+function withinByteLimit(items: unknown[], maxBytes: number): { count: number; bytes: number } {
+  let bytes = 2 // the enclosing "[]"
   try {
-    for (let i = 0; i < rows.length; i++) {
-      total += Buffer.byteLength(JSON.stringify(rows[i])) + (i > 0 ? 1 : 0) // + comma
-      if (total > maxBytes) return i
+    for (let i = 0; i < items.length; i++) {
+      bytes += Buffer.byteLength(JSON.stringify(items[i])) + (i > 0 ? 1 : 0) // + comma
+      if (bytes > maxBytes) return { count: i, bytes }
     }
   } catch (err) {
     rethrowTooLarge(err)
   }
-  return rows.length
+  return { count: items.length, bytes }
 }
 
 /**
@@ -107,6 +108,9 @@ async function materialize(
   location: string,
   timeoutMs: number
 ): Promise<void> {
+  // On by default, and `duckdb_external_file_cache()` lists what was read by its
+  // whole signed URL, to the user SQL that runs next.
+  await conn.run('SET enable_external_file_cache = false')
   if (/^https?:\/\//.test(location)) {
     await loadDuckdbExtensions(conn, ['httpfs'])
     // User SQL runs here next, and the URL carries its own authorization, so
@@ -298,6 +302,20 @@ export async function runSandboxedQuery(
     // Deduplicated (`a`, `a:1`) to match rowObjectsJson's row keys — the
     // raw names would repeat duplicates and point consumers at missing keys.
     const columns = reader.deduplicatedColumnNames()
+    // A few stay repeated all the same (`constructor`, or `a:1` beside two `a`s).
+    // A row holds one value for them, which the byte limit counts once and a
+    // reader going by column takes as many times as the name is there.
+    if (new Set(columns).size < columns.length) {
+      throw new ValidationError('Query result repeats a column name; give each column its own name')
+    }
+    // The names are the query's to choose, and unlike rows they cannot be cut:
+    // a self-join in a few nested CTEs makes megabytes of them.
+    const names = withinByteLimit(columns, limits.maxBytes)
+    if (names.count < columns.length) {
+      throw new ValidationError(
+        'Query result has too many or too long column names to return; select fewer columns or use shorter names'
+      )
+    }
     const all = await rowObjectsJson(reader).catch(rethrowTooLarge)
     // `ST_AsGeoJSON` returns DuckDB's JSON, which the conversion leaves as its text
     const shapeKeys = columns.filter((_, i) => shaped[i])
@@ -310,10 +328,10 @@ export async function runSandboxedQuery(
     let truncated = all.length > limits.maxRows
     let rows = truncated ? all.slice(0, limits.maxRows) : all
 
-    const fit = rowsWithinByteLimit(rows, limits.maxBytes)
-    if (fit < rows.length) {
+    const { count } = withinByteLimit(rows, limits.maxBytes - names.bytes)
+    if (count < rows.length) {
       truncated = true
-      rows = rows.slice(0, fit)
+      rows = rows.slice(0, count)
     }
 
     return { columns, rows, rowCount: rows.length, truncated }

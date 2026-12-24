@@ -186,6 +186,47 @@ describe('runSandboxedQuery', () => {
     expect(res.rowCount).toBeLessThan(100)
   })
 
+  it('counts the column names toward the byte limit, and drops rows for them', async () => {
+    const name = 'n'.repeat(100)
+    const sql = `SELECT id AS "${name}" FROM data LIMIT 5`
+    // A row is some 108 bytes and the names 104: two rows fit beside them, three without
+    const res = await runSandboxedQuery(fixture, sql, { ...LIMITS, maxBytes: 330 })
+    expect(res.columns).toEqual([name])
+    expect(res.rowCount).toBe(2)
+    expect(res.truncated).toBe(true)
+  })
+
+  it('refuses a result whose column names alone pass the byte limit', async () => {
+    // 2^11 copies of a 4,000-character name, 8 MB of them, from a short query and no rows
+    let from = `(SELECT 1 AS "${'n'.repeat(4000)}")`
+    for (let i = 0; i < 11; i++) from = `(WITH t AS ${from} SELECT * FROM t a, t b)`
+    await expect(
+      runSandboxedQuery(fixture, `SELECT * FROM ${from} WHERE false`, LIMITS)
+    ).rejects.toThrow(/column names/)
+  })
+
+  it.each(['1 AS constructor, 2 AS constructor', '1 AS a, 2 AS a, 3 AS "a:1"'])(
+    'refuses names that stay repeated: %s',
+    async (select) => {
+      await expect(
+        runSandboxedQuery(fixture, `SELECT ${select} FROM data`, LIMITS)
+      ).rejects.toThrow(/repeats a column name/)
+    }
+  )
+
+  it('returns every column of an ordinary wide table', async () => {
+    const names = Array.from({ length: 2000 }, (_, i) => `令和${i}年度の人口（人）`)
+    const wide = await writeParquet(`SELECT ${names.map((n, i) => `${i} AS "${n}"`).join(', ')}`)
+    try {
+      const res = await runSandboxedQuery(wide, 'SELECT * FROM data', LIMITS)
+      expect(res.columns).toEqual(names)
+      expect(res.rowCount).toBe(1)
+      expect(res.truncated).toBe(false)
+    } finally {
+      await unlink(wide).catch(() => {})
+    }
+  })
+
   it.each([
     [
       'a value',
@@ -245,6 +286,8 @@ describe('runSandboxedQuery', () => {
         const end = m && m[2] ? Number(m[2]) : size - 1
         res.writeHead(m ? 206 : 200, {
           'content-length': String(end - start + 1),
+          // As object storage sends; DuckDB caches nothing of a file without one
+          etag: '"fixture"',
           ...(m && { 'content-range': `bytes ${start}-${end}/${size}` }),
         })
         createReadStream(fixture, { start, end }).pipe(res)
@@ -317,6 +360,21 @@ describe('runSandboxedQuery', () => {
       )
       expect(message).toContain('<the preview URL>')
       expect(message).not.toContain(missing.slice(0, 20))
+    })
+
+    it('keeps no list of what it read, which would name the signed URL', async () => {
+      const setting = await runSandboxedQuery(
+        url,
+        `SELECT current_setting('enable_external_file_cache') AS v`,
+        LIMITS
+      )
+      expect(setting.rows).toEqual([{ v: false }])
+      const listed = await runSandboxedQuery(
+        url,
+        'SELECT path FROM duckdb_external_file_cache()',
+        LIMITS
+      )
+      expect(listed.rows).toEqual([])
     })
 
     it('leaves no way to ask for the deployment credentials', async () => {

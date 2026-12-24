@@ -7,6 +7,8 @@
  * have something to kill that is not the web server.
  */
 
+import { clipText } from '@kukan/shared'
+import { QUERY_MAX_ERROR_LENGTH } from '../../config'
 import { becomeExpendable, serve } from '../child/serve'
 import { runSandboxedQuery } from './duckdb-sandbox'
 import {
@@ -47,7 +49,7 @@ serve<QueryRequest>(
         kind: kindOf(err),
         // An internal error's message is what the in-process sandbox would have
         // thrown; the preview URL is already out of it (`materialize`).
-        message: err instanceof Error ? err.message : String(err),
+        message: clipText(err instanceof Error ? err.message : String(err), QUERY_MAX_ERROR_LENGTH),
       })
     ),
   { once: true }
