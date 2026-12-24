@@ -91,6 +91,66 @@ async function createResource(packageId: string, data: Record<string, unknown>) 
 }
 
 describe('Packages API Routes', () => {
+  describe('GET /api/v1/packages/:nameOrId/earlier-files', () => {
+    const get = (a: typeof app) => a.request('/api/v1/packages/kept/earlier-files')
+
+    it('lists the resources whose history holds a file other than the current one', async () => {
+      const pkg = await (await createPackage({ name: 'kept' })).json()
+      const add = async (
+        name: string,
+        versions: { hash: string; state?: 'active' | 'purged' }[],
+        // Uploaded unless a URL's run is named
+        run?: string
+      ) => {
+        const { id } = await (await createResource(pkg.id, { name })).json()
+        await db.execute(
+          sql`UPDATE resource SET hash = 'now', url_type = ${run ? null : 'upload'} WHERE id = ${id}`
+        )
+        if (run) {
+          await db.execute(sql`
+            INSERT INTO resource_pipeline (resource_id, status) VALUES (${id}, ${run})
+            ON CONFLICT (resource_id) DO UPDATE SET status = EXCLUDED.status`)
+        }
+        await db.insert(resourceVersion).values(
+          versions.map((v, i) => ({
+            resourceId: id,
+            version: i + 1,
+            storageKey: `k-${id}-${i}`,
+            origin: 'upload' as const,
+            ...v,
+          }))
+        )
+        return id as string
+      }
+      const replaced = await add('replaced', [{ hash: 'a' }, { hash: 'b' }, { hash: 'now' }])
+      // The same file read under another key, one purged, and a deleted resource
+      await add('same-file', [{ hash: 'now' }, { hash: 'now' }])
+      await add('purged', [{ hash: 'a', state: 'purged' }, { hash: 'now' }])
+      await add('fetched', [{ hash: 'now' }], 'complete')
+      // A new URL that failed to fetch: the hash is still the old URL's file
+      const unfetched = await add('unfetched', [{ hash: 'now' }], 'error')
+      const gone = await add('gone', [{ hash: 'a' }, { hash: 'now' }])
+      await app.request(`/api/v1/resources/${gone}`, { method: 'DELETE' })
+
+      const res = await get(app)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        items: [
+          { resourceId: replaced, name: 'replaced', versions: 2 },
+          { resourceId: unfetched, name: 'unfetched', versions: 1 },
+        ],
+      })
+      // The advice the screen gives: a deleted resource's versions are out of reach
+      expect((await app.request(`/api/v1/resources/${gone}/versions/1/download`)).status).toBe(404)
+    })
+
+    it('answers only those who can edit the dataset', async () => {
+      await createPackage({ name: 'kept' })
+      expect((await get(outsiderApp)).status).toBe(403)
+      expect((await get(createTestApp(db, { search, user: null }))).status).toBe(401)
+    })
+  })
+
   describe('GET /api/v1/packages', () => {
     it('does not serve a dataset the index still ranks after it was made private', async () => {
       const shown = await (await createPackage({ name: 'stale-shown' })).json()

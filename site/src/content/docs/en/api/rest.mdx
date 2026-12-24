@@ -52,6 +52,7 @@ As an exception, **PUT on a dataset in draft state is a partial update** (see "D
 | GET    | `/packages/{nameOrId}`                  | Get dataset details                                                                                                                                                        | Public     |
 | PUT    | `/packages/{nameOrId}`                  | Update dataset (active: full replacement / draft: partial update; `resources` not included)                                                                                | Org editor |
 | DELETE | `/packages/{nameOrId}`                  | Delete dataset (active: soft delete / draft: immediate permanent delete)                                                                                                   | Org editor |
+| GET    | `/packages/{nameOrId}/earlier-files`    | Resources that keep versions with a file different from the current one (to check before publishing)                                                                       | Org editor |
 | POST   | `/packages/{nameOrId}/publish`          | Publish a draft (`draft` → `active`)                                                                                                                                       | Org editor |
 | POST   | `/packages/{nameOrId}/suggest-metadata` | AI metadata suggestions (nothing is saved; 503 when unavailable. Up to 2 at once and 60 an hour per user; past that 429, with `Retry-After` when it is the number at once) | Org editor |
 | POST   | `/packages/{nameOrId}/restore`          | Restore soft-deleted dataset (body `{ private: true }` restores it as private)                                                                                             | Org admin  |
@@ -166,6 +167,17 @@ Permission is the same as dataset update, and editor rights in the `ownerOrg` or
 are re-verified at publish time. Re-publishing an already `active` package is allowed and
 re-runs the publish-time search index sync (idempotent — the retry entry point after a
 failed sync).
+
+Once a dataset is public, anyone can download its earlier versions too, including files replaced while it was
+a draft or private. The API does not ask for confirmation, so check with `GET /packages/{nameOrId}/earlier-files`
+before publishing or setting `private` to `false`. It returns the resources that keep versions with a file
+different from the current one, and how many (`items` is empty when there are none).
+
+```json
+{
+  "items": [{ "resourceId": "0b6f3c1e-…", "name": "population.xlsx", "versions": 2 }]
+}
+```
 
 **List** — `GET /packages?state=draft` (auth required):
 

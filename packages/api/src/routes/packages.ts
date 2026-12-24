@@ -9,6 +9,7 @@ import { zValidator, repeatedParam, offsetParam, limitParam } from '../middlewar
 import { z } from 'zod'
 import { assertFoundById } from '../services/name-or-id'
 import { PackageService } from '../services/package-service'
+import { ResourceVersionService } from '../services/resource-version-service'
 import { ResourceService } from '../services/resource-service'
 import {
   canonicalLicenseId,
@@ -516,6 +517,23 @@ packagesRouter.delete('/:nameOrId', async (c) => {
   // The delete marked the resources: any document written back meanwhile goes
   await writeMarkedResourceDocs(db, c.var, { packageId: pkg.id })
   return c.json(pkg)
+})
+
+// GET /api/v1/packages/:nameOrId/earlier-files - Resources whose version history
+// holds files other than the current one, for the editor to see before making
+// the package public (ADR-043 §4). Same permission as updating the package.
+packagesRouter.get('/:nameOrId/earlier-files', async (c) => {
+  const user = c.get('user')
+  if (!user) throw new UnauthorizedError()
+
+  const db = c.get('db')
+  const pkg = await new PackageService(db).getByNameOrIdWithAccessCheck(
+    c.req.param('nameOrId'),
+    user,
+    ['active', 'draft']
+  )
+  await checkPackageWrite(db, user, pkg, 'editor')
+  return c.json({ items: await new ResourceVersionService(db).listEarlierFiles(pkg.id) })
 })
 
 // POST /api/v1/packages/:nameOrId/publish - Publish a draft (draft editors, ADR-039)

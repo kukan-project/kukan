@@ -30,6 +30,12 @@ Fields marked "Required to publish" may stay unset while the dataset is a draft,
 must be set before it can be published. While the name is blank, an auto-generated identifier is
 used as a placeholder (the dataset cannot be published with it).
 
+:::caution[Publishing makes earlier files public too]
+Replacing a file keeps the one before it as an [earlier version](#version-history). This includes files replaced while the dataset was a draft or private: once it is public, anyone can download them from "Version history". When you publish a dataset or turn off Private, a confirmation appears if versions with a file different from the current one remain.
+
+If such a file holds something that must not be public, such as personal data, delete the resource and add it again before publishing, or ask a site administrator to [delete the version](#deleting-a-version).
+:::
+
 :::note[When making a dataset private or deleting it]
 On sites running on AWS (CloudFront), public pages and API responses are cached for a while. Right after a dataset is made private or deleted, its earlier content may still be visible. Most of it clears within a few minutes; OData pages can stay for up to about 10 minutes, and the sitemap for up to about an hour.
 :::

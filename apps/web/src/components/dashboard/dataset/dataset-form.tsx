@@ -43,6 +43,7 @@ import {
 } from './metadata-suggest-dialog'
 import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
+import { EarlierFilesDialog, type EarlierFiles } from './earlier-files-dialog'
 import { ExtrasFields, snapshotExtras, useExtrasRows } from './extras-fields'
 
 /**
@@ -83,6 +84,9 @@ interface GroupOption {
   title?: string | null
 }
 
+/** The fields a publish saved, as the form holds them */
+export type PublishedFields = Omit<DatasetFormInput, 'resources'>
+
 interface DatasetFormProps {
   mode: 'create' | 'edit'
   defaultValues?: Partial<DatasetFormInput>
@@ -92,8 +96,12 @@ interface DatasetFormProps {
   isDraft?: boolean
   /** Called after a successful update, the page staying where it is */
   onSaved?: () => void
-  /** Called after "Save & Publish" successfully published the draft */
-  onPublished?: () => void
+  /**
+   * Called after "Save & Publish" successfully published the draft, with what it
+   * saved: the page remounts the form for the active dataset, and older values
+   * there would be written back by the next save
+   */
+  onPublished?: (saved: PublishedFields) => void
   /** Reports the form's own in-flight submission for page-level exclusion */
   onBusyChange?: (busy: boolean) => void
   /** Increment to submit the form from outside (the new page's drop zone) */
@@ -179,7 +187,7 @@ export function DatasetForm({
     reset,
     watch,
     setValue,
-    formState: { errors, isSubmitting, isDirty },
+    formState: { errors, isSubmitting, isDirty, defaultValues: savedValues },
   } = useForm<DatasetFormInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: useZodResolver(isDraftMode ? draftFormSchema : datasetFormSchema) as any,
@@ -343,16 +351,23 @@ export function DatasetForm({
     }
   }, [mode, organizations, liveOwnerOrg, setValue])
 
+  // A save waiting for the confirmation that earlier files go public with it
+  const [pendingPublic, setPendingPublic] = useState<{
+    items: EarlierFiles[]
+    save: () => void
+  } | null>(null)
+
   /** `adopt` marks a save triggered by adopting AI suggestions: it carries the
    *  just-set tags/groups (React state is still stale here) and keeps the user
    *  on the page afterwards */
   const onSubmit = async (
     values: DatasetFormInput,
     publishAfter = false,
-    adopt?: { tagsInput?: string; groups?: string[] }
+    adopt?: { tagsInput?: string; groups?: string[] },
+    confirmed = false
   ) => {
     try {
-      await submitValues(values, publishAfter, adopt)
+      await submitValues(values, publishAfter, adopt, confirmed)
     } catch {
       // A rejected fetch (offline, DNS, dropped connection) never reached the
       // response handling below, so nothing has reported it yet
@@ -363,11 +378,34 @@ export function DatasetForm({
   const submitValues = async (
     values: DatasetFormInput,
     publishAfter: boolean,
-    adopt?: { tagsInput?: string; groups?: string[] }
+    adopt: { tagsInput?: string; groups?: string[] } | undefined,
+    confirmed: boolean
   ) => {
     setError(null)
     setPublishError(null)
     setPublishIntent(publishAfter)
+
+    // Whether this save lets everyone see the dataset, its version history included
+    const goesPublic =
+      !values.private && (isDraftMode ? publishAfter : mode === 'edit' && !!savedValues?.private)
+    if (goesPublic && !confirmed) {
+      const res = await clientFetch(`/api/v1/packages/${nameOrId}/earlier-files`)
+      if (!res.ok) {
+        const message = describeProblem(await readProblem(res)) ?? t('earlierFilesCheckFailed')
+        if (publishAfter) setPublishError(message)
+        else setError(message)
+        return
+      }
+      const { items } = (await res.json()) as { items: EarlierFiles[] }
+      if (items.length > 0) {
+        setPendingPublic({
+          items,
+          save: () => void handleSubmit((v) => onSubmit(v, publishAfter, adopt, true))(),
+        })
+        return
+      }
+    }
+
     const effectiveTagsInput = adopt?.tagsInput ?? tagsInput
     const effectiveGroups = adopt?.groups ?? selectedGroups
 
@@ -459,7 +497,8 @@ export function DatasetForm({
           savedButNotPublished(describeProblem(problem) ?? t('publishFailed'))
           return
         }
-        onPublished?.()
+        const { resources: _resources, ...fields } = values
+        onPublished?.({ ...fields, tags, groups, extras })
         return
       }
     }
@@ -768,6 +807,14 @@ export function DatasetForm({
               : tc('save')}
         </Button>
       )}
+      <EarlierFilesDialog
+        items={pendingPublic?.items ?? null}
+        onCancel={() => setPendingPublic(null)}
+        onConfirm={() => {
+          pendingPublic?.save()
+          setPendingPublic(null)
+        }}
+      />
       {justSaved && (
         <p role="status" className="text-sm text-muted-foreground">
           {tc('saved')}

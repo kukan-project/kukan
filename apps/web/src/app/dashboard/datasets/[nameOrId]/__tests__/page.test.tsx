@@ -35,17 +35,22 @@ vi.mock('@/components/dashboard/dataset/dataset-form', () => ({
   // the form sends to, and the suggest.processing flag for the AI-suggest gating tests
   DatasetForm: ({
     nameOrId,
+    defaultValues,
     onSaved,
     onPublished,
     suggest,
   }: {
     nameOrId?: string
+    defaultValues?: { title?: string; private?: boolean }
     onSaved?: () => void
-    onPublished?: () => void
+    onPublished?: (saved: { title: string; private: boolean }) => void
     suggest?: { processing?: boolean }
   }) => (
     <div data-testid="dataset-form" data-target={nameOrId}>
       DatasetForm
+      <span data-testid="form-defaults">
+        {defaultValues?.title} {String(defaultValues?.private)}
+      </span>
       {suggest && <span data-testid="suggest-processing">{String(suggest.processing)}</span>}
       {onSaved && (
         <button type="button" onClick={onSaved}>
@@ -53,7 +58,7 @@ vi.mock('@/components/dashboard/dataset/dataset-form', () => ({
         </button>
       )}
       {onPublished && (
-        <button type="button" onClick={onPublished}>
+        <button type="button" onClick={() => onPublished({ title: 'As published', private: true })}>
           MockPublish
         </button>
       )}
@@ -434,6 +439,20 @@ describe('EditDatasetPage', () => {
         '/dataset/test-dataset'
       )
       expect(addressBar()).toBe('/dashboard/datasets/pkg-1')
+    })
+
+    it('starts the active form from what was published, not from what was loaded', async () => {
+      openWith('state=draft')
+      mockDraftFetch(sampleDraft)
+      render(<EditDatasetPage />, { wrapper: EditorHarness })
+      const publish = await screen.findByRole('button', { name: 'MockPublish' })
+      // The read back has yet to answer when the form remounts
+      mockClientFetch.mockImplementation(() => new Promise(() => {}))
+      fireEvent.click(publish)
+
+      await waitFor(() =>
+        expect(screen.getByTestId('form-defaults')).toHaveTextContent('As published true')
+      )
     })
 
     it('should fall back to active when ?state=draft 404s and offer a resync', async () => {

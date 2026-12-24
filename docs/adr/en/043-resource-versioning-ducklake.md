@@ -423,6 +423,11 @@ On top of that, paths are separated by whether they may touch DuckLake:
   diff summaries of public resources are also shown to viewers (version visibility equals
   the resource's own). MCP tooling (`get_resource_diff`, etc.) will be added based on
   demand (open issue).
+- Versions replaced while the dataset was a draft or private can also be obtained by anyone once it is
+  public. Visibility is not split per version: the version list, diffs, downloads and API would all
+  need the check, while noticing before publishing is enough. Instead, the screen asks for
+  confirmation when a dataset about to go public keeps versions whose file differs from the current
+  one.
 
 ### 5. Purge
 

@@ -11,6 +11,7 @@ import {
   and,
   isNull,
   lt,
+  count,
   countDistinct,
   desc,
   exists,
@@ -1549,6 +1550,37 @@ export class ResourceVersionService {
         })
       )
     })
+  }
+
+  /**
+   * The package's resources that keep files other than the one they serve, with
+   * how many versions hold one: what publishing opens to everyone beside the
+   * current files. Versions over the same bytes as now (a changed key or type)
+   * are not counted, nor those no longer downloadable. Until an external URL has
+   * been fetched, the hash still describes what the URL before it served, so
+   * every version counts.
+   */
+  async listEarlierFiles(
+    packageId: string
+  ): Promise<{ resourceId: string; name: string | null; versions: number }[]> {
+    return this.db
+      .select({ resourceId: resource.id, name: resource.name, versions: count() })
+      .from(resource)
+      .innerJoin(resourceVersion, eq(resourceVersion.resourceId, resource.id))
+      .leftJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
+      .where(
+        and(
+          eq(resource.packageId, packageId),
+          eq(resource.state, 'active'),
+          inArray(resourceVersion.state, ['active', 'superseded']),
+          or(
+            sql`${resourceVersion.hash} IS DISTINCT FROM ${resource.hash}`,
+            sql`${resource.urlType} IS DISTINCT FROM 'upload' AND ${resourcePipeline.status} IS DISTINCT FROM 'complete'`
+          )
+        )
+      )
+      .groupBy(resource.id)
+      .orderBy(resource.position, resource.id)
   }
 
   /** Get a single version (tombstone view when purged). */

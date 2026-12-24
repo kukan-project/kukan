@@ -43,10 +43,15 @@ function jsonResponse(data: unknown, ok = true) {
 }
 
 /** Mock the on-mount groups fetch plus the submit and publish endpoints */
-function setupMocks(submitResponse: Response, publishResponse?: Response) {
+function setupMocks(
+  submitResponse: Response,
+  publishResponse?: Response,
+  earlierFiles: Response = jsonResponse({ items: [] })
+) {
   mockClientFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path.includes('/api/v1/groups')) return jsonResponse({ items: [] })
     if (path.endsWith('/publish')) return publishResponse ?? jsonResponse({})
+    if (path.endsWith('/earlier-files')) return earlierFiles
     if (init?.method === 'POST' || init?.method === 'PUT') return submitResponse
     return jsonResponse({})
   })
@@ -581,6 +586,7 @@ describe('DatasetForm (draft flows)', () => {
     it('should keep a rejected publish request from reading as a failed save', async () => {
       mockClientFetch.mockImplementation(async (path: string, init?: RequestInit) => {
         if (path.includes('/api/v1/groups')) return jsonResponse({ items: [] })
+        if (path.endsWith('/earlier-files')) return jsonResponse({ items: [] })
         // The draft was saved; only the publish request never got there
         if (path.endsWith('/publish')) throw new TypeError('Failed to fetch')
         if (init?.method === 'PUT') return jsonResponse({ id: 'draft-1', ...publishReady })
@@ -743,6 +749,92 @@ describe('DatasetForm (draft flows)', () => {
 
       fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Second' } })
       await waitFor(() => expect(saveButton).toBeEnabled())
+    })
+  })
+
+  describe('earlier files going public', () => {
+    const kept = jsonResponse({ items: [{ resourceId: 'r1', name: 'people.xlsx', versions: 2 }] })
+    const saved = { name: 'd1', ownerOrg: organizations[0].id, licenseId: 'cc-by' }
+    const wrote = () => findSubmitCall() !== undefined
+    const asked = () =>
+      mockClientFetch.mock.calls.some((c) => (c[0] as string).endsWith('/earlier-files'))
+
+    function edit(isDraft: boolean, isPrivate: boolean) {
+      const onSaved = vi.fn()
+      const onPublished = vi.fn()
+      render(
+        <DatasetForm
+          mode="edit"
+          isDraft={isDraft}
+          nameOrId="d1"
+          defaultValues={{ ...saved, private: isPrivate }}
+          organizations={organizations}
+          onSaved={onSaved}
+          onPublished={onPublished}
+        />
+      )
+      return { onSaved, onPublished }
+    }
+
+    it('asks before publishing, and publishes once confirmed', async () => {
+      setupMocks(jsonResponse(saved), undefined, kept)
+      const { onPublished } = edit(true, false)
+      fireEvent.click(screen.getByRole('button', { name: 'Save & Publish' }))
+
+      expect(await screen.findByText(/^people\.xlsx/)).toBeInTheDocument()
+      expect(wrote()).toBe(false)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Publish earlier files too' }))
+      await waitFor(() => expect(onPublished).toHaveBeenCalled())
+    })
+
+    it('saves nothing when the confirmation is cancelled', async () => {
+      setupMocks(jsonResponse(saved), undefined, kept)
+      edit(true, false)
+      fireEvent.click(screen.getByRole('button', { name: 'Save & Publish' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(wrote()).toBe(false)
+      expect(screen.getByRole('button', { name: 'Save & Publish' })).toBeEnabled()
+    })
+
+    it('asks when a private dataset is made public', async () => {
+      setupMocks(jsonResponse(saved), undefined, kept)
+      const { onSaved } = edit(false, true)
+      fireEvent.click(screen.getByRole('switch', { name: 'Private' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Publish earlier files too' }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    })
+
+    it('does not ask when a draft is published as private', async () => {
+      setupMocks(jsonResponse(saved), undefined, kept)
+      const { onPublished } = edit(true, true)
+      fireEvent.click(screen.getByRole('button', { name: 'Save & Publish' }))
+      await waitFor(() =>
+        expect(onPublished).toHaveBeenCalledWith(expect.objectContaining({ private: true }))
+      )
+      expect(asked()).toBe(false)
+    })
+
+    it('does not ask when a public dataset is saved', async () => {
+      setupMocks(jsonResponse(saved), undefined, kept)
+      const { onSaved } = edit(false, false)
+      fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'stats' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(asked()).toBe(false)
+    })
+
+    it('does not publish when it could not check', async () => {
+      setupMocks(jsonResponse(saved), undefined, jsonResponse({}, false))
+      edit(true, false)
+      fireEvent.click(screen.getByRole('button', { name: 'Save & Publish' }))
+
+      expect(await screen.findByText(/Could not check whether earlier files/)).toBeInTheDocument()
+      expect(wrote()).toBe(false)
     })
   })
 

@@ -18,7 +18,7 @@ import { useDatasetEditor } from '@/components/dashboard/dataset/dataset-editor-
 import type { PipelineStatus } from '@/hooks/use-pipeline-status'
 import { useSiteSettings } from '@/hooks/use-site-settings'
 import { PageHeader } from '@/components/dashboard/page-header'
-import { DatasetForm } from '@/components/dashboard/dataset/dataset-form'
+import { DatasetForm, type PublishedFields } from '@/components/dashboard/dataset/dataset-form'
 import { PublishSyncBanner } from '@/components/dashboard/dataset/publish-sync-banner'
 import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
@@ -61,8 +61,8 @@ interface PackageDetail {
   state: PackageState
   type?: string | null
   extras?: Record<string, unknown> | null
-  tags?: { id: string; name: string }[]
-  groups?: { id: string; name: string; title?: string | null }[]
+  tags?: { id?: string; name: string }[]
+  groups?: { id?: string; name: string; title?: string | null }[]
   resources?: Resource[]
   organization?: { id: string; name: string; title?: string | null } | null
 }
@@ -251,32 +251,38 @@ export default function EditDatasetPage() {
     }
   }, [resourcesBusy, hasCompleteResource])
 
-  const handlePublished = useCallback(() => {
-    // A successful publish always lands on 'active', and re-enqueued the
-    // pipeline of every url resource before responding — mirror the queued
-    // statuses so the suggest gate closes until the badges see them settle
-    setPkg((prev) =>
-      prev
-        ? {
-            ...prev,
-            state: 'active',
-            resources: prev.resources.map((r) =>
-              r.url ? { ...r, pipelineStatus: 'queued' as const } : r
-            ),
-          }
-        : prev
-    )
-    setSyncWarning(false)
-    setPublished(true)
-    publishedRef.current = true
-    // Now active: drop ?state=draft so the refetch hits the active path
-    if (loadedId) showEditUrl(loadedId, '')
-    // And read it back, which hands the list the runs the publish queued: a
-    // retry from the banner is already on the active address, so the address
-    // moving does not read it again, and the list's badges would never see the
-    // runs whose settling clears the statuses mirrored above
-    void fetchData()
-  }, [loadedId, fetchData])
+  const handlePublished = useCallback(
+    (saved?: PublishedFields) => {
+      // `saved` starts the remounted form from what was published, not from what
+      // was loaded: its next save would write the older values back, `private`
+      // among them. A successful publish always lands on 'active', and re-enqueued the
+      // pipeline of every url resource before responding — mirror the queued
+      // statuses so the suggest gate closes until the badges see them settle
+      setPkg((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...saved,
+              state: 'active',
+              resources: prev.resources.map((r) =>
+                r.url ? { ...r, pipelineStatus: 'queued' as const } : r
+              ),
+            }
+          : prev
+      )
+      setSyncWarning(false)
+      setPublished(true)
+      publishedRef.current = true
+      // Now active: drop ?state=draft so the refetch hits the active path
+      if (loadedId) showEditUrl(loadedId, '')
+      // And read it back, which hands the list the runs the publish queued: a
+      // retry from the banner is already on the active address, so the address
+      // moving does not read it again, and the list's badges would never see the
+      // runs whose settling clears the statuses mirrored above
+      void fetchData()
+    },
+    [loadedId, fetchData]
+  )
 
   async function handleDelete() {
     if (!pkg) return
@@ -403,7 +409,7 @@ export default function EditDatasetPage() {
         </Alert>
       )}
 
-      {syncWarning && <PublishSyncBanner nameOrId={pkg.id} onPublished={handlePublished} />}
+      {syncWarning && <PublishSyncBanner nameOrId={pkg.id} onPublished={() => handlePublished()} />}
 
       {suggestNudge && metadataSuggestEnabled === true && !isDeleted && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
