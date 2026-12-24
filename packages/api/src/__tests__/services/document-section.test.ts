@@ -51,6 +51,12 @@ describe('readDocumentSection', () => {
     expect(parts).toEqual([{ block: report[4], text: '', offset: 0 }])
   })
 
+  it('reads a block whose text holds U+2028 or U+2029', async () => {
+    const { parts } = await section([{ loc: { page: 1 }, text: 'a\u2028b\u2029c' }], { from: 1 })
+
+    expect(parts.map((p) => p.text)).toEqual(['a\u2028b\u2029c'])
+  })
+
   it('matches a heading as typed, whatever its width, case and spaces', async () => {
     const { parts } = await section(report, { heading: '第1章概要' })
 

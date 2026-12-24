@@ -8,7 +8,7 @@
 import type { Readable } from 'node:stream'
 import { documentTextBlocks } from '@kukan/shared'
 import { indexedLines } from '@kukan/shared/content-chunks'
-import { zstdLines } from '../../node-utils'
+import { zstdLines } from '@kukan/shared/lines-node'
 
 /** Each block's lines, the blocks with none left out. */
 export async function* documentTextLines(artifact: Readable): AsyncGenerator<string> {

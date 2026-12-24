@@ -7,9 +7,6 @@
  */
 
 import { createHash } from 'node:crypto'
-import { createInterface } from 'node:readline'
-import { pipeline } from 'node:stream'
-import { createZstdDecompress } from 'node:zlib'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import {
   documentTextBlocks,
@@ -18,6 +15,7 @@ import {
   type DocumentTextLoc,
 } from '@kukan/shared'
 import { truncateToByteLimit } from '@kukan/shared/encoding-node'
+import { zstdLines } from '@kukan/shared/lines-node'
 import { z } from 'zod'
 import type { DocumentTextTarget } from './pipeline/pipeline-service'
 import {
@@ -28,18 +26,7 @@ import {
 
 /** The artifact's lines as decompressed; what is left unread is not downloaded. */
 async function* artifactLines(storage: StorageAdapter, key: string): AsyncGenerator<string> {
-  const source = await storage.download(key)
-  // pipeline, not pipe: a download that fails midway has to fail the read
-  const lines = createInterface({
-    input: pipeline(source, createZstdDecompress(), () => {}),
-    crlfDelay: Infinity,
-  })
-  try {
-    yield* lines
-  } finally {
-    lines.close()
-    source.destroy()
-  }
+  yield* zstdLines(await storage.download(key))
 }
 
 /** Whether a read failed because the object is not there: purged, or replaced since its key was read. */
