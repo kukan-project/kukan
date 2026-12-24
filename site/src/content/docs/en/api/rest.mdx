@@ -557,11 +557,14 @@ is added while the content stays the same.
 | `reviewedAt`       | When a person reviewed `typeChanges`; `null` while they wait. Who is not returned                                                                                                                        |
 
 A purged version stays in the list as a record, but `size` / `hash` / `schema` / `keyColumns`
-become `null` and `purgedAt` is filled in. Downloading it returns `404`. `keyColumns` goes with them
+become `null` and `purgedAt` is filled in. Downloading it returns `404`, already while it is `purging`. `keyColumns` goes with them
 because a primary key is only settable over columns the content has, so its names are a subset of
 the withheld `schema` (a `format` is a closed vocabulary, and stays). **The reason it was purged is
 not returned** — it is free text about content that has been destroyed, and this endpoint is as
 readable as the resource; who purged what, when and why is in the audit log.
+
+A type change (`kind: "type"` in `typeChanges`) carries the types before and after as `from` and `to`.
+Once the version it was compared with is purged, `from` is `null` and `settle-previous` is not offered.
 
 **Type review** — `POST /resources/{id}/versions/{v}/type-review`, body `{"choices": {"column": "accept" | "settle-previous" | "lift"}}` (**editor** required):
 

@@ -14,7 +14,7 @@ import {
   resourcePipeline,
   resourceVersion,
 } from '@kukan/db'
-import { createLogger, getStorageKey, MAX_PARQUET_SOURCE_SIZE } from '@kukan/shared'
+import { createLogger, getStorageKey, MAX_PARQUET_SOURCE_SIZE, NotFoundError } from '@kukan/shared'
 import type { ResourceSchema, ResourceSummaryMeta, VersionState } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { SearchAdapter } from '@kukan/search-adapter'
@@ -487,6 +487,7 @@ describe('executePurge', () => {
       .from(resourcePipeline)
       .where(eq(resourcePipeline.resourceId, resourceId))
     expect(pipe.previewKey).toBeNull()
+    expect(await cachedInterpretation()).toEqual({})
     // Read again from what is live, which the purge left where it was
     expect(deps.queue.enqueue).toHaveBeenCalledWith(
       expect.anything(),
@@ -1988,6 +1989,14 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
     expect(row.restoredFrom).toBe(1)
   })
 
+  it('does not hand out a version claimed for purge', async () => {
+    await addVersion(1, 'sha256:v1')
+    await addVersion(2, 'sha256:v2')
+    await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+
+    await expect(service.getDownloadTarget(resourceId, 1)).rejects.toThrow(NotFoundError)
+  })
+
   it('withholds the provenance when the version it names is purged', async () => {
     // The mirror image, and the worse half: v3 is alive and downloadable, so
     // saying it re-published v1 after v1 is purged hands over the erased
@@ -2960,6 +2969,79 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
     expect((await service.getVersion(resourceId, 2)).reviewedAt).not.toBeNull()
   })
 
+  it('withholds how a purged version read, and does not settle on it', async () => {
+    await retyped()
+    await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+    await service.executePurge(resourceId, 1, mockDeps())
+
+    const shown = [{ kind: 'type', column: 'code', from: null, to: { type: 'string' } }]
+    expect((await service.getVersion(resourceId, 2)).typeChanges).toEqual(shown)
+    expect((await service.listByResource(resourceId))[0].typeChanges).toEqual(shown)
+
+    const deps = { ...mockDeps(), userId }
+    await expect(
+      service.reviewTypeChanges(resourceId, 2, { code: 'settle-previous' }, deps)
+    ).rejects.toThrow(/Choose what to do/)
+    await service.reviewTypeChanges(resourceId, 2, { code: 'accept' }, deps)
+    expect((await service.getVersion(resourceId, 2)).reviewedAt).not.toBeNull()
+  })
+
+  it.each([true, false])(
+    'withholds it though a version between was read later (recorded: %s)',
+    async (recorded) => {
+      const read = (version: number, type: 'integer' | 'string') =>
+        setVersionSchemaIfHeld(db, null, {
+          resourceId,
+          version,
+          schema: typed(type),
+          noTableReason: null,
+          readingProposal: null,
+        })
+      await addVersion(1, 'sha256:v1', 'active', 'csv', typed('integer'))
+      await addVersion(2, 'sha256:v2', 'active', 'csv')
+      await addVersion(3, 'sha256:v3', 'active', 'csv')
+      await read(3, 'string')
+      await read(2, 'string')
+      if (!recorded) {
+        await db
+          .update(resourceVersion)
+          .set({
+            typeChanges: [
+              { kind: 'type', column: 'code', from: { type: 'integer' }, to: { type: 'string' } },
+            ],
+          })
+          .where(and(eq(resourceVersion.resourceId, resourceId), eq(resourceVersion.version, 3)))
+      }
+      await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+      await service.executePurge(resourceId, 1, mockDeps())
+
+      const shown = [{ kind: 'type', column: 'code', from: null, to: { type: 'string' } }]
+      expect((await service.getVersion(resourceId, 3)).typeChanges).toEqual(shown)
+      expect((await service.listByResource(resourceId))[0].typeChanges).toEqual(shown)
+    }
+  )
+
+  it('still shows how a live version read where one between was purged first', async () => {
+    await addVersion(1, 'sha256:v1', 'active', 'csv', typed('integer'))
+    await addVersion(2, 'sha256:v2', 'active', 'csv', typed('string'))
+    await service.claimPurge(resourceId, 2, userId, 'wrong file', purgeQueue)
+    await service.executePurge(resourceId, 2, mockDeps())
+    await addVersion(3, 'sha256:v3', 'active', 'csv')
+    await setVersionSchemaIfHeld(db, null, {
+      resourceId,
+      version: 3,
+      schema: typed('string'),
+      noTableReason: null,
+      readingProposal: null,
+    })
+
+    const shown = [
+      { kind: 'type', column: 'code', from: { type: 'integer' }, to: { type: 'string' } },
+    ]
+    expect((await service.getVersion(resourceId, 3)).typeChanges).toEqual(shown)
+    expect((await service.listByResource(resourceId))[0].typeChanges).toEqual(shown)
+  })
+
   it('keeps what the first reading found, and its review, when the version is read again', async () => {
     await retyped()
     await service.reviewTypeChanges(resourceId, 2, { code: 'accept' }, { ...mockDeps(), userId })
@@ -2979,7 +3061,8 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
     })
 
     const after = await service.getVersion(resourceId, 2)
-    expect(after.typeChanges).toEqual(before.typeChanges)
+    // Kept, less the purged version's side
+    expect(after.typeChanges).toEqual(before.typeChanges!.map((c) => ({ ...c, from: null })))
     expect(after.reviewedAt).toBe(before.reviewedAt)
   })
 

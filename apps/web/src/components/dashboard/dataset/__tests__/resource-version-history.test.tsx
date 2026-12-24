@@ -285,6 +285,25 @@ describe('ResourceVersionHistory', () => {
       expect(JSON.parse(init!.body as string)).toEqual({ choices: { code: 'settle-previous' } })
     })
 
+    it('does not offer the previous type once its version is purged', async () => {
+      mockClientFetch.mockResolvedValue(
+        versionsResponse([
+          retyped(2, {
+            typeChanges: [{ kind: 'type', column: 'code', from: null, to: { type: 'string' } }],
+          }),
+          version(1, { state: 'purged' }),
+        ])
+      )
+      render(<ResourceVersionHistory resourceId="r1" onReviewed={vi.fn()} />)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Needs review' }))
+      expect(
+        screen.getByText('The type changed to String (the previous version has been deleted)')
+      ).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('combobox', { name: 'What to do with code' }))
+      expect(await screen.findAllByRole('option')).toHaveLength(1)
+    })
+
     it('says what settling the previous type would leave without a value, before it is chosen', async () => {
       mockEstimate.mockImplementation(({ types }) => ({
         estimate:

@@ -13,8 +13,10 @@ export interface ReadType {
 }
 
 export type TypeChange =
-  /** A column read by inference took another type than the version before; or a settled decimal other digits */
-  | { kind: 'type'; column: string; from: ReadType; to: ReadType }
+  /** A column read by inference took another type than the version before; or a settled decimal other digits.
+   *  `from` is always on the row; a view has null once the version before is purged. `against` is
+   *  that version, on the row only, and not on one written before it was recorded */
+  | { kind: 'type'; column: string; from: ReadType | null; to: ReadType; against?: number }
   /** A settled column with values that did not convert */
   | { kind: 'cast-failures'; column: string; count: number }
   /** A settled column the file does not have */
@@ -38,6 +40,8 @@ export interface TypeReview {
 export function typeReviewChoices(change: TypeChange): readonly TypeReviewChoice[] {
   switch (change.kind) {
     case 'type':
+      // A type no longer known cannot be settled on
+      if (!change.from) return ['accept']
       // A settled decimal's digits come from its values: writing it back changes nothing
       return change.from.type === 'decimal' && change.to.type === 'decimal'
         ? ['accept']

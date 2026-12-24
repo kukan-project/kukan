@@ -163,7 +163,8 @@ export interface VersionView {
   /** When the version was retracted — the whole of what a tombstone says about it,
    *  since the reason is not exposed (see above). ISO 8601. */
   purgedAt: string | null
-  /** What this version's reading needs a person to look at (ii-c §8.4); null for nothing, or a tombstone. */
+  /** What this version's reading needs a person to look at (ii-c §8.4); null for nothing, or a
+   *  tombstone. A type's `from` is null once the version it was read in is one. */
   typeChanges: TypeChange[] | null
   /** When a person reviewed those (§8.8); null while they wait. Who is not exposed. */
   reviewedAt: string | null

@@ -14,7 +14,7 @@
 
 import { and, asc, eq, gt, inArray, isNotNull, type SQL } from 'drizzle-orm'
 import { type Database, type Transaction, packageTable, resource } from '@kukan/db'
-import { contentTypeOf, isUuid } from '@kukan/shared'
+import { contentTypeOf, isUuid, type Logger } from '@kukan/shared'
 import type { JobQueue } from '@kukan/queue'
 import type { SearchAdapter } from '@kukan/search-adapter'
 import { PipelineService } from '../pipeline/pipeline-service'
@@ -22,6 +22,26 @@ import { markContentUnindexed } from './content-index-record'
 import { dropIndexedWithoutRow } from './search-index'
 
 const PAGE = 1_000
+
+/** Drop the indexed content of every resource {@link reindexable} leaves out: no run would replace it. */
+export function dropContentNotReindexable(
+  db: Database,
+  search: SearchAdapter,
+  log?: Logger
+): Promise<number> {
+  return dropIndexedWithoutRow(
+    (after, limit) => search.indexedContentResources(after, limit),
+    async (ids, q) => (await reindexable(q, inArray(resource.id, ids))).map((id) => ({ id })),
+    async (ids) => {
+      for (const id of ids) {
+        log?.warn({ resourceId: id }, 'Dropping content of a resource the index should not hold')
+        await search.deleteContent(id)
+        if (isUuid(id)) await markContentUnindexed(db, { resourceId: id })
+      }
+    },
+    (page) => page(db)
+  )
+}
 
 /**
  * Index every resource's content again.
@@ -42,17 +62,7 @@ export async function requestContentReindex(
   search: SearchAdapter,
   queue: JobQueue
 ): Promise<{ enqueued: number; dropped: number }> {
-  const dropped = await dropIndexedWithoutRow(
-    (after, limit) => search.indexedContentResources(after, limit),
-    async (ids, q) => (await reindexable(q, inArray(resource.id, ids))).map((id) => ({ id })),
-    async (ids) => {
-      for (const id of ids) {
-        await search.deleteContent(id)
-        if (isUuid(id)) await markContentUnindexed(db, { resourceId: id })
-      }
-    },
-    (page) => page(db)
-  )
+  const dropped = await dropContentNotReindexable(db, search)
 
   const pipeline = new PipelineService(db, queue)
   let enqueued = 0

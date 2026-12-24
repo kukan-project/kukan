@@ -10,6 +10,7 @@ import {
   eq,
   and,
   isNull,
+  lt,
   countDistinct,
   desc,
   exists,
@@ -69,6 +70,7 @@ import type {
   VersionState,
   VersionView,
   LakeIngestReason,
+  TypeChange,
   TypeReview,
   TypeReviewChoice,
   ResourceSummaryMeta,
@@ -309,14 +311,17 @@ export async function setVersionSchemaIfHeld(
   // list's dot reads it without comparing two schemas per version
   const changes = v.noTableReason
     ? null
-    : await previousTableVersion(db, v.resourceId, v.version).then((previous) =>
-        typeChangesOf(
-          v.schema,
-          previous?.schema ?? null,
-          Object.entries(previous?.typeReview?.choices ?? {}).flatMap(([column, choice]) =>
-            choice === 'settle-previous' ? [column] : []
-          )
-        )
+    : await previousTableVersion(db, v.resourceId, v.version).then(
+        (previous) =>
+          typeChangesOf(
+            v.schema,
+            previous?.schema ?? null,
+            Object.entries(previous?.typeReview?.choices ?? {}).flatMap(([column, choice]) =>
+              choice === 'settle-previous' ? [column] : []
+            )
+          )?.map((change) =>
+            change.kind === 'type' ? { ...change, against: previous?.version } : change
+          ) ?? null
       )
   // Only by the first reading: a later one may compare with another version —
   // the one before purged — and the judgement made then is what stands
@@ -336,20 +341,24 @@ export async function setVersionSchemaIfHeld(
   return result.rows.length > 0
 }
 
-/** The newest active version below `version` that read to a table: its schema, and its review. */
+/** The newest active version below `version` that read to a table: its number, schema, and review. */
 async function previousTableVersion(
   db: Pick<Database, 'execute'>,
   resourceId: string,
   version: number
-): Promise<{ schema: ResourceSchema; typeReview: TypeReview | null } | null> {
-  const before = await db.execute<{ schema: ResourceSchema; type_review: TypeReview | null }>(sql`
-    SELECT schema, type_review FROM resource_version
+): Promise<{ version: number; schema: ResourceSchema; typeReview: TypeReview | null } | null> {
+  const before = await db.execute<{
+    version: number
+    schema: ResourceSchema
+    type_review: TypeReview | null
+  }>(sql`
+    SELECT version, schema, type_review FROM resource_version
     WHERE resource_id = ${resourceId}::uuid AND version < ${version}
       AND state = 'active' AND schema IS NOT NULL AND no_table_reason IS NULL
     ORDER BY version DESC LIMIT 1
   `)
   const row = before.rows[0]
-  return row ? { schema: row.schema, typeReview: row.type_review } : null
+  return row ? { version: row.version, schema: row.schema, typeReview: row.type_review } : null
 }
 
 /**
@@ -697,21 +706,57 @@ function noTableReason(row: typeof resourceVersion.$inferSelect): NoTableReason 
   return oversized && row.schema === null ? 'too-large' : null
 }
 
+/** A version's type changes, less how the version before read once that one is purged. */
+function typeChangesShown(
+  changes: TypeChange[] | null,
+  comparedPurged: boolean
+): TypeChange[] | null {
+  if (!changes) return null
+  return changes.map((change) => {
+    if (change.kind !== 'type') return change
+    const { against: _against, ...shown } = change
+    return comparedPurged ? { ...shown, from: null } : shown
+  })
+}
+
+/**
+ * Whether the version `row`'s type changes were found against has since been
+ * purged. A row from before that was recorded cannot say which it was, and
+ * versions may have been read otherwise since: any purged after it was made counts.
+ */
+function comparedIsPurged(
+  row: typeof resourceVersion.$inferSelect,
+  others: readonly (typeof resourceVersion.$inferSelect)[]
+): boolean {
+  const against = row.typeChanges?.find((change) => change.kind === 'type')?.against
+  return (
+    row.typeChanges !== null &&
+    others.some(
+      (other) =>
+        other.state === 'purged' &&
+        (against !== undefined
+          ? other.version === against
+          : other.version < row.version && !(other.purgedAt && other.purgedAt <= row.created))
+    )
+  )
+}
+
 /**
  * @param serving - what the resource is standing on and where it would fall to,
  * both read once per snapshot and handed in rather than derived per row: see
  * {@link VersionView.isLive}. `standing` is the surviving versions a restore may
  * land on, newest first ({@link ResourceVersionService.newestActiveVersion}'s
  * rule over the same rows).
- * @param sourcePurged - whether the version this one re-published is a
- * tombstone. Its own parameter and required, unlike the redactions above it:
- * those are settled by the row in hand, this one by another row, and a default
- * would make a new call site disclose it by saying nothing.
+ * @param purgedOther - whether the version this one re-published (`source`),
+ * and the one its reading was compared with (`compared`), are tombstones. Its
+ * own parameter and required, unlike the redactions above it: those are settled
+ * by the row in hand, these by another row, and a default would make a new call
+ * site disclose them by saying nothing.
  */
 function toView(
   row: typeof resourceVersion.$inferSelect,
   serving: { live: number | null; standing: readonly number[] },
-  sourcePurged: boolean
+  purgedOther: { source: boolean; compared: boolean }
 ): VersionView {
   const purged = row.state === 'purged'
   const isLive = row.version === serving.live
@@ -733,13 +778,13 @@ function toView(
     schema: purged ? null : row.schema,
     noTableReason: purged ? null : noTableReason(row),
     // Who reviewed stays off the public list (§8.4)
-    typeChanges: purged ? null : row.typeChanges,
+    typeChanges: purged ? null : typeChangesShown(row.typeChanges, purgedOther.compared),
     reviewedAt: row.typeReview?.reviewedAt ?? null,
     // Withheld when *either* end is a tombstone, unlike the fields above, which
     // are settled by this row alone. "v8 re-published v5" states the two held
     // identical content — and with v5 purged and v8 alive, that hands over the
     // erased content, since v8 can still be downloaded (spec §9.4).
-    restoredFrom: purged || sourcePurged ? null : row.restoredFrom,
+    restoredFrom: purged || purgedOther.source ? null : row.restoredFrom,
     // Serialized here rather than left to `c.json` a step later, because the
     // client shares this declaration and reads the value as a string.
     created: row.created.toISOString(),
@@ -1498,7 +1543,10 @@ export class ResourceVersionService {
       // Which sources are tombstones, read off the list rather than per row.
       const purgedVersions = new Set(rows.filter((r) => r.state === 'purged').map((r) => r.version))
       return rows.map((row) =>
-        toView(row, serving, row.restoredFrom !== null && purgedVersions.has(row.restoredFrom))
+        toView(row, serving, {
+          source: row.restoredFrom !== null && purgedVersions.has(row.restoredFrom),
+          compared: comparedIsPurged(row, rows),
+        })
       )
     })
   }
@@ -1507,12 +1555,30 @@ export class ResourceVersionService {
   async getVersion(resourceId: string, version: number): Promise<VersionView> {
     return this.readSnapshot(async (tx) => {
       const row = await this.getRow(tx, resourceId, version)
-      return toView(
-        row,
-        await this.serving(tx, resourceId),
-        await this.sourceIsPurged(tx, resourceId, row.restoredFrom)
-      )
+      return toView(row, await this.serving(tx, resourceId), {
+        source: await this.sourceIsPurged(tx, resourceId, row.restoredFrom),
+        compared: await this.comparedPurged(tx, row),
+      })
     })
+  }
+
+  /** {@link comparedIsPurged}, for a path that holds one row. */
+  private async comparedPurged(
+    db: Database | Transaction,
+    row: typeof resourceVersion.$inferSelect
+  ): Promise<boolean> {
+    if (!row.typeChanges) return false
+    const purged = await db
+      .select()
+      .from(resourceVersion)
+      .where(
+        and(
+          eq(resourceVersion.resourceId, row.resourceId),
+          eq(resourceVersion.state, 'purged'),
+          lt(resourceVersion.version, row.version)
+        )
+      )
+    return comparedIsPurged(row, purged)
   }
 
   /**
@@ -1649,14 +1715,15 @@ export class ResourceVersionService {
 
   /**
    * Resolve the storage key for downloading a version's content.
-   * Throws NotFoundError when the version is missing or purged (content gone).
+   * Throws NotFoundError when the version is missing, purged, or claimed for
+   * purge: what is left until the worker runs is not to be handed out.
    */
   async getDownloadTarget(
     resourceId: string,
     version: number
   ): Promise<{ storageKey: string; size: number | null }> {
     const row = await this.getRow(this.db, resourceId, version)
-    if (row.state === 'purged') {
+    if (row.state === 'purged' || row.state === 'purging') {
       throw new NotFoundError('Resource version', `${resourceId}/v${version}`)
     }
     return { storageKey: row.storageKey, size: row.size }
@@ -1920,6 +1987,10 @@ export class ResourceVersionService {
         if (deps.search) await deps.search.deleteContent(resourceId)
         await markContentUnindexed(this.db, { resourceId })
         await this.setPurgeRebuildPending(resourceId, true)
+        // The cached columns are this version's too, and the rebuild replaces
+        // them only if it can read the live content. Last, since `sourceHash`
+        // may be what told a retry the derivatives were this version's.
+        await this.adoptVersionInterpretation(this.db, resourceId, null)
       } else if (deps.search && !(await this.pipelineFlag(resourceId, 'contentIndexed'))) {
         // No run says the index holds what is served now, so what it does hold
         // may be this version's: a content that gave the index nothing (a ZIP
@@ -2537,7 +2608,8 @@ export class ResourceVersionService {
     if (row.state !== 'active') {
       throw new ConflictError(`v${version} of ${resourceId} is ${row.state}`)
     }
-    const changes = row.typeChanges
+    // As the history shows them: what a purged version read is not offered back
+    const changes = typeChangesShown(row.typeChanges, await this.comparedPurged(this.db, row))
     if (!changes) throw new ValidationError(`v${version} of ${resourceId} has nothing to review`)
     const reviewed = () => new ConflictError(`v${version} of ${resourceId} has been reviewed`)
     if (row.typeReview) throw reviewed()
@@ -2585,7 +2657,7 @@ export class ResourceVersionService {
     const types = { ...settledTypesOf(settings.types) }
     for (const column of changing) {
       const retyped = changes.find((change) => change.column === column && change.kind === 'type')
-      if (choices[column] === 'settle-previous' && retyped?.kind === 'type') {
+      if (choices[column] === 'settle-previous' && retyped?.kind === 'type' && retyped.from) {
         types[column] = retyped.from.type
       } else delete types[column]
     }

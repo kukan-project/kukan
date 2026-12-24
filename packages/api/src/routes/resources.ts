@@ -727,7 +727,7 @@ resourcesRouter.get('/:id/pipeline-status', async (c) => {
 // Lets clients (and the MCP get_resource_schema tool) discover field names/types
 // before downloading the data. `queryable` matches what POST /:id/query will
 // actually accept: a live preview Parquet plus a non-empty schema. The schema
-// itself is still returned when only the preview is gone (purged version).
+// itself is still returned when only the preview is gone.
 resourcesRouter.get('/:id/schema', async (c) => {
   const id = c.req.param('id')
   const db = c.get('db')

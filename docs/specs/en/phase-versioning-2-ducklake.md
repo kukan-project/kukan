@@ -1382,7 +1382,8 @@ needs review). It is a column apart from the record of acceptance (`type_review`
 - **A version made before this column never needs review**, having no `type_changes`. Turning it on does not
   bring every past wobble of a type up for review at once
 - **The judgement made then stays.** It is written by the first reading only, not by reading again (a reprocess or
-  a rebuild). Purging the version before later does not change what needs review
+  a rebuild). Purging the version before later does not change what needs review. The version list then withholds its
+  type (`from`), though, and the previous type can no longer be settled on: that is how a purged version read
 - **A version a revert issues never needs review.** It is made with the destination's schema, and reads as a person
   chose
 - **The dot shows while any version is not accepted**, not only the latest, for the reason §8.8 turned down

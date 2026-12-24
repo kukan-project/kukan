@@ -1,13 +1,11 @@
-import { and, eq, gte, inArray } from 'drizzle-orm'
-import { type Database, resource, resourcePipeline, resourcePipelineStep } from '@kukan/db'
-import {
-  dropIndexedWithoutRow,
-  rebuildMetadataIndex,
-} from '@kukan/api/services/search/search-index'
+import { and, eq, gte } from 'drizzle-orm'
+import { type Database, resourcePipeline, resourcePipelineStep } from '@kukan/db'
+import { rebuildMetadataIndex } from '@kukan/api/services/search/search-index'
 import {
   markContentIndexDue,
   markContentUnindexed,
 } from '@kukan/api/services/search/content-index-record'
+import { dropContentNotReindexable } from '@kukan/api/services/search/content-reindex'
 import { PipelineService } from '@kukan/api/services/pipeline/pipeline-service'
 import type { Logger } from '@kukan/shared'
 import type { JobQueue } from '@kukan/queue'
@@ -58,7 +56,7 @@ export async function reanalyseSearchIndex(
   if (!copyStartedAt) return copied
 
   const rebuilt = await rebuildMetadataIndex(db, search, log)
-  const dropped = await dropContentWithoutResource(db, search, log)
+  const dropped = await dropContentNotReindexable(db, search, log)
   const rewritten = await rewriteContentWrittenDuringTheCopy(db, search, queue, copyStartedAt, log)
   // Marked once the index no longer says anything untrue. The rebuilds queued
   // above may still be running, and one that fails leaves content missing
@@ -72,25 +70,6 @@ export async function reanalyseSearchIndex(
     'Search index repaired after the copy'
   )
   return copied
-}
-
-/** Content chunks of resources the database no longer has */
-function dropContentWithoutResource(
-  db: Database,
-  search: SearchAdapter,
-  log: Logger
-): Promise<number> {
-  return dropIndexedWithoutRow(
-    (after, limit) => search.indexedContentResources(after, limit),
-    (ids, q) => q.select({ id: resource.id }).from(resource).where(inArray(resource.id, ids)),
-    async (ids) => {
-      for (const id of ids) {
-        log.warn({ resourceId: id }, 'Dropping content indexed for a resource that is gone')
-        await search.deleteContent(id)
-      }
-    },
-    (page) => page(db)
-  )
 }
 
 /**

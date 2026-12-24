@@ -30,12 +30,16 @@ const log = createLogger({ name: 'test', level: 'silent' })
 const queue = { enqueue: vi.fn() } as unknown as JobQueue
 
 /**
- * `select` answers the content diff (resources the database still has) and
+ * `select` answers the content diff (resources a run would index again) and
  * `selectDistinct` the resources whose Index step ran during the copy.
  */
 function dbWith(liveIds: string[], indexedDuringCopy: string[] = []): Database {
   return {
-    select: () => ({ from: () => ({ where: async () => liveIds.map((id) => ({ id })) }) }),
+    select: () => ({
+      from: () => ({
+        innerJoin: () => ({ where: async () => liveIds.map((id) => ({ id, format: 'PDF' })) }),
+      }),
+    }),
     selectDistinct: () => ({
       from: () => ({
         innerJoin: () => ({
@@ -105,9 +109,10 @@ describe('reanalyseSearchIndex', () => {
     expect(search.markRepaired).not.toHaveBeenCalled()
   })
 
-  it('drops content indexed for a resource the database no longer has', async () => {
+  it('drops content of a resource no run would index again', async () => {
     // Content hangs off the package, so a deleted resource's chunks are still
-    // reached through a package that is still there
+    // reached through a package that is still there. A row alone is not enough:
+    // one in the trash or emptied has a row
     const [gone1, alive, gone2] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
     const search = searchWith({
       indexedContentResources: vi.fn().mockResolvedValue([gone1, alive, gone2]),
@@ -118,6 +123,8 @@ describe('reanalyseSearchIndex', () => {
     expect(search.deleteContent).toHaveBeenCalledWith(gone1)
     expect(search.deleteContent).toHaveBeenCalledWith(gone2)
     expect(search.deleteContent).not.toHaveBeenCalledWith(alive)
+    // So a restore from the trash indexes it again
+    expect(markContentUnindexed).toHaveBeenCalledWith(expect.anything(), { resourceId: gone1 })
   })
 
   it('removes the text the copy carried before queueing the rebuild', async () => {

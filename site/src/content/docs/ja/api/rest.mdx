@@ -534,11 +534,14 @@ curl 'https://your-kukan-site/odata/v1/resources/{id}/Rows?$top=2'
 
 完全削除済み（`purged`）の版は記録として残りますが、`size` / `hash` / `schema` / `keyColumns` は
 `null` になり、
-`purgedAt` が入ります。ダウンロードは `404` を返します。`keyColumns` を伏せるのは、主キーが内容の
+`purgedAt` が入ります。ダウンロードは、削除中（`purging`）のうちから `404` を返します。`keyColumns` を伏せるのは、主キーが内容の
 持つ列にしか設定できず、その名前が伏せた `schema` の部分集合になるためです（`format` は閉じた語彙
 なので残ります）。**パージの理由は返しません** — 消した内容についての自由記述であり、この
 エンドポイントはリソースと同じ範囲で読めるためです。誰が何をいつどんな理由でパージしたかは監査
 ログにあります。
+
+型の変化（`typeChanges` の `kind: "type"`）は、変わる前と後の型を `from` と `to` に持ちます。比べた前の版が
+完全削除済みなら `from` は `null` で、`settle-previous` は選べません。
 
 **型の変化の確認** — `POST /resources/{id}/versions/{v}/type-review`、ボディ `{"choices": {"列名": "accept" | "settle-previous" | "lift"}}`（**editor 権限**が必要）:
 

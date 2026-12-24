@@ -74,6 +74,7 @@ export function TypeReviewPanel({
         changes.flatMap((change) =>
           estimating &&
           change.kind === 'type' &&
+          change.from &&
           choices[change.column] === 'settle-previous' &&
           // Only a column the schema has can be estimated, and waited on
           !!version.schema?.columns.some((c) => c.name === change.column)
@@ -104,7 +105,7 @@ export function TypeReviewPanel({
         return now ? t('reviewChoiceAcceptAs', { type: typeName(now) }) : t('reviewChoice.accept')
       }
       case 'settle-previous':
-        return retyped?.kind === 'type'
+        return retyped?.kind === 'type' && retyped.from
           ? t('reviewChoiceSettleTo', { type: typeName(retyped.from) })
           : t('reviewChoice.settle-previous')
       case 'lift':
@@ -288,7 +289,11 @@ function ChangeLine({ change, version }: { change: TypeChange; version: VersionV
   const typeName = useTypeName()
   switch (change.kind) {
     case 'type':
-      return <>{t('reviewTypeChanged', { from: typeName(change.from), to: typeName(change.to) })}</>
+      return change.from ? (
+        <>{t('reviewTypeChanged', { from: typeName(change.from), to: typeName(change.to) })}</>
+      ) : (
+        <>{t('reviewTypeChangedFromPurged', { to: typeName(change.to) })}</>
+      )
     case 'cast-failures': {
       const samples = version.schema?.columns.find(
         (column) => column.name === change.column

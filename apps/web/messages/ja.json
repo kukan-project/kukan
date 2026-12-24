@@ -1310,6 +1310,7 @@
       "reviewIntro": "この版を読んだとき、前の版と比べて確かめておきたいことがありました。列ごとに扱いを選んで確定してください。",
       "reviewDone": "{at} に確認済みです。",
       "reviewTypeChanged": "型が {from} から {to} に変わりました",
+      "reviewTypeChangedFromPurged": "型が {to} に変わりました（前の版は削除済みです）",
       "reviewDecimal": "固定小数点（{precision} 桁、小数 {scale} 桁）",
       "reviewCastFailures": "確定した型に変換できない値が {count, number} 件あります（値なしとして読んでいます）",
       "reviewSample": "{row} 行目: {value}",

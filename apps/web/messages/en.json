@@ -1310,6 +1310,7 @@
       "reviewIntro": "Reading this version against the one before found something worth checking. Choose what to do with each column and confirm.",
       "reviewDone": "Reviewed at {at}.",
       "reviewTypeChanged": "The type changed from {from} to {to}",
+      "reviewTypeChangedFromPurged": "The type changed to {to} (the previous version has been deleted)",
       "reviewDecimal": "Decimal ({precision} digits, {scale} after the point)",
       "reviewCastFailures": "{count, number} values do not convert to the settled type (read as no value)",
       "reviewSample": "Row {row}: {value}",
