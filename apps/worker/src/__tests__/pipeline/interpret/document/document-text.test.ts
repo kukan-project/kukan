@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { crc32, zstdDecompressSync } from 'node:zlib'
 import { OfficeParser, type OfficeContentNode, type OfficeParserConfig } from 'officeparser'
 import {
+  PDFArray,
+  PDFDict,
   PDFDocument,
   PDFName,
   PDFString,
@@ -24,6 +26,7 @@ import {
   XLSX_FALLBACK_MAX_BYTES,
   XLSX_FALLBACK_MAX_XML_ELEMENTS,
 } from '@/config'
+import { pdfOfSharedNodes } from '../../../test-helpers/pdf'
 import { xlsxBuffer } from '../../../test-helpers/xlsx'
 import {
   biff,
@@ -46,12 +49,16 @@ import {
   xlsBuffer,
 } from '../../../test-helpers/legacy-office'
 
+const limits = vi.hoisted(() => ({ factsMs: 60_000 }))
 vi.mock('@/config', async (original) => ({
   ...(await original<typeof import('@/config')>()),
   XLSX_MAX_PART_BYTES: 1024 * 1024,
   XLSX_MAX_ENTRIES: 10,
   XLSX_MAX_SHARED_STRINGS: 5_000,
   DOCUMENT_TEXT_MAX_BYTES: 512 * 1024,
+  get PDF_FACTS_MAX_MS() {
+    return limits.factsMs
+  },
   DOCUMENT_ARTIFACT_MAX_BYTES: 1024 * 1024,
 }))
 
@@ -65,6 +72,7 @@ let dir: string
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'document-text-'))
   parseOffice.mockReset()
+  limits.factsMs = 60_000
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -669,6 +677,35 @@ describe('PDF', () => {
     expect(await blocks(path, 'pdf')).toEqual([{ loc: { page: 1 }, text: 'text' }])
   })
 
+  it('reads the text of a PDF whose page tree names its nodes more than once, without walking each path', async () => {
+    parseOffice.mockResolvedValue(astOf([page(1, 'text')], { metadata: { pages: 1 } }))
+    const path = await file('shared-nodes.pdf', await pdfOfSharedNodes(30))
+    const started = performance.now()
+
+    expect(await blocks(path, 'pdf')).toEqual([{ loc: { page: 1 }, text: 'text' }])
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('lists an image once that forms in forms draw over and over', async () => {
+    parseOffice.mockResolvedValue(astOf([page(1, 'text')], { metadata: { pages: 1 } }))
+    const doc = await PDFDocument.create()
+    const names = [...Array(100).keys()].map((i) => `X${i}`)
+    let drawn = imageStream(doc, 'map', 900, 800)
+    for (let depth = 0; depth < 4; depth++) {
+      const form = doc.context.formXObject(names.map(drawObject), {
+        BBox: [0, 0, 10, 10],
+        Resources: { XObject: Object.fromEntries(names.map((name) => [name, drawn])) },
+      })
+      drawn = doc.context.register(form)
+    }
+    const only = doc.addPage()
+    only.node.setXObject(PDFName.of('Fm0'), drawn)
+    only.pushOperators(drawObject('Fm0'))
+    const path = await file('nested-forms.pdf', Buffer.from(await doc.save()))
+
+    expect((await blocks(path, 'pdf')).map((b) => b.figure?.width)).toEqual([undefined, 900])
+  })
+
   it('lists only the images a page draws, not every one its resources name', async () => {
     parseOffice.mockResolvedValue(
       astOf([page(1, 'map'), page(2, 'text only')], { metadata: { pages: 2 } })
@@ -846,6 +883,19 @@ describe('PDF', () => {
     ])
   })
 
+  it('reads the text without figures or judging its fonts once their time is up', async () => {
+    limits.factsMs = -1
+    parseOffice.mockResolvedValue(
+      astOf([pageOfRuns(1, [run('ࡢࡀ㈤', 'MS-Mincho'), run('10', 'Century')])], {
+        metadata: { pages: 1 },
+      })
+    )
+    const path = await file('no-time.pdf', await pdfWithFonts([[['MS-Mincho', 'identity']]]))
+
+    // As a page pdf-lib cannot read: nothing left out, and nothing said of it
+    expect(await blocks(path, 'pdf')).toEqual([{ loc: { page: 1 }, text: 'ࡢࡀ㈤\n10' }])
+  })
+
   it('marks each block of a page split at its tagged headings, and titles them without what is left out', async () => {
     parseOffice.mockResolvedValue(
       astOf(
@@ -902,6 +952,25 @@ describe('PDF', () => {
       { loc: { page: 2 }, text: '', unreadable: 'unmapped-fonts', unmappedChars: 2 },
       { loc: { page: 3 }, text: '本文' },
     ])
+  })
+
+  it('keeps a run with no font named where the fonts of the page have no name either', async () => {
+    parseOffice.mockResolvedValue(
+      astOf([pageOfRuns(1, [run('本文', 'sans-serif')])], { metadata: { pages: 1 } })
+    )
+    const doc = await PDFDocument.create()
+    const only = doc.addPage()
+    const font = fontOf(doc, ['MS-Mincho', 'identity', undefined, { embedded: true }])
+    doc.context
+      .lookup(font, PDFDict)
+      .lookup(PDFName.of('DescendantFonts'), PDFArray)
+      .lookup(0, PDFDict)
+      .delete(PDFName.of('BaseFont'))
+    only.node.setFontDictionary(PDFName.of('F0'), font)
+    only.pushOperators(...settingText('F', 1))
+    const path = await file('nameless.pdf', Buffer.from(await doc.save()))
+
+    expect(await blocks(path, 'pdf')).toEqual([{ loc: { page: 1 }, text: '本文' }])
   })
 
   it('judges the fonts a form the page draws sets text in', async () => {
@@ -1250,6 +1319,40 @@ describe('PDF', () => {
     expect(await blocks(path, 'pdf')).toEqual([
       { loc: { page: 1 }, text: 'あᖺ' },
       { loc: { page: 2 }, text: 'あᖺ' },
+    ])
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('reads a ToUnicode many fonts share once, and none of one past its size', async () => {
+    parseOffice.mockResolvedValue(
+      astOf([pageOfRuns(1, [run('A度', 'F1')]), pageOfRuns(2, [run('あ度', 'Long')])], {
+        metadata: { pages: 2 },
+      })
+    )
+    const doc = await PDFDocument.create()
+    // As many codes as it may map, the letters below U+2000 eight times over
+    const ranges = '<0000> <1FFF> <0000>\n'.repeat(8)
+    const cmap = doc.context.register(
+      doc.context.flateStream(`8 beginbfrange\n${ranges}endbfrange`)
+    )
+    const first = doc.addPage()
+    const count = 400
+    for (let i = 0; i < count; i++) {
+      const font = fontOf(doc, [`F${i}`, 'identity', undefined, { embedded: true }])
+      doc.context.lookup(font, PDFDict).set(PDFName.of('ToUnicode'), cmap)
+      first.node.setFontDictionary(PDFName.of(`F${i}`), font)
+    }
+    first.pushOperators(...settingText('F', count))
+    const second = doc.addPage()
+    const long = partly('Long', `1 beginbfchar\n<0836> <3042>\nendbfchar\n${' '.repeat(5e6)}`)
+    second.node.setFontDictionary(PDFName.of('F0'), fontOf(doc, long))
+    second.pushOperators(...settingText('F', 1))
+    const path = await file('shared-cmap.pdf', Buffer.from(await doc.save()))
+    const started = performance.now()
+
+    expect(await blocks(path, 'pdf')).toEqual([
+      { loc: { page: 1 }, text: 'A', unmappedChars: 1 },
+      { loc: { page: 2 }, text: 'あ度' },
     ])
     expect(performance.now() - started).toBeLessThan(2_000)
   })

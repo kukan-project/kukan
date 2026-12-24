@@ -13,6 +13,7 @@ import { PDFDocument } from '@cantoo/pdf-lib'
 import sharp from 'sharp'
 import { SUMMARY_IMAGE_RESIZE_PX, SUMMARY_MAX_DOC_BYTES } from '@kukan/shared'
 import { SUMMARY_IMAGE_MAX_INPUT_PIXELS } from '@/config'
+import { isPageTree } from '@/pdf-page-tree'
 
 export interface ReadPdf {
   /** Null where pdf-lib could not parse the file */
@@ -21,6 +22,8 @@ export interface ReadPdf {
   cut: boolean
   /** Set where the cut was refused because the document is encrypted */
   encrypted?: true
+  /** Set where the page tree is none, so that nothing bounds its pages */
+  unbounded?: true
   /** Why it was not parsed, or not cut */
   why?: string
 }
@@ -50,6 +53,7 @@ export async function readPdf(
       ignoreEncryption: true,
       updateMetadata: false,
     })
+    if (!isPageTree(src)) return { pages: null, cut: false, unbounded: true }
     pages = src.getPageCount()
   } catch (err) {
     return { pages: null, cut: false, why: (err as Error).message }

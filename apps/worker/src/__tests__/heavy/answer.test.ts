@@ -8,6 +8,7 @@ import { PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib'
 import sharp from 'sharp'
 import { SUMMARY_MAX_DOC_BYTES } from '@kukan/shared'
 import { answer } from '../../heavy/answer'
+import { pdfOfSharedNodes } from '../test-helpers/pdf'
 
 // The abstract's kinds, answered in this process: the same code the heavy
 // process runs, without one
@@ -78,6 +79,12 @@ describe('read-pdf', () => {
 
   it('counts an encrypted one, and will not cut it, whose pages would come out blank', async () => {
     expect(await read(await pdfFile(9, true))).toEqual({ pages: 9, cut: false, encrypted: true })
+  })
+
+  it('counts none of a document whose page tree names its nodes more than once', async () => {
+    const pdfPath = join(dir, 'in.pdf')
+    await writeFile(pdfPath, await pdfOfSharedNodes(30))
+    expect(await read(pdfPath)).toEqual({ pages: null, cut: false, unbounded: true })
   })
 
   it('answers a file pdf-lib cannot parse with no count, rather than failing', async () => {

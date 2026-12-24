@@ -66,6 +66,12 @@ describe('Markdown', () => {
     })
   })
 
+  it('takes a code span for closed only by as many backticks as open it', async () => {
+    const titles = async (line: string) => (await blocks(`# ${line}\n`))[0].headings
+    expect(await titles('``a`b`` and `c`')).toEqual(['a`b and c'])
+    expect(await titles('``a` b')).toEqual(['``a` b'])
+  })
+
   it('cuts a long run into blocks under the same headings before it is held whole', async () => {
     const line = 'あ'.repeat(1000)
     const out = await blocks('# H\n\n' + Array(50).fill(line).join('\n\n') + '\n')

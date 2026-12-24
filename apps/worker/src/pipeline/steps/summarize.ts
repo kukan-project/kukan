@@ -474,8 +474,12 @@ async function planPdf(
     )
     // Outgrew the heavy process, outlasted its limit or crashed it: the original
     // is the one thing not to send, as nothing bounds its pages — the files that
-    // get here are the very ones the page limit is for.
-    if (!read) return asText ?? { reason: 'too-large' }
+    // get here are the very ones the page limit is for. Nor does anything bound
+    // the pages of one whose page tree names a node twice.
+    if (read?.unbounded) {
+      deps.log.warn({ component: 'summarize' }, 'the PDF page tree names a node twice')
+    }
+    if (!read || read.unbounded) return asText ?? { reason: 'too-large' }
     const { pages } = read
     if (pages === null) {
       deps.log.warn({ component: 'summarize', why: read.why }, 'could not read the PDF page count')

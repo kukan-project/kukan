@@ -339,6 +339,15 @@ export const PDF_RANGE_MIN_PAGES = 3
 export const PDF_RANGE_MAX_PAGES = 200
 
 /**
+ * How long looking up a PDF's figures and fonts may take, ahead of its text:
+ * the pages not reached by then are read without them. A PDF whose pages,
+ * forms and fonts share what they name can ask for the same work any number
+ * of times; one of 105 MB with 300 MB of drawing in it takes 3 seconds. A
+ * tenth of {@link HEAVY_EXTRACT_TIMEOUT_MS}, which leaves the text its time.
+ */
+export const PDF_FACTS_MAX_MS = 60_000
+
+/**
  * The largest part of an XLSX read for its text, uncompressed: the shared
  * strings are held whole, and a bomb's sheet would stream for as long as it
  * claimed. The limit officeparser applied.

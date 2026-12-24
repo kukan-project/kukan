@@ -14,6 +14,7 @@ import {
   type SummaryInput,
 } from '../../../pipeline/steps/summarize'
 import { artifactOf } from '../../test-helpers/document-text'
+import { pdfOfSharedNodes } from '../../test-helpers/pdf'
 import { SUMMARY_MAX_PDF_PAGES } from '@kukan/shared'
 import type { ResourceClaim } from '@kukan/api/services/pipeline/pipeline-claim'
 import { ChildExitedError } from '@kukan/api/services/child/host'
@@ -253,6 +254,22 @@ describe('choosing what to send (ADR-053 §3)', () => {
       )
 
       expect(plan).toMatchObject({ kind: 'text-head' })
+    })
+
+    it('does not send the original where its page tree bounds no number of pages', async () => {
+      const bytes = await pdfOfSharedNodes(30)
+
+      expect(await planMaterial(input(), noArtifacts, INTERPRETED, deps({ bytes }))).toEqual({
+        reason: 'too-large',
+      })
+      expect(
+        await planMaterial(
+          input(),
+          withTextHead,
+          INTERPRETED,
+          deps({ bytes, textHead: 'あ'.repeat(50) })
+        )
+      ).toMatchObject({ kind: 'text-head' })
     })
 
     it('refuses bytes that are not a PDF at all, and says which it is', async () => {

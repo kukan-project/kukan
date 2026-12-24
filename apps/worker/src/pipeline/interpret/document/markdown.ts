@@ -176,7 +176,8 @@ function isDelimiterRow(line: string, header: string): boolean {
  * A heading's title as an outline shows it: its words, without the marks
  * around them. Only the head of the line is read: the title is cut to
  * HEADING_MAX_CHARS anyway, and the patterns are not run over a line of any
- * length a file cares to write.
+ * length a file cares to write. A code span ends at as many backticks as it
+ * starts with, whole runs of them: parts of a run are not tried as the mark.
  */
 function titleText(title: string): string {
   return title
@@ -184,6 +185,6 @@ function titleText(title: string): string {
     .replace(/[ \t]+#+$/, '')
     .replace(/<\/?[a-zA-Z][^<>]*>/g, '')
     .replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?/g, '$1')
-    .replace(/(`+)(.+?)\1/g, '$2')
+    .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, '$2')
     .replace(/\*{1,3}|~~|(^|[\s(])_{1,3}(?=\S)|(?<=\S)_{1,3}(?=$|[\s).,;:!?])/g, '$1')
 }

@@ -53,6 +53,7 @@ import {
 import {
   DOCUMENT_ARTIFACT_MAX_BYTES,
   DOCUMENT_TEXT_MAX_BYTES,
+  PDF_FACTS_MAX_MS,
   PDF_RANGE_BYTES,
   PDF_RANGE_MAX_PAGES,
   PDF_RANGE_MIN_PAGES,
@@ -60,6 +61,7 @@ import {
   XLSX_FALLBACK_MAX_XML_ELEMENTS,
   XLSX_MAX_ENTRIES,
 } from '@/config'
+import { isPageTree } from '@/pdf-page-tree'
 import { docText } from './legacy/doc'
 import {
   BLOCK_MAX_CHARS,
@@ -616,11 +618,13 @@ async function taggedParts(
  *
  * pdf-lib reads the page tree strictly where officeparser reads the text
  * leniently: nothing where it will not load the file, and nothing for a page
- * it cannot read. The text is read without them, its fonts unjudged.
+ * it cannot read, nor for those it has not come to in {@link PDF_FACTS_MAX_MS}.
+ * The text is read without them, its fonts unjudged.
  */
 async function pdfPageFacts(filePath: string): Promise<PdfPageFacts> {
   const figures = new Map<number, DocumentTextFigure[]>()
   const fonts = new Map<number, PageFonts>()
+  const deadline = performance.now() + PDF_FACTS_MAX_MS
   try {
     const doc = await PDFDocument.load(await readFile(filePath), {
       updateMetadata: false,
@@ -636,26 +640,28 @@ async function pdfPageFacts(filePath: string): Promise<PdfPageFacts> {
       // process doing nothing else is only waiting
       parseSpeed: ParseSpeeds.Fastest,
     })
+    if (!isPageTree(doc)) return { figures, fonts }
     // Per object rather than per page: a decoration drawn on every page, or a
     // font every page uses, is looked at once
     const walk: PdfWalk = {
       doc,
+      deadline,
       forms: new Map(),
       inheriting: new WeakMap(),
       fonts: new Map(),
+      toUnicode: new Map(),
       opening: new Set(),
     }
-    doc.getPages().forEach((page, i) => {
+    for (const [i, page] of doc.getPages().entries()) {
+      if (performance.now() > deadline) break
       try {
         const found = drawnBy(walk, page.node.Resources(), pageContents(doc, page.node.Contents()))
-        // An image the page draws twice, or through two forms, is one figure
-        const distinct = [...new Map(found.figures.map((f) => [f.ref, f])).values()]
-        if (distinct.length > 0) figures.set(i + 1, distinct)
+        if (found.figures.size > 0) figures.set(i + 1, [...found.figures.values()])
         if (found.judged) fonts.set(i + 1, found)
       } catch {
         // Nothing for this page: no figures, its fonts unjudged
       }
-    })
+    }
   } catch {
     // Nothing at all
   }
@@ -671,9 +677,11 @@ interface PdfPageFacts {
 /**
  * The characters a font's text can hold: those its ToUnicode maps its codes
  * to, and where `encoded`, those an encoding of a simple font gives
- * ({@link ENCODED}); null where it can hold any.
+ * ({@link ENCODED}); null where it can hold any. Those of several fonts are a
+ * set for each ToUnicode, not one of all: a set can have every character there
+ * is, and each page has its own mix of fonts.
  */
-type FontCharacters = { mapped: ReadonlySet<string>; encoded: boolean } | null
+type FontCharacters = { mapped: ReadonlySet<ReadonlySet<string>>; encoded: boolean } | null
 
 /**
  * The fonts a page sets text in, by name, by what their text can hold: of two
@@ -690,12 +698,15 @@ interface PageFonts {
 
 /** What a content stream draws, through the forms it draws too. */
 interface Drawn extends PageFonts {
-  figures: DocumentTextFigure[]
+  /** By its object: an image drawn twice, or through two forms, is one figure */
+  figures: Map<string, DocumentTextFigure>
 }
 
 /** One document's walk, and what it has found of the objects pages share. */
 interface PdfWalk {
   doc: PDFDocument
+  /** When to give up (`performance.now()`): see {@link checkTime} */
+  deadline: number
   /** What each image is, and each form with resources of its own draws, by its object */
   forms: Map<string, Drawn>
   /**
@@ -705,8 +716,15 @@ interface PdfWalk {
   inheriting: WeakMap<PDFDict, Map<string, Drawn>>
   /** Each font's facts, by its object */
   fonts: Map<string, FontFacts>
+  /** What each ToUnicode maps to, which fonts share ({@link toUnicodeCharacters}) */
+  toUnicode: Map<PDFRawStream, ReadonlySet<string> | undefined>
   /** The forms being walked, so one that draws itself ends */
   opening: Set<string>
+}
+
+/** To be called wherever a file can have a step repeated: throws past the walk's time. */
+function checkTime(walk: PdfWalk): void {
+  if (performance.now() > walk.deadline) throw new Error('Out of time for figures and fonts')
 }
 
 /**
@@ -717,7 +735,7 @@ interface PdfWalk {
  * names, which only ever keep text.
  */
 function drawnBy(walk: PdfWalk, resources: PDFDict | undefined, contents: PDFRawStream[]): Drawn {
-  const drawn: Drawn = { figures: [], byName: new Map(), judged: false }
+  const drawn: Drawn = { figures: new Map(), byName: new Map(), judged: false }
   const xobjects = resources?.lookupMaybe(PDFName.of('XObject'), PDFDict)
   const fonts = resources?.lookupMaybe(PDFName.of('Font'), PDFDict)
   const named = (fonts?.entries() ?? []).map(
@@ -725,47 +743,54 @@ function drawnBy(walk: PdfWalk, resources: PDFDict | undefined, contents: PDFRaw
   )
   const add = ({ names, characters, glyphNumbers, anyName }: FontFacts) => {
     if (characters === 'none') return
-    names.forEach((name) => addFont(drawn.byName, name, characters))
-    if (anyName) drawn.anyName = eitherFont(drawn.anyName, characters)
+    names.forEach((name) => addFont(walk, drawn.byName, name, characters))
+    if (anyName) drawn.anyName = eitherFont([drawn.anyName, characters])
     drawn.judged ||= glyphNumbers
   }
   if (!xobjects?.entries().length && !named.some(([, facts]) => facts.glyphNumbers)) {
     named.forEach(([, facts]) => add(facts))
     return drawn
   }
-  const used = namesUsedBy(contents)
+  const used = namesUsedBy(walk, contents)
   // Set is not named: pages share one dictionary of every font and image in it
   for (const [name, facts] of named) if (used.fonts.has(name)) add(facts)
   for (const [name, value] of xobjects?.entries() ?? []) {
     if (!used.xobjects.has(name) || !(value instanceof PDFRef)) continue
+    checkTime(walk)
     const inner = xobjectDrawn(walk, value, resources)
-    drawn.figures.push(...inner.figures)
-    inner.byName.forEach((characters, font) => addFont(drawn.byName, font, characters))
-    if (inner.anyName !== undefined) drawn.anyName = eitherFont(drawn.anyName, inner.anyName)
+    inner.figures.forEach((figure, ref) => drawn.figures.set(ref, figure))
+    inner.byName.forEach((characters, font) => addFont(walk, drawn.byName, font, characters))
+    if (inner.anyName !== undefined) drawn.anyName = eitherFont([drawn.anyName, inner.anyName])
     drawn.judged ||= inner.judged
   }
   return drawn
 }
 
 /** `font` added to the fonts of its name: their text holds what either's can. */
-function addFont(byName: Map<string, FontCharacters>, font: string, characters: FontCharacters) {
-  byName.set(font, eitherFont(byName.get(font), characters))
+function addFont(
+  walk: PdfWalk,
+  byName: Map<string, FontCharacters>,
+  font: string,
+  characters: FontCharacters
+) {
+  checkTime(walk)
+  byName.set(font, eitherFont([byName.get(font), characters]))
 }
 
-/** What either font's text can hold; the second's where there is no first. */
-function eitherFont(a: FontCharacters | undefined, b: FontCharacters): FontCharacters {
-  if (a === undefined) return b
-  if (a === null || b === null) return null
-  const mapped =
-    a.mapped === b.mapped || b.mapped.size === 0
-      ? a.mapped
-      : a.mapped.size === 0
-        ? b.mapped
-        : new Set([...a.mapped, ...b.mapped])
-  return { mapped, encoded: a.encoded || b.encoded }
+/** What the text of any of `fonts` can hold, those not there passed over; anything where none is. */
+function eitherFont(fonts: (FontCharacters | undefined)[]): FontCharacters {
+  if (fonts.every((font) => font === undefined)) return null
+  const mapped = new Set<ReadonlySet<string>>()
+  let encoded = false
+  for (const font of fonts) {
+    if (font === null) return null
+    font?.mapped.forEach((characters) => mapped.add(characters))
+    encoded ||= font?.encoded ?? false
+  }
+  return { mapped, encoded }
 }
 
-const NOTHING: Drawn = { figures: [], byName: new Map(), judged: false }
+const NOTHING: Drawn = { figures: new Map(), byName: new Map(), judged: false }
 
 /**
  * The figure an XObject is, or what a form XObject draws — from its own
@@ -780,7 +805,7 @@ function xobjectDrawn(walk: PdfWalk, ref: PDFRef, inherited: PDFDict | undefined
     const known = walk.forms.get(key)
     if (known) return known
     const figure = figureOf(stream, key)
-    const drawn = { ...NOTHING, figures: figure ? [figure] : [] }
+    const drawn = { ...NOTHING, figures: new Map(figure && [[key, figure]]) }
     walk.forms.set(key, drawn)
     return drawn
   }
@@ -796,10 +821,13 @@ function xobjectDrawn(walk: PdfWalk, ref: PDFRef, inherited: PDFDict | undefined
   // A form that draws itself
   if (walk.opening.has(key)) return NOTHING
   walk.opening.add(key)
-  const drawn = drawnBy(walk, own ?? inherited, [stream])
-  walk.opening.delete(key)
-  forms.set(key, drawn)
-  return drawn
+  try {
+    const drawn = drawnBy(walk, own ?? inherited, [stream])
+    forms.set(key, drawn)
+    return drawn
+  } finally {
+    walk.opening.delete(key)
+  }
 }
 
 /** An image XObject as a figure, unless too small for one. */
@@ -838,10 +866,14 @@ function pageContents(doc: PDFDocument, contents: PDFObject | undefined): PDFRaw
  * string that happens to read `/X Do` counts, which costs at most an object
  * that was named anyway.
  */
-function namesUsedBy(streams: PDFRawStream[]): { xobjects: Set<PDFName>; fonts: Set<PDFName> } {
+function namesUsedBy(
+  walk: PdfWalk,
+  streams: PDFRawStream[]
+): { xobjects: Set<PDFName>; fonts: Set<PDFName> } {
   const xobjects = new Set<PDFName>()
   const fonts = new Set<PDFName>()
   for (const stream of streams) {
+    checkTime(walk)
     const decoded = decodePDFRawStream(stream).decode()
     const operators = Buffer.from(decoded.buffer, decoded.byteOffset, decoded.byteLength)
     for (const [, name, operator] of operators
@@ -897,6 +929,7 @@ function fontFactsOf(walk: PdfWalk, value: PDFObject): FontFacts {
   const key = value instanceof PDFRef ? value.toString() : undefined
   const known = key && walk.fonts.get(key)
   if (known) return known
+  checkTime(walk)
   let facts: FontFacts = { names: [], characters: null, glyphNumbers: false }
   try {
     const font = walk.doc.context.lookup(value, PDFDict)
@@ -910,7 +943,7 @@ function fontFactsOf(walk: PdfWalk, value: PDFObject): FontFacts {
     // A ToUnicode that names a CMap, or that cannot be read, is no measure
     const mapped =
       toUnicode instanceof PDFRawStream
-        ? toUnicodeCharacters(toUnicode)
+        ? toUnicodeOf(walk, toUnicode)
         : toUnicode
           ? undefined
           : NO_TEXT
@@ -921,7 +954,7 @@ function fontFactsOf(walk: PdfWalk, value: PDFObject): FontFacts {
       const none = !toUnicode && inAdobeCollection(descendant)
       facts = {
         names,
-        characters: none ? 'none' : mapped ? { mapped, encoded: false } : null,
+        characters: none ? 'none' : mapped ? { mapped: new Set([mapped]), encoded: false } : null,
         glyphNumbers: !none && mapped !== undefined,
         ...(!embedded(descendant) && { anyName: true }),
       }
@@ -935,7 +968,7 @@ function fontFactsOf(walk: PdfWalk, value: PDFObject): FontFacts {
         !names.some((name) => SYMBOL_FONT.test(name))
       facts = {
         names,
-        characters: simple && mapped ? { mapped, encoded: true } : null,
+        characters: simple && mapped ? { mapped: new Set([mapped]), encoded: true } : null,
         glyphNumbers: false,
       }
     }
@@ -947,6 +980,11 @@ function fontFactsOf(walk: PdfWalk, value: PDFObject): FontFacts {
 }
 
 const NO_TEXT: ReadonlySet<string> = new Set()
+
+function toUnicodeOf(walk: PdfWalk, stream: PDFRawStream): ReadonlySet<string> | undefined {
+  if (!walk.toUnicode.has(stream)) walk.toUnicode.set(stream, toUnicodeCharacters(stream))
+  return walk.toUnicode.get(stream)
+}
 
 function embedded(font: PDFDict | undefined): boolean {
   const descriptor = font?.lookupMaybe(PDFName.of('FontDescriptor'), PDFDict)
@@ -996,6 +1034,9 @@ function inAdobeCollection(descendant: PDFDict | undefined): boolean {
  * ranges or entries that repeat, is not one a writer made, and is not read.
  */
 const TO_UNICODE_MAX_CODES = 65_536
+
+/** Bytes of a ToUnicode, inflated: 64 a code, where a writer's entry is about 14. */
+const TO_UNICODE_MAX_BYTES = 64 * TO_UNICODE_MAX_CODES
 
 /** UTF-16 units a code's value can have: a ligature, or a few characters, not a text. */
 const TO_UNICODE_MAX_VALUE_UNITS = 16
@@ -1081,7 +1122,8 @@ function cmapTokens(cmap: string): CMapToken[] | undefined {
  * NFKC form, but for `ﬅ`, which it gives as `ſt`. Every value's NFKC form
  * is more than it gives, which only keeps more. None where it maps more
  * codes than {@link TO_UNICODE_MAX_CODES}, or a value longer than
- * {@link TO_UNICODE_MAX_VALUE_UNITS}, or takes another CMap in (`usecmap`) —
+ * {@link TO_UNICODE_MAX_VALUE_UNITS}, or is longer than
+ * {@link TO_UNICODE_MAX_BYTES}, or takes another CMap in (`usecmap`) —
  * where what it leaves out cannot be told; nor where a `bfchar` or `bfrange`
  * holds anything that is not an entry, or does not end, for an entry left
  * unread would have the characters it maps taken out of the text. Bounded
@@ -1091,7 +1133,12 @@ function cmapTokens(cmap: string): CMapToken[] | undefined {
 function toUnicodeCharacters(stream: PDFRawStream): ReadonlySet<string> | undefined {
   let tokens: CMapToken[] | undefined
   try {
-    const decoded = decodePDFRawStream(stream).decode()
+    // Not `getBytes(limit)`, which takes the limit's memory for the smallest of them
+    const source = decodePDFRawStream(stream)
+    source.skip(TO_UNICODE_MAX_BYTES)
+    if (source.getByte() !== -1) return undefined
+    source.reset()
+    const decoded = source.decode()
     tokens = cmapTokens(
       Buffer.from(decoded.buffer, decoded.byteOffset, decoded.byteLength).toString('latin1')
     )
@@ -1193,6 +1240,11 @@ const SYMBOLIC_CODES = /[\uF020-\uF07E]/g
 const ENCODED =
   /[\u0020-\u00FF\u0131\u0141\u0142\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02C7\u02D8-\u02DD\u03A9\u03C0\u2013\u2014\u2018-\u201A\u201C-\u201E\u2020-\u2022\u2026\u2030\u2039\u203A\u2044\u20AC\u2122\u2202\u2206\u220F\u2211\u2212\u221A\u221E\u222B\u2248\u2260\u2264\u2265\u25CA\uF000-\uF0FF\uFB01\uFB02]/
 
+function isMapped({ mapped }: NonNullable<FontCharacters>, character: string): boolean {
+  for (const characters of mapped) if (characters.has(character)) return true
+  return false
+}
+
 /**
  * `page` with the characters its fonts cannot hold left out — all the text
  * of a font with glyph numbers and no ToUnicode, those a partial ToUnicode
@@ -1218,13 +1270,26 @@ function readable(
     if (!held.has(font)) {
       const can =
         font === undefined
-          ? [...fonts.byName.values()].reduce<FontCharacters | undefined>(eitherFont, fonts.anyName)
+          ? eitherFont([fonts.anyName, ...fonts.byName.values()])
           : fonts.byName.has(font)
-            ? eitherFont(fonts.anyName, fonts.byName.get(font)!)
+            ? eitherFont([fonts.anyName, fonts.byName.get(font)!])
             : null
-      held.set(font, can ?? null)
+      held.set(font, can)
     }
     return held.get(font)!
+  }
+  // By character, as a page repeats few of them and a name can have many fonts
+  const known = new Map<FontCharacters, Map<string, boolean>>()
+  const keeps = (can: NonNullable<FontCharacters>, character: string): boolean => {
+    let answers = known.get(can)
+    if (!answers) known.set(can, (answers = new Map()))
+    let answer = answers.get(character)
+    if (answer === undefined) {
+      answer =
+        isMapped(can, character) || (can.encoded && ENCODED.test(character)) || /\s/.test(character)
+      answers.set(character, answer)
+    }
+    return answer
   }
   const visit = (node: OfficeContentNode): OfficeContentNode | undefined => {
     if (node.type === 'text') {
@@ -1234,9 +1299,7 @@ function readable(
       const can = holds(font)
       if (can) {
         const before = text.replace(/\s/g, '').length
-        text = [...text]
-          .filter((c) => can.mapped.has(c) || (can.encoded && ENCODED.test(c)) || /\s/.test(c))
-          .join('')
+        text = [...text].filter((c) => keeps(can, c)).join('')
         const after = text.replace(/\s/g, '').length
         lost += before - after
         kept += after
