@@ -6,6 +6,30 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.61.1] - 2026-12-25
+
+**Maintenance**
+
+- Two indirect dependencies are raised to versions that fix newly published security advisories (#1583). Neither affected a running KUKAN site.
+  - `domutils` 4.1.2 is used only to build the project's website.
+  - `hono` 4.13.28 comes with the MCP SDK. The advisory is about its AWS Lambda adapter, which KUKAN does not use.
+
+**Upgrade Notes** (for system administrators)
+
+- There is no migration and no setting to change. If you are updating from 0.60.0 or earlier, read the Upgrade Notes of 0.61.0 first.
+
+---
+
+**保守**
+
+- 新しく公開された脆弱性に合わせて、間接の依存を 2 つ、修正版に上げました（#1583）。どちらも、稼働中の KUKAN のサイトには影響しないものです。
+  - `domutils` 4.1.2：公式サイトのビルドだけで使います。
+  - `hono` 4.13.28：MCP SDK と一緒に入ります。脆弱性は AWS Lambda 用のアダプターのもので、KUKAN では使っていません。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションも、変える設定もありません。0.60.0 以前から上げる場合は、先に 0.61.0 の「更新時の注意」を読んでください。
+
 ## [0.61.0] - 2026-12-25
 
 **Highlights**
