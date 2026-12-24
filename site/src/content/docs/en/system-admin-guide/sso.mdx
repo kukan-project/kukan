@@ -130,7 +130,10 @@ Someone signing in through SSO for the first time is handled in this order:
 2. **Automatic linking**: if the domain of the address the IdP returns is among the "Email domains to link by"
    and the IdP verified the address (`email_verified`, or `xms_edov` in Entra ID), they are linked to the active
    user with the same address. Only users whose address KUKAN counts as verified are linked this way: users created
-   by an admin, the first sysadmin, and users from before SSO was set up. Their password, sessions and API tokens stay.
+   by an admin, the first sysadmin, users from before the upgrade to v0.57.0, and users whose address the IdP had
+   verified at their first SSO sign-in. Their password, sessions and API tokens stay. If the site ever had
+   self-registration open, go through [the check below](#sites-that-had-self-registration-open-before-v0570) before
+   linking automatically.
 3. **A new user**: with no user at that address, a user without a password is created. The user name is made from
    the local part of the address (before the `@`), numbered `-2`, `-3` … when taken. The IdP's name becomes the
    display name.
@@ -138,8 +141,9 @@ Someone signing in through SSO for the first time is handled in this order:
 
 ### Linking by reservation
 
-For those not linked automatically (users who registered themselves, people whose IdP address differs from
-their KUKAN address, and sites that list no domains to link by), reserve from the chain icon in the user list.
+For those not linked automatically (users who registered themselves on v0.57.0 or later, people whose IdP
+address differs from their KUKAN address, and sites that list no domains to link by), reserve from the chain icon in
+the user list.
 
 - Enter the address the IdP returns when that person signs in, and reserve. They are linked at their next SSO
   sign-in. A reservation lasts 14 days. KUKAN sends no email.
@@ -151,6 +155,40 @@ their KUKAN address, and sites that list no domains to link by), reserve from th
   If the reason is that the IdP did not mark the address as verified, check the IdP's settings (`xms_edov` in
   Entra ID, Email verified in Keycloak).
 - Reservations can be made while SSO is off. Once it is turned on, they take effect.
+
+### Sites that had self-registration open before v0.57.0
+
+The upgrade to v0.57.0 counts the address of every user already there as verified. That includes users who registered
+themselves, and their password, sessions and API tokens stay after linking. KUKAN does not check who owns an address
+at self-registration, so if the site ever had it open, check the following before listing "Email domains to link by"
+and before linking anyone by reservation. Sites that never opened self-registration need not.
+
+1. In the user list, look for users you do not recall an admin creating. Users an admin created on v0.43.0 or later
+   have a creation record in the audit log, so running this in the database narrows the list to those without one
+   (users an admin created before v0.43.0 appear too).
+
+   ```sql
+   SELECT u.name, u.email, u."createdAt"
+   FROM "user" u
+   WHERE u.state = 'active'
+     AND u."emailVerified"
+     AND NOT EXISTS (
+       SELECT FROM audit_log a
+       WHERE a.entity_type = 'user' AND a.action = 'create' AND a.changes->>'userId' = u.id
+     )
+   ORDER BY u."createdAt";
+   ```
+
+2. Ask the owner of the address whether they registered the user themselves, by means outside KUKAN such as a phone
+   call to a number in your staff directory. If they did, nothing more is needed.
+3. If they did not, or you cannot confirm it, reset the user's password from the user list. The old password, the
+   sessions and the API tokens stop working. Review the organizations and categories the user belongs to, and the
+   roles, too. The owner of the address can then be linked through SSO and use the account.
+4. Delete users no one needs. A deleted user still holds the address, and an SSO sign-in with it is refused, so if the
+   owner may need it later, purge the user (not possible for one who created datasets), or leave it and follow step 3
+   instead.
+
+Do the same for users already linked.
 
 ### Undoing a wrong link
 

@@ -427,6 +427,7 @@ export class OrganizationService {
         created: userOrgMembership.created,
         userName: user.name,
         email: user.email,
+        emailVerified: user.emailVerified,
         displayName: user.displayName,
       })
       .from(userOrgMembership)

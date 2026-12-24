@@ -260,6 +260,7 @@ export class GroupService {
         created: userGroupMembership.created,
         userName: user.name,
         email: user.email,
+        emailVerified: user.emailVerified,
         displayName: user.displayName,
       })
       .from(userGroupMembership)

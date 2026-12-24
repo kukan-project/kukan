@@ -173,6 +173,22 @@ describe('Users API', () => {
       expect(body.items[0].name).toBe('test-admin')
     })
 
+    it('should tell which addresses are verified', async () => {
+      await db.execute(sql`
+        INSERT INTO "user" (id, name, email, "emailVerified", role, state)
+        VALUES ('search-verified', 'search-verified', 'v@example.com', true, 'user', 'active'),
+               ('search-unverified', 'search-unverified', 'u@example.com', false, 'user', 'active')
+      `)
+
+      const res = await app.request('/api/v1/users?q=search-')
+      const { items } = await res.json()
+      expect(
+        Object.fromEntries(
+          items.map((u: { name: string; emailVerified: boolean }) => [u.name, u.emailVerified])
+        )
+      ).toEqual({ 'search-verified': true, 'search-unverified': false })
+    })
+
     it('should return empty for non-matching query', async () => {
       const res = await app.request('/api/v1/users?q=nonexistent-user-xyz')
       expect(res.status).toBe(200)

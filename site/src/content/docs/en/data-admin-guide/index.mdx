@@ -455,6 +455,14 @@ Organizations are the ownership unit for datasets.
 
 Organization admins can add, remove, and change member roles.
 
+"Email unverified" marks users whose email address has not been confirmed as theirs: those who registered themselves
+on v0.57.0 or later, and those whose address the IdP had not verified at their first SSO sign-in. They can still be
+added, but first confirm by other means, such as a phone call, that the account belongs to the person you mean. The mark
+stays after you have checked, and after the user is linked through SSO.
+
+Users from before v0.57.0 carry no mark, even if they registered themselves: on a site that had self-registration open,
+check anyone you do not recognize in the same way. The same goes for category members.
+
 | Role   | View datasets | Edit datasets | Delete | Restore / Purge | Manage members |
 | ------ | :-----------: | :-----------: | :----: | :-------------: | :------------: |
 | Member |      Yes      |       -       |   -    |        -        |       -        |

@@ -34,6 +34,7 @@ interface Member {
   role: string
   userName: string
   email: string
+  emailVerified: boolean
   displayName?: string | null
   created: string
 }
@@ -42,6 +43,7 @@ interface SearchUser {
   id: string
   name: string
   email: string
+  emailVerified: boolean
   displayName?: string | null
 }
 
@@ -203,6 +205,11 @@ export default function OrgMembersPage() {
                     >
                       <span className="font-medium">{u.displayName || u.name}</span>
                       <span className="ml-2 text-muted-foreground">{u.email}</span>
+                      {!u.emailVerified && (
+                        <Badge variant="outline" className="ml-2">
+                          {t('emailUnverified')}
+                        </Badge>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -242,7 +249,14 @@ export default function OrgMembersPage() {
             {members.map((m) => (
               <TableRow key={m.id}>
                 <TableCell className="font-medium">{m.displayName || m.userName}</TableCell>
-                <TableCell>{m.email}</TableCell>
+                <TableCell>
+                  {m.email}
+                  {!m.emailVerified && (
+                    <Badge variant="outline" className="ml-2">
+                      {t('emailUnverified')}
+                    </Badge>
+                  )}
+                </TableCell>
                 <TableCell>{roleBadge(m.role)}</TableCell>
                 {canManage && (
                   <TableCell>

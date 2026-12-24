@@ -556,7 +556,7 @@
       "ssoScopes": "Scopes (space-separated)",
       "ssoEmailClaim": "Email claim name",
       "ssoLinkDomains": "Email domains to link by (space separated)",
-      "ssoLinkDomainsHelp": "Someone signing in through SSO with an address in these domains is linked to the user with that address, if the IdP verified it. Linked automatically are users whose email address KUKAN counts as verified: users a sysadmin created, the first sysadmin, users from before SSO came in, and users whose address the IdP verified at their first SSO sign-in. They keep their password, sessions and API tokens. Any other user (one who registered themselves, for instance) may hold an address someone else registered first, so is not linked automatically but needs a reservation from the user list (linked by one, they lose their password, sessions and API tokens). On a site that once had self-registration open, set a new password for anyone who registered themselves before SSO came in and whom you link: that ends their old password, sessions and API tokens. Empty: nobody is linked automatically, only by a reservation.",
+      "ssoLinkDomainsHelp": "Someone signing in through SSO with an address in these domains is linked to the user with that address, if the IdP verified it. Linked automatically are users whose email address KUKAN counts as verified: users a sysadmin created, the first sysadmin, users from before the upgrade to v0.57.0, and users whose address the IdP verified at their first SSO sign-in. They keep their password, sessions and API tokens. Any other user (one who registered themselves on v0.57.0 or later, for instance) may hold an address someone else registered first, so is not linked automatically but needs a reservation from the user list (linked by one, they lose their password, sessions and API tokens). On a site that had self-registration open before v0.57.0, users who registered themselves then count as verified too. Before listing a domain, check any user you do not recognize with the owner of the address, and unless they confirm it is theirs, reset the password: that ends the old password, sessions and API tokens. Empty: nobody is linked automatically, only by a reservation.",
       "ssoEnterEndpoints": "Enter the endpoints (for a closed network or anywhere discovery is not used)",
       "ssoClaimsFromUserInfo": "Read the claims from UserInfo",
       "ssoClaimsFromUserInfoHelp": "When off, the email address and other claims are read from the signed ID token. Turn it on only for an IdP that puts the claims you need in UserInfo alone.",
@@ -1517,6 +1517,7 @@
     "roleEditor": "Editor",
     "roleMember": "Member",
     "noMembers": "No members",
+    "emailUnverified": "Email unverified",
     "failedToAdd": "Failed to add member",
     "confirmRemoveFromOrg": "Remove {name} from this organization?",
     "confirmRemoveFromCategory": "Remove {name} from this category?"

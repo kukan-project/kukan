@@ -19,6 +19,7 @@ const members = [
     role: 'member',
     userName: 'test-user',
     email: 'user@test.com',
+    emailVerified: true,
     created: '2026-01-01',
   },
 ]
@@ -79,6 +80,36 @@ describe('GroupMembersPage', () => {
     })
     expect(screen.queryByText('Add Member')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('should mark the candidates and members whose email is unverified, and no others', async () => {
+    const unverified = { ...members[0], id: 'm2', userId: 'u2', userName: 'member-unverified' }
+    mockFetch([...members, { ...unverified, emailVerified: false }], 'admin')
+    const listed = mockClientFetch.getMockImplementation()!
+    mockClientFetch.mockImplementation(async (url, init) =>
+      String(url).startsWith('/api/v1/users?')
+        ? jsonResponse({
+            items: [
+              { id: 'u3', name: 'found-verified', email: 'a@test.com', emailVerified: true },
+              { id: 'u4', name: 'found-unverified', email: 'b@test.com', emailVerified: false },
+            ],
+          })
+        : listed(url, init)
+    )
+    render(<GroupMembersPage />)
+
+    const memberRow = (await screen.findByText('member-unverified')).closest('tr')
+    expect(memberRow).toHaveTextContent('Email unverified')
+    expect(screen.getByText('test-user').closest('tr')).not.toHaveTextContent('Email unverified')
+
+    fireEvent.change(screen.getByPlaceholderText('Search by username or email...'), {
+      target: { value: 'found' },
+    })
+    const candidate = (await screen.findByText('found-unverified')).closest('button')
+    expect(candidate).toHaveTextContent('Email unverified')
+    expect(screen.getByText('found-verified').closest('button')).not.toHaveTextContent(
+      'Email unverified'
+    )
   })
 
   it('should add and remove members by the ID of what the heading names', async () => {

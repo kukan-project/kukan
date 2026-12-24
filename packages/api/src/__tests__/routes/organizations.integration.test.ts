@@ -184,6 +184,31 @@ describe('Organizations API Routes', () => {
       })
     })
 
+    it('should tell which members have a verified address', async () => {
+      await ensureOutsiderUser()
+      await db
+        .update(userTable)
+        .set({ emailVerified: false })
+        .where(eq(userTable.id, OUTSIDER_USER_ID))
+      await app.request('/api/v1/organizations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'org-unverified' }),
+      })
+      const members = '/api/v1/organizations/org-unverified/members'
+      await app.request(members, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: OUTSIDER_USER_ID, role: 'member' }),
+      })
+
+      const { items } = await (await app.request(members)).json()
+      expect(items.find((m: { userId: string }) => m.userId === OUTSIDER_USER_ID)).toMatchObject({
+        email: 'outsider@example.com',
+        emailVerified: false,
+      })
+    })
+
     describe('deleted users', () => {
       beforeEach(async () => {
         await ensureOutsiderUser()

@@ -143,6 +143,7 @@ usersRouter.get(
         id: user.id,
         name: user.name,
         email: user.email,
+        emailVerified: user.emailVerified,
         displayName: user.displayName,
       })
       .from(user)
