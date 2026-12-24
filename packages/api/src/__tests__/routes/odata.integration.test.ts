@@ -7,7 +7,12 @@ import type { ResourceSchema } from '@kukan/shared'
 import { createTestApp, mockStorage, testEnv } from '../test-helpers/test-app'
 import { writeParquet } from '../test-helpers/parquet'
 import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../test-helpers/test-db'
-import { ODATA_MAX_PAGE_BYTES, ODATA_MAX_PAGE_ROWS, ODATA_QUEUE_MAX } from '../../config'
+import {
+  ODATA_MAX_PAGE_BYTES,
+  ODATA_MAX_PAGE_ROWS,
+  ODATA_QUEUE_MAX,
+  ODATA_WRITE_TIMEOUT_MS,
+} from '../../config'
 import { PINNED_PAGE_MAX_AGE_S } from '@kukan/shared'
 import { capacity } from '../../services/odata/capacity'
 import { recordMissingRowGroups } from '../../services/odata/row-group-backfill'
@@ -814,6 +819,22 @@ describe('two pages at once', () => {
 })
 
 describe('when every slot is taken', () => {
+  it('frees the slot of a HEAD at once, not on the deadline', async () => {
+    const id = await createResource({ fixture: 'wide' })
+    const probes = await Promise.all(
+      Array.from({ length: capacity.slots }, () =>
+        app.request(`${base(id)}/Rows`, { method: 'HEAD' })
+      )
+    )
+    expect(probes.map((r) => r.status)).toEqual(probes.map(() => 200))
+
+    const started = Date.now()
+    const res = await app.request(`${base(id)}/Rows`)
+    expect(res.status).toBe(200)
+    await res.text()
+    expect(Date.now() - started).toBeLessThan(ODATA_WRITE_TIMEOUT_MS / 2)
+  }, 60_000)
+
   it('queues, refuses past the queue, and frees the slots on the deadline', async () => {
     // The response is streamed, so back-pressure blocks the writes rather than
     // the reads: without a deadline on the write side, callers that read the

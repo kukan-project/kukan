@@ -178,25 +178,26 @@ describe('updateResourceSchema', () => {
     expect(result.success).toBe(true)
   })
 
-  it.each(CONTROL_CHARACTERS)('should refuse a mimetype carrying %j', (char) => {
+  it.each([...CONTROL_CHARACTERS, 'é', '表'])('should refuse a mimetype carrying %j', (char) => {
     const result = updateResourceSchema.safeParse({ mimetype: `text/csv${char}X-Injected: 1` })
     expect(result.success).toBe(false)
     expect(result.error?.issues).toEqual([
       expect.objectContaining({
         path: ['mimetype'],
-        message: VALIDATION_MESSAGES.controlCharacter,
+        message: VALIDATION_MESSAGES.printableAscii,
       }),
     ])
   })
 
-  it('should accept a mimetype with parameters', () => {
-    const result = updateResourceSchema.safeParse({ mimetype: 'text/csv; charset=utf-8' })
+  // The last two are not media types, but a stored one comes back on every edit
+  it.each(['text/csv; charset=utf-8', 'CSV', ''])('should accept the mimetype %j', (mimetype) => {
+    const result = updateResourceSchema.safeParse({ mimetype })
     expect(result.success).toBe(true)
   })
 })
 
 describe('uploadUrlSchema', () => {
-  it.each(CONTROL_CHARACTERS)('should refuse a contentType carrying %j', (char) => {
+  it.each([...CONTROL_CHARACTERS, 'é', '表'])('should refuse a contentType carrying %j', (char) => {
     const result = uploadUrlSchema.safeParse({
       filename: 'data.csv',
       contentType: `text/csv${char}`,
@@ -205,7 +206,7 @@ describe('uploadUrlSchema', () => {
     expect(result.error?.issues).toEqual([
       expect.objectContaining({
         path: ['contentType'],
-        message: VALIDATION_MESSAGES.controlCharacter,
+        message: VALIDATION_MESSAGES.printableAscii,
       }),
     ])
   })

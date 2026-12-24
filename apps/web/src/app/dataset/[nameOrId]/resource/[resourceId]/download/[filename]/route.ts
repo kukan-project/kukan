@@ -14,5 +14,7 @@ export async function GET(
   const { resourceId } = await params
   const app = await getApp()
   const url = new URL(`/api/v1/resources/${encodeURIComponent(resourceId)}/download`, request.url)
-  return app.fetch(new Request(url, { headers: request.headers }))
+  return app.fetch(
+    new Request(url, { method: request.method, headers: request.headers, signal: request.signal })
+  )
 }

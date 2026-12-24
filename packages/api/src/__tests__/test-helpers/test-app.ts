@@ -19,6 +19,7 @@ import type { AnalyticsService } from '../../services/analytics-service'
 import { SystemSettingService } from '../../services/system-setting'
 import { SsoProviderService } from '../../services/sso-provider-service'
 import { errorHandler } from '../../middleware/error-handler'
+import { releaseUnreadBody } from '../../middleware/unread-body'
 import { retireConnection } from '../../middleware/retire-connection'
 import { limitBody } from '../../middleware/body-limit'
 import { createLogger, type Env } from '@kukan/shared'
@@ -248,6 +249,9 @@ export function createTestApp(db: Database, overrides?: TestAppOverrides) {
   // Fresh instance per app so the read cache never leaks across test files
   const settings = new SystemSettingService(db)
   const ssoProviders = new SsoProviderService(db)
+
+  // Outermost, as in the real app
+  app.use('*', releaseUnreadBody)
 
   // Inject context
   app.use('*', async (c, next) => {

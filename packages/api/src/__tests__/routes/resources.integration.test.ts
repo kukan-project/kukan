@@ -4734,3 +4734,88 @@ describe('resource editor routes — unauthenticated', () => {
     expect(row).toEqual({ name: 'test-resource', state: 'active' })
   })
 })
+
+describe('storage reads nobody is left to read', () => {
+  /** A storage whose reads go on past any buffer, and the streams it opened. */
+  function endlessStorage() {
+    const opened: Readable[] = []
+    const open = () => {
+      const stream = new Readable({
+        read() {
+          this.push(Buffer.alloc(64 * 1024, 'a'))
+        },
+      })
+      opened.push(stream)
+      return stream
+    }
+    const storage: StorageAdapter = {
+      ...mockStorage,
+      download: async () => open(),
+      downloadRange: async () => ({
+        stream: open(),
+        totalSize: JSON_PREVIEW_LIMIT,
+        start: 0,
+        end: JSON_PREVIEW_LIMIT - 1,
+        partial: false,
+      }),
+    }
+    return { opened, app: createTestApp(db, { storage }) }
+  }
+
+  async function withUpload(name: string, fields?: Partial<typeof resourceTable.$inferInsert>) {
+    const pkg = await createPackage(name)
+    const resource = await createResource(pkg.id, { format: 'JSON' })
+    await db
+      .update(resourceTable)
+      .set({ url: 'data.json', urlType: 'upload', ...fields })
+      .where(eq(resourceTable.id, resource.id))
+    await db.insert(resourceVersion).values({
+      resourceId: resource.id,
+      version: 1,
+      storageKey: getStorageKey(pkg.id, resource.id, 'v1'),
+      size: 8,
+      hash: 'sha256:v1',
+      origin: 'upload',
+    })
+    return `/api/v1/resources/${resource.id}`
+  }
+
+  it.each(['text', 'json', 'download', 'versions/1/download'])(
+    'closes the read after a HEAD on /%s, which answers as the GET does',
+    async (path) => {
+      const url = `${await withUpload('head-release-pkg')}/${path}`
+      const { opened, app: endlessApp } = endlessStorage()
+
+      const get = await endlessApp.request(url)
+      await get.body!.cancel()
+      const head = await endlessApp.request(url, { method: 'HEAD' })
+
+      expect(head.status).toBe(200)
+      expect([...head.headers]).toEqual([...get.headers])
+      expect(opened).toHaveLength(2)
+      await vi.waitFor(() => expect(opened.map((s) => s.destroyed)).toEqual([true, true]))
+    }
+  )
+
+  it('closes the read when a /json client hangs up part way', async () => {
+    const url = `${await withUpload('json-hangup-pkg')}/json`
+    const { opened, app: endlessApp } = endlessStorage()
+
+    const reader = (await endlessApp.request(url)).body!.getReader()
+    await reader.read()
+    await reader.cancel()
+
+    await vi.waitFor(() => expect(opened.map((s) => s.destroyed)).toEqual([true]))
+  })
+
+  it.each(['download', 'versions/1/download'])(
+    'opens no read on /%s for a stored type no header can carry',
+    async (path) => {
+      const url = `${await withUpload('bad-type-pkg', { mimetype: '表' })}/${path}`
+      const { opened, app: endlessApp } = endlessStorage()
+
+      expect((await endlessApp.request(url)).status).toBe(500)
+      expect(opened).toHaveLength(0)
+    }
+  )
+})

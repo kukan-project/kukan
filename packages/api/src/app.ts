@@ -29,6 +29,7 @@ import { refuseCrossSite } from './middleware/cross-site'
 import { limitBody } from './middleware/body-limit'
 import { cacheControl, noCache } from './middleware/cache-control'
 import { errorHandler } from './middleware/error-handler'
+import { releaseUnreadBody } from './middleware/unread-body'
 import { logger } from './middleware/logger'
 import { noSniff } from './middleware/no-sniff'
 import { retireConnection } from './middleware/retire-connection'
@@ -77,6 +78,9 @@ export async function createApp(): Promise<{
 
   // Runtime settings (shared instance so the read cache spans requests)
   const settings = new SystemSettingService(db)
+
+  // Outermost, so nothing else touches the response once its body is cancelled
+  app.use('*', releaseUnreadBody)
 
   // CORS — enabled when TRUSTED_ORIGINS is set (standalone / cross-origin access)
   const trusted = trustedOrigins(process.env.TRUSTED_ORIGINS)

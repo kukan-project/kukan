@@ -12,11 +12,16 @@ import { TYPE_REVIEW_CHOICES } from '../type-changes'
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
 const CONTROL_CHAR = /[\u0000-\u001f\u007f]/
 
-/** A media type, which is served back as the download's Content-Type header */
+/**
+ * A media type, which is served back as the download's Content-Type header, so
+ * only what a header can carry. Not held to `type/subtype`: the edit form sends
+ * the stored value back, and one a catalog came with ("CSV") would refuse every
+ * edit.
+ */
 const mediaType = z
   .string()
   .max(200)
-  .refine((v) => !CONTROL_CHAR.test(v), VALIDATION_MESSAGES.controlCharacter)
+  .regex(/^[\x20-\x7e]*$/, VALIDATION_MESSAGES.printableAscii)
 
 /** Validate that url is a valid http(s) URL when urlType is not 'upload' */
 function refineUrl(data: { url?: string | null; urlType?: string | null }, ctx: z.RefinementCtx) {

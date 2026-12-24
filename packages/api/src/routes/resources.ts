@@ -86,7 +86,7 @@ import {
   type AuthUser,
 } from '../auth/permissions'
 import { settleResourceWrites, writeMarkedResourceDocs } from '../services/search/search-index'
-import { Readable } from 'stream'
+import { pipeline, Readable } from 'stream'
 import type { Database } from '@kukan/db'
 import type { SearchFilters } from '@kukan/search-adapter'
 import { publicCache } from '../middleware/cache-control'
@@ -113,17 +113,17 @@ export function downloadHeaders(
   filename: string,
   contentType: string,
   size: number | null
-): Record<string, string> {
+): Headers {
   // A backslash quotes the next character in a quoted-string, so `abc\"` would
   // leave where the name ends to the reader
   const ascii = filename.replace(/[^\x20-\x7E]/g, '_').replace(/[\\"]/g, '_')
-  const headers: Record<string, string> = {
+  const headers = new Headers({
     'Content-Type': contentType,
     'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=0',
-  }
-  if (size) headers['Content-Length'] = String(size)
+  })
+  if (size) headers.set('Content-Length', String(size))
   return headers
 }
 
@@ -494,7 +494,9 @@ resourcesRouter.get('/:id/json', async (c) => {
   }
 
   const contentType = getMimeType(resource.format!) || 'application/json'
-  const minified = rangeResult.stream.pipe(new JsonMinifyStream())
+  // Not `.pipe()`, which leaves the storage read open when the client hangs up;
+  // a failure reaches the client through `minified`
+  const minified = pipeline(rangeResult.stream, new JsonMinifyStream(), () => {})
 
   return new Response(Readable.toWeb(minified) as ReadableStream, {
     headers: {
@@ -520,6 +522,14 @@ resourcesRouter.get('/:id/download', async (c) => {
     return c.redirect(resource.url, 302)
   }
 
+  // Built before the read is opened: a stored value no header can carry throws here
+  const filename = resource.url || resource.id
+  const headers = downloadHeaders(
+    filename,
+    resource.mimetype || detectContentType(filename),
+    resource.size
+  )
+
   // Uploaded file: stream from Storage
   const storage = c.get('storage')
   let nodeStream
@@ -528,13 +538,6 @@ resourcesRouter.get('/:id/download', async (c) => {
   } catch (err) {
     throwIfNotFound(err, id)
   }
-
-  const filename = resource.url || resource.id
-  const headers = downloadHeaders(
-    filename,
-    resource.mimetype || detectContentType(filename),
-    resource.size
-  )
 
   return new Response(Readable.toWeb(nodeStream) as ReadableStream, { headers })
 })
@@ -888,6 +891,14 @@ resourcesRouter.get('/:id/versions/:v/download', async (c) => {
   const resource = await new ResourceService(db).getByIdWithAccessCheck(id, c.get('user'))
   const { storageKey, size } = await new ResourceVersionService(db).getDownloadTarget(id, version)
 
+  // Before the read is opened, as in the download above
+  const original = resource.url || resource.id
+  const headers = downloadHeaders(
+    versionedFilename(original, version),
+    resource.mimetype || detectContentType(original),
+    size
+  )
+
   const storage = c.get('storage')
   let nodeStream
   try {
@@ -895,13 +906,6 @@ resourcesRouter.get('/:id/versions/:v/download', async (c) => {
   } catch (err) {
     throwIfNotFound(err, id)
   }
-
-  const original = resource.url || resource.id
-  const headers = downloadHeaders(
-    versionedFilename(original, version),
-    resource.mimetype || detectContentType(original),
-    size
-  )
 
   return new Response(Readable.toWeb(nodeStream) as ReadableStream, { headers })
 })

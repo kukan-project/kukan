@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { downloadHeaders } from '../../routes/resources'
 
-function disposition(filename: string): string {
-  return downloadHeaders(filename, 'text/csv', null)['Content-Disposition']
+function disposition(filename: string): string | null {
+  return downloadHeaders(filename, 'text/csv', null).get('Content-Disposition')
 }
 
 describe('downloadHeaders', () => {
