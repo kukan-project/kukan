@@ -1213,6 +1213,8 @@ export const pipelineJobSchema = z.object({
    * queueing for another.
    */
   fetchTurn: z.boolean().optional(),
+  /** Written by the worker: how often a busy redirect target has sent the run back */
+  redirectWaits: z.number().int().optional(),
 })
 export type PipelineJobPayload = z.infer<typeof pipelineJobSchema>
 export const refreshVocabularyJobSchema = z.object({})

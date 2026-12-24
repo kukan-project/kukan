@@ -31,9 +31,14 @@ export function trimTrailing(value: string, chars: string): string {
   return value.slice(0, end)
 }
 
-/** `text` cut to `max` characters and marked as cut, short of a surrogate pair it would split. */
-export function clipText(text: string, max: number): string {
+/** `text` cut to `max` characters, short of a surrogate pair it would split. */
+export function cutText(text: string, max: number): string {
   if (text.length <= max) return text
   const high = text.charCodeAt(max - 1)
-  return `${text.slice(0, high >= 0xd800 && high <= 0xdbff ? max - 1 : max)}…`
+  return text.slice(0, high >= 0xd800 && high <= 0xdbff ? max - 1 : max)
+}
+
+/** {@link cutText}, marked as cut. */
+export function clipText(text: string, max: number): string {
+  return text.length <= max ? text : `${cutText(text, max)}…`
 }

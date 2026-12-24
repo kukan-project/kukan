@@ -19,6 +19,7 @@ import { asc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
 import { packageTable, publicSummary, resource, packageTag, tag } from '@kukan/db'
 import { type MeteredAI, AiInputRejectedError, embeddingKey } from '@kukan/ai-adapter'
+import { cutText } from '@kukan/shared'
 import {
   RESOURCE_EMBED_LOCK,
   tryLockInTransaction,
@@ -86,7 +87,7 @@ export function buildResourceEmbeddingText(source: ResourceEmbedSource): string 
 function truncateAtBoundary(text: string, max: number): string {
   if (max <= 0) return ''
   if (text.length <= max) return text
-  const head = text.slice(0, max)
+  const head = cutText(text, max)
   const end = Math.max(
     head.lastIndexOf('。'),
     head.lastIndexOf('.'),

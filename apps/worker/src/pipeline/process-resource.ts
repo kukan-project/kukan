@@ -36,7 +36,7 @@ import {
   type SummaryInput,
 } from './steps/summarize'
 import type { PipelineContext } from './run/types'
-import { CLAIM_RETRY_DELAY_S, FETCH_RATE_LIMIT_REQUEUE_DELAY_S } from '@/config'
+import { CLAIM_RETRY_DELAY_S } from '@/config'
 
 /**
  * Process a resource through the full pipeline.
@@ -134,7 +134,8 @@ async function runPipeline(
       resourceId,
       ctx,
       rebuildOnly || indexOnly,
-      job.fetchTurn ? 'held-turn' : priority === 'high' ? 'next-slot' : 'turn'
+      job.fetchTurn ? 'held-turn' : priority === 'high' ? 'next-slot' : 'turn',
+      job.redirectWaits
     )
 
     if (fetchResult.status === 'superseded') {
@@ -151,10 +152,11 @@ async function runPipeline(
       await Promise.all([
         tracker.skipStep(fetchStepId),
         tracker.updateStatus('queued'),
-        requeue(
-          fetchResult.inSeconds ?? FETCH_RATE_LIMIT_REQUEUE_DELAY_S,
-          fetchResult.turn ? { ...job, fetchTurn: true } : job
-        ),
+        requeue(fetchResult.inSeconds, {
+          ...job,
+          fetchTurn: true,
+          ...(fetchResult.redirectWaits && { redirectWaits: fetchResult.redirectWaits }),
+        }),
       ])
       return
     }

@@ -287,13 +287,20 @@ export const ENCODING_SCAN_LIMIT = 8 * 1024 * 1024
 /** Minimum interval between fetches to the same FQDN (5 s) */
 export const FETCH_RATE_LIMIT_INTERVAL_S = 5
 
-/** Delay before retrying a fetch whose redirect reached a host within its interval (6 s) */
-export const FETCH_RATE_LIMIT_REQUEUE_DELAY_S = 6
+/**
+ * How often a run comes back for a busy redirect target before it fails. The
+ * two hosts keep separate lines, so a turn at one says nothing of the other,
+ * and the target is the server's to change each time: nothing else ends it.
+ * An ordinary run needs several when many hosts redirect to one and the workers
+ * are slower than its turns: 14 at most in simulated imports of 2,000.
+ */
+export const MAX_REDIRECT_WAITS = 20
 
 /**
  * How far apart turns on one host are (6 s): a second over the interval, since
  * a run comes back a little after its turn, and turns an interval apart would
- * collide with the fetch before them about half the time.
+ * collide with the fetch before them about half the time. Also the least a run
+ * waits for a busy redirect target, as it must pass its registered host again.
  */
 export const FETCH_TURN_SPACING_S = FETCH_RATE_LIMIT_INTERVAL_S + 1
 

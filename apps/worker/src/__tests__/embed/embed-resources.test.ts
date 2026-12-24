@@ -113,4 +113,19 @@ describe('buildResourceEmbeddingText', () => {
     })
     expect(text).toHaveLength(MAX_EMBED_TEXT_LENGTH)
   })
+  it('does not cut a surrogate pair in half', () => {
+    // One unit short of a pair boundary, whichever parity the limit has
+    for (const lead of ['', 'a']) {
+      const text = buildResourceEmbeddingText({
+        title: lead + '\u{20BB7}'.repeat(MAX_EMBED_TEXT_LENGTH),
+        tags: [],
+        section: null,
+        name: null,
+        description: null,
+      })
+      // A lone surrogate does not survive UTF-8
+      expect(Buffer.from(text).toString()).toBe(text)
+      expect(text.length).toBeGreaterThanOrEqual(MAX_EMBED_TEXT_LENGTH - 1)
+    }
+  })
 })

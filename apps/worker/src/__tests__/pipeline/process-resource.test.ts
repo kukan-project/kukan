@@ -244,7 +244,7 @@ describe('processResource', () => {
     // The steps get this run's context, not the worker's: the writes that leave
     // the database are wrapped in a claim check (ADR-044 §4).
     const held = expect.objectContaining({ getResource: ctx.getResource })
-    expect(executeFetch).toHaveBeenCalledWith('res-1', held, false, 'turn')
+    expect(executeFetch).toHaveBeenCalledWith('res-1', held, false, 'turn', undefined)
     // The version file, not the live object: the input has to be one nothing
     // rewrites for the interpretation to be repeatable (ADR-046).
     expect(executeInterpret).toHaveBeenCalledWith(
@@ -499,7 +499,13 @@ describe('processResource', () => {
 
         await processResource({ resourceId: 'res-1', indexOnly: true }, ctx, db, queue)
 
-        expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), true, 'turn')
+        expect(executeFetch).toHaveBeenCalledWith(
+          'res-1',
+          expect.anything(),
+          true,
+          'turn',
+          undefined
+        )
         expect(ctx.storedInterpretation).toHaveBeenCalledWith('res-1', 'sha256:abc', 1)
         expect(executeInterpret).not.toHaveBeenCalled()
         expect(mockTracker.skipStep).toHaveBeenCalledWith(STEP.interpret)
@@ -888,7 +894,7 @@ describe('processResource', () => {
   })
 
   it('should requeue and set queued status when fetch is deferred', async () => {
-    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred' })
+    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 6 })
 
     await processResource({ resourceId: 'res-1' }, ctx, db, queue)
 
@@ -899,7 +905,7 @@ describe('processResource', () => {
     // Requeued with delay
     expect(queue.enqueue).toHaveBeenCalledWith(
       'resource-pipeline',
-      { resourceId: 'res-1' },
+      { resourceId: 'res-1', fetchTurn: true },
       { delaySeconds: 6, unlessWaiting: true, attempts: 0 }
     )
     // Interpret should NOT run
@@ -910,24 +916,24 @@ describe('processResource', () => {
   it('carries the earlier takes into the run it defers to', async () => {
     // A requeue ends the job; with a clean count, a run that kills its worker
     // and then meets a busy host would never be dead
-    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred' })
+    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 6 })
 
     await processResource({ resourceId: 'res-1' }, ctx, db, queue, undefined, 2)
 
     expect(queue.enqueue).toHaveBeenCalledWith(
       'resource-pipeline',
-      { resourceId: 'res-1' },
+      { resourceId: 'res-1', fetchTurn: true },
       expect.objectContaining({ attempts: 1 })
     )
   })
 
   it('comes back at the turn it was given, holding it', async () => {
     // Not due before its turn: neither spun on nor counted as work waiting
-    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 600, turn: true })
+    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 600 })
 
     await processResource({ resourceId: 'res-1', reprocessAll: true }, ctx, db, queue)
 
-    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), false, 'turn')
+    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), false, 'turn', undefined)
     expect(queue.enqueue).toHaveBeenCalledWith(
       'resource-pipeline',
       { resourceId: 'res-1', reprocessAll: true, fetchTurn: true },
@@ -936,11 +942,17 @@ describe('processResource', () => {
   })
 
   it('comes back once to the next free slot when someone waits for it', async () => {
-    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 3, turn: true })
+    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 3 })
 
     await processResource({ resourceId: 'res-1' }, ctx, db, queue, 'high', 2)
 
-    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), false, 'next-slot')
+    expect(executeFetch).toHaveBeenCalledWith(
+      'res-1',
+      expect.anything(),
+      false,
+      'next-slot',
+      undefined
+    )
     expect(queue.enqueue).toHaveBeenCalledWith(
       'resource-pipeline',
       { resourceId: 'res-1', fetchTurn: true },
@@ -963,25 +975,53 @@ describe('processResource', () => {
 
     await processResource(job, ctx, db, queue, priority)
 
-    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), false, wait)
-    expect(queue.enqueue).toHaveBeenCalledWith('resource-pipeline', job, {
-      delaySeconds: 2,
-      unlessWaiting: true,
-      priority,
-      attempts: 0,
-    })
+    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), false, wait, undefined)
+    expect(queue.enqueue).toHaveBeenCalledWith(
+      'resource-pipeline',
+      { ...job, fetchTurn: true },
+      {
+        delaySeconds: 2,
+        unlessWaiting: true,
+        priority,
+        attempts: 0,
+      }
+    )
+  })
+
+  it('carries how often a redirect target was busy, through a wait at its own host too', async () => {
+    // Dropped at either, a run its two hosts keep refusing in turn never ends
+    vi.mocked(executeFetch)
+      .mockResolvedValueOnce({ status: 'deferred', inSeconds: 42, redirectWaits: 3 })
+      .mockResolvedValueOnce({ status: 'deferred', inSeconds: 7 })
+    const job = { resourceId: 'res-1', fetchTurn: true, redirectWaits: 2 }
+
+    await processResource(job, ctx, db, queue)
+    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), false, 'held-turn', 2)
+    const next = { ...job, redirectWaits: 3 }
+    expect(queue.enqueue).toHaveBeenLastCalledWith(
+      'resource-pipeline',
+      next,
+      expect.objectContaining({ delaySeconds: 42 })
+    )
+
+    await processResource(next, ctx, db, queue)
+    expect(queue.enqueue).toHaveBeenLastCalledWith(
+      'resource-pipeline',
+      next,
+      expect.objectContaining({ delaySeconds: 7 })
+    )
   })
 
   it('carries a reprocess-all run’s mark into the run it defers to', async () => {
     // Dropped, the last marked run looks like no reprocess at all, and another
     // could start and empty the content index under this one
-    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred' })
+    vi.mocked(executeFetch).mockResolvedValue({ status: 'deferred', inSeconds: 6 })
 
     await processResource({ resourceId: 'res-1', reprocessAll: true }, ctx, db, queue)
 
     expect(queue.enqueue).toHaveBeenCalledWith(
       'resource-pipeline',
-      { resourceId: 'res-1', reprocessAll: true },
+      { resourceId: 'res-1', reprocessAll: true, fetchTurn: true },
       { delaySeconds: 6, unlessWaiting: true, attempts: 0 }
     )
   })
@@ -1104,7 +1144,7 @@ describe('processResource', () => {
 
     await processResource({ resourceId: 'res-1', rebuildOnly: true }, ctx, db, queue)
 
-    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), true, 'turn')
+    expect(executeFetch).toHaveBeenCalledWith('res-1', expect.anything(), true, 'turn', undefined)
   })
 
   it('leaves without recording anything once it has been killed', async () => {

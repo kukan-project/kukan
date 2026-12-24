@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createHash } from 'crypto'
 import { Readable } from 'stream'
 import { executeFetch } from '../../../pipeline/steps/fetch'
-import { MAX_FETCH_SIZE } from '../../../config'
+import { FETCH_TURN_SPACING_S, MAX_FETCH_SIZE, MAX_REDIRECT_WAITS } from '../../../config'
 import type { ResourceForPipeline } from '../../../pipeline/run/types'
 import {
   createPipelineContextMock,
@@ -385,7 +385,7 @@ describe('executeFetch', () => {
     const result = await executeFetch('res-1', ctx, false, 'next-slot')
 
     // Back once, as a run holding a turn: beaten again, it joins the line
-    expect(result).toEqual({ status: 'deferred', inSeconds: 3.5, turn: true })
+    expect(result).toEqual({ status: 'deferred', inSeconds: 3.5 })
     expect(ctx.acquireFetchSlot).toHaveBeenCalledWith('example.com')
     // Someone waits for this run: it is not put at the end of the line
     expect(ctx.reserveFetchTurn).not.toHaveBeenCalled()
@@ -401,7 +401,7 @@ describe('executeFetch', () => {
 
     const result = await executeFetch('res-1', ctx, false, 'turn')
 
-    expect(result).toEqual({ status: 'deferred', inSeconds: 42, turn: true })
+    expect(result).toEqual({ status: 'deferred', inSeconds: 42 })
     expect(ctx.reserveFetchTurn).toHaveBeenCalledWith('example.com')
     expect(ctx.acquireFetchSlot).not.toHaveBeenCalled()
     expect(ctx.putObject).not.toHaveBeenCalled()
@@ -447,7 +447,7 @@ describe('executeFetch', () => {
 
     const result = await executeFetch('res-1', ctx, false, 'held-turn')
 
-    expect(result).toEqual({ status: 'deferred', inSeconds: 600, turn: true })
+    expect(result).toEqual({ status: 'deferred', inSeconds: 600 })
   })
 
   it('should ask for a slot for every host a redirect reaches', async () => {
@@ -497,19 +497,87 @@ describe('executeFetch', () => {
     expect(response.bodyUsed).toBe(true)
   })
 
-  it('should defer when a redirect target is over its own limit', async () => {
-    // Not a broken link: the resource is fine and the run is worth retrying,
-    // which is the same answer the registered host being busy gets.
-    const ctx = createMockCtx()
-    vi.mocked(ctx.getResource).mockResolvedValue(
-      makeResource({ url: 'https://example.com/data.csv' })
-    )
-    safeFetchImpl.run = () => Promise.reject(new HopRefusedError('victim.example.net'))
+  describe('when a redirect target is over its own limit', () => {
+    /** example.com is free and redirects to `target`, which is busy. */
+    function redirectToBusy(target = 'cdn.example.net') {
+      const ctx = createMockCtx()
+      vi.mocked(ctx.getResource).mockResolvedValue(
+        makeResource({ url: 'https://example.com/data.csv' })
+      )
+      vi.mocked(ctx.acquireFetchSlot).mockImplementation(async (h) => (h === target ? 3 : 0))
+      vi.mocked(ctx.reserveFetchTurn).mockImplementation(async (h) => (h === target ? 42 : 0))
+      safeFetchImpl.run = async (_url, _init, hooks) => {
+        const { onHost } = hooks as { onHost(h: string): Promise<boolean> }
+        if (!(await onHost(target))) throw new HopRefusedError(target)
+        return new Response('data')
+      }
+      return ctx
+    }
 
-    const result = await executeFetch('res-1', ctx)
+    it.each(['turn', 'held-turn'] as const)('waits a turn there (%s)', async (wait) => {
+      const ctx = redirectToBusy()
 
-    expect(result).toEqual({ status: 'deferred' })
-    expect(ctx.publishContent).not.toHaveBeenCalled()
+      const result = await executeFetch('res-1', ctx, false, wait)
+
+      expect(result).toEqual({ status: 'deferred', inSeconds: 42, redirectWaits: 1 })
+      expect(ctx.reserveFetchTurn).toHaveBeenCalledWith('cdn.example.net')
+      expect(ctx.publishContent).not.toHaveBeenCalled()
+    })
+
+    it('does not come back before its registered host is free again', async () => {
+      const ctx = redirectToBusy()
+      vi.mocked(ctx.reserveFetchTurn).mockResolvedValue(1)
+
+      const result = await executeFetch('res-1', ctx, false, 'held-turn')
+
+      expect(result).toMatchObject({ inSeconds: FETCH_TURN_SPACING_S })
+    })
+
+    it('comes back without a turn when someone waits for the run', async () => {
+      const ctx = redirectToBusy()
+
+      const result = await executeFetch('res-1', ctx, false, 'next-slot')
+
+      expect(result).toEqual({
+        status: 'deferred',
+        inSeconds: FETCH_TURN_SPACING_S,
+        redirectWaits: 1,
+      })
+      expect(ctx.reserveFetchTurn).not.toHaveBeenCalled()
+    })
+
+    it('goes on when the turn there is now', async () => {
+      const ctx = redirectToBusy()
+      vi.mocked(ctx.reserveFetchTurn).mockResolvedValue(0)
+
+      expect(await executeFetch('res-1', ctx, false, 'held-turn')).toMatchObject({
+        status: 'fetched',
+      })
+    })
+
+    it('fails once it has come back too often, whichever hosts refused it', async () => {
+      // The registered host and the target can go on missing each other, and
+      // the server can name another target each time
+      let waits = 0
+      for (let i = 1; i <= MAX_REDIRECT_WAITS; i++) {
+        const result = await executeFetch(
+          'res-1',
+          redirectToBusy(`cdn${i}.example.net`),
+          false,
+          'held-turn',
+          waits
+        )
+        expect(result).toMatchObject({ status: 'deferred', redirectWaits: i })
+        waits = (result as { redirectWaits: number }).redirectWaits
+      }
+
+      const ctx = redirectToBusy()
+      await expect(executeFetch('res-1', ctx, false, 'held-turn', waits)).rejects.toThrow(
+        'cdn.example.net was busy'
+      )
+      // Nobody would come back to it
+      expect(ctx.reserveFetchTurn).not.toHaveBeenCalled()
+    })
   })
 
   it('should not check rate limit for uploads', async () => {

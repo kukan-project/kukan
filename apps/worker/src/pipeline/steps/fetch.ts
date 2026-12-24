@@ -18,7 +18,12 @@ import {
 import { HopRefusedError, discardBody, safeFetch } from '@/safe-fetch'
 import { HASH_PREFIX, digestStream } from '@kukan/shared/hash-node'
 import type { PipelineContext } from '../run/types'
-import { MAX_FETCH_SIZE, FETCH_TIMEOUT_MS } from '@/config'
+import {
+  FETCH_TIMEOUT_MS,
+  FETCH_TURN_SPACING_S,
+  MAX_FETCH_SIZE,
+  MAX_REDIRECT_WAITS,
+} from '@/config'
 
 const SIZE_LIMIT_MSG = `Resource exceeds ${MAX_FETCH_SIZE / 1024 / 1024}MB limit`
 
@@ -34,11 +39,12 @@ interface FetchResultData {
 export type FetchResult =
   | (FetchResultData & { status: 'fetched' })
   /**
-   * The host is over its limit: come back in `inSeconds` (unset, shortly).
-   * `turn` when the run comes back as one holding a turn (`held-turn`): it was
-   * given one, or it was let ahead to the next free slot.
+   * A host is over its limit: come back in `inSeconds` as a run holding a turn
+   * (`held-turn`), having been given one or let ahead to the next free slot.
+   * `redirectWaits` when the host was one the URL redirects to: how many times
+   * that has been so, this time included.
    */
-  | { status: 'deferred'; inSeconds?: number; turn?: boolean }
+  | { status: 'deferred'; inSeconds: number; redirectWaits?: number }
   /** Another run replaced the content while this one was fetching. */
   | { status: 'superseded' }
 
@@ -51,6 +57,11 @@ export type FetchResult =
  * as a `held-turn`. Retried at every free slot, a burst of such runs on one
  * host would take each slot in turn and hold every run in the line back for
  * as long as the burst lasts.
+ *
+ * The same for a host the URL redirects to, except that a `turn` run takes its
+ * slot if it is free when it first gets there. Sent to the line instead, one
+ * run refused would send every later one of a catalog behind one redirect
+ * there too, with the host idle.
  */
 export type FetchWait = 'turn' | 'held-turn' | 'next-slot'
 
@@ -64,7 +75,8 @@ export async function executeFetch(
   resourceId: string,
   ctx: PipelineContext,
   rebuildOnly = false,
-  wait: FetchWait = 'next-slot'
+  wait: FetchWait = 'next-slot',
+  redirectWaits = 0
 ): Promise<FetchResult> {
   const res = await ctx.getResource(resourceId)
 
@@ -112,12 +124,14 @@ export async function executeFetch(
     const fqdn = normalizeHostname(new URL(res.url).hostname)
     const freeIn = wait === 'turn' ? undefined : await ctx.acquireFetchSlot(fqdn)
     if (freeIn !== 0) {
-      if (wait === 'next-slot') return { status: 'deferred', inSeconds: freeIn, turn: true }
+      if (freeIn && wait === 'next-slot') {
+        return { status: 'deferred', inSeconds: freeIn }
+      }
       // A turn rather than a retry: runs that only retried would all come back
       // every few seconds for as long as the host is busy — with a catalog on
       // one host, every run, the whole time
       const turnIn = await ctx.reserveFetchTurn(fqdn)
-      if (turnIn > 0) return { status: 'deferred', inSeconds: turnIn, turn: true }
+      if (turnIn > 0) return { status: 'deferred', inSeconds: turnIn }
     }
 
     // A key of this run's own, so the resource keeps serving the object it has
@@ -125,14 +139,35 @@ export async function executeFetch(
     // response or a half-written stream leaves the previous content untouched
     // because it was never the target.
     key = getStorageKey(res.packageId, res.id, randomUUID())
+    const lastTry = redirectWaits >= MAX_REDIRECT_WAITS
+    let hopTurnIn = 0
+    const onHost = async (hostname: string) => {
+      if ((await ctx.acquireFetchSlot(hostname)) === 0) return true
+      // No turn for a run that will not come back to it, nor for one let ahead
+      if (lastTry || wait === 'next-slot') return false
+      hopTurnIn = await ctx.reserveFetchTurn(hostname)
+      return hopTurnIn === 0
+    }
     try {
-      measured = await downloadToStorage(res.url, key, ctx)
+      measured = await downloadToStorage(res.url, key, ctx, onHost)
     } catch (err) {
       // A host the chain redirected to was over its own limit. The same answer
       // as the registered host being over its limit: nothing is wrong with the
-      // resource, so come back rather than record a failure against it.
-      if (err instanceof HopRefusedError) return { status: 'deferred' }
-      throw err
+      // resource, so come back rather than record a failure against it — until
+      // it has come back too often.
+      if (!(err instanceof HopRefusedError)) throw err
+      if (lastTry) {
+        throw new KukanError(
+          `Redirect target ${err.hostname} was busy each time the fetch came back; process the resource again later`,
+          'BAD_GATEWAY',
+          502
+        )
+      }
+      return {
+        status: 'deferred',
+        inSeconds: Math.max(hopTurnIn, FETCH_TURN_SPACING_S),
+        redirectWaits: redirectWaits + 1,
+      }
     }
   }
 
@@ -159,15 +194,16 @@ export async function executeFetch(
 async function downloadToStorage(
   url: string,
   storageKey: string,
-  ctx: PipelineContext
+  ctx: PipelineContext,
+  onHost: (hostname: string) => Promise<boolean>
 ): Promise<{ hash: string; size: number }> {
   const response = await safeFetch(
     url,
     { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
-    // The slot taken above covers the host the user registered. Every host the
+    // The slot the caller took covers the host the user registered. Every host the
     // chain reaches after it takes one of its own, or the limit is watching the
     // only host an attacker does not need it to watch.
-    { onHost: async (hostname) => (await ctx.acquireFetchSlot(hostname)) === 0 }
+    { onHost }
   )
 
   // Both refusals below leave without reading the body, so both have to let go
