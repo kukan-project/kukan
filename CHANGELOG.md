@@ -6,6 +6,168 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.61.0] - 2026-12-25
+
+**Highlights**
+
+- **A round of security fixes.** This release fixes most of what a new security review of the whole project found. Small files and unusual requests can no longer hold the server or the worker for long, information of a purged version no longer stays behind, and internal error details and addresses no longer appear in answers. Several requests far beyond normal use are now refused; see the Upgrade Notes before updating.
+- **The Public Data License (PDL 1.0) can be chosen as a dataset's license.** It is the successor to Japan's Government Standard Terms of Use, and comes first in the list of licenses (#1581).
+
+**Features**
+
+- **Public Data License (PDL 1.0).** Its ID is `PDL-1.0`, and it counts as an open license, like the Government Standard Terms of Use: its text says it is compatible with CC BY 4.0. It is not on the Open Definition's list of approved licenses. IDs of known licenses are now saved in one spelling (`cc-by-4.0` becomes `CC-BY-4.0`), so datasets brought in from other catalogs no longer split into two choices in the search filter. Searching by the other spelling still works (#1581).
+- The single sign-on settings have a button that copies the redirect URI to register with the identity provider (#1526).
+
+**Bug Fixes**
+
+Access and sign-in
+
+- When adding members to an organization or a category, users whose email address has not been confirmed as their own are marked "Email unverified", in the candidates and in the member list. They can still be added (#1569).
+- An API token can no longer be issued by a request whose session is revoked while it runs, for example by a password reset (#1560).
+- An organization, category or dataset can no longer be given a name that is the ID of another one, which could send an operation to the wrong one. The dashboard now works by ID throughout (#1559).
+- On a site where only sysadmins may sign in with a password, the refusal is the same, and takes the same time, whatever the address. Sign-in forms no longer put the password in the URL when sent before the page's scripts have loaded (#1573).
+- On a site served over plain HTTP, writes sent from another site's page are refused also when the browser does not say where they come from in `Sec-Fetch-Site` (#1573).
+- An SVG preview opened directly by its URL can no longer submit forms from the site's origin (#1555).
+
+Purged and replaced versions
+
+- Purging a version now also removes its column information and its text in the search index when the current file has no text or cannot be read. A version can no longer be downloaded from the moment its purge is requested (when it is the current one, the ordinary download of the resource goes on until the purge is done), and a type change that was compared with a purged version no longer shows the earlier type (#1554, #1576).
+
+Stability
+
+- Saving several datasets at once can no longer use up the database connections and leave other visitors waiting (#1552).
+- Very long text in searches, passwords, headings and descriptions no longer holds the server (#1550).
+- Reading documents through the API and MCP takes turns, and what one request reads is bounded (#1575). AI metadata suggestions take turns too (#1578).
+- Metadata, tags, resources of a dataset and formats in a search have upper limits. Saving a dataset with many tags is also much faster (#1568, #1578).
+- Small files made to be costly — Excel, CSV, JSON, PDF, Markdown — can no longer take up the worker's time or memory as they could before (#1563, #1565, #1567, #1577, #1579).
+- Downloads that are cut off, and `HEAD` requests, release their connection to the storage at once (#1562).
+- Fetching external URLs no longer spins when many of them redirect to one busy host (#1564), and link checks that reach no result no longer keep other resources from being checked (#1553).
+- A document whose text contains certain Unicode line separators can be read again. It used to fail in the text view and could make a passage search fail. No reprocessing is needed (#1558).
+- A missing static file gets an empty 404 instead of a full page (#1571).
+
+Queries, MCP and OData
+
+- An SQL query's column names count toward the size limit of its result, and a very long error message is cut short (#1561). Functions that run SQL given as text, such as `query()`, are refused (#1574).
+- MCP answers no longer carry the details of an internal failure, and mark which part is the document's own text. An OData page that fails midway ends as a connection error instead of looking complete (#1566).
+
+Deployment
+
+- Multi-site Docker Compose now passes `FETCH_DENY_PRIVATE_NETWORKS`, `FETCH_DENY_HOSTS`, `TIME_ZONE` and `AI_EMBEDDING_DIMENSIONS` to the containers. They had no effect before. The reason shown for a failed fetch no longer includes internal addresses (#1572).
+- AWS: the connection that prepares each site's database no longer depends on settings the site can change (#1556), and the edge drops a request header that could leave an empty page in the cache (#1557).
+
+Display
+
+- The user list in the dashboard no longer always scrolls sideways (#1524).
+
+**Improvements**
+
+- The metadata sent to the AI model when writing a resource's description is bounded in length. Existing descriptions are not rewritten (#1570).
+
+**Documentation**
+
+- The API and MCP pages list the new limits. The single sign-on guide has a check for sites that allowed self-registration before v0.57.0, and the README and the sample Caddyfile explain the risk of plain HTTP and how to use TLS on a closed network (#1569, #1573, #1575, #1578). ADR-019 now says that the on-premises log stack is left to each site (#1518).
+
+**Upgrade Notes** (for system administrators)
+
+- **Migrations:** two run on their own. 0067 adds an index for tags. 0068 puts the IDs of known licenses into one spelling; the kind of license and the update date do not change, and the CKAN-compatible API returns the new spelling in `license_id`. A dataset saved by the old version during the deploy with another spelling is missing from the license filter until it is saved again.
+- **Text of versions purged before this release** may still be in the search index. Under "Rebuild the search index", check "Also rebuild the index of file content" and run it: this clears PDFs without text and workbooks with a password. To be sure of clearing everything, including ZIP files that cannot be opened, run "Reprocess all resources" for all formats; content search is incomplete until it finishes. Column information left by such a version goes away when the file is replaced by one that can be read.
+- **Sites that allowed self-registration before v0.57.0 and use, or plan to use, single sign-on:** follow the check in the single sign-on guide before linking users by email address.
+- **Plain HTTP sites, and older browsers:** a write by a signed-in user from a page of another host or port gets 403. If that is intended, or the site is open under another name, add the origin to `TRUSTED_ORIGINS`.
+- **Multi-site Docker Compose:** update `compose.site.yml` and restart. If a site's env file already sets any of the four variables above, it takes effect now. With `FETCH_DENY_PRIVATE_NETWORKS=true`, files on your internal network are no longer fetched. If `AI_EMBEDDING_DIMENSIONS` is set, check that it is the value you intend.
+- **Metadata limits:** a save past a limit gets 400, also for long values stored earlier. Titles and resource names 2,000 characters (the limit of 100 for the name used in a dataset's, organization's or category's URL is unchanged), URLs 8,000, descriptions 30,000 (10,000 for a resource), custom fields 50,000 as JSON (20,000 for a resource), 500 tags and 1,000 resources per dataset (up to 500 resources in the request that creates the dataset). A dataset already over 1,000 resources can still be viewed and edited, but not added to. Check these before migrating from CKAN.
+- **Resources with a non-ASCII `mimetype`** (possible only through the API) can no longer be saved. This clears them, and the type is then detected automatically: `UPDATE resource SET mimetype = NULL WHERE mimetype ~ '[^\x20-\x7e]';`
+- **Names equal to another row's ID** saved before this release remain. Find them with the following, once each for `organization`, `"group"` and `package`, and rename any that appear: `SELECT a.id, a.name FROM organization a JOIN organization b ON a.name = b.id::text AND a.id <> b.id;`
+- **API and MCP clients** (a refusal inside an MCP tool is returned as the tool's error, `isError: true`, not as an HTTP status):
+  - 400: `fq` and `fq_list` over 10,000 characters together, more than 20 `res_format`, more than 5 messages in one MCP request, `newPassword` sent anywhere but `/change-password`, SQL queries that use `query()` and the like, and query results whose column names alone exceed 5 MB or still repeat.
+  - 429: more than 4 document outline and section reads, or 4 MCP `search_datasets` calls, at once from one caller (anonymous callers are counted by address), and more than 2 AI suggestions at once per user. Wait and try again.
+  - 413: a document whose extracted text has a line too long to read. Reprocessing the resource may fix it.
+  - When OpenSearch does not answer in time, the search returns 503 after about 10 seconds (up to about 40 before).
+- **Files that are now treated differently when next processed:** a file whose column names exceed 256 KB in total is not shown as a table. An XLSX over 1 GB when unpacked gives neither text nor a table. A document whose extracted data exceeds 512 MB gives no text. In a very heavy PDF, later pages may lack figure information and the check for garbled text. A URL whose redirect target stays busy is recorded as failed after 20 waits; to try again, reprocess it with fetching from the URL turned on.
+- **Tables processed earlier with a single value of about a million characters or more:** once the index is rebuilt, that value is not searchable until the resource is reprocessed. After that, its first 65,536 characters are.
+- **Failed fetches:** when a host gave no response, the detailed reason is now only in the worker's log. Reasons recorded earlier stay until the resource is reprocessed.
+- **CloudFront:** invalidating `/odata/*` once after the deploy makes sure that no OData page cut midway is left in the cache.
+
+---
+
+**ハイライト**
+
+- **セキュリティの修正をまとめて入れました。** プロジェクト全体をあらためて点検し、見つかったものの大半を直しました。小さなファイルや特殊な要求でサーバーや worker が長く占有されること、削除した版の情報が残ること、内部のエラーの詳細やアドレスが応答に出ることを防ぎます。通常の使い方を大きく超える要求は断るようになるので、更新の前に「更新時の注意」を見てください。
+- **データセットのライセンスに「公共データ利用規約（第1.0版）」（PDL1.0）を選べるようになりました。** 政府標準利用規約の後継で、選択肢の先頭に出ます（#1581）。
+
+**機能**
+
+- **公共データ利用規約（PDL1.0）。** ID は `PDL-1.0` です。規約に CC BY 4.0 と互換と書かれているので、政府標準利用規約と同じくオープンなライセンスとして扱います（Open Definition の承認済みの一覧には載っていません）。あわせて、一覧にあるライセンスの ID を同じ表記で保存するようにしました（`cc-by-4.0` は `CC-BY-4.0` になります）。ほかのカタログから取り込んだデータセットが、検索の絞り込みで別の選択肢に分かれなくなります。これまでの表記でも検索できます（#1581）。
+- SSO の設定に、IdP に登録するリダイレクト URI をコピーするボタンを付けました（#1526）。
+
+**バグ修正**
+
+権限とログイン
+
+- 組織・カテゴリーにメンバーを追加するとき、メールアドレスが本人のものか確かめていない利用者に「メール未確認」と表示します。候補とメンバーの一覧の両方に出ます。追加は今までどおりできます（#1569）。
+- 要求の途中でパスワードの再設定などによりセッションが失効したとき、API トークンが発行されないようにしました（#1560）。
+- 組織・カテゴリー・データセットに、別のものの ID と同じ名前を付けられないようにしました。操作が別のものに届くことがありました。管理画面の操作は、すべて ID で行います（#1559）。
+- パスワードでのログインを sysadmin だけにしたサイトで、断るときの答えと時間を、アドレスによらず同じにしました。また、ページのスクリプトが読み込まれる前にログインのフォームを送っても、パスワードが URL に載らないようにしました（#1573）。
+- 平文の HTTP で動くサイトで、ブラウザが `Sec-Fetch-Site` を送らない場合も、別のサイトのページからの書き込みを断るようにしました（#1573）。
+- SVG のプレビューの URL を直接開いたとき、サイトのオリジンからフォームを送信できないようにしました（#1555）。
+
+削除した版と差し替えた版
+
+- 版を削除（パージ）したとき、今のファイルにテキストが無い場合や読めない場合も、削除した版の列の情報と検索の本文を消すようにしました。削除を申し込んだ時点で、その版はダウンロードできなくなります（今の版を削除するときは、処理が終わるまでリソースの通常のダウンロードは続きます）。型の変化の確認では、比べた相手の版が削除されていれば、変わる前の型を表示しません（#1554、#1576）。
+
+安定性
+
+- 複数のデータセットを同時に保存したとき、データベースの接続を使い切って、ほかの利用者を待たせることが無くなりました（#1552）。
+- 検索条件・パスワード・見出し・説明文にとても長い文字列を渡しても、サーバーが止まらないようにしました（#1550）。
+- API と MCP での文書の読み取りは順番に行い、1 回に読む量にも上限を設けました（#1575）。AI によるメタデータの提案も順番に行います（#1578）。
+- メタデータの長さ、タグとリソースの件数、検索で指定する形式の数に上限を設けました。多くのタグを持つデータセットの保存も、大幅に速くなりました（#1568、#1578）。
+- 処理に大きな負荷がかかるように作られた小さなファイル（Excel・CSV・JSON・PDF・Markdown）で、worker の時間やメモリが占有されにくいようにしました（#1563、#1565、#1567、#1577、#1579）。
+- 途中で切れたダウンロードと `HEAD` の要求で、ストレージへの接続をすぐに解放するようにしました（#1562）。
+- 多数の外部 URL が混み合った 1 つのホストへ転送されるとき、取得が空回りしないようにしました（#1564）。結論の出ないリンクの確認が、ほかのリソースの確認を妨げることも無くなりました（#1553）。
+- 本文に特定の Unicode の行区切り文字を含む文書を読めるようにしました。これまではテキストの表示が失敗し、文章検索全体が失敗することもありました。再処理は要りません（#1558）。
+- 無い静的ファイルを求められたとき、ページを描画せず、空の 404 を返すようにしました（#1571）。
+
+クエリ・MCP・OData
+
+- SQL クエリの結果の大きさの上限に、列名も含めました。とても長いエラーの文は途中で切ります（#1561）。`query()` など、文字列で渡した SQL を実行する関数は断ります（#1574）。
+- MCP の応答に、内部の障害の詳細を出さないようにしました。どこが文書の本文かも示します。OData のページを返す途中で失敗したときは、完全な応答に見えないよう、接続のエラーにします（#1566）。
+
+デプロイ
+
+- マルチサイトの Docker Compose で、`FETCH_DENY_PRIVATE_NETWORKS`・`FETCH_DENY_HOSTS`・`TIME_ZONE`・`AI_EMBEDDING_DIMENSIONS` がコンテナーに渡るようにしました。これまでは書いても効いていませんでした。取得に失敗した理由に、内部のアドレスを出さないようにしました（#1572）。
+- AWS で、各サイトのデータベースを準備する接続が、サイト側で変えられる設定に左右されないようにしました（#1556）。空のページがキャッシュに残る原因になりうるヘッダーを、エッジで落とすようにしました（#1557）。
+
+表示
+
+- ユーザー管理の一覧で、いつも横スクロールが出ていたのを直しました（#1524）。
+
+**改善**
+
+- AI でリソースの説明を作るときに送るメタデータの長さに、上限を設けました。既存の説明は書き直しません（#1570）。
+
+**ドキュメント**
+
+- API と MCP のページに、新しい上限を載せました。SSO の手順書に、v0.57.0 より前に自己登録を開けていたサイトの確認手順を足しました。README と Caddyfile のひな形に、平文の HTTP の危険と、閉域網で TLS を使う方法を書きました（#1569、#1573、#1575、#1578）。ADR-019 に、オンプレミスのログ基盤は各サイトで用意することを明記しました（#1518）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーション：** 2 つが自動で走ります。0067 はタグの索引を足します。0068 は一覧にあるライセンスの ID の表記を揃えます。ライセンスの種類と更新日時は変わりません。CKAN 互換 API の `license_id` は、揃えた後の表記になります。デプロイの途中で古い版が別の表記を保存したデータセットは、保存し直すまでライセンスの絞り込みに出ません。
+- **このリリースより前に削除した版の本文**が、検索の索引に残っていることがあります。「検索インデックスの再構築」を「ファイルの本文の索引も作り直す」にチェックを入れて実行すると、テキストの無い PDF とパスワード付きのブックの分は消えます。開けない ZIP も含めて確実に消すには、「全リソースの再処理」をすべての形式で実行してください。終わるまで、本文の検索結果は揃いません。残った列の情報は、読めるファイルに差し替えると消えます。
+- **v0.57.0 より前に自己登録を開けていて、SSO を使っている（使う予定の）サイト：** メールアドレスで利用者を紐づける前に、SSO の手順書の確認をしてください。
+- **平文の HTTP のサイトと古いブラウザ：** ログイン中の利用者が、別のホストや別のポートのページから書き込むと 403 になります。意図した連携の場合や、サイトを別名でも開いている場合は、そのオリジンを `TRUSTED_ORIGINS` に足してください。
+- **マルチサイトの Docker Compose：** `compose.site.yml` を更新して起動し直してください。上の 4 つの変数をサイトの env ファイルに書いてあれば、この時点から効きます。`FETCH_DENY_PRIVATE_NETWORKS=true` なら、庁内・社内のネットワークにあるファイルを取得しなくなります。`AI_EMBEDDING_DIMENSIONS` を書いている場合は、意図した値かを確かめてください。
+- **メタデータの上限：** 超える保存は 400 になります。以前に保存した長い値も同じです。タイトルとリソースの名前は 2,000 文字（データセット・組織・カテゴリーの URL に使う名前は、今までどおり 100 文字）、URL は 8,000 文字、説明は 30,000 文字（リソースは 10,000 文字）、カスタムフィールドは JSON で 50,000 文字（リソースは 20,000 文字）、1 データセットにつきタグ 500 件・リソース 1,000 件（データセットの作成と同時に送るのは 500 件）までです。すでに 1,000 件を超えるデータセットは、閲覧と編集はできますが、リソースを追加できません。CKAN から移行するときは、先に確かめてください。
+- **ASCII 以外の文字を含む `mimetype` を持つリソース**（API からだけ入れられます）は、保存できなくなります。次で空にすると、種類は自動の判定に戻ります：`UPDATE resource SET mimetype = NULL WHERE mimetype ~ '[^\x20-\x7e]';`
+- **別の行の ID と同じ名前**が以前に付けられていれば、そのまま残ります。次を `organization`・`"group"`・`package` のそれぞれで実行し、出てきたものがあれば改名してください：`SELECT a.id, a.name FROM organization a JOIN organization b ON a.name = b.id::text AND a.id <> b.id;`
+- **API と MCP のクライアント**（MCP のツールの中で断ったときは、HTTP の状態コードでなく、ツールのエラー（`isError: true`）で返ります）**：**
+  - 400 になるもの：合計 10,000 文字を超える `fq`・`fq_list`、21 件以上の `res_format`、1 回に 5 件を超える MCP のメッセージ、`/change-password` 以外に送った `newPassword`、`query()` などを使った SQL クエリ、列名だけで 5 MB を超えるか同じ列名が残るクエリの結果。
+  - 429 になるもの：1 つの呼び出し元（匿名は接続元のアドレス）から同時に 4 件を超える文書のアウトラインと節の読み取り、同じく 4 件を超える MCP の `search_datasets`、1 人で同時に 2 件を超える AI の提案。少し待ってから再試行してください。
+  - 413 になるもの：抽出したテキストに、長すぎて読めない行がある文書。リソースの再処理で読めるようになることがあります。
+  - OpenSearch が時間内に答えないとき、検索は約 10 秒で 503 を返します（これまでは最大で約 40 秒）。
+- **次に処理するときから扱いが変わるファイル：** 列名の合計が 256 KB を超えるファイルは、表になりません。展開後が 1 GB を超える XLSX は、テキストも表も作りません。抽出したデータが 512 MB を超える文書は、テキストを作りません。とても重い PDF では、後ろのページに図の情報と文字化けの判定が付かないことがあります。転送先が混み続ける URL は、20 回待った後に失敗として記録します。「URL からファイルを取得し直す」を付けて「再処理」するとやり直せます。
+- **1 つの値が約 100 万文字以上の、以前に処理した表：** 索引を作り直すと、その値は再処理するまで検索に出ません。再処理すると、先頭の 65,536 文字までで検索できます。
+- **取得の失敗の理由：** 相手のホストから応答が無かったときの細かい理由は、worker のログにだけ残ります。以前に記録された理由は、リソースを再処理するまで残ります。
+- **CloudFront：** デプロイの後に `/odata/*` を一度無効化すると、途中で切れた OData のページがキャッシュに残る心配が無くなります。
+
 ## [0.60.0] - 2026-12-20
 
 **Highlights**
