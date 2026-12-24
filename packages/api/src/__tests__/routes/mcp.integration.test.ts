@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
 import {
   createTestApp,
@@ -15,6 +15,12 @@ import { SEARCH_RESULT_WINDOW, type DocumentTextBlock } from '@kukan/shared'
 import { ARTIFACT_LINE_MAX_CHARS } from '@kukan/shared/lines-node'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { MCP_SERVER_VERSION } from '../../mcp/server'
+import {
+  DOCUMENT_OUTLINE_MAX_ENTRIES,
+  DOCUMENT_READ_LIMITS,
+  MCP_BATCH_MAX,
+  MCP_SEARCH_CALLER_MAX,
+} from '../../config'
 
 const db = getTestDb()
 const search = new PostgresSearchAdapter(db)
@@ -988,7 +994,10 @@ describe('MCP Server', () => {
     ]
 
     /** An app whose storage serves `blocks` as the document's text artifact */
-    function documentApp(blocks: DocumentTextBlock[], user?: Parameters<typeof mcpApp>[0]) {
+    function documentApp(
+      blocks: (DocumentTextBlock | string)[],
+      user?: Parameters<typeof mcpApp>[0]
+    ) {
       const artifact = artifactOf(blocks)
       const storage = {
         download: async (key: string) => {
@@ -1519,6 +1528,92 @@ describe('MCP Server', () => {
       )
     })
 
+    it('says where an outline that lists no more of the document stops', async () => {
+      const headings = (loc: (i: number) => DocumentTextBlock['loc']) =>
+        Array.from({ length: DOCUMENT_OUTLINE_MAX_ENTRIES + 1 }, (_, i) => ({
+          loc: loc(i),
+          headings: [`節${i + 1}`],
+          text: 'x',
+        }))
+      const outline = async (name: string, blocks: DocumentTextBlock[]) => {
+        const app = documentApp(blocks)
+        const { res } = await createDocument(app, { name })
+        const result = await mcpToolCall(app, 'get_document_outline', { id: res.id })
+        return result.result.content[0].text as string
+      }
+
+      const paged = await outline(
+        'ds-many-pages',
+        headings((i) => ({ page: i + 1 }))
+      )
+      expect(paged).toMatch(/… and at least \d+ more\. Give from\/to/)
+      expect(paged).toContain(
+        `This outline stops at page ${DOCUMENT_OUTLINE_MAX_ENTRIES}: the document goes on past it, and from: ${DOCUMENT_OUTLINE_MAX_ENTRIES} may outline the rest of it and what follows`
+      )
+      const word = await outline(
+        'ds-many-headings',
+        headings(() => ({}))
+      )
+      expect(word).toContain('This outline stops part of the way through')
+    })
+
+    it('says to go on looking where one call reads no further, until a call says none matched', async () => {
+      const blank = '{"loc":{"page":1},"text":""}'
+      const app = documentApp([
+        Array(DOCUMENT_READ_LIMITS.blocks + 1)
+          .fill(blank)
+          .join('\n'),
+      ])
+      const { res } = await createDocument(app, { name: 'ds-endless' })
+
+      const first = await call(app, { id: res.id, heading: '付録' })
+      expect(first).toContain('No text matched in the part of the document this call read')
+      const cursor = /with cursor "([^"]+)"/.exec(first)![1]
+      const second = await call(app, { id: res.id, cursor })
+      expect(second).toContain('No text matches heading "付録".')
+      expect(second).toContain('run 1–1')
+
+      const outline = await mcpToolCall(app, 'get_document_outline', { id: res.id, from: 2 })
+      expect(outline.result.content[0].text).toContain('too long for its outline to reach')
+    })
+
+    it.each([
+      ['an outline', (id: string) => ({ name: 'get_document_outline', arguments: { id } })],
+      ['a section', (id: string) => ({ name: 'get_document_section', arguments: { id } })],
+      ['a passage search', () => ({ name: 'search_passages', arguments: { q: '計画' } })],
+    ])('stops %s when the client hangs up', async (_, params) => {
+      let reached = () => {}
+      const reading = new Promise<void>((resolve) => (reached = resolve))
+      const stream = new Readable({ read: () => reached() })
+      const storage = { download: async () => stream } as unknown as StorageAdapter
+      const app = createTestApp(db, { search, storage })
+      const { res } = await createDocument(app, { name: 'ds-stalled' }, undefined, {
+        name: '計画.pdf',
+      })
+      const hangUp = new AbortController()
+
+      const response = app.request('/api/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: params(res.id),
+        }),
+        signal: hangUp.signal,
+      })
+      await reading
+      hangUp.abort()
+
+      // Its body is dropped, with nobody left to read it
+      await response
+      expect(stream.destroyed).toBe(true)
+    })
+
     it('cites a linked file by its own URL, and a resource without a name as untitled', async () => {
       const app = documentApp(report)
       const { res } = await createDocument(
@@ -2038,6 +2133,77 @@ describe('MCP Server', () => {
       expect(result.isError).toBe(true)
       expect(result.content[0]!.text).toContain('Invalid arguments for tool list_tags')
       expect(result.content[0]!.text).toContain('limit')
+    })
+  })
+
+  describe('what one client may ask for at once', () => {
+    const post = (app: ReturnType<typeof mcpApp>, body: unknown, ip?: string) =>
+      app.request('/api/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          ...(ip && { 'x-forwarded-for': ip }),
+        },
+        body: JSON.stringify(body),
+      })
+    const message = (id: number, method: string, params: object = {}) => ({
+      jsonrpc: '2.0',
+      id,
+      method,
+      params,
+    })
+
+    it('answers a batch of a few messages, and refuses a longer one', async () => {
+      const batch = (length: number) =>
+        Array.from({ length }, (_, i) => message(i + 1, 'tools/list'))
+
+      const few = await post(mcpApp(), batch(MCP_BATCH_MAX))
+      expect(await few.json()).toHaveLength(MCP_BATCH_MAX)
+
+      const many = await post(mcpApp(), batch(MCP_BATCH_MAX + 1))
+      expect(many.status).toBe(400)
+      expect(await many.json()).toEqual({
+        jsonrpc: '2.0',
+        error: {
+          code: -32600,
+          message: `Invalid Request: Batch must not exceed ${MCP_BATCH_MAX} messages`,
+        },
+        id: null,
+      })
+    })
+
+    it('refuses a dataset search past the share of its caller, and takes one after', async () => {
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      let searching = 0
+      const app = createTestApp(db, {
+        user: null,
+        search: {
+          ...search,
+          search: async () => {
+            searching++
+            await held
+            return { items: [], total: 0, offset: 0, limit: 10 }
+          },
+        } as unknown as SearchAdapter,
+      })
+      const find = async (ip: string) => {
+        const call = message(1, 'tools/call', { name: 'search_datasets', arguments: { q: 'a' } })
+        return (await (await post(app, call, ip)).json()).result
+      }
+
+      const running = Array.from({ length: MCP_SEARCH_CALLER_MAX }, () => find('203.0.113.5'))
+      await vi.waitFor(() => expect(searching).toBe(MCP_SEARCH_CALLER_MAX))
+      const refused = await find('203.0.113.5')
+      expect(refused.isError).toBe(true)
+      expect(refused.content[0].text).toContain('Too many dataset searches from this caller')
+      const other = find('198.51.100.7')
+
+      release()
+      for (const result of await Promise.all([...running, other, find('203.0.113.5')])) {
+        expect(result.isError).toBeUndefined()
+      }
     })
   })
 

@@ -1,7 +1,7 @@
 /**
- * Bounded counting semaphore for in-process DuckDB work — the query paths
- * (ADR-032 Part B, `query/duckdb-slot.ts`) and the OData feed (ADR-055) each hold
- * one.
+ * Bounded counting semaphore for heavy work in the web process — the query paths
+ * (ADR-032 Part B, `query/duckdb-slot.ts`), the OData feed (ADR-055) and the reads
+ * of documents' text (`document-read-slot.ts`) each hold one.
  *
  * Bounds how many run at once so their memory stays within the web container.
  * Callers queue rather than being refused on contention: with a cap of one,
@@ -13,7 +13,7 @@
  * high-priority waiter ahead of any normal one, and normal waiters may fill
  * only half the queue. The query path marks signed-in callers high, so a flood
  * of anonymous requests neither keeps them out of the queue nor serves them
- * last. Off — the feed, the passage search — the queue is one FIFO of the
+ * last. Off — the feed, the document reads — the queue is one FIFO of the
  * full depth.
  */
 import { RequestAbandonedError, TooManyRequestsError } from '@kukan/shared'

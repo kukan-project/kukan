@@ -287,16 +287,23 @@ with the page, slide or sheet and the headings each part is under — the same r
 - **`document-outline`**: `from` / `to` limit it to pages (slides, sheets). Returns `units` (what the document
   counts, and the first and last), `entries` (each heading's `depth`, `title` and `units`; a sheet's `rows`),
   `unreadable` (pages whose text cannot be read, such as scans) and `partlyUnreadable` (pages with some
-  characters that cannot be read).
+  characters that cannot be read). It stops at 10,000 headings and unreadable ranges together, or at as much
+  as one request reads; `truncated` is then `true`, and what is returned is up to where it stopped (page
+  `units.max`), which may lack the rest of that page. After a stop at 10,000, `units.max` as `from` gets the
+  rest and what follows. If `units` is then `null`, or it gets no further, the outline cannot reach that far; read there with `document-section`.
 - **`document-section`**: `from` / `to` (pages, slides or sheets, 1-based), `heading` (part of a heading, a
   path `A > B`, or part of a sheet's name; case, width and spaces are ignored), `max_chars` (default: 8,000,
   max: 32,000). `parts` have the shape of `document-text`'s blocks; `text` is the part cut, and `offset` where
   in the block's text it starts. A sheet block's `loc.rows` are narrowed to the rows of the part. Where more
   text follows, `next` holds a cursor: pass it as `cursor` to read on. A cursor carries the range and the
   heading, so `from` / `to` / `heading` are then not read. Where nothing matches, `parts` is empty and
-  `unmatched.units` gives the range of the document's pages.
+  `unmatched.units` gives the range of the document's pages. What one request reads is bounded whether or not
+  it matches, so in a very long document `parts` can be empty with a `next`: read on until `next` is `null`.
 - A broken cursor gets 400; a cursor from another document, or from before this one was extracted again, gets
   409 — read again without it.
+- One caller (a user, or an address when anonymous; an IPv6 by its /64) can have four `document-outline` and
+  `document-section` requests at once, running or waiting. Past that, or when the server's queue (shared with
+  `/passages`) is full, the answer is 429: retry after the seconds in `Retry-After`.
 - All three answer 413 where the extracted text has a line too long to read. Processing the resource again may
   make it readable.
 

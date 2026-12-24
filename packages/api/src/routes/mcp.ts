@@ -9,6 +9,7 @@ import type { AppContext } from '../context'
 import { createMcpServer } from '../mcp/server'
 import { catalogLanguage } from '../services/catalog-language'
 import { clientIp } from '../middleware/client-ip'
+import { MCP_BATCH_MAX } from '../config'
 
 export const mcpRouter = new Hono<{ Variables: AppContext }>()
 
@@ -30,9 +31,17 @@ mcpRouter.post('/', async (c) => {
     .clone()
     .json()
     .catch(() => undefined)
+  // Answered as the transport answers its own, higher limit
+  if (Array.isArray(body) && body.length > MCP_BATCH_MAX) {
+    const message = `Invalid Request: Batch must not exceed ${MCP_BATCH_MAX} messages`
+    return c.json({ jsonrpc: '2.0', error: { code: -32600, message }, id: null }, 400)
+  }
   const language = initializes(body) ? await catalogLanguage(c.get('db')) : null
   // AppContext is a structural superset of McpContext
-  const server = createMcpServer({ ...c.var, clientIp: clientIp(c) }, language)
+  const server = createMcpServer(
+    { ...c.var, clientIp: clientIp(c), signal: c.req.raw.signal },
+    language
+  )
 
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // Stateless mode

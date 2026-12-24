@@ -55,6 +55,7 @@ passagesRouter.get(
       maxChars: max_chars,
       semantic,
       caller: callerOf(c),
+      signal: c.req.raw.signal,
     })
     return c.json({
       passages: result.passages.map((passage) => {

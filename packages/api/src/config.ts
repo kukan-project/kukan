@@ -643,17 +643,46 @@ export const PASSAGE_CHUNKS_PER_RESOURCE = 2
  *  every word of a document's title */
 export const PASSAGE_SCAN_MAX_PASSAGES = 200
 
-/** Passage searches reading documents' text at once, in one process, and
- *  those that may wait for a turn and how long; past either, 429 */
-export const PASSAGE_MAX_CONCURRENT = 2
-export const PASSAGE_QUEUE_MAX = 8
-export const PASSAGE_QUEUE_WAIT_MS = 10_000
+/** Requests reading documents' text at once, in one process — passage searches,
+ *  outlines and sections alike — and those that may wait for a turn and how
+ *  long; past either, 429. A second one keeps a short read from waiting out a
+ *  long one; more would only share the one main thread, and the memory of a
+ *  512 MB web task, further */
+export const DOCUMENT_READ_MAX_CONCURRENT = 2
+export const DOCUMENT_READ_QUEUE_MAX = 8
+export const DOCUMENT_READ_QUEUE_WAIT_MS = 10_000
+
+/** Outlines and sections one caller may have in flight, reading or waiting. An
+ *  agent asks for a few parts at once, and one address can be several people
+ *  (see QUERY_CALLER_MAX_ANONYMOUS); with PASSAGE_CALLER_MAX beside it, one
+ *  caller still cannot fill the turns and the queue behind them */
+export const DOCUMENT_READ_CALLER_MAX = 4
+
+/** What one outline or section reads of an artifact, at most, whether or not
+ *  what it reads is asked for: characters as stored, and blocks, since many
+ *  small ones cost more to parse than their length. About a second of CPU at
+ *  either; the largest real workbook's text seen is half the characters */
+export const DOCUMENT_READ_LIMITS = { chars: 128 * 1024 * 1024, blocks: 500_000 }
+
+/** Headings and page ranges an outline lists, at most: a document that marks
+ *  its headings has a few thousand at the most */
+export const DOCUMENT_OUTLINE_MAX_ENTRIES = 10_000
+
+/** search_datasets calls one caller may have in flight. Each can embed its query
+ *  and reads the database, whose pool is 5 connections by default: one caller
+ *  leaves the site's own pages room */
+export const MCP_SEARCH_CALLER_MAX = 4
+
+/** Messages one MCP request may carry. Protocol version 2025-03-26, which is
+ *  still negotiated, has a server take batches; the versions after it dropped
+ *  them. A batch runs all at once, and the edge counts it as one request */
+export const MCP_BATCH_MAX = 5
 
 /** Passage searches one caller may have in flight, counted from the first
  *  stage's embedding call to the last read: as many as read at once, so one
  *  caller can hold the turns but not the queue behind them. One figure for
  *  everyone — unlike queries, no signed-in caller goes ahead here */
-export const PASSAGE_CALLER_MAX = PASSAGE_MAX_CONCURRENT
+export const PASSAGE_CALLER_MAX = DOCUMENT_READ_MAX_CONCURRENT
 
 /** Documents one passage search reads at a time */
 export const PASSAGE_READS_PER_SEARCH = 4

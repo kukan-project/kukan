@@ -41,8 +41,10 @@ interface McpContext {
   /** Runtime settings the hybrid search reads (ADR-036) */
   settings?: SystemSettingService
   user?: { id: string; sysadmin: boolean }
-  /** Where an anonymous request came from, for the query path's per-caller share */
+  /** Where an anonymous request came from, for the per-caller shares */
   clientIp?: string
+  /** Fires when the client hangs up */
+  signal?: AbortSignal
 }
 
 export function createMcpServer(ctx: McpContext, language: CatalogLanguage | null): McpServer {

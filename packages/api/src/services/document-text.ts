@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import {
   documentTextBlocks,
+  RequestAbandonedError,
   type DocumentText,
   type DocumentTextBlock,
   type DocumentTextLoc,
@@ -19,14 +20,56 @@ import { zstdLines } from '@kukan/shared/lines-node'
 import { z } from 'zod'
 import type { DocumentTextTarget } from './pipeline/pipeline-service'
 import {
+  DOCUMENT_OUTLINE_MAX_ENTRIES,
+  DOCUMENT_READ_LIMITS,
   MCP_SECTION_DEFAULT_CHARS,
   MCP_SECTION_MAX_BLOCKS,
   SECTION_HEADING_MAX_CHARS,
 } from '../config'
 
-/** The artifact's lines as decompressed; what is left unread is not downloaded. */
-async function* artifactLines(storage: StorageAdapter, key: string): AsyncGenerator<string> {
-  yield* zstdLines(await storage.download(key))
+/**
+ * The artifact's lines as decompressed; what is left unread is not downloaded.
+ * `signal` fails the read, and ends the download, wherever it has got to.
+ */
+async function* artifactLines(
+  storage: StorageAdapter,
+  key: string,
+  signal?: AbortSignal
+): AsyncGenerator<string> {
+  const stream = await storage.download(key)
+  const abandon = () => stream.destroy(new RequestAbandonedError())
+  const lines = zstdLines(stream)
+  if (signal?.aborted) abandon()
+  signal?.addEventListener('abort', abandon, { once: true })
+  try {
+    for await (const line of lines) {
+      // Destroying the download stops nothing once all of it has come
+      if (signal?.aborted) throw new RequestAbandonedError()
+      yield line
+    }
+  } finally {
+    signal?.removeEventListener('abort', abandon)
+  }
+}
+
+/** Counts what a request has read of an artifact, asked for or not (`DOCUMENT_READ_LIMITS`). */
+class ReadBudget {
+  private chars = 0
+  private blocks = 0
+
+  constructor(private readonly max: { chars: number; blocks: number }) {}
+
+  async *count(lines: AsyncIterable<string>): AsyncGenerator<string> {
+    for await (const line of lines) {
+      this.chars += line.length
+      this.blocks++
+      yield line
+    }
+  }
+
+  get spent(): boolean {
+    return this.chars >= this.max.chars || this.blocks >= this.max.blocks
+  }
 }
 
 /** Whether a read failed because the object is not there: purged, or replaced since its key was read. */
@@ -37,9 +80,10 @@ export function isGone(err: unknown): boolean {
 /** The artifact's blocks in order; the read stops, and the download with it, where the caller does. */
 export function readDocumentBlocks(
   storage: StorageAdapter,
-  key: string
+  key: string,
+  signal?: AbortSignal
 ): AsyncGenerator<DocumentTextBlock> {
-  return documentTextBlocks(artifactLines(storage, key))
+  return documentTextBlocks(artifactLines(storage, key, signal))
 }
 
 /**
@@ -75,6 +119,13 @@ export async function readDocumentText(
   return { blocks, truncated }
 }
 
+/** How an outline or a section is read. */
+export interface ArtifactReadOptions {
+  signal?: AbortSignal
+  /** What it reads at most, whether or not it is asked for (default `DOCUMENT_READ_LIMITS`) */
+  limits?: { chars: number; blocks: number }
+}
+
 /** Which blocks a section is: both bounds and the heading, where given, have to hold. */
 export interface SectionQuery {
   /** The first page, slide or sheet, 1-based. */
@@ -89,6 +140,8 @@ export interface SectionQuery {
 export interface SectionPosition {
   block: number
   offset: number
+  /** Nothing before it matched: the pages, slides or sheets there, as `unmatched` gives them. */
+  unmatched?: { units: UnitRange | null }
 }
 
 export interface DocumentSectionPart {
@@ -103,7 +156,10 @@ export interface DocumentSectionPart {
 
 export interface DocumentSection {
   parts: DocumentSectionPart[]
-  /** Where the rest of the section starts; null when this is all of it. */
+  /**
+   * Where the rest of the section starts; null when this is all of it. With no
+   * parts, nothing matched as far as one request reads, and the rest may.
+   */
   next: SectionPosition | null
   /**
    * Where no block matched, the range of the document's pages, slides or
@@ -125,7 +181,13 @@ const cursorSchema = z.object({
     to: z.number().int().optional(),
     heading: z.string().max(SECTION_HEADING_MAX_CHARS).optional(),
   }),
-  at: z.object({ block: z.number().int().nonnegative(), offset: z.number().int().nonnegative() }),
+  at: z.object({
+    block: z.number().int().nonnegative(),
+    offset: z.number().int().nonnegative(),
+    unmatched: z
+      .object({ units: z.object({ min: z.number(), max: z.number() }).nullable() })
+      .optional(),
+  }),
 })
 
 function artifactTag(key: string): string {
@@ -267,7 +329,9 @@ async function* skippingBlocks(lines: AsyncIterable<string>, count: number) {
  * The blocks `query` selects, from `start`, up to `maxChars` characters of
  * their text — a block that crosses the limit is cut, and `next` says where it
  * resumes — or `maxBlocks` blocks, which bounds a run of pages with no text.
- * A figure without a description has nothing to read and is left out.
+ * A figure without a description has nothing to read and is left out. What is
+ * read to find them is bounded too (`limits`), blocks before `start` apart,
+ * and `next` is then where the read stopped, always past `start`.
  *
  * The blocks are in the order of their pages, slides and sheets, so a range is
  * read up to its end and no further.
@@ -277,22 +341,32 @@ export async function readDocumentSection(
   key: string,
   query: SectionQuery,
   start: SectionPosition,
-  { maxChars, maxBlocks }: { maxChars: number; maxBlocks: number }
+  { maxChars, maxBlocks }: { maxChars: number; maxBlocks: number },
+  { signal, limits = DOCUMENT_READ_LIMITS }: ArtifactReadOptions = {}
 ): Promise<DocumentSection> {
   const matches = matcher(query)
   const parts: DocumentSectionPart[] = []
   let chars = 0
   let next: SectionPosition | null = null
-  // A position past the start is one this section stopped at, so it matched
-  let matched = start.block > 0
-  let min = Infinity
-  let max = -Infinity
+  // A position past the start is where a section stopped: at a match, unless it says not
+  let matched = start.block > 0 && !start.unmatched
+  let min = start.unmatched?.units?.min ?? Infinity
+  let max = start.unmatched?.units?.max ?? -Infinity
+  const unitsRead = () => (min <= max ? { min, max } : null)
+  const budget = new ReadBudget(limits)
+  let spent = false
   let index = start.block - 1
-  const lines = skippingBlocks(artifactLines(storage, key), start.block)
+  const lines = budget.count(skippingBlocks(artifactLines(storage, key, signal), start.block))
   for await (const block of documentTextBlocks(lines)) {
     index++
     const unit = blockUnit(block.loc)
     if (matched && query.to !== undefined && unit !== undefined && unit > query.to) break
+    // Only a block past the budget says there is more to read
+    if (spent) {
+      next = { block: index, offset: 0, ...(!matched && { unmatched: { units: unitsRead() } }) }
+      break
+    }
+    spent = budget.spent
     if (!matched && unit !== undefined) {
       min = Math.min(min, unit)
       max = Math.max(max, unit)
@@ -316,12 +390,12 @@ export async function readDocumentSection(
       break
     }
   }
-  if (matched) return { parts, next }
-  return { parts, next, unmatched: { units: min <= max ? { min, max } : null } }
+  if (matched || next) return { parts, next }
+  return { parts, next, unmatched: { units: unitsRead() } }
 }
 
 /** What a reader asks a section for: a selection, or a cursor that carries one. */
-export interface SectionRequest extends SectionQuery {
+export interface SectionRequest extends SectionQuery, ArtifactReadOptions {
   cursor?: string
   maxChars?: number
 }
@@ -334,7 +408,7 @@ export interface SectionRequest extends SectionQuery {
 export async function readSection(
   storage: StorageAdapter,
   key: string,
-  { cursor, maxChars, ...selection }: SectionRequest
+  { cursor, maxChars, signal, limits, ...selection }: SectionRequest
 ): Promise<
   { query: SectionQuery; section: DocumentSection; next: string | null } | 'malformed' | 'stale'
 > {
@@ -346,7 +420,8 @@ export async function readSection(
     key,
     query,
     resumed?.start ?? { block: 0, offset: 0 },
-    { maxChars: maxChars ?? MCP_SECTION_DEFAULT_CHARS, maxBlocks: MCP_SECTION_MAX_BLOCKS }
+    { maxChars: maxChars ?? MCP_SECTION_DEFAULT_CHARS, maxBlocks: MCP_SECTION_MAX_BLOCKS },
+    { signal, limits }
   )
   return { query, section, next: section.next && encodeSectionCursor(key, query, section.next) }
 }
@@ -370,6 +445,8 @@ export interface DocumentOutline {
   unreadable: UnitRange[]
   /** Pages with some of their text left out, but not most (`unmappedChars`), as ranges. */
   partlyUnreadable: UnitRange[]
+  /** The read stopped before the end of what was asked for: all of the above is up to there. */
+  truncated: boolean
 }
 
 /** `ranges` with page `unit` added: in unit order, it either extends the last range or starts one. */
@@ -389,12 +466,18 @@ function widen(range: UnitRange | undefined, n: number): UnitRange {
  * stay under it — the blocks a heading selects in {@link readDocumentSection}.
  * A block with no path (a cover, an untitled slide) closes them all.
  * Limited to the pages `from`–`to` where given; read to the end otherwise,
- * since the last heading's span and the page count are only known there.
+ * since the last heading's span and the page count are only known there — or
+ * as far as `limits` and `maxEntries` let it, and `truncated` says so.
  */
 export async function readDocumentOutline(
   storage: StorageAdapter,
   key: string,
-  { from, to }: { from?: number; to?: number }
+  { from, to }: { from?: number; to?: number },
+  {
+    signal,
+    limits = DOCUMENT_READ_LIMITS,
+    maxEntries = DOCUMENT_OUTLINE_MAX_ENTRIES,
+  }: ArtifactReadOptions & { maxEntries?: number } = {}
 ): Promise<DocumentOutline> {
   const entries: OutlineEntry[] = []
   let units = null as DocumentOutline['units']
@@ -402,10 +485,19 @@ export async function readDocumentOutline(
   const partlyUnreadable: UnitRange[] = []
   // The entries of the headings the last block was under, outermost first
   let open: OutlineEntry[] = []
-  for await (const block of readDocumentBlocks(storage, key)) {
+  const budget = new ReadBudget(limits)
+  let spent = false
+  let truncated = false
+  for await (const block of documentTextBlocks(budget.count(artifactLines(storage, key, signal)))) {
     const unit = blockUnit(block.loc)
+    if (to !== undefined && unit !== undefined && unit > to) break
+    // Only a block past the limits says there was more
+    if (spent || entries.length + unreadable.length + partlyUnreadable.length >= maxEntries) {
+      truncated = true
+      break
+    }
+    spent = budget.spent
     if (unit !== undefined) {
-      if (to !== undefined && unit > to) break
       if (from !== undefined && unit < from) continue
       units = { kind: units?.kind ?? unitKind(block.loc)!, ...widen(units ?? undefined, unit) }
       if (block.unreadable) addUnit(unreadable, unit)
@@ -426,7 +518,7 @@ export async function readDocumentOutline(
       if (rows?.length) entry.rows = widen(widen(entry.rows, rows[0]!), rows.at(-1)!)
     }
   }
-  return { units, entries, unreadable, partlyUnreadable }
+  return { units, entries, unreadable, partlyUnreadable, truncated }
 }
 
 /**

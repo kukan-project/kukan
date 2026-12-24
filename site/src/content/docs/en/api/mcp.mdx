@@ -65,6 +65,13 @@ curl -X POST https://your-kukan-site/api/mcp \
   }'
 ```
 
+## How Much at Once
+
+- One HTTP request can carry up to 5 JSON-RPC messages; more get 400 (`-32600`)
+- One caller (a user, or an address when anonymous) can run 4 `search_datasets` calls, 4 of `get_document_outline`
+  and `get_document_section` together, and 2 `search_passages` at once. A call past that is an error: try again
+  when an earlier one has finished
+
 ## Guidance on Connecting
 
 The `instructions` of the `initialize` result tell the client how the tools go together. MCP clients add them to what the model is told.
@@ -218,6 +225,7 @@ text is one block. An Ichitaro file of several sheets is a block a sheet, select
 A document that is all scans, with no text, still has its pages, headings and unreadable pages listed.
 A long outline is cut at about 12,000 characters (a heading at 120, the list of unreadable pages at a
 quarter of it), with a count of what was left out; give `from` and `to` to see part of it.
+In a document of more than 10,000 headings or so, the read itself stops, and the response says up to which page.
 
 | Parameter | Type   | Required | Description                          |
 | --------- | ------ | -------- | ------------------------------------ |
@@ -273,7 +281,8 @@ matches, the response gives the document's page range and points to `get_documen
 | `cursor`    | string | No       | The cursor a previous response ended with; `from`, `to` and `heading` come from it |
 
 A longer section is cut — at a line break where it can be — and the response ends with a cursor to
-read on. A cursor stops working once the document is extracted again.
+read on. In a very long document a call can stop before it finds any text that matches; it gives a cursor
+then too, so follow it until a response comes without one. A cursor stops working once the document is extracted again.
 
 The outline and the text are also available over REST as `GET /api/v1/resources/{id}/document-outline` and `document-section`, with the same parameters and a JSON response.
 

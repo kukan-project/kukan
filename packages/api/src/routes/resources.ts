@@ -29,6 +29,7 @@ import {
   textVersions,
   type DocumentSectionPart,
 } from '../services/document-text'
+import { withDocumentRead } from '../services/document-read-slot'
 import { describeFeed } from '../services/odata/feed-eligibility'
 import { cancelResourceRun } from '../services/pipeline/pipeline-claim'
 import { QueryService } from '../services/query/query-service'
@@ -384,7 +385,8 @@ const unitParam = z.coerce.number().int().min(1).max(MCP_SECTION_MAX_UNIT).optio
 
 // GET /api/v1/resources/:id/document-outline - A document's headings, or a
 // workbook's sheets, with the pages, slides or rows each spans, and the pages
-// whose text cannot be read. As get_document_outline lists them, uncut.
+// whose text cannot be read. As get_document_outline lists them, uncut up to
+// DOCUMENT_OUTLINE_MAX_ENTRIES; `truncated` says there was more.
 resourcesRouter.get(
   '/:id/document-outline',
   zValidator('query', z.object({ from: unitParam, to: unitParam })),
@@ -395,7 +397,11 @@ resourcesRouter.get(
 
     let outline
     try {
-      outline = await readDocumentOutline(c.get('storage'), text.key, { from, to })
+      const { signal } = c.req.raw
+      outline = await withDocumentRead(
+        () => readDocumentOutline(c.get('storage'), text.key, { from, to }, { signal }),
+        { signal, caller: callerOf(c) }
+      )
     } catch (err) {
       throwIfNotFound(err, id, 'Document text')
     }
@@ -406,9 +412,10 @@ resourcesRouter.get(
 
 // GET /api/v1/resources/:id/document-section - A document's text by where it
 // is: pages, slides or sheets (from/to), a heading, or both, up to max_chars.
-// A section that goes on gives a cursor in `next`; so does each of /passages,
-// to read on from its page. A cursor carries its selection, so from/to/heading are
-// then not read.
+// A section that goes on gives a cursor in `next`; so does one that stopped at
+// what one request may read, with no parts where it found none yet, and each of
+// /passages, to read on from its page. A cursor carries its selection, so
+// from/to/heading are then not read.
 resourcesRouter.get(
   '/:id/document-section',
   zValidator(
@@ -428,12 +435,11 @@ resourcesRouter.get(
 
     let read
     try {
-      read = await readSection(c.get('storage'), text.key, {
-        from,
-        to,
-        heading,
-        cursor,
-        maxChars: max_chars,
+      const { signal } = c.req.raw
+      const request = { from, to, heading, cursor, maxChars: max_chars, signal }
+      read = await withDocumentRead(() => readSection(c.get('storage'), text.key, request), {
+        signal,
+        caller: callerOf(c),
       })
     } catch (err) {
       throwIfNotFound(err, id, 'Document text')

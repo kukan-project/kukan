@@ -44,6 +44,22 @@ export interface TextBlockAt {
   headings?: string[]
 }
 
+/**
+ * `headings`, on the strings and where it can the array `last` already holds:
+ * each block is parsed with its own copy of the path over it, and a chunk of
+ * short lines is thousands of blocks.
+ */
+function sharedPath(
+  headings: string[] | undefined,
+  last: string[] | undefined
+): string[] | undefined {
+  if (!headings || !last) return headings
+  let same = 0
+  while (same < headings.length && headings[same] === last[same]) same++
+  if (same === headings.length && same === last.length) return last
+  return [...last.slice(0, same), ...headings.slice(same)]
+}
+
 /** A passage found in the text: offsets are into the whole joined text. */
 export interface FoundPassage {
   start: number
@@ -106,7 +122,7 @@ export class TextWindow {
       start: blockStart,
       end: this.end,
       loc: block.loc,
-      headings: block.headings,
+      headings: sharedPath(block.headings, this.blocks.at(-1)?.headings),
     })
   }
 

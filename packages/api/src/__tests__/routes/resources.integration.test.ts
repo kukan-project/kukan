@@ -30,7 +30,11 @@ import { CLAIM_STALE_AFTER_MS } from '../../services/pipeline/pipeline-claim'
 import { ResourceService } from '../../services/resource-service'
 import { ARTIFACT_LINE_MAX_CHARS } from '@kukan/shared/lines-node'
 import { encodeSectionCursor } from '../../services/document-text'
-import { SECTION_HEADING_MAX_CHARS } from '../../config'
+import {
+  DOCUMENT_READ_CALLER_MAX,
+  DOCUMENT_READ_MAX_CONCURRENT,
+  SECTION_HEADING_MAX_CHARS,
+} from '../../config'
 import {
   getTestDb,
   cleanDatabase,
@@ -514,6 +518,7 @@ describe('Resources API Routes', () => {
         ],
         unreadable: [{ min: 3, max: 3 }],
         partlyUnreadable: [],
+        truncated: false,
       })
     })
 
@@ -586,6 +591,43 @@ describe('Resources API Routes', () => {
       expect((await app().request(`${url}?heading=${heading}`)).status).toBe(400)
       expect((await app().request(`${url}?cursor=${cursor}`)).status).toBe(400)
     })
+
+    it.each(['document-outline', 'document-section'])(
+      'refuses %s past the share of its caller, and stops the reads it hangs up on',
+      async (path) => {
+        const resource = await document('section-slots-pkg')
+        const streams: Readable[] = []
+        const stalled = createTestApp(db, {
+          user: null,
+          storage: {
+            ...mockStorage,
+            download: async () => {
+              streams.push(new Readable({ read: () => {} }))
+              return streams.at(-1)!
+            },
+          },
+        })
+        const hangUp = new AbortController()
+        const read = () =>
+          stalled.request(`/api/v1/resources/${resource.id}/${path}`, {
+            headers: { 'x-forwarded-for': '203.0.113.5' },
+            signal: hangUp.signal,
+          })
+
+        const answered: Response[] = []
+        const all = Array.from({ length: DOCUMENT_READ_CALLER_MAX + 1 }, async () => {
+          answered.push(await read())
+        })
+        await vi.waitFor(() => expect(streams).toHaveLength(DOCUMENT_READ_MAX_CONCURRENT))
+        await vi.waitFor(() => expect(answered.map((r) => r.status)).toEqual([429]))
+        expect(answered[0]!.headers.get('Retry-After')).toBe('1')
+
+        hangUp.abort()
+        await Promise.all(all)
+        expect(streams.every((stream) => stream.destroyed)).toBe(true)
+        expect(streams).toHaveLength(DOCUMENT_READ_MAX_CONCURRENT)
+      }
+    )
 
     it('returns 404 for a private package resource to an outsider', async () => {
       const resource = await document('section-private-pkg', { private: true })

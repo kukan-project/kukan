@@ -20,6 +20,7 @@ import {
   type PassageSearchDeps,
   type PassageSource,
 } from '../../services/search/passage-search'
+import { withDocumentRead } from '../../services/document-read-slot'
 import { ResourceService, resourceDownloadPath } from '../../services/resource-service'
 import { PipelineService } from '../../services/pipeline/pipeline-service'
 import {
@@ -51,8 +52,10 @@ import {
 type DocumentToolsContext = PassageSearchDeps & {
   env: Env
   user?: AuthUser
-  /** Where an anonymous request came from, for the passage search's per-caller share */
+  /** Where an anonymous request came from, for the per-caller shares */
   clientIp?: string
+  /** Fires when the client hangs up: what is being read for it stops */
+  signal?: AbortSignal
 }
 
 /** `5`, or `5–60`. */
@@ -170,9 +173,15 @@ function outlineLines(
   { from, to }: { from?: number; to?: number },
   fence: Fence
 ): (string | false)[] {
-  const { units, entries, unreadable, partlyUnreadable } = outline
+  const { units, entries, unreadable, partlyUnreadable, truncated } = outline
   const ranged = from !== undefined || to !== undefined
   if (!units && ranged) {
+    if (truncated) {
+      return [
+        '',
+        `This document is too long for its outline to reach ${from !== undefined ? `page, slide or sheet ${from}` : 'its pages'}. Read there with get_document_section from/to.`,
+      ]
+    }
     return [
       '',
       `Nothing is on pages, slides or sheets ${from ?? 1}–${to ?? '…'}. Call without from and to for the whole outline.`,
@@ -224,8 +233,10 @@ function outlineLines(
     ...fence.around(...listed),
     omitted > 0 &&
       (units
-        ? `… and ${omitted} more. Give from/to to see the outline of part of the document.`
-        : `… and ${omitted} more headings, which cannot be listed; give get_document_section a heading to read them.`),
+        ? `… and ${truncated ? 'at least ' : ''}${omitted} more. Give from/to to see the outline of part of the document.`
+        : `… and ${truncated ? 'at least ' : ''}${omitted} more headings, which cannot be listed; give get_document_section a heading to read them.`),
+    truncated &&
+      `This outline stops ${units ? `at ${units.kind} ${units.max}` : 'part of the way through'}: the document goes on past it, ${units ? `and from: ${units.max} may outline the rest of it and what follows; where it does not, read there with get_document_section` : 'and get_document_section reads all of it'}.`,
   ]
 }
 
@@ -298,7 +309,8 @@ const gone = (id: string) =>
   ])
 
 export function registerDocumentTools(server: McpServer, ctx: DocumentToolsContext) {
-  const { db, storage, env, user } = ctx
+  const { db, storage, env, user, signal } = ctx
+  const caller = { userId: user?.id, ip: ctx.clientIp }
 
   /**
    * The resource as this viewer may see it, its text artifact, and the source
@@ -350,7 +362,10 @@ export function registerDocumentTools(server: McpServer, ctx: DocumentToolsConte
       if ('content' in doc) return doc
       let outline: DocumentOutline
       try {
-        outline = await readDocumentOutline(storage, doc.text.key, { from, to })
+        outline = await withDocumentRead(
+          () => readDocumentOutline(storage, doc.text.key, { from, to }, { signal }),
+          { signal, caller }
+        )
       } catch (err) {
         if (isGone(err)) return gone(id)
         throw err
@@ -373,6 +388,7 @@ export function registerDocumentTools(server: McpServer, ctx: DocumentToolsConte
         'Every block of text is labelled with its page, slide or sheet (and rows) and the headings it is under, and the response opens with the source to cite — resource and dataset name, URL and version. ' +
         "Cite pages as labelled: `page 15` is the PDF's 15th page, which the file URL with #page=15 opens; the number printed on it, where the PDF records one, follows in brackets. " +
         'Long sections are cut and continue with the returned cursor. ' +
+        'In a very long document a call can stop before it finds any text, and gives a cursor too: follow it until a response comes without one. ' +
         'This server returns the text and where it is from; judging what it means — whether it applies, whether it is decided — is left to you.',
       inputSchema: {
         id: idSchema,
@@ -411,12 +427,10 @@ export function registerDocumentTools(server: McpServer, ctx: DocumentToolsConte
 
       let read: Awaited<ReturnType<typeof readSection>>
       try {
-        read = await readSection(storage, text.key, {
-          from,
-          to,
-          heading,
-          cursor,
-          maxChars: max_chars,
+        const request = { from, to, heading, cursor, maxChars: max_chars, signal }
+        read = await withDocumentRead(() => readSection(storage, text.key, request), {
+          signal,
+          caller,
         })
       } catch (err) {
         if (isGone(err)) return gone(id)
@@ -445,6 +459,14 @@ export function registerDocumentTools(server: McpServer, ctx: DocumentToolsConte
           `No text matches ${asked || 'this request'}.`,
           units && `This document's pages, slides or sheets run ${units.min}–${units.max}.`,
           'Call get_document_outline to see its headings and the pages they span.',
+        ])
+      }
+
+      if (next && section.parts.length === 0) {
+        return reply([
+          ...doc.source(false),
+          '',
+          `No text matched in the part of the document this call read; there is more of it. Call get_document_section with cursor "${next}" to go on looking.`,
         ])
       }
 
@@ -555,7 +577,8 @@ export function registerDocumentTools(server: McpServer, ctx: DocumentToolsConte
         k,
         perResource: per_resource,
         maxChars: max_chars,
-        caller: { userId: user?.id, ip: ctx.clientIp },
+        caller,
+        signal,
       })
       if (result.passages.length === 0) {
         return reply([

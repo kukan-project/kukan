@@ -19,10 +19,12 @@ import type { MeteredAI } from '@kukan/ai-adapter'
 import type { Logger } from '@kukan/shared'
 import { PackageService } from '../../services/package-service'
 import { hybridSearch } from '../../services/search/hybrid-search'
+import { CallerLimit } from '../../services/concurrency/caller-limit'
 import { resolveUserOrgIds, buildVisibilityFilters, type AuthUser } from '../../auth/permissions'
 import { CONCEPTS, placeName, placeRoots, registryFor, type Registry } from '@kukan/vocabulary'
 import { readAreas, siteRegistry } from '../../services/search/vocabulary-facets'
 import type { SystemSettingService } from '../../services/system-setting'
+import { MCP_SEARCH_CALLER_MAX } from '../../config'
 
 interface DatasetToolsContext {
   db: Database
@@ -34,7 +36,14 @@ interface DatasetToolsContext {
   user?: AuthUser
   /** Runtime settings: the hybrid search's, and the vocabulary packs the area filters read (ADR-073) */
   settings?: SystemSettingService
+  /** Where an anonymous request came from, for the search's per-caller share */
+  clientIp?: string
 }
+
+const searchCallerLimit = new CallerLimit(
+  'Too many dataset searches from this caller at once; wait for one to finish',
+  1
+)
 
 /** A place as a caller can tell it from others of its name, by its top-level place, and pass it back by code. */
 function placeLabel(registry: Registry, code: string): string {
@@ -211,77 +220,85 @@ export function registerDatasetTools(server: McpServer, ctx: DatasetToolsContext
       if (offset + limit > SEARCH_RESULT_WINDOW) {
         throw new ValidationError(`offset + limit must be at most ${SEARCH_RESULT_WINDOW}`)
       }
-      // The site's packs read the area values; with no settings to read, none is enabled
-      const [userOrgIds, registry] = await Promise.all([
-        resolveUserOrgIds(db, user),
-        area?.length || area_place?.length
-          ? ctx.settings
-            ? siteRegistry(ctx.settings)
-            : registryFor([])
-          : undefined,
-      ])
-      const visibility = buildVisibilityFilters(user, userOrgIds)
-      const { areas, areaPlaces, notes } = registry
-        ? areaFilters(registry, area, area_place)
-        : { notes: [] }
+      const releaseCaller = searchCallerLimit.enter(
+        { userId: user?.id, ip: ctx.clientIp },
+        MCP_SEARCH_CALLER_MAX
+      )
+      try {
+        // The site's packs read the area values; with no settings to read, none is enabled
+        const [userOrgIds, registry] = await Promise.all([
+          resolveUserOrgIds(db, user),
+          area?.length || area_place?.length
+            ? ctx.settings
+              ? siteRegistry(ctx.settings)
+              : registryFor([])
+            : undefined,
+        ])
+        const visibility = buildVisibilityFilters(user, userOrgIds)
+        const { areas, areaPlaces, notes } = registry
+          ? areaFilters(registry, area, area_place)
+          : { notes: [] }
 
-      const result = await hybridSearch(ctx, {
-        q,
-        offset,
-        limit,
-        semantic,
-        relax: true,
-        filters: {
-          ...(organization && { organizations: [organization] }),
-          ...(tags?.length && { tags }),
-          ...(areas && { areas }),
-          ...(areaPlaces && { areaPlaces }),
-          ...(meaning?.length && { meanings: meaning }),
-          ...visibility,
-        },
-      })
+        const result = await hybridSearch(ctx, {
+          q,
+          offset,
+          limit,
+          semantic,
+          relax: true,
+          filters: {
+            ...(organization && { organizations: [organization] }),
+            ...(tags?.length && { tags }),
+            ...(areas && { areas }),
+            ...(areaPlaces && { areaPlaces }),
+            ...(meaning?.length && { meanings: meaning }),
+            ...visibility,
+          },
+        })
 
-      // The search ranks; the database says what each dataset is and whether
-      // this caller may see it — the index's copy can lag a write
-      const hitById = new Map(result.items.map((hit) => [hit.id, hit]))
-      const { items } = await new PackageService(db).list({
-        searchMatchIds: result.items.map((i) => i.id),
-        searchTotal: result.total,
-        viewer: user,
-      })
-      // Said first, so no result below is read as holding every word
-      const relaxed =
-        result.minWords !== undefined && items.length > 0
-          ? `Nothing matched every word of "${q}" at once, so fewer were required: the keyword matches below hold at least ${result.minWords} of its ${queryTerms(q).length} words and name any they lack; matches by meaning may hold none.\n\n`
-          : ''
-      // Said first: a filter that named no place explains an empty or narrow result
-      const filterNotes = notes.length > 0 ? notes.join('\n') + '\n\n' : ''
-      const text =
-        filterNotes +
-        (items.length === 0
-          ? `No datasets found for "${q}".`
-          : relaxed +
-            items
-              .map((item, i) => {
-                const org = item.orgName || ''
-                const formats = item.formats.split(',').filter(Boolean).join(', ')
-                const missing = hitById.get(item.id)?.missingWords ?? []
-                return [
-                  `${i + 1}. ${item.title || item.name}`,
-                  `   Name: ${item.name}`,
-                  org && `   Organization: ${org}`,
-                  item.notes && `   Description: ${item.notes.slice(0, 200)}`,
-                  formats && `   Formats: ${formats}`,
-                  missing.length > 0 && `   Lacks: ${missing.join(', ')}`,
-                  ...matchedResourceLines(hitById.get(item.id) ?? {}),
-                ]
-                  .filter(Boolean)
-                  .join('\n')
-              })
-              .join('\n\n') +
-            `\n\nTotal: ${result.total} datasets found (showing ${items.length})`)
+        // The search ranks; the database says what each dataset is and whether
+        // this caller may see it — the index's copy can lag a write
+        const hitById = new Map(result.items.map((hit) => [hit.id, hit]))
+        const { items } = await new PackageService(db).list({
+          searchMatchIds: result.items.map((i) => i.id),
+          searchTotal: result.total,
+          viewer: user,
+        })
+        // Said first, so no result below is read as holding every word
+        const relaxed =
+          result.minWords !== undefined && items.length > 0
+            ? `Nothing matched every word of "${q}" at once, so fewer were required: the keyword matches below hold at least ${result.minWords} of its ${queryTerms(q).length} words and name any they lack; matches by meaning may hold none.\n\n`
+            : ''
+        // Said first: a filter that named no place explains an empty or narrow result
+        const filterNotes = notes.length > 0 ? notes.join('\n') + '\n\n' : ''
+        const text =
+          filterNotes +
+          (items.length === 0
+            ? `No datasets found for "${q}".`
+            : relaxed +
+              items
+                .map((item, i) => {
+                  const org = item.orgName || ''
+                  const formats = item.formats.split(',').filter(Boolean).join(', ')
+                  const missing = hitById.get(item.id)?.missingWords ?? []
+                  return [
+                    `${i + 1}. ${item.title || item.name}`,
+                    `   Name: ${item.name}`,
+                    org && `   Organization: ${org}`,
+                    item.notes && `   Description: ${item.notes.slice(0, 200)}`,
+                    formats && `   Formats: ${formats}`,
+                    missing.length > 0 && `   Lacks: ${missing.join(', ')}`,
+                    ...matchedResourceLines(hitById.get(item.id) ?? {}),
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                })
+                .join('\n\n') +
+              `\n\nTotal: ${result.total} datasets found (showing ${items.length})`)
 
-      return { content: [{ type: 'text' as const, text }] }
+        return { content: [{ type: 'text' as const, text }] }
+      } finally {
+        releaseCaller()
+      }
     }
   )
 

@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { Readable } from 'node:stream'
-import type { DocumentTextBlock } from '@kukan/shared'
+import { RequestAbandonedError, type DocumentTextBlock } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import {
   readDocumentOutline,
   readDocumentSection,
+  readSection,
   type SectionPosition,
   type SectionQuery,
 } from '../../services/document-text'
@@ -188,6 +189,86 @@ describe('readDocumentSection', () => {
     expect(next).toBeNull()
   })
 
+  it('stops after so much read with nothing matched, and gets to the end by its cursors', async () => {
+    const limits = { chars: Infinity, blocks: 3 }
+    const pages: DocumentTextBlock[] = Array.from({ length: 10 }, (_, i) => ({
+      loc: { page: i + 1 },
+      headings: [i === 7 ? '付録' : '本編'],
+      text: `頁${i + 1}`,
+    }))
+    const storage = storageOf(pages)
+    async function follow(heading: string) {
+      const answers = []
+      let cursor: string | undefined
+      for (let call = 0; call < 10; call++) {
+        const read = await readSection(storage, 'k', { heading, cursor, limits })
+        if (typeof read === 'string') throw new Error(read)
+        answers.push(read.section)
+        if (!read.next) return answers
+        cursor = read.next
+      }
+      throw new Error('no end')
+    }
+
+    const found = await follow('付録')
+    expect(found[0]!.parts).toEqual([])
+    expect(found[0]!.unmatched).toBeUndefined()
+    expect(found.flatMap((s) => s.parts.map((p) => p.text))).toEqual(['頁8'])
+
+    // Said at the end alone, with the range of the pages of every call
+    const none = await follow('無い')
+    expect(none.length).toBeGreaterThan(1)
+    expect(none.at(-1)!.unmatched).toEqual({ units: { min: 1, max: 10 } })
+    expect(none.slice(0, -1).every((s) => !s.unmatched)).toBe(true)
+  })
+
+  it('counts the length of what it reads as well', async () => {
+    const pages: DocumentTextBlock[] = Array.from({ length: 4 }, (_, i) => ({
+      loc: { page: i + 1 },
+      text: 'x'.repeat(1000),
+    }))
+
+    const { parts, next } = await readDocumentSection(storageOf(pages), 'k', {}, origin, limits, {
+      limits: { chars: 1500, blocks: Infinity },
+    })
+
+    expect(parts).toHaveLength(2)
+    expect(next).toEqual({ block: 2, offset: 0 })
+  })
+
+  it('stops, and ends the download, when the caller hangs up', async () => {
+    // Storage that sends a part and then no more
+    const stream = new Readable({ read: () => {} })
+    stream.push(artifactOf(report).subarray(0, 50))
+    const storage = { download: async () => stream } as unknown as StorageAdapter
+    const hangUp = new AbortController()
+
+    const read = readDocumentOutline(storage, 'k', {}, { signal: hangUp.signal })
+    setTimeout(() => hangUp.abort(), 20)
+
+    await expect(read).rejects.toThrow(RequestAbandonedError)
+    expect(stream.destroyed).toBe(true)
+    await expect(
+      readDocumentOutline(storageOf(report), 'k', {}, { signal: hangUp.signal })
+    ).rejects.toThrow(RequestAbandonedError)
+  })
+
+  it('stops too where the whole download has come already', async () => {
+    const lines = Array.from({ length: 1000 }, (_, i) => ({ loc: { page: i + 1 }, text: 'x' }))
+    const hangUp = new AbortController()
+    const storage = storageOf(lines)
+    const download = storage.download.bind(storage)
+    storage.download = async (key) => {
+      const stream = await download(key)
+      stream.once('end', () => hangUp.abort())
+      return stream
+    }
+
+    await expect(readDocumentOutline(storage, 'k', {}, { signal: hangUp.signal })).rejects.toThrow(
+      RequestAbandonedError
+    )
+  })
+
   it('never splits a character in two, even at a limit of one', async () => {
     const blocks: DocumentTextBlock[] = [{ loc: { page: 1 }, text: '𠮷野家' }]
 
@@ -236,6 +317,7 @@ describe('readDocumentOutline', () => {
       ],
       unreadable: [{ min: 6, max: 7 }],
       partlyUnreadable: [{ min: 8, max: 9 }],
+      truncated: false,
     })
   })
 
@@ -300,6 +382,38 @@ describe('readDocumentOutline', () => {
       ],
       unreadable: [],
       partlyUnreadable: [],
+      truncated: false,
     })
+  })
+
+  it('stops at so many headings and unreadable ranges, saying there is more', async () => {
+    const pages: DocumentTextBlock[] = Array.from({ length: 10 }, (_, i) => ({
+      loc: { page: i + 1 },
+      ...(i % 2
+        ? { text: '', unreadable: 'no-text' as const }
+        : { headings: [`章${i}`], text: 'x' }),
+    }))
+    const outline = (count: number, maxEntries: number) =>
+      readDocumentOutline(storageOf(pages.slice(0, count)), 'k', {}, { maxEntries })
+
+    const cut = await outline(10, 4)
+    expect(cut.entries.map((e) => e.title)).toEqual(['章0', '章2'])
+    expect(cut.unreadable).toHaveLength(2)
+    expect(cut).toMatchObject({ units: { min: 1, max: 4 }, truncated: true })
+    // As many as it may list, and no more of the document: nothing was left out
+    expect((await outline(4, 4)).truncated).toBe(false)
+  })
+
+  it('stops after so much read, whatever it is', async () => {
+    const pages = Array.from({ length: 5 }, (_, i) => ({ loc: { page: i + 1 }, text: 'x' }))
+
+    const outline = await readDocumentOutline(
+      storageOf(pages),
+      'k',
+      { from: 5 },
+      { limits: { chars: Infinity, blocks: 3 } }
+    )
+
+    expect(outline).toMatchObject({ units: null, entries: [], truncated: true })
   })
 })

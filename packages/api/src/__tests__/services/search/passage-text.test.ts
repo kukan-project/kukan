@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { MAX_CONTENT_CHUNK_SIZE, type DocumentTextBlock } from '@kukan/shared'
 import { PASSAGE_MARK } from '@kukan/search-adapter'
 import {
+  TextWindow,
   FragmentFinder,
   WordFinder,
   cutPassages,
@@ -42,6 +43,23 @@ describe('unmark', () => {
         [7, 9],
       ],
     })
+  })
+})
+
+describe('TextWindow', () => {
+  it('holds the path over the blocks once, not once a block', () => {
+    const window = new TextWindow()
+    const append = (i: number, headings?: string[]) =>
+      window.append(i, { loc: {}, headings, text: 'x' })
+    append(0, ['A', 'B'])
+    append(1, ['A', 'B'])
+    append(2, ['A', 'C'])
+    append(3, ['A'])
+    append(4)
+
+    const paths = window.blocks.map((b) => b.headings)
+    expect(paths).toEqual([['A', 'B'], ['A', 'B'], ['A', 'C'], ['A'], undefined])
+    expect(paths[1]).toBe(paths[0])
   })
 })
 

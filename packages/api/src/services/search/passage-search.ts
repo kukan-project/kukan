@@ -24,7 +24,7 @@ import {
   readDocumentBlocks,
   type SectionPosition,
 } from '../document-text'
-import { Semaphore } from '../concurrency/semaphore'
+import { withDocumentReadSlot } from '../document-read-slot'
 import { CallerLimit, type Caller } from '../concurrency/caller-limit'
 import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
 import { hybridSearch, type HybridSearchDeps } from './hybrid-search'
@@ -45,12 +45,9 @@ import {
   PASSAGE_PER_RESOURCE,
   PASSAGE_FRAGMENTS_PER_CHUNK,
   PASSAGE_FRAGMENT_CHARS,
-  PASSAGE_MAX_CONCURRENT,
   PASSAGE_MAX_MARKS,
   PASSAGE_MAX_READ_CHARS,
   PASSAGE_QUERY_MAX_WORDS,
-  PASSAGE_QUEUE_MAX,
-  PASSAGE_QUEUE_WAIT_MS,
   PASSAGE_READS_PER_SEARCH,
   PASSAGE_SCAN_MAX_PASSAGES,
   PASSAGE_CHUNKS_PER_RESOURCE,
@@ -78,6 +75,8 @@ export interface PassageSearchQuery {
   semantic?: boolean
   /** Who is asking, for their share of the searches in flight (none: uncapped) */
   caller?: Caller
+  /** Fires when the caller hangs up: the wait for a turn and the reads stop */
+  signal?: AbortSignal
 }
 
 /** A resource a passage is from, with what a citation of it needs. */
@@ -124,37 +123,10 @@ export interface PassageSearchResult {
   more: boolean
 }
 
-/**
- * The second stage reads documents' text into the web task's memory — up to
- * PASSAGE_CANDIDATE_RESOURCES of them a search — so the searches reading at
- * once are bounded, and the rest queue.
- */
-const passageSemaphore = new Semaphore(
-  PASSAGE_MAX_CONCURRENT,
-  PASSAGE_QUEUE_MAX,
-  PASSAGE_QUEUE_WAIT_MS,
-  {
-    full: 'Too many passage searches at once; please retry shortly',
-    timedOut: 'Timed out waiting to search passages; please retry shortly',
-    // A turn reads a handful of documents' text: seconds at most
-    retryAfterSeconds: 1,
-  }
-)
-
 const passageCallerLimit = new CallerLimit(
   'Too many passage searches from this caller at once; wait for one to finish',
   1
 )
-
-/** Run `fn` holding a turn to read documents' text, released however it ends. */
-async function withPassageSlot<T>(fn: () => Promise<T>): Promise<T> {
-  await passageSemaphore.acquire()
-  try {
-    return await fn()
-  } finally {
-    passageSemaphore.release()
-  }
-}
 
 /** The resources, those of them the viewer may read and that have text, in the order given. */
 async function loadSources(
@@ -198,11 +170,12 @@ async function loadSources(
 async function cutFrom(
   storage: StorageAdapter,
   source: PassageSource,
-  finder: PassageFinder
+  finder: PassageFinder,
+  signal: AbortSignal | undefined
 ): Promise<CutPassage[]> {
   try {
     return await cutPassages(
-      readDocumentBlocks(storage, source.text.key),
+      readDocumentBlocks(storage, source.text.key, signal),
       finder,
       PASSAGE_WIDEN_CHARS,
       PASSAGE_MAX_READ_CHARS,
@@ -284,11 +257,14 @@ async function runPassageSearch(
       .flatMap((hit) => hit.fragments.map((fragment) => ({ fragment, chunkIndex: hit.chunkIndex })))
     return fragments.length > 0 ? new FragmentFinder(fragments) : null
   }
-  const perSource = await withPassageSlot(() =>
-    mapWithConcurrency(sources, PASSAGE_READS_PER_SEARCH, async (source) => {
-      const finder = finderFor(source)
-      return finder ? cutFrom(storage, source, finder) : []
-    })
+  // The first stage names up to PASSAGE_CANDIDATE_RESOURCES documents to read
+  const perSource = await withDocumentReadSlot(
+    () =>
+      mapWithConcurrency(sources, PASSAGE_READS_PER_SEARCH, async (source) => {
+        const finder = finderFor(source)
+        return finder ? cutFrom(storage, source, finder, query.signal) : []
+      }),
+    query.signal
   )
 
   // Ranked twice and fused: by the passage's own words, and by where its
