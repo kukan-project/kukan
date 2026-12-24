@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   evaluatePassword,
   passwordUserInputs,
@@ -84,6 +84,17 @@ describe('evaluatePassword', () => {
 
     expect(withoutContext.acceptable).toBe(true)
     expect(withContext.acceptable).toBe(false)
+  })
+
+  it('normalizes no more than the head of an account detail', async () => {
+    const normalize = vi.spyOn(String.prototype, 'normalize')
+    try {
+      await evaluatePassword('copper-vault-drizzle', { userInputs: ['a'.repeat(10_000)] })
+      const lengths = normalize.mock.contexts.map((text) => String(text).length)
+      expect(Math.max(...lengths)).toBe(256)
+    } finally {
+      normalize.mockRestore()
+    }
   })
 
   it('scores Japanese dictionary words whatever the feedback locale', async () => {

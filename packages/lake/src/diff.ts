@@ -97,9 +97,16 @@ function markerName(columns: LakeColumn[], base: string): string {
   // `startsWith`, not equality: the same answer serves a bare marker column and
   // a prefix for aliases derived from one, and the stronger test gives both —
   // a string no name begins with is also one no name equals.
-  let name = base
-  while (columns.some((c) => c.name.startsWith(name))) name += '_'
-  return name
+  // One `_` more than the longest run after `base`, counted in one pass: a name
+  // may be long, and growing the marker a character at a time is quadratic in it.
+  let underscores = 0
+  for (const { name } of columns) {
+    if (!name.startsWith(base)) continue
+    let end = base.length
+    while (name[end] === '_') end++
+    underscores = Math.max(underscores, end - base.length + 1)
+  }
+  return base + '_'.repeat(underscores)
 }
 
 /**

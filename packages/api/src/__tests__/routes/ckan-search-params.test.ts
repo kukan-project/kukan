@@ -7,6 +7,7 @@ import {
 } from '../../routes/ckan/search-params'
 import { RESERVED_RESOURCE_EXTRAS_KEYS } from '@kukan/shared'
 import { ckanExtrasList, ckanTimestamp, toCkanResource } from '../../routes/ckan/format'
+import { CKAN_FQ_MAX_CHARS } from '../../config'
 
 describe('parseFq', () => {
   it('reads the terms the CKAN harvester sends', () => {
@@ -149,6 +150,14 @@ describe('parseFq', () => {
     'site_id:default',
   ])('refuses %s', (fq) => {
     expect(() => parseFq(fq)).toThrow(CkanValidationError)
+  })
+})
+
+describe('parseFq — length', () => {
+  it('counts fq and fq_list together, and refuses past the limit', () => {
+    const half = `tags:${'a'.repeat(CKAN_FQ_MAX_CHARS / 2 - 5)}`
+    expect(parseFq(half, [half]).empty).toBe(false)
+    expect(() => parseFq(half, [half, 'x'])).toThrow(CkanValidationError)
   })
 })
 

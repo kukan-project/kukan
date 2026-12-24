@@ -87,6 +87,22 @@ describe('password strength policy', () => {
     ).resolves.toBeTruthy()
   })
 
+  it('refuses a newPassword, unscored, where no password is set', async () => {
+    const auth = createAuth(db, 'x-forwarded-for')
+
+    for (const path of ['sign-out', 'reset-password']) {
+      const res = await auth.handler(
+        new Request(`http://localhost:3000/api/auth/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+          body: JSON.stringify({ newPassword: STRONG }),
+        })
+      )
+      expect(res.status, path).toBe(400)
+      expect(await res.json()).toMatchObject({ code: 'PASSWORD_NOT_ACCEPTED' })
+    }
+  })
+
   it('weighs the display name a change is made under', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
     const signUp = await auth.api.signUpEmail({

@@ -48,6 +48,8 @@ export function isEdmIdentifier(name: string): boolean {
 const NOT_IDENTIFIER_CHARS = /[^\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}\p{Cf}]+/gu
 const IDENTIFIER_START = /^[\p{L}\p{Nl}_]/u
 const MAX_IDENTIFIER_LENGTH = 128
+/** How much of a heading an identifier is made from; the steps below are quadratic in it. */
+const HEADING_READ_CHARS = 1000
 
 /** The first `n` code points — a length CSDL counts in characters, not UTF-16 units. */
 function firstChars(name: string, n: number): string {
@@ -66,6 +68,7 @@ function firstChars(name: string, n: number): string {
  */
 function toIdentifier(heading: string): string {
   let name = heading
+    .slice(0, HEADING_READ_CHARS)
     .normalize('NFKC')
     .replace(NOT_IDENTIFIER_CHARS, '_')
     .replace(/^_+|_+$/g, '')

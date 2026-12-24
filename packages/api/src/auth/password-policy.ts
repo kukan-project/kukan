@@ -16,20 +16,22 @@ import {
 } from '@kukan/shared'
 
 /**
- * Endpoints where `password` means one being set. Everywhere else that field
- * carries the password already on the account — sign-in, account deletion —
- * and scoring those would lock out the very users this policy exists to have
- * let in. A `newPassword` needs no such list: nothing verifies with that name,
- * so an endpoint nobody thought of (an admin reset, the reset flow that does
- * not exist yet) is covered the day it appears rather than passing unnoticed.
+ * The field that sets a password, by endpoint. Elsewhere `password` is the one
+ * already on the account — sign-in, account deletion — and scoring it would
+ * lock out the very users this policy exists to have let in. Nothing verifies
+ * with `newPassword`, so elsewhere it is refused, unscored because scoring is
+ * costly: an endpoint nobody listed (the reset flow that does not exist yet)
+ * fails the day it is enabled rather than setting a password no one scored. One
+ * added here needs a strict rate limit, as Better Auth gives `/change-password`.
  */
-const CREATION_PATHS = new Set([
-  '/sign-up/email',
-  '/admin/create-user',
+const PASSWORD_FIELDS = new Map<string, 'password' | 'newPassword'>([
+  ['/sign-up/email', 'password'],
+  ['/admin/create-user', 'password'],
   // The email-OTP plugin's reset is the one endpoint that names a *new*
   // password `password`. Listed before the plugin is enabled, because enabling
   // it otherwise creates an unscored path and nothing says so
-  '/email-otp/reset-password',
+  ['/email-otp/reset-password', 'password'],
+  ['/change-password', 'newPassword'],
 ])
 
 type AuthMiddlewareContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]
@@ -38,13 +40,15 @@ export async function checkPasswordPolicy(ctx: AuthMiddlewareContext): Promise<v
   const body = ctx.body as Record<string, unknown> | undefined
   if (!body) return
 
-  const password =
-    typeof body.newPassword === 'string'
-      ? body.newPassword
-      : CREATION_PATHS.has(ctx.path) && typeof body.password === 'string'
-        ? body.password
-        : null
-  if (password === null) return
+  const field = PASSWORD_FIELDS.get(ctx.path)
+  if (body.newPassword !== undefined && field !== 'newPassword') {
+    throw new APIError('BAD_REQUEST', {
+      message: 'This endpoint does not set a password',
+      code: 'PASSWORD_NOT_ACCEPTED',
+    })
+  }
+  const password = field && body[field]
+  if (typeof password !== 'string') return
 
   // Length answers first, and by name. This hook runs ahead of Better Auth's
   // own length check, so without these a short password comes back as "too
@@ -75,8 +79,7 @@ export async function checkPasswordPolicy(ctx: AuthMiddlewareContext): Promise<v
 
 /**
  * Account details the new password must not be derived from. Creation paths
- * carry them in the body; a change has only a session, and a reset has neither
- * (the token identifies the user, but not before the endpoint runs).
+ * carry them in the body; a change has only a session.
  */
 async function accountHints(
   ctx: AuthMiddlewareContext,

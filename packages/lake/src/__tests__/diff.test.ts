@@ -426,3 +426,18 @@ describe('a shape in the sample (ADR-066)', () => {
     })
   })
 })
+
+describe('marker names', () => {
+  const net = (...names: string[]) =>
+    buildDiffQuery(
+      'a',
+      'b',
+      names.map((name) => ({ name, type: 'INTEGER' }))
+    ).net
+
+  it('take one underscore more than the longest run after the base', () => {
+    expect(net('id')).toBe('__net')
+    expect(net('__net')).toBe('__net_')
+    expect(net('__net___x', '__net_', '__netting')).toBe('__net____')
+  })
+})

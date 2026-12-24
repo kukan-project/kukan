@@ -9,6 +9,7 @@
 
 import { isUuid } from '@kukan/shared'
 import type { SearchFilters, SearchQuery } from '@kukan/search-adapter'
+import { CKAN_FQ_MAX_CHARS } from '../../config'
 import { addExtrasCondition, extrasField } from '../extras-filter'
 
 /** A refusal in CKAN's validation shape: the parameter, and what is wrong with it. */
@@ -132,6 +133,13 @@ export function parseFq(fq: string | undefined, fqList: string[] = []): ParsedFq
     ...(fq ? [{ param: 'fq', text: fq }] : []),
     ...fqList.map((text) => ({ param: 'fq_list', text })),
   ]
+  if (sources.reduce((sum, { text }) => sum + text.length, 0) > CKAN_FQ_MAX_CHARS) {
+    throw new CkanValidationError({
+      [sources[0].param]: [
+        `fq and fq_list must be at most ${CKAN_FQ_MAX_CHARS} characters together`,
+      ],
+    })
+  }
   for (const { param, text } of sources) {
     for (const raw of terms(text, param)) {
       const term = raw.startsWith('+') ? raw.slice(1) : raw

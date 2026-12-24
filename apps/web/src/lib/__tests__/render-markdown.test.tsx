@@ -45,6 +45,24 @@ describe('renderSimpleMarkdown', () => {
     expect(link?.getAttribute('target')).toBe('_blank')
   })
 
+  it('should leave a link that is not closed, or has no URL, as text', () => {
+    for (const text of ['[a](https://example.com', '[a]() b)', '[a] (x)']) {
+      const container = renderToText(text)
+      expect(container.querySelector('a')).toBeNull()
+      expect(container.textContent).toBe(text)
+    }
+    expect(renderToText('[**a**](x').querySelector('strong')?.textContent).toBe('a')
+  })
+
+  it('should render every link on a line, and what follows them', () => {
+    const container = renderToText('[[a](https://a.example) [**b**](https://b.example) *c*')
+    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'https://a.example',
+      'https://b.example',
+    ])
+    expect(container.textContent).toBe('[a b c')
+  })
+
   it('should render newlines as <br>', () => {
     const container = renderToText('Line 1\nLine 2')
     const brs = container.querySelectorAll('br')

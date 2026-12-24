@@ -22,28 +22,42 @@ export function renderSimpleMarkdown(text: string): React.ReactNode[] {
 }
 
 // Order matters: longer/greedy patterns first to avoid partial matches
-// - [text](url)  — links
+// - [text](url)  — links; only up to the `(`, parseInline finds the `)`
 // - `code`       — inline code
 // - **bold**     — strong (before *italic* to avoid conflict)
 // - *italic*     — emphasis
 // - ~~strike~~   — strikethrough
-const INLINE_PATTERN = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g
+const INLINE_PATTERN = /\[([^\][]+)\]\(|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g
 
 function parseInline(text: string): React.ReactNode[] {
   const regex = new RegExp(INLINE_PATTERN.source, 'g')
   const nodes: React.ReactNode[] = []
+  // Known up front, so links that never close do not each search the rest of the line
+  const lastClose = text.lastIndexOf(')')
   let lastIndex = 0
   let match: RegExpExecArray | null
 
   while ((match = regex.exec(text)) !== null) {
+    let url = ''
+    if (match[1]) {
+      const start = regex.lastIndex
+      if (start >= lastClose || text[start] === ')') {
+        // No `)`, or an empty URL: not a link, but its text may hold other marks
+        regex.lastIndex = match.index + 1
+        continue
+      }
+      const close = text.indexOf(')', start)
+      url = text.slice(start, close)
+      regex.lastIndex = close + 1
+    }
     if (match.index > lastIndex) {
       nodes.push(text.slice(lastIndex, match.index))
     }
     const key = match.index
-    if (match[1] && match[2]) {
+    if (url) {
       // Link: [text](url) — recursively parse inner text for **bold** etc.
       const innerNodes = parseInline(match[1])
-      const href = safeExternalHref(match[2])
+      const href = safeExternalHref(url)
       if (href) {
         nodes.push(
           <a
@@ -60,24 +74,24 @@ function parseInline(text: string): React.ReactNode[] {
         // Unsafe scheme (e.g. javascript:) — render the link text as plain text.
         nodes.push(<React.Fragment key={key}>{innerNodes}</React.Fragment>)
       }
-    } else if (match[3]) {
+    } else if (match[2]) {
       // Inline code: `code`
       nodes.push(
         <code key={key} className="rounded bg-muted px-1.5 py-0.5 text-sm">
-          {match[3]}
+          {match[2]}
         </code>
       )
-    } else if (match[4]) {
+    } else if (match[3]) {
       // Bold: **text**
-      nodes.push(<strong key={key}>{match[4]}</strong>)
-    } else if (match[5]) {
+      nodes.push(<strong key={key}>{match[3]}</strong>)
+    } else if (match[4]) {
       // Italic: *text*
-      nodes.push(<em key={key}>{match[5]}</em>)
-    } else if (match[6]) {
+      nodes.push(<em key={key}>{match[4]}</em>)
+    } else if (match[5]) {
       // Strikethrough: ~~text~~
-      nodes.push(<del key={key}>{match[6]}</del>)
+      nodes.push(<del key={key}>{match[5]}</del>)
     }
-    lastIndex = match.index + match[0].length
+    lastIndex = regex.lastIndex
   }
   if (lastIndex < text.length) {
     nodes.push(text.slice(lastIndex))

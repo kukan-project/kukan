@@ -20,7 +20,11 @@ import {
 import { truncateToByteLimit } from '@kukan/shared/encoding-node'
 import { z } from 'zod'
 import type { DocumentTextTarget } from './pipeline/pipeline-service'
-import { MCP_SECTION_DEFAULT_CHARS, MCP_SECTION_MAX_BLOCKS } from '../config'
+import {
+  MCP_SECTION_DEFAULT_CHARS,
+  MCP_SECTION_MAX_BLOCKS,
+  SECTION_HEADING_MAX_CHARS,
+} from '../config'
 
 /** The artifact's lines as decompressed; what is left unread is not downloaded. */
 async function* artifactLines(storage: StorageAdapter, key: string): AsyncGenerator<string> {
@@ -132,7 +136,7 @@ const cursorSchema = z.object({
   q: z.object({
     from: z.number().int().optional(),
     to: z.number().int().optional(),
-    heading: z.string().optional(),
+    heading: z.string().max(SECTION_HEADING_MAX_CHARS).optional(),
   }),
   at: z.object({ block: z.number().int().nonnegative(), offset: z.number().int().nonnegative() }),
 })

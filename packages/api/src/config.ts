@@ -661,6 +661,14 @@ export const PASSAGE_READS_PER_SEARCH = 4
 export const PASSAGE_QUERY_MAX_CHARS = 500
 export const PASSAGE_QUERY_MAX_WORDS = 16
 
+/** A heading that selects a section, at most: room for a path of several
+ *  headings of 200 characters each. Folding it is not linear in its length */
+export const SECTION_HEADING_MAX_CHARS = 2000
+
+/** CKAN `fq` and `fq_list` together, at most. A GET's URL holds about as much;
+ *  a POST body would otherwise carry as many terms as fit in it */
+export const CKAN_FQ_MAX_CHARS = 10_000
+
 /** Occurrences of one matched word a passage records, at most: a word that is
  *  everywhere in a passage says no more after a few dozen. Counted per word, so
  *  every word the passage holds is recorded however often another repeats */

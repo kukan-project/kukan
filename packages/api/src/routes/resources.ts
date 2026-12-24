@@ -74,6 +74,7 @@ import {
   MCP_SECTION_MAX_UNIT,
   QUERY_MAX_SQL_LENGTH,
   UPLOAD_URL_EXPIRES_S,
+  SECTION_HEADING_MAX_CHARS,
 } from '../config'
 import { JsonMinifyStream } from '../streams/json-minify-stream'
 import {
@@ -415,7 +416,7 @@ resourcesRouter.get(
     z.object({
       from: unitParam,
       to: unitParam,
-      heading: z.string().regex(/\S/).optional(),
+      heading: z.string().regex(/\S/).max(SECTION_HEADING_MAX_CHARS).optional(),
       max_chars: z.coerce.number().int().min(1).max(MCP_SECTION_MAX_CHARS).optional(),
       cursor: z.string().min(1).optional(),
     })

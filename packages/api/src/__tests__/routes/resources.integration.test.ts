@@ -28,6 +28,7 @@ import type { StorageAdapter } from '@kukan/storage-adapter'
 import { CLAIM_STALE_AFTER_MS } from '../../services/pipeline/pipeline-claim'
 import { ResourceService } from '../../services/resource-service'
 import { encodeSectionCursor } from '../../services/document-text'
+import { SECTION_HEADING_MAX_CHARS } from '../../config'
 import {
   getTestDb,
   cleanDatabase,
@@ -556,6 +557,16 @@ describe('Resources API Routes', () => {
 
       expect((await app().request(`${url}?cursor=nonsense`)).status).toBe(400)
       expect((await app().request(`${url}?cursor=${stale}`)).status).toBe(409)
+    })
+
+    it('refuses a heading past the limit, in a cursor too', async () => {
+      const resource = await document('section-long-heading-pkg')
+      const url = `/api/v1/resources/${resource.id}/document-section`
+      const heading = 'a'.repeat(SECTION_HEADING_MAX_CHARS + 1)
+      const cursor = encodeSectionCursor('any', { heading }, { block: 0, offset: 0 })
+
+      expect((await app().request(`${url}?heading=${heading}`)).status).toBe(400)
+      expect((await app().request(`${url}?cursor=${cursor}`)).status).toBe(400)
     })
 
     it('returns 404 for a private package resource to an outsider', async () => {

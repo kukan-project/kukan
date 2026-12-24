@@ -87,6 +87,10 @@ describe('propertyNamesOf', () => {
     expect(namesOf(['面積 (km2)', '面積（km2）'])).toEqual(['面積_km2', '面積_km2_2'])
   })
 
+  it('reads no more than the head of a long heading', () => {
+    expect(propertyNamesOf([{ name: `a ${'_'.repeat(2000)}b` }])).toEqual(['a'])
+  })
+
   it('keeps a suffixed name within the length limit', () => {
     const long = `${'長'.repeat(200)}`
     const [a, b] = namesOf([`${long}（a）`, `${long}（b）`])

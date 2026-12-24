@@ -65,6 +65,11 @@ export const PASSWORD_MIN_SCORE = 3
  */
 const SCORED_LENGTH = 64
 const L33T_MAX_SUBSTITUTIONS = 3
+/**
+ * How much of each account detail is compared. They come from a request body
+ * no one has checked yet, and NFKC is quadratic in a run of combining marks.
+ */
+const USER_INPUT_MAX_CHARS = 256
 
 /**
  * `PASSWORD_MIN_SCORE` as an environment override. Lowering it to 0 leaves only
@@ -105,7 +110,8 @@ export function passwordLengthSchema(
     z
       .string()
       // Only the floor needs a hand-written rule: it counts code points
-      .refine((value) => passwordLength(value) >= PASSWORD_MIN_LENGTH, {
+      // — and leaves a string past the ceiling, unbounded here, to `max`
+      .refine((v) => v.length > PASSWORD_MAX_LENGTH || passwordLength(v) >= PASSWORD_MIN_LENGTH, {
         message: messages.tooShort,
       })
       .max(PASSWORD_MAX_LENGTH, { message: messages.tooLong })
@@ -208,7 +214,10 @@ export async function evaluatePassword(
   // Score what gets hashed, and compare it against the account details in the
   // same form — otherwise a full-width spelling of the account name reads as
   // unrelated to it
-  const result = checker.check(normalizePassword(password), userInputs.map(normalizePassword))
+  const result = checker.check(
+    normalizePassword(password),
+    userInputs.map((input) => normalizePassword(input.slice(0, USER_INPUT_MAX_CHARS)))
+  )
   const withinLength =
     // The ceiling is measured raw, because that is what Better Auth measures:
     // the looser of the two readings would pass what the endpoint then refuses

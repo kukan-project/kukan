@@ -43,6 +43,7 @@ import {
   MCP_SECTION_DEFAULT_CHARS,
   MCP_SECTION_MAX_CHARS,
   MCP_SECTION_MAX_UNIT,
+  SECTION_HEADING_MAX_CHARS,
 } from '../../config'
 
 /** What the passage search needs (its first stage is the dataset search), and who is asking. */
@@ -354,6 +355,7 @@ export function registerDocumentTools(server: McpServer, ctx: DocumentToolsConte
         heading: z
           .string()
           .regex(/\S/, 'Give some text of the heading')
+          .max(SECTION_HEADING_MAX_CHARS)
           .optional()
           .describe(
             "Part of a heading the text is under (a bookmark, a heading style, a slide's title), a path of them (`Chapter 1 > Overview`), or part of a sheet's name, as get_document_outline lists them. Case, width and spaces are ignored."
