@@ -210,6 +210,17 @@ describe('CKAN-Compatible API (/api/3/action)', () => {
       expect(result).toEqual((await show.json()).result)
     })
 
+    it('finds a known license however its ID is spelled', async () => {
+      await createPackage('search-license-case', { licenseId: 'cc-by-4.0' })
+      const count = async (fq: string) => {
+        const res = await app.request(`/api/3/action/package_search?fq=${encodeURIComponent(fq)}`)
+        return (await res.json()).result.count
+      }
+      expect(await count('license_id:cc-by-4.0')).toBe(1)
+      expect(await count('license_id:"CC-BY-4.0"')).toBe(1)
+      expect(await count('license_id:cc-by-4.0 license_id:CC-BY-4.0')).toBe(1)
+    })
+
     it('keeps the order the search chose, and checks visibility again in the database', async () => {
       const first = await createPackage('search-first')
       const second = await createPackage('search-second')

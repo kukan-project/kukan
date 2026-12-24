@@ -7,7 +7,7 @@
  * paging on `metadata_modified`, say — has no way to notice.
  */
 
-import { isUuid } from '@kukan/shared'
+import { canonicalLicenseId, isUuid } from '@kukan/shared'
 import type { SearchFilters, SearchQuery } from '@kukan/search-adapter'
 import { CKAN_FQ_MAX_CHARS, FORMAT_FILTERS_MAX } from '../../config'
 import { addExtrasCondition, extrasField } from '../extras-filter'
@@ -180,6 +180,7 @@ export function parseFq(fq: string | undefined, fqList: string[] = []): ParsedFq
         empty = true
       } else if (Object.hasOwn(LIST_FIELDS, field)) {
         const key = LIST_FIELDS[field as keyof typeof LIST_FIELDS]
+        if (key === 'licenses') value = canonicalLicenseId(value)
         const list = filters[key] ?? []
         if (!list.includes(value)) {
           if (SINGLE_VALUED.has(field) && list.length > 0) empty = true

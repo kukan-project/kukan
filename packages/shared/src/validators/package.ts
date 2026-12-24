@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod'
+import { canonicalLicenseId } from '../licenses'
 import { VALIDATION_MESSAGES } from './messages'
 import { createResourceBodySchema } from './resource'
 
@@ -73,7 +74,7 @@ export const createPackageSchema = z.object({
   notes: z.string().nullish(),
   url: z.union([z.url(), z.literal('')]).nullish(),
   version: z.string().max(100).nullish(),
-  licenseId: z.string().max(100).nullish(),
+  licenseId: z.string().max(100).transform(canonicalLicenseId).nullish(),
   author: z.string().nullish(),
   authorEmail: z.union([z.email(), z.literal('')]).nullish(),
   maintainer: z.string().nullish(),

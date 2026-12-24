@@ -1142,6 +1142,18 @@ describe('Packages API Routes', () => {
       expect(names).toEqual(['pkg-cc', 'pkg-mit'])
     })
 
+    it('counts and finds a known license as one, however its ID is spelled', async () => {
+      await createPackage({ name: 'pkg-lower', licenseId: 'pdl-1.0' })
+      await createPackage({ name: 'pkg-listed', licenseId: 'PDL-1.0' })
+
+      for (const id of ['pdl-1.0', 'PDL-1.0']) {
+        const res = await app.request(`/api/v1/packages?license_id=${id}&include_facets=true`)
+        const body = await res.json()
+        expect(body.total).toBe(2)
+        expect(body.facets.licenses).toEqual([{ name: 'PDL-1.0', count: 2 }])
+      }
+    })
+
     it('should OR filter organizations — packages from ANY selected org', async () => {
       const org1 = await createOrg('filter-org-alpha')
       const org2 = await createOrg('filter-org-beta')

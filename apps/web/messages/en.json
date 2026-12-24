@@ -1523,6 +1523,7 @@
     "confirmRemoveFromCategory": "Remove {name} from this category?"
   },
   "license": {
+    "PDL-1_0": "Public Data License (Version 1.0)",
     "GJSTU-2_0": "Government of Japan Standard Terms of Use (Version 2.0)"
   },
   "error": {

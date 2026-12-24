@@ -11,6 +11,7 @@ import { assertFoundById } from '../services/name-or-id'
 import { PackageService } from '../services/package-service'
 import { ResourceService } from '../services/resource-service'
 import {
+  canonicalLicenseId,
   createPackageSchema,
   createDraftPackageSchema,
   updatePackageSchema,
@@ -231,7 +232,7 @@ packagesRouter.get(
       organizations: rest.organization,
       tags,
       formats: res_format,
-      licenses: rest.license_id,
+      licenses: rest.license_id?.map(canonicalLicenseId),
       groups: rest.groups,
       ...(areaReading && { areas: areaReading.searched }),
       ...(placeReading && { areaPlaces: placeReading.searched }),

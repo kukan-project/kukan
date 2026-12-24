@@ -106,3 +106,17 @@ describe('DatasetFilters — vocabulary (ADR-073)', () => {
     )
   })
 })
+
+describe('DatasetFilters — licenses', () => {
+  it('lets a license chosen by another spelling of its ID be taken away', () => {
+    render(
+      <DatasetFilters
+        baseParams={{ q: 'a', license_id: ['cc-by-4.0', 'My-Own'] }}
+        facets={{ ...none, licenses: [{ name: 'CC-BY-4.0', count: 2 }] }}
+      />
+    )
+    const link = document.querySelector('a')!
+    expect(link).toHaveClass('font-medium')
+    expect(link).toHaveAttribute('href', '/dataset?q=a&license_id=My-Own')
+  })
+})

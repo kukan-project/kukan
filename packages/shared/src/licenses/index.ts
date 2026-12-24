@@ -21,7 +21,11 @@ export function isOpenLicense(license: License): boolean {
   return license.od_conformance === 'approved' || license.osd_conformance === 'approved'
 }
 
-/** Custom licenses (e.g., Government of Japan Standard Terms of Use) */
+/**
+ * Licenses the Open Definition has not reviewed. Their `od_conformance` is this
+ * project's own judgement: both of Japan's terms are compatible with CC BY 4.0,
+ * which it approves.
+ */
 export const CUSTOM_LICENSES: License[] = customLicenses
 
 /** CKAN-compatible standard licenses from Open Definition */
@@ -34,6 +38,14 @@ export const LICENSES: License[] = [...CUSTOM_LICENSES, ...CKAN_LICENSES]
 export function findLicense(id: string): License | undefined {
   const lower = id.toLowerCase()
   return LICENSES.find((l) => l.id.toLowerCase() === lower)
+}
+
+/**
+ * A known license's ID as the list spells it, any other as it came: other
+ * catalogs write `cc-by-4.0`, and search counts and filters by the exact ID.
+ */
+export function canonicalLicenseId(id: string): string {
+  return findLicense(id)?.id ?? id
 }
 
 /** Translator-like interface (compatible with next-intl's t function) */

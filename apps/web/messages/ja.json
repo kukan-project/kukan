@@ -1523,6 +1523,7 @@
     "confirmRemoveFromCategory": "{name} をこのカテゴリーから削除しますか？"
   },
   "license": {
+    "PDL-1_0": "公共データ利用規約（第1.0版）",
     "GJSTU-2_0": "政府標準利用規約（第2.0版）",
     "notspecified": "未指定",
     "PDDL-1_0": "ODC パブリック・ドメイン 1.0",

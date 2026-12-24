@@ -11,7 +11,13 @@ import {
   Link2,
 } from 'lucide-react'
 import { Badge } from '@kukan/ui'
-import { NATIONWIDE, resolveLicenseLabel, type FacetCounts, type FacetItem } from '@kukan/shared'
+import {
+  canonicalLicenseId,
+  NATIONWIDE,
+  resolveLicenseLabel,
+  type FacetCounts,
+  type FacetItem,
+} from '@kukan/shared'
 import { ExperimentalMark } from '@/components/experimental-mark'
 import { buildQuery } from '@/lib/query'
 
@@ -140,7 +146,8 @@ export function DatasetFilters({ baseParams, facets }: DatasetFiltersProps) {
   const currentGroups = toArray(baseParams.groups)
   const currentTags = toArray(baseParams.tags)
   const currentFormats = toArray(baseParams.res_format)
-  const currentLicenses = toArray(baseParams.license_id)
+  // Spelled as the facet names them, or an old link's choice could not be undone
+  const currentLicenses = toArray(baseParams.license_id).map(canonicalLicenseId)
   const currentAreas = toArray(baseParams.area)
   const currentAreaPlaces = toArray(baseParams.area_place)
   const currentMeanings = toArray(baseParams.meaning)

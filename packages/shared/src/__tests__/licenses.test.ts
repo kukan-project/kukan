@@ -4,6 +4,7 @@ import {
   CUSTOM_LICENSES,
   CKAN_LICENSES,
   findLicense,
+  isOpenLicense,
   resolveLicenseLabel,
 } from '../licenses'
 
@@ -46,6 +47,12 @@ describe('findLicense', () => {
     const license = findLicense('GJSTU-2.0')
     expect(license).toBeDefined()
     expect(license!.id).toBe('GJSTU-2.0')
+  })
+
+  it('should find the Public Data License as the e-Gov data portal spells it', () => {
+    const license = findLicense('pdl-1.0')
+    expect(license?.id).toBe('PDL-1.0')
+    expect(isOpenLicense(license!)).toBe(true)
   })
 
   it('should return undefined for unknown ID', () => {

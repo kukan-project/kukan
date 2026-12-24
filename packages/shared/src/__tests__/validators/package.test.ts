@@ -190,6 +190,16 @@ describe('createPackageSchema', () => {
 })
 
 describe('updatePackageSchema', () => {
+  it('spells a known license as the list does, and leaves any other as it came', () => {
+    const licenseOf = (licenseId: string | null) =>
+      updatePackageSchema.parse({ licenseId }).licenseId
+    expect(licenseOf('pdl-1.0')).toBe('PDL-1.0')
+    expect(licenseOf('cc-by-4.0')).toBe('CC-BY-4.0')
+    expect(licenseOf('My-License')).toBe('My-License')
+    expect(licenseOf('')).toBe('')
+    expect(licenseOf(null)).toBeNull()
+  })
+
   it('should allow omitted name and ownerOrg (draft update, ADR-039)', () => {
     expect(updatePackageSchema.safeParse({ title: 'WIP' }).success).toBe(true)
   })
