@@ -112,7 +112,11 @@ function inOrganization(db: Database, name: string) {
   )
 }
 
-/** End everything that lets the user act without signing in again */
+/**
+ * End everything that lets the user act without signing in again. Sessions
+ * first: that delete waits for a token being issued from one of them
+ * (ApiTokenService.create), which the second delete then finds.
+ */
 export async function revokeAccess(tx: Database | Transaction, userId: string) {
   await tx.delete(session).where(eq(session.userId, userId))
   await tx.delete(apiToken).where(eq(apiToken.userId, userId))

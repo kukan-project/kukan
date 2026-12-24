@@ -41,6 +41,8 @@ export interface AppContext {
     sysadmin: boolean
     /** How the request signed in. A token cannot manage tokens (routes/api-tokens.ts). */
     authMethod: 'session' | 'token'
+    /** The session's row, when signed in with one */
+    sessionId?: string
   }
 }
 

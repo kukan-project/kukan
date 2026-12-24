@@ -24,7 +24,7 @@ apiTokensRouter.use('*', refuseApiToken('API tokens can be managed only from a s
 // POST /api/v1/api-tokens - Create a new API token
 apiTokensRouter.post('/', zValidator('json', createTokenSchema), async (c) => {
   const user = c.get('user')
-  if (!user) {
+  if (!user?.sessionId) {
     throw new UnauthorizedError()
   }
 
@@ -36,7 +36,7 @@ apiTokensRouter.post('/', zValidator('json', createTokenSchema), async (c) => {
     ? new Date(Date.now() + input.expiresInDays * 24 * 60 * 60 * 1000)
     : undefined
 
-  const result = await service.create(user, {
+  const result = await service.create(user, user.sessionId, {
     name: input.name,
     expiresAt,
   })

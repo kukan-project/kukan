@@ -6,8 +6,8 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { eq, and } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
-import { apiToken, user } from '@kukan/db'
-import { NotFoundError, isUuid } from '@kukan/shared'
+import { apiToken, session, user } from '@kukan/db'
+import { NotFoundError, UnauthorizedError, isUuid } from '@kukan/shared'
 import { writeAudit, type AuditActor } from './audit'
 
 const TOKEN_PREFIX = 'kukan_'
@@ -32,12 +32,23 @@ export class ApiTokenService {
   /**
    * Create a new API token for a user.
    * Returns the raw token (only shown once) and the token metadata.
+   *
+   * `sessionId` is the session the request was authenticated with, which may
+   * have been revoked since. Locking its row makes a later revocation wait and
+   * then delete this token too.
    */
-  async create(actor: AuditActor, input: CreateApiTokenInput) {
+  async create(actor: AuditActor, sessionId: string, input: CreateApiTokenInput) {
     const rawToken = generateToken()
     const tokenHash = hashToken(rawToken)
 
     const created = await this.db.transaction(async (tx) => {
+      const [live] = await tx
+        .select({ id: session.id })
+        .from(session)
+        .where(eq(session.id, sessionId))
+        .for('share')
+      if (!live) throw new UnauthorizedError()
+
       const [row] = await tx
         .insert(apiToken)
         .values({

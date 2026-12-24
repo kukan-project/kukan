@@ -7,7 +7,7 @@
  */
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { sql } from 'drizzle-orm'
-import type { Pool } from 'pg'
+import type { Client, Pool } from 'pg'
 import * as schema from '@kukan/db/schema'
 import { inject } from 'vitest'
 import {
@@ -129,6 +129,22 @@ export async function ensureTestUser() {
   `)
 }
 
+/** The default test user's session (matches test-app.ts defaultTestUser) */
+export const TEST_SESSION_ID = 'test-session'
+
+/** Give the default test user the session issuing an API token checks. After ensureTestUser(). */
+export async function ensureTestSession() {
+  await getTestDb()
+    .insert(schema.session)
+    .values({
+      id: TEST_SESSION_ID,
+      userId: TEST_USER_ID,
+      token: TEST_SESSION_ID,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    })
+    .onConflictDoNothing()
+}
+
 /** Non-sysadmin outsider user ID for permission tests */
 export const OUTSIDER_USER_ID = '00000000-0000-0000-0000-000000000099'
 
@@ -154,5 +170,33 @@ export async function closeTestDb() {
     await pool.end()
     pool = null
     db = null
+  }
+}
+
+/**
+ * Waits until `count` sessions wait for a lock, rather than for a time guessed
+ * to be enough for them to reach it.
+ *
+ * Asked over the blocker's connection: the pool holds two, and both are taken
+ * by the statements being waited for. Only the test file's own sessions are in
+ * its database, so a count tells which statements they are.
+ *
+ * That connection is mid-transaction, though, and a session reads its first
+ * look at `pg_stat_activity` for the rest of the transaction — so polling
+ * without discarding it first watches the moment the poll began, forever.
+ */
+export async function waitForBlocked(blocker: Client, count: number) {
+  const deadline = Date.now() + 5_000
+  for (;;) {
+    await blocker.query('SELECT pg_stat_clear_snapshot()')
+    const { rows } = await blocker.query<{ blocked: number }>(`
+      SELECT count(*)::int AS blocked FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'
+    `)
+    if (rows[0].blocked >= count) return
+    if (Date.now() >= deadline) {
+      throw new Error(`waited for ${count} blocked sessions, saw ${rows[0].blocked}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
   }
 }

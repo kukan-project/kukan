@@ -188,6 +188,7 @@ export const defaultTestUser = {
   name: 'test-admin',
   displayName: null,
   sysadmin: true,
+  sessionId: 'test-session',
 }
 
 interface TestAppOverrides {
@@ -205,6 +206,7 @@ interface TestAppOverrides {
     displayName?: string | null
     sysadmin: boolean
     authMethod?: 'session' | 'token'
+    sessionId?: string
   } | null
   /** Override the auth instance (for testing admin user creation). */
   auth?: Auth

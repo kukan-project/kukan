@@ -36,18 +36,19 @@ export async function refusePasswordForNonSysadmins(
 }
 
 /**
- * Drop a password sign-in's new session when its password went meanwhile: an
- * SSO link of an unverified address ends the password, then the sessions
- * (ADR-076 §4), and a sign-in checked against the password before may create
- * its session after both. Locking the password's row waits out a link that
- * is deleting it; a link that deletes it later ends this session too.
+ * Drop the new session of a password sign-in or a password change when the
+ * password went meanwhile: an SSO link of an unverified address ends the
+ * password, then the sessions (ADR-076 §4), and a request checked against the
+ * password before may create its session after both. Locking the password's
+ * row waits out a link that is deleting it; a link that deletes it later ends
+ * this session too.
  */
 export async function dropSessionWithoutPassword(
   db: Database,
   path: string | undefined,
   created: { id: string; userId: string }
 ): Promise<void> {
-  if (path !== '/sign-in/email') return
+  if (path !== '/sign-in/email' && path !== '/change-password') return
   const [credential] = await db
     .select({ id: account.id })
     .from(account)

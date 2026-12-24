@@ -17,7 +17,9 @@ vi.mock('../../services/api-token-service', () => ({
 function createMockAuth(sessionUser: Record<string, unknown> | null = null) {
   return {
     api: {
-      getSession: vi.fn().mockResolvedValue(sessionUser ? { user: sessionUser } : null),
+      getSession: vi
+        .fn()
+        .mockResolvedValue(sessionUser ? { user: sessionUser, session: { id: 's1' } } : null),
     },
   } as never
 }
@@ -67,6 +69,7 @@ describe('optionalAuth', () => {
       displayName: 'Test User',
       sysadmin: false,
       authMethod: 'session',
+      sessionId: 's1',
     })
   })
 

@@ -11,6 +11,7 @@ import {
   cleanDatabase,
   closeTestDb,
   ensureTestUser,
+  ensureTestSession,
   ensureOutsiderUser,
   OUTSIDER_USER_ID,
   TEST_USER_ID,
@@ -55,6 +56,7 @@ beforeEach(async () => {
   await cleanDatabase()
   await db.execute(sql`DELETE FROM "user" WHERE id NOT IN (${TEST_USER_ID}, ${OUTSIDER_USER_ID})`)
   await ensureTestUser()
+  await ensureTestSession()
   await ensureOutsiderUser()
   await db.execute(sql`UPDATE "user" SET role = 'user' WHERE id = ${OUTSIDER_USER_ID}`)
   mockCreateUser.mockReset()

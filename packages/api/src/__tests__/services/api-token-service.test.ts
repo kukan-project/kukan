@@ -10,6 +10,7 @@ describe('ApiTokenService', () => {
   describe('create', () => {
     it('should return a raw token with kukan_ prefix', async () => {
       const { db, addResult } = createMockDb()
+      addResult([{ id: 's1' }]) // the session
       addResult([
         {
           id: 'tok-1',
@@ -20,7 +21,7 @@ describe('ApiTokenService', () => {
       ])
 
       const service = new ApiTokenService(db)
-      const result = await service.create(USER, { name: 'My Token' })
+      const result = await service.create(USER, 's1', { name: 'My Token' })
 
       expect(result.token).toMatch(/^kukan_[0-9a-f]{64}$/)
       expect(result.id).toBe('tok-1')
@@ -29,13 +30,15 @@ describe('ApiTokenService', () => {
 
     it('should generate unique tokens on each call', async () => {
       const { db, addResult } = createMockDb()
+      addResult([{ id: 's1' }]) // the session
       addResult([{ id: 'tok-1', name: null, expiresAt: null, created: new Date() }])
       addResult([]) // audit row
+      addResult([{ id: 's1' }])
       addResult([{ id: 'tok-2', name: null, expiresAt: null, created: new Date() }])
 
       const service = new ApiTokenService(db)
-      const r1 = await service.create(USER, {})
-      const r2 = await service.create(USER, {})
+      const r1 = await service.create(USER, 's1', {})
+      const r2 = await service.create(USER, 's1', {})
 
       expect(r1.token).not.toBe(r2.token)
     })
@@ -43,10 +46,11 @@ describe('ApiTokenService', () => {
     it('should pass expiresAt to the database', async () => {
       const { db, addResult } = createMockDb()
       const expires = new Date('2025-12-31')
+      addResult([{ id: 's1' }]) // the session
       addResult([{ id: 'tok-1', name: null, expiresAt: expires, created: new Date() }])
 
       const service = new ApiTokenService(db)
-      const result = await service.create(USER, { expiresAt: expires })
+      const result = await service.create(USER, 's1', { expiresAt: expires })
 
       expect(result.expiresAt).toEqual(expires)
     })

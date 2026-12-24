@@ -466,6 +466,40 @@ describe('linking an SSO sign-in to a local user', () => {
       expect(await db.select().from(session).where(eq(session.userId, localId))).toEqual(before)
     })
 
+    it("drops a password change's session when a link ended the password meanwhile", async () => {
+      localId = await localUser()
+      const { headers } = await auth.api.signInEmail({
+        body: { email: EMAIL, password: PASSWORD },
+        returnHeaders: true,
+      })
+      const cookie = headers.getSetCookie().map((c) => c.split(';')[0])
+      const adapter = (await auth.$context).internalAdapter
+      const deleteUserSessions = adapter.deleteUserSessions
+      // The link lands between the password check and the writes
+      const spy = vi.spyOn(adapter, 'deleteUserSessions').mockImplementationOnce(async (id) => {
+        await db.delete(account).where(eq(account.userId, localId))
+        await db.delete(session).where(eq(session.userId, localId))
+        return deleteUserSessions.call(adapter, id)
+      })
+
+      const res = await auth.handler(
+        new Request(`${SITE}/api/auth/change-password`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: SITE, cookie: cookie.join('; ') },
+          body: JSON.stringify({
+            currentPassword: PASSWORD,
+            newPassword: 'meadow-copper-signal-77',
+            revokeOtherSessions: true,
+          }),
+        })
+      )
+
+      expect(spy).toHaveBeenCalledOnce()
+      spy.mockRestore()
+      expect(res.status).toBe(401)
+      expect(await db.select().from(session).where(eq(session.userId, localId))).toEqual([])
+    })
+
     it("takes Entra ID's xms_edov as the IdP's word", async () => {
       localId = await localUser({ emailVerified: true })
       claims.xms_edov = '1'

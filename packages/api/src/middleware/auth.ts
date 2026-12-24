@@ -70,6 +70,7 @@ export function optionalAuth(auth: Auth) {
             displayName: session.user.displayName ?? null,
             sysadmin: session.user.role === 'sysadmin',
             authMethod: 'session',
+            sessionId: session.session.id,
           })
           return next()
         }
