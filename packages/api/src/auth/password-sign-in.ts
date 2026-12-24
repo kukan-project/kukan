@@ -11,12 +11,18 @@ import { APIError } from 'better-auth/api'
 import { account, session, user, type Database } from '@kukan/db'
 import type { SsoProviderService } from '../services/sso-provider-service'
 
+/**
+ * What a before hook returns to have Better Auth refuse the sign-in itself, or
+ * undefined to let it through. A refused address is swapped for one no account
+ * has, so the answer and the time it takes (a password hash is spent on an
+ * unknown address too) are an unknown user's: neither tells whose address it is.
+ */
 export async function refusePasswordForNonSysadmins(
   db: Database,
   ssoProviders: SsoProviderService,
   path: string | undefined,
   body: unknown
-): Promise<void> {
+): Promise<{ context: { body: { email: string } } } | undefined> {
   if (path !== '/sign-in/email') return
   if (!(await ssoProviders.passwordSysadminOnly())) return
 
@@ -28,11 +34,9 @@ export async function refusePasswordForNonSysadmins(
     // Stored lowercased, by userEmailSchema and Better Auth alike
     .where(eq(user.email, email.toLowerCase()))
     .limit(1)
-  // The same answer as a wrong password, so it tells no one whether the
-  // address has an account
-  if (found?.role !== 'sysadmin') {
-    throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD)
-  }
+  if (found?.role === 'sysadmin') return
+  // Better Auth merges this over the request's body
+  return { context: { body: { email: `${crypto.randomUUID()}@kukan.invalid` } } }
 }
 
 /**

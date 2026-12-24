@@ -76,8 +76,8 @@ export function createAuth(
       before: createAuthMiddleware(async (ctx) => {
         enforceSignUpName(ctx.path, ctx.body)
         await checkPasswordPolicy(ctx)
-        await refusePasswordForNonSysadmins(db, ssoProviders, ctx.path, ctx.body)
         await refuseSsoWhileOff(ssoProviders, ctx.path)
+        return refusePasswordForNonSysadmins(db, ssoProviders, ctx.path, ctx.body)
       }),
     },
     user: {

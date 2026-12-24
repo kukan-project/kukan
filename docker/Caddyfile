@@ -3,6 +3,11 @@
 # Default: HTTP proxy on port 80.
 # Edit this file to customize for your environment.
 #
+# Over plain HTTP, anyone on the network path can read passwords and session
+# cookies, and act as the person signed in. Serve over TLS wherever you can. A
+# closed network without public DNS can too: with a certificate from your
+# organization's CA, or with one Caddy issues itself (both below).
+#
 # --- HSTS (ADR-071) ---
 #
 #   Import into a TLS site block only. Browsers ignore Strict-Transport-Security
@@ -33,6 +38,23 @@
 #   Mount certs volume in compose.yml:
 #     volumes:
 #       - /path/to/certs:/certs:ro
+#
+# --- TLS with a certificate Caddy issues itself (closed networks) ---
+#
+#   Uncomment the `(hsts)` snippet above. Then replace `:80` in the block at the
+#   end of this file with the site's host name, and add two lines at its top:
+#
+#   catalog.example.lg.jp {
+#       tls internal
+#       import hsts
+#       ...
+#   }
+#
+#   Browsers warn until each computer trusts Caddy's root certificate. Copy it
+#   out and distribute it:
+#     docker cp kukan-caddy:/data/caddy/pki/authorities/local/root.crt .
+#
+#   Once on TLS, set BETTER_AUTH_URL to the https:// address.
 #
 # --- IP restriction ---
 #

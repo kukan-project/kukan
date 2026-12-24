@@ -6,7 +6,7 @@ import { errorHandler } from '../../middleware/error-handler'
 
 const app = new Hono()
 app.onError(errorHandler)
-app.use('*', refuseCrossSite(['https://trusted.example']))
+app.use('*', refuseCrossSite(['http://catalog.example', 'https://trusted.example']))
 app.all('/', (c) => c.text('ok'))
 
 const session = { Cookie: `__Secure-${SESSION_COOKIE_NAME}=abc` }
@@ -35,6 +35,32 @@ describe('refuseCrossSite', () => {
     ],
   ])('lets a POST through %s', async (_, headers) => {
     expect(await status('POST', headers)).toBe(200)
+  })
+
+  // Over plain HTTP a browser sends no Sec-Fetch-Site
+  describe('without Sec-Fetch-Site', () => {
+    const from = (Origin: string) => ({ ...session, Origin })
+
+    it.each([
+      ['another host', from('http://wiki.example')],
+      ['a sibling subdomain', from('http://wiki.catalog.example')],
+      ['another port of the host', from('http://catalog.example:8080')],
+      ['an opaque origin', from('null')],
+    ])('refuses a POST from %s', async (_, headers) => {
+      expect(await status('POST', headers)).toBe(403)
+    })
+
+    it.each([
+      ['the site itself', from('http://catalog.example')],
+      ['a trusted origin', from('https://trusted.example')],
+      ['another host with an API token alone', { Origin: 'http://wiki.example' }],
+    ])('lets a POST through from %s', async (_, headers) => {
+      expect(await status('POST', headers)).toBe(200)
+    })
+
+    it('lets a GET through from another host', async () => {
+      expect(await status('GET', from('http://wiki.example'))).toBe(200)
+    })
   })
 
   it('lets a cross-site GET through', async () => {

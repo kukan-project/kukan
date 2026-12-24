@@ -757,7 +757,7 @@ export default function AdminUsersPage() {
             <DialogTitle>{t('createUserTitle')}</DialogTitle>
             <DialogDescription>{t('createUserDescription')}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit(onCreateUser)} className="flex flex-col gap-4">
+          <form method="post" onSubmit={handleSubmit(onCreateUser)} className="flex flex-col gap-4">
             {createError && (
               <Alert variant="destructive">
                 <AlertDescription>{createError}</AlertDescription>
@@ -894,7 +894,11 @@ export default function AdminUsersPage() {
             <DialogTitle>{t('setPasswordTitle', { name: passwordTarget?.name ?? '' })}</DialogTitle>
             <DialogDescription>{t('setPasswordDescription')}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={passwordForm.handleSubmit(onSetPassword)} className="flex flex-col gap-4">
+          <form
+            method="post"
+            onSubmit={passwordForm.handleSubmit(onSetPassword)}
+            className="flex flex-col gap-4"
+          >
             {passwordError && (
               <Alert variant="destructive">
                 <AlertDescription>{passwordError}</AlertDescription>

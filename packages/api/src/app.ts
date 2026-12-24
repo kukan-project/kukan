@@ -173,7 +173,7 @@ export async function createApp(): Promise<{
   )
 
   // Better Auth checks its own requests' origin; the rest are checked here
-  app.use('*', refuseCrossSite(trusted))
+  app.use('*', refuseCrossSite([new URL(env.BETTER_AUTH_URL).origin, ...trusted]))
 
   // Auth middleware for non-auth routes
   app.use('*', optionalAuth(auth))

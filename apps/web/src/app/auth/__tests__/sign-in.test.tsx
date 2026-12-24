@@ -82,6 +82,11 @@ describe('SignInPage', () => {
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
   })
 
+  it('keeps the password out of the URL when submitted before the scripts run', () => {
+    render(<SignInPage />)
+    expect(screen.getByLabelText('Password').closest('form')).toHaveAttribute('method', 'post')
+  })
+
   it('should render sign-up link when registration is enabled', () => {
     render(<SignInPage />)
     expect(screen.getByText('Create Account')).toBeInTheDocument()

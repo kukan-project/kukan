@@ -17,6 +17,7 @@ import {
   ssoProvider,
   user,
 } from '@kukan/db'
+import { PASSWORD_MAX_LENGTH } from '@kukan/shared'
 import {
   getTestDb,
   cleanDatabase,
@@ -342,12 +343,12 @@ describe('password sign-in for sysadmins only', () => {
     await db.update(user).set({ role }).where(eq(user.email, email))
   }
 
-  function signInEmail(email: string) {
+  function signInEmail(email: string, overrides: Record<string, unknown> = {}) {
     return auth.handler(
       new Request(`${SITE}/api/auth/sign-in/email`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: SITE },
-        body: JSON.stringify({ email, password: PASSWORD }),
+        body: JSON.stringify({ email, password: PASSWORD, ...overrides }),
       })
     )
   }
@@ -365,6 +366,26 @@ describe('password sign-in for sysadmins only', () => {
     expect(refused.status).toBe(401)
     expect(await refused.json()).toEqual(await unknown.json())
     expect((await signInEmail('admin@example.org')).status).toBe(200)
+  })
+
+  it('spends the password hash on whoever it refuses', async () => {
+    const hash = vi.spyOn((await auth.$context).password, 'hash')
+
+    expect((await signInEmail('hanako@example.org')).status).toBe(401)
+    expect(hash).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a wrong password', { password: 'not-the-password' }, 401],
+    ['an over-long password', { password: 'a'.repeat(PASSWORD_MAX_LENGTH + 1) }, 400],
+    ['a malformed request', { rememberMe: 'yes' }, 400],
+  ])('answers %s alike, sysadmin or not', async (_, overrides, status) => {
+    const answers = await Promise.all(
+      ['admin@example.org', 'hanako@example.org'].map((email) => signInEmail(email, overrides))
+    )
+
+    expect(answers.map((res) => res.status)).toEqual([status, status])
+    expect(await answers[1].json()).toEqual(await answers[0].json())
   })
 
   it('closes self-registration', async () => {

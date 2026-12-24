@@ -124,7 +124,8 @@ export default function SignInPage() {
             </Alert>
           )}
           {passwordForm ? (
-            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            // POST: submitted before the scripts run, a GET would put the password in the URL
+            <form method="post" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
               <Field id="email" error={errors.email && t('invalidEmail')}>
                 <FieldLabel>{t('email')}</FieldLabel>
                 <FieldControl>

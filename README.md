@@ -383,11 +383,16 @@ the `localhost` values in `.env`. See [.env.prod.example](.env.prod.example) for
 
 ### TLS / HTTPS
 
+> **The default is plain HTTP (`:80`).** Anyone on the network path can read passwords and session cookies, and act as the person signed in. Use TLS wherever you can. A closed network without public DNS can use a certificate from your organization's CA, or one Caddy issues itself (`tls internal`; each computer has to trust Caddy's root certificate). Set `BETTER_AUTH_URL` to the `https://` address.
+>
+> **既定は平文の HTTP（`:80`）です。** 通信の経路にいる人は、パスワードとセッションの Cookie を読み取り、ログインした本人として操作できます。できるだけ TLS を使ってください。公開の DNS がない閉域網でも、庁内 CA などの証明書か、Caddy が自分で発行する証明書（`tls internal`。各端末に Caddy のルート証明書を信頼させる必要があります）を使えます。`BETTER_AUTH_URL` は `https://` の URL にしてください。
+
 Edit `docker/Caddyfile`. See the file for examples including:
 `docker/Caddyfile` を編集。以下の設定例がファイル内にあります:
 
 - Automatic HTTPS with Let's Encrypt / Let's Encrypt 自動証明書
 - Custom certificates / カスタム証明書（庁内 CA 等）
+- Certificates Caddy issues itself (`tls internal`) / Caddy が自分で発行する証明書
 - IP restriction / IP 制限
 - Virtual hosts / 仮想ホスト
 

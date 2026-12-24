@@ -44,6 +44,11 @@ describe('PasswordChangeCard', () => {
     )
   })
 
+  it('keeps the passwords out of the URL when submitted before the scripts run', () => {
+    render(<PasswordChangeCard />)
+    expect(screen.getByLabelText('New password').closest('form')).toHaveAttribute('method', 'post')
+  })
+
   it('announces success as a polite status, not an alert', async () => {
     mockChangePassword.mockResolvedValue({ data: { token: 't' }, error: null } as never)
     render(<PasswordChangeCard />)

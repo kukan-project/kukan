@@ -99,7 +99,12 @@ export function PasswordChangeCard() {
         <CardDescription>{t('passwordDescription')}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="flex max-w-md flex-col gap-4">
+        {/* POST: submitted before the scripts run, a GET would put the password in the URL */}
+        <form
+          method="post"
+          onSubmit={handleSubmit(onSubmit)}
+          className="flex max-w-md flex-col gap-4"
+        >
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>

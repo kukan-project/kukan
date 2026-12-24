@@ -117,7 +117,7 @@ export default function SignUpPage() {
           <CardDescription>{t('signUpDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
