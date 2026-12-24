@@ -16,6 +16,7 @@ import { registerCatalogTools } from './tools/catalog'
 import { registerQueryTools } from './tools/query'
 import { registerDocumentTools } from './tools/documents'
 import { mcpInstructions } from './instructions'
+import { guardTools } from './guard-tools'
 import type { CatalogLanguage } from '../services/catalog-language'
 
 /**
@@ -26,7 +27,7 @@ import type { CatalogLanguage } from '../services/catalog-language'
  * unauthenticated caller learns nothing about which release a site runs
  * (ADR-070).
  */
-export const MCP_SERVER_VERSION = '1.0.0'
+export const MCP_SERVER_VERSION = '2.0.0'
 
 interface McpContext {
   db: Database
@@ -50,6 +51,8 @@ export function createMcpServer(ctx: McpContext, language: CatalogLanguage | nul
     { instructions: mcpInstructions(language) }
   )
 
+  // Before any tool is registered, so that it wraps them all
+  guardTools(server, ctx.logger)
   registerDatasetTools(server, ctx)
   registerResourceTools(server, { db: ctx.db, user: ctx.user, env: ctx.env, ai: ctx.ai })
   registerCatalogTools(server, { db: ctx.db, user: ctx.user })

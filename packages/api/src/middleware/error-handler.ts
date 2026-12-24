@@ -29,18 +29,19 @@ const REFUSAL_CODES: Record<number, string> = {
 
 const MAPPABLE_STATUSES = new Set([...Object.keys(REFUSAL_CODES).map(Number), 500])
 
-/** A KukanError thrown by another copy of @kukan/shared (e.g. across dev-server
- *  module generations) fails instanceof — recognize it by shape instead.
+/** A KukanError, or one thrown by another copy of @kukan/shared (e.g. across
+ *  dev-server module generations), which fails instanceof: known by its shape.
  *  The name check keeps third-party errors out of this branch (a foreign error
  *  mapped here skips logging and exposes its message to the client); it relies
  *  on the KukanError base constructor setting this.name = 'KukanError', which
  *  subclasses must not override. */
-function isKukanShaped(err: unknown): err is KukanError {
+export function isKukanError(err: unknown): err is KukanError {
   return (
-    err instanceof Error &&
-    err.name === 'KukanError' &&
-    typeof (err as Partial<KukanError>).code === 'string' &&
-    MAPPABLE_STATUSES.has((err as Partial<KukanError>).status as number)
+    err instanceof KukanError ||
+    (err instanceof Error &&
+      err.name === 'KukanError' &&
+      typeof (err as Partial<KukanError>).code === 'string' &&
+      MAPPABLE_STATUSES.has((err as Partial<KukanError>).status as number))
   )
 }
 
@@ -101,7 +102,7 @@ export const errorHandler: ErrorHandler = (err, c) => {
     reported = new KukanError('Not found', 'NOT_FOUND', 404)
   }
 
-  if (reported instanceof KukanError || isKukanShaped(reported)) {
+  if (isKukanError(reported)) {
     // A 429 for a share taken for the moment — a slot, a queue, a caller's
     // own request still running — says how soon to retry; one for a spent
     // window (the AI suggestions) does not, and carries no such advice

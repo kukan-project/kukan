@@ -346,7 +346,14 @@ odataRouter.get(
     })
     expired.catch(() => {}) // raced rather than awaited, so never unhandled
 
-    return stream(
+    // A failure once the page is under way has only the transfer left to say it
+    // with: a stream that closes instead is a complete 200 holding half a page,
+    // which a cache keeps and the validator, which does not see the body, renews.
+    // Its reason is an `AbortError`, which Next.js destroys the connection for
+    // without reporting as its own what is logged below.
+    const cut = new AbortController()
+
+    const written = stream(
       c,
       async (s) => {
         // Buffered to a flush size rather than written per row. Each `write` is
@@ -456,10 +463,13 @@ odataRouter.get(
       },
       // Hono console.errors an unhandled streaming failure; a caller that stopped
       // reading is ordinary traffic, and belongs in the log like everything else.
-      async (err) => {
-        c.get('logger').info({ component: 'odata', error: err.message }, 'odata page cut short')
+      async (err, s) => {
+        const level = s.aborted || err instanceof KukanError ? 'info' : 'error'
+        c.get('logger')[level]({ component: 'odata', error: err.message }, 'odata page cut short')
+        cut.abort()
       }
     )
+    return c.body(written.body!.pipeThrough(new TransformStream(), { signal: cut.signal }))
   })
 )
 
