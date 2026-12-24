@@ -216,7 +216,7 @@
     "aiSuggestDialogDescription": "Compare the current values with the proposals and pick the fields to adopt. Adopted fields can also be edited before applying. Adopted fields are saved as soon as they are applied.",
     "aiSuggestLoading": "Generating suggestions… (this can take a few minutes depending on the environment)",
     "aiSuggestFailed": "Failed to generate suggestions. Please try again later.",
-    "aiSuggestRateLimited": "You have reached the usage limit. Please wait a while and try again.",
+    "aiSuggestBusy": "Other suggestions are being generated. Please wait a moment and try again.",
     "aiSuggestUnavailable": "AI suggestions are currently unavailable. Please contact your administrator.",
     "aiSuggestAdopt": "Adopt",
     "aiSuggestNoChange": "No change",
@@ -1592,7 +1592,11 @@
     "settledTypeUnknown": "Not a type a column can be settled on",
     "reservedKey": "This key is reserved",
     "tagName": "A tag name cannot be empty, \".\" or \"..\"",
-    "tagComma": "A tag name cannot contain a comma (\",\" or \"、\")"
+    "tagComma": "A tag name cannot contain a comma (\",\" or \"、\")",
+    "tagTooLong": "A tag name is too long",
+    "tooManyTags": "Too many tags. Remove some",
+    "tooLong": "Too long",
+    "extrasTooLarge": "The custom fields are too large in total. Shorten or remove some"
   },
   "problem": {
     "packageNameTaken": "This URL identifier is already in use",
@@ -1618,6 +1622,8 @@
     "uploadSuperseded": "A newer upload replaced this one before it completed",
     "uploadNotPending": "No upload is pending for this resource",
     "sectionDuplicated": "The section \"{section}\" would be split into two places",
+    "tooManyResources": "A dataset can hold at most {max} resources. Split it into more than one dataset",
+    "suggestLimitReached": "You have reached the usage limit. Please wait a while and try again.",
     "roleName": {
       "admin": "admin",
       "editor": "editor",

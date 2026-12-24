@@ -23,7 +23,11 @@ export function createSuggestRateLimiter(
     check(userId) {
       const count = (counters.get(userId) as number | undefined) ?? 0
       if (count >= limit) {
-        throw new TooManyRequestsError('AI suggestion rate limit reached; please try again later')
+        throw new TooManyRequestsError(
+          'AI suggestion rate limit reached; please try again later',
+          undefined,
+          'suggest-limit-reached'
+        )
       }
       // First set starts the TTL; increments preserve it so the window stays
       // anchored at the user's first request

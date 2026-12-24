@@ -686,7 +686,7 @@ describe('Packages API Routes', () => {
         expect(res.status).toBe(201)
         return recorder.queries.length
       }
-      expect(await statements('many', 1000)).toBe(await statements('one', 1))
+      expect(await statements('many', 500)).toBe(await statements('one', 1))
     })
 
     it('should reject non-existent group with 404', async () => {

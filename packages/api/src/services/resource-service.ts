@@ -19,6 +19,7 @@ import {
   NotFoundError,
   PayloadTooLargeError,
   ValidationError,
+  MAX_ACTIVE_RESOURCES,
   MAX_UPLOAD_SIZE,
   MAX_UPLOAD_SIZE_MB,
   normalizeFormat,
@@ -461,11 +462,22 @@ export class ResourceService {
         throw new NotFoundError('Package', input.packageId)
       }
 
-      // Get max position for this package
+      // Max position for this package, and how many it holds (exact: under the lock)
       const [maxPos] = await tx
-        .select({ maxPosition: sql<number>`COALESCE(MAX(${resource.position}), -1)` })
+        .select({
+          maxPosition: sql<number>`COALESCE(MAX(${resource.position}), -1)`,
+          active: sql`COUNT(*) FILTER (WHERE ${resource.state} = 'active')`.mapWith(Number),
+        })
         .from(resource)
         .where(eq(resource.packageId, input.packageId))
+
+      if ((maxPos?.active ?? 0) >= MAX_ACTIVE_RESOURCES) {
+        throw new ValidationError(
+          `A dataset can hold at most ${MAX_ACTIVE_RESOURCES} resources`,
+          { max: MAX_ACTIVE_RESOURCES },
+          'too-many-resources'
+        )
+      }
 
       const nextPosition = (maxPos?.maxPosition ?? -1) + 1
       if (input.section) {

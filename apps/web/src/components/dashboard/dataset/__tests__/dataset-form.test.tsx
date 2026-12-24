@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { EXTRAS_MAX_CHARS, METADATA_LINE_MAX_CHARS } from '@kukan/shared'
 import { clientFetch } from '@/lib/client-api'
 import { DatasetForm } from '../dataset-form'
 
@@ -346,6 +347,40 @@ describe('DatasetForm (draft flows)', () => {
         expect(onSaved).toHaveBeenCalled()
       })
       expect(screen.getByPlaceholderText('my-dataset')).toHaveValue('')
+    })
+  })
+
+  describe('metadata over its limits', () => {
+    const edit = (defaultValues: object) =>
+      render(
+        <DatasetForm
+          mode="edit"
+          nameOrId="d1"
+          isDraft
+          organizations={organizations}
+          defaultValues={defaultValues}
+        />
+      )
+
+    it('says on the field that a value is too long', async () => {
+      setupMocks(jsonResponse({ name: 'd1' }))
+      edit({ name: 'd1' })
+      fireEvent.change(screen.getByLabelText('Title'), {
+        target: { value: 'x'.repeat(METADATA_LINE_MAX_CHARS + 1) },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+      expect(await screen.findByText(/Use at most 2,?000 characters/)).toBeInTheDocument()
+      expect(findSubmitCall()).toBeUndefined()
+    })
+
+    it('leaves loaded tags and extras to the API, whose refusal is shown', async () => {
+      setupMocks(jsonResponse({ name: 'd1' }))
+      edit({ name: 'd1', extras: { a: 'x'.repeat(EXTRAS_MAX_CHARS) } })
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+      await waitFor(() => expect(findSubmitCall()).toBeDefined())
     })
   })
 

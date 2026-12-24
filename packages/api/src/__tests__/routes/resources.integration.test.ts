@@ -17,6 +17,7 @@ import {
   getStorageKey,
   MAX_UPLOAD_SIZE,
   JSON_PREVIEW_LIMIT,
+  MAX_ACTIVE_RESOURCES,
   PIPELINE_JOB_TYPE,
   problemTypeUri,
   TEXT_PREVIEW_LIMIT,
@@ -181,6 +182,52 @@ describe('Resources API Routes', () => {
       const { body } = await postResource('http://169.254.169.254/latest/meta-data/')
 
       expect(body.detail).toContain('private or reserved')
+    })
+  })
+
+  describe('the number of resources a dataset holds', () => {
+    const add = (packageId: string) =>
+      app.request(`/api/v1/packages/${packageId}/resources`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'one more' }),
+      })
+    const fill = (packageId: string, count: number, state = 'active') =>
+      db
+        .insert(resourceTable)
+        .values(Array.from({ length: count }, (_, i) => ({ packageId, position: i, state })))
+        .returning({ id: resourceTable.id })
+
+    it('is refused past the limit, counting active ones alone', async () => {
+      const pkg = await createPackage('full-pkg')
+      await fill(pkg.id, 5, 'deleted')
+      await fill(pkg.id, MAX_ACTIVE_RESOURCES - 1)
+      expect((await add(pkg.id)).status).toBe(201)
+
+      const res = await add(pkg.id)
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({
+        type: problemTypeUri('too-many-resources'),
+        details: { max: MAX_ACTIVE_RESOURCES },
+      })
+    })
+
+    it('leaves a dataset already over it editable', async () => {
+      const pkg = await createPackage('over-full-pkg')
+      const [first] = await fill(pkg.id, MAX_ACTIVE_RESOURCES + 1)
+      const put = (path: string, body: object) =>
+        app.request(path, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      expect((await put(`/api/v1/resources/${first!.id}`, { name: 'renamed' })).status).toBe(200)
+      const edited = await put(`/api/v1/packages/${pkg.id}`, {
+        name: 'over-full-pkg',
+        ownerOrg: testOrgId,
+        title: 'edited',
+      })
+      expect(edited.status).toBe(200)
     })
   })
 

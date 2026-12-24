@@ -511,7 +511,13 @@ describe('MetadataSuggestService', () => {
       OPTS
     )
 
-    expect(mockQuery).toHaveBeenCalledWith('r1', 'SELECT * FROM data LIMIT 5', { id: 'u1' })
+    // Only the 20 columns the prompt shows are read, their text cut in the query
+    const shown = columns.slice(0, 20).map((c) => `'${c.name}'`)
+    expect(mockQuery).toHaveBeenCalledWith(
+      'r1',
+      `SELECT left(COLUMNS([${shown.join(', ')}])::VARCHAR, 201) FROM data LIMIT 5`,
+      { id: 'u1' }
+    )
     const material = sentContent(complete).resource
     // Columns capped at 20; the true count is still reported
     expect(material.columns).toHaveLength(20)

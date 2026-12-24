@@ -600,6 +600,17 @@ export const SUGGEST_THROTTLE_BACKOFF_MS = [500, 2_000]
 export const SUGGEST_RATE_LIMIT = 60
 export const SUGGEST_RATE_WINDOW_MS = 60 * 60 * 1000
 
+/** Suggestions generated at once in one process, and those that may wait for a
+ *  turn and how long; past either, 429. Most of a turn is spent waiting on the
+ *  model, so more than a query gets */
+export const SUGGEST_MAX_CONCURRENT = 4
+export const SUGGEST_QUEUE_MAX = 8
+export const SUGGEST_QUEUE_WAIT_MS = 10_000
+
+/** Suggestions one user may have in flight, waiting included. Two, since closing
+ *  the dialog does not stop the one it asked for: opening it again asks for another */
+export const SUGGEST_CALLER_MAX = 2
+
 /** Characters of text `get_document_section` returns when the caller names no
  *  limit — about a few pages, which an agent can quote from without paging */
 export const MCP_SECTION_DEFAULT_CHARS = 8_000

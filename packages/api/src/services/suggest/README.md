@@ -9,8 +9,11 @@ table and `packages/api/src/config.ts` together.
 
 ```
 POST /packages/:id/suggest-metadata
-  │  auth → editor permission → rate limit [SUGGEST_RATE_LIMIT: 60/user/1h,
-  │  counted per request — the completions inside don't multiply it]
+  │  auth → editor permission → a turn, held to the end [SUGGEST_MAX_CONCURRENT:
+  │  4 per process, SUGGEST_QUEUE_MAX: 8 waiting up to SUGGEST_QUEUE_WAIT_MS: 10s,
+  │  SUGGEST_CALLER_MAX: 2 per user] — past any, 429 with Retry-After
+  │  → rate limit [SUGGEST_RATE_LIMIT: 60/user/1h, counted per request that got
+  │  a turn — the completions inside don't multiply it]
   ▼
 suggest() starts … deadlineAt = now + SUGGEST_TOTAL_DEADLINE_MS (110s)
   │
@@ -22,7 +25,7 @@ suggest() starts … deadlineAt = now + SUGGEST_TOTAL_DEADLINE_MS (110s)
   │      textHead      [SUGGEST_TEXT_HEAD_BYTES: 16KB read]
   │      sample rows   [SUGGEST_SAMPLE_ROWS: 5 × SUGGEST_SAMPLE_CELL_CHARS: 200 chars/cell]
   │      columns       [SUGGEST_MAX_COLUMNS: 20 × MAX_MATERIAL_NAME_CHARS: 200 chars/name]
-  │                     (applied in serializeResource)
+  │                     (sample rows cut in the query, the schema in serializeResource)
   │      ZIP           [SUGGEST_ZIP_MANIFEST_ENTRIES: 50 / SUGGEST_ZIP_MANIFEST_MAX_BYTES: 5MB]
   │      metadata      [MAX_MATERIAL_NAME_CHARS: 200 / MAX_MATERIAL_URL_CHARS: 500 /
   │                     MAX_MATERIAL_TAGS: 30 / MAX_TITLE_LENGTH: 200 / MAX_NOTES_LENGTH: 4000]
@@ -125,7 +128,7 @@ sooner than this budget, so a slow cloud generation can time out at the edge
   the top of `metadata-suggest-service.ts`
 - Prompts and output schemas: `suggest/prompt.ts`
 - The name contract (`PACKAGE_NAME_*`): `packages/shared/src/validators/package.ts`
-- Rate limiting: `suggest/rate-limit.ts`
+- Rate limiting: `suggest/rate-limit.ts`; turns: `suggest/suggest-slot.ts`
 - Quality evaluation (golden set): `packages/api/scripts/eval-suggest.ts`
   (`pnpm eval:suggest`; copy `golden-suggest.example.yaml`)
 
@@ -141,8 +144,11 @@ ADR-040 を、値の変更はこの表と `packages/api/src/config.ts` を見る
 
 ```
 POST /packages/:id/suggest-metadata
-  │  認証 → editor 権限 → レート制限 [SUGGEST_RATE_LIMIT: 60回/1h/ユーザー、
-  │  リクエスト単位でカウント — 内部の completion 数は掛からない]
+  │  認証 → editor 権限 → 生成の順番（最後まで持つ） [SUGGEST_MAX_CONCURRENT:
+  │  プロセスごと 4、SUGGEST_QUEUE_MAX: 待ち 8（SUGGEST_QUEUE_WAIT_MS: 10s まで）、
+  │  SUGGEST_CALLER_MAX: 1 人 2] — どれかを超えたら Retry-After 付きの 429
+  │  → レート制限 [SUGGEST_RATE_LIMIT: 60回/1h/ユーザー、順番を得たリクエスト単位で
+  │  カウント — 内部の completion 数は掛からない]
   ▼
 suggest() 開始 … deadlineAt = now + SUGGEST_TOTAL_DEADLINE_MS (110s)
   │
@@ -153,7 +159,7 @@ suggest() 開始 … deadlineAt = now + SUGGEST_TOTAL_DEADLINE_MS (110s)
   │      textHead      [SUGGEST_TEXT_HEAD_BYTES: 16KB 読み]
   │      サンプル行     [SUGGEST_SAMPLE_ROWS: 5行 × SUGGEST_SAMPLE_CELL_CHARS: 200字/セル]
   │      列            [SUGGEST_MAX_COLUMNS: 20列 × MAX_MATERIAL_NAME_CHARS: 列名 200字]
-  │                     （serializeResource で適用）
+  │                     （サンプル行はクエリで、スキーマは serializeResource で適用）
   │      ZIP           [SUGGEST_ZIP_MANIFEST_ENTRIES: 50件 / SUGGEST_ZIP_MANIFEST_MAX_BYTES: 5MB]
   │      メタデータ     [MAX_MATERIAL_NAME_CHARS: 200 / MAX_MATERIAL_URL_CHARS: 500 /
   │                     MAX_MATERIAL_TAGS: 30 / MAX_TITLE_LENGTH: 200 / MAX_NOTES_LENGTH: 4000]

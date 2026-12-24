@@ -45,9 +45,16 @@ import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
 import { ExtrasFields, snapshotExtras, useExtrasRows } from './extras-fields'
 
-/** Form-level schema: licenseId is required in the UI */
+/**
+ * Form-level schema: licenseId is required in the UI. Tags and extras are typed
+ * outside the form, which holds only the ones it was loaded with, so the API
+ * checks them: refused here, a loaded value would block the save that fixes it
+ * and nothing on the page would say so.
+ */
 const datasetFormSchema = createPackageSchema.extend({
   licenseId: z.string().min(1),
+  tags: z.array(z.object({ name: z.string() })).default([]),
+  extras: z.record(z.string(), z.unknown()).default({}),
 })
 
 /** Draft form schema: name/ownerOrg/licenseId may stay unset until publish (ADR-039) */
@@ -543,14 +550,14 @@ export function DatasetForm({
         </FieldControl>
       </Field>
 
-      <Field id="title">
+      <Field id="title" error={errors.title?.message}>
         <FieldLabel>{tc('title')}</FieldLabel>
         <FieldControl>
           <Input placeholder={t('titlePlaceholder')} {...register('title')} />
         </FieldControl>
       </Field>
 
-      <Field id="notes">
+      <Field id="notes" error={errors.notes?.message}>
         <FieldLabel>{tc('description')}</FieldLabel>
         <FieldControl>
           <Textarea placeholder={t('descriptionPlaceholder')} rows={4} {...register('notes')} />
@@ -662,7 +669,7 @@ export function DatasetForm({
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="author">
+        <Field id="author" error={errors.author?.message}>
           <FieldLabel>{t('author')}</FieldLabel>
           <FieldControl>
             <Input {...register('author')} />
@@ -677,7 +684,7 @@ export function DatasetForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="maintainer">
+        <Field id="maintainer" error={errors.maintainer?.message}>
           <FieldLabel>{t('maintainerLabel')}</FieldLabel>
           <FieldControl>
             <Input {...register('maintainer')} />

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { Loader2 } from 'lucide-react'
-import type { SuggestMetadataResponse } from '@kukan/shared'
+import { problemTypeOf, type SuggestMetadataResponse } from '@kukan/shared'
 import {
   Alert,
   AlertDescription,
@@ -196,8 +196,9 @@ export function MetadataSuggestDialog({
         if (!res.ok) {
           const body = await res.json().catch(() => ({}))
           setError(
-            res.status === 429
-              ? t('aiSuggestRateLimited')
+            // The hourly limit names itself; any other 429 is a momentary one
+            res.status === 429 && !problemTypeOf(body.type)
+              ? t('aiSuggestBusy')
               : res.status === 503
                 ? t('aiSuggestUnavailable')
                 : describeProblem(body) || t('aiSuggestFailed')

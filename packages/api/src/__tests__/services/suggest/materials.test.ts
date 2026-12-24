@@ -175,7 +175,7 @@ describe('loadMaterial, tabular', () => {
 
     expect(query).toHaveBeenCalledWith(
       'r',
-      'SELECT * EXCLUDE ("geometry") FROM data LIMIT 5',
+      "SELECT left(COLUMNS(['pref'])::VARCHAR, 201) FROM data LIMIT 5",
       undefined
     )
   })

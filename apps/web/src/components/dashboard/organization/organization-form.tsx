@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
+import { z } from 'zod'
 import { createOrganizationSchema, type CreateOrganizationInput } from '@kukan/shared'
 import {
   Alert,
@@ -18,6 +19,14 @@ import { useTranslations } from 'next-intl'
 import { clientFetch, readProblem } from '@/lib/client-api'
 import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
+
+/**
+ * The form has no field for `extras`, so the API checks them: refused here, a
+ * loaded value would block every save and nothing on the page would say so.
+ */
+const organizationFormSchema = createOrganizationSchema.extend({
+  extras: z.record(z.string(), z.unknown()).default({}),
+})
 
 type OrganizationFormProps =
   | { mode?: 'create'; defaultValues?: Partial<CreateOrganizationInput>; nameOrId?: undefined }
@@ -40,7 +49,7 @@ export function OrganizationForm({
     formState: { errors, isSubmitting },
   } = useForm<CreateOrganizationInput>({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: useZodResolver(createOrganizationSchema) as any,
+    resolver: useZodResolver(organizationFormSchema) as any,
     defaultValues,
   })
 
@@ -80,13 +89,13 @@ export function OrganizationForm({
           <Input placeholder="my-organization" {...register('name')} disabled={mode === 'edit'} />
         </FieldControl>
       </Field>
-      <Field id="title">
+      <Field id="title" error={errors.title?.message}>
         <FieldLabel>{tc('title')}</FieldLabel>
         <FieldControl>
           <Input placeholder={t('titlePlaceholder')} {...register('title')} />
         </FieldControl>
       </Field>
-      <Field id="description">
+      <Field id="description" error={errors.description?.message}>
         <FieldLabel>{tc('description')}</FieldLabel>
         <FieldControl>
           <Textarea

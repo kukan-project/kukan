@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { Readable } from 'node:stream'
 import { Hono } from 'hono'
 import { Request as UndiciRequest, type RequestInit as UndiciRequestInit } from 'undici'
 import { MAX_BODY_BYTES, limitBody } from '../../middleware/body-limit'
@@ -63,6 +64,17 @@ describe('limitBody', () => {
       expect(res.headers.get('Connection')).toBe('close')
     }
   )
+
+  it('hands on a body that came in small chunks byte for byte', async () => {
+    const app = new Hono()
+    app.use('/api/*', limitBody)
+    app.post('/api/v1/packages', async (c) => c.text(await c.req.text()))
+    const text = Array.from({ length: 5000 }, (_, i) => `${i},`).join('')
+    const body = Readable.toWeb(Readable.from(text.match(/.{1,7}/g)!.map((s) => Buffer.from(s))))
+    const init = { method: 'POST', body, duplex: 'half' } as unknown as RequestInit
+    const res = await app.request('/api/v1/packages', init)
+    expect(await res.text()).toBe(text)
+  })
 
   it('refuses before the route is matched, so an unknown path is bounded too', async () => {
     const { app } = createApp()

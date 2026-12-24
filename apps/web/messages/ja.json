@@ -216,7 +216,7 @@
     "aiSuggestDialogDescription": "現在の値と提案を見比べて、採用するフィールドを選んでください。採用したフィールドはそのまま編集もできます。採用したフィールドは適用と同時に保存されます。",
     "aiSuggestLoading": "提案を生成しています…（環境によって数分かかることがあります）",
     "aiSuggestFailed": "提案の生成に失敗しました。時間をおいて再度お試しください。",
-    "aiSuggestRateLimited": "利用回数の上限に達しました。しばらく待ってから再度お試しください。",
+    "aiSuggestBusy": "ほかの提案を生成しています。少し待ってから再度お試しください。",
     "aiSuggestUnavailable": "AI 提案は現在利用できません。管理者にお問い合わせください。",
     "aiSuggestAdopt": "採用",
     "aiSuggestNoChange": "変更なし",
@@ -1607,7 +1607,11 @@
     "settledTypeUnknown": "列の型として選べない値です",
     "reservedKey": "このキーは予約されているため使えません",
     "tagName": "タグ名を空、「.」、「..」にすることはできません",
-    "tagComma": "タグ名にカンマ（「,」「、」）は使えません"
+    "tagComma": "タグ名にカンマ（「,」「、」）は使えません",
+    "tagTooLong": "タグ名が長すぎます",
+    "tooManyTags": "タグが多すぎます。数を減らしてください",
+    "tooLong": "長すぎます",
+    "extrasTooLarge": "カスタムフィールドの合計が大きすぎます。数か値を減らしてください"
   },
   "problem": {
     "packageNameTaken": "この URL 識別子はすでに使われています",
@@ -1633,6 +1637,8 @@
     "uploadSuperseded": "このアップロードは、完了する前に新しいアップロードで置き換えられました",
     "uploadNotPending": "このリソースには完了待ちのアップロードがありません",
     "sectionDuplicated": "セクション「{section}」が離れた 2 か所に分かれてしまいます",
+    "tooManyResources": "1 つのデータセットに登録できるリソースは {max} 件までです。別のデータセットに分けてください",
+    "suggestLimitReached": "利用回数の上限に達しました。しばらく待ってから再度お試しください。",
     "roleName": {
       "admin": "管理者",
       "editor": "編集者",

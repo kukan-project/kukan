@@ -49,12 +49,20 @@ export async function limitBody(c: Context, next: Next) {
     return next()
   }
 
-  const chunks: Uint8Array[] = []
+  // Copied into one buffer as it arrives: kept as they came, small chunks would
+  // each cost an object far larger than the bytes the cap counts
+  let body = Buffer.alloc(0)
   let size = 0
   for await (const chunk of raw.body) {
-    size += chunk.byteLength
-    if (size > MAX_BODY_BYTES) tooLarge(c)
-    chunks.push(chunk)
+    const end = size + chunk.byteLength
+    if (end > MAX_BODY_BYTES) tooLarge(c)
+    if (end > body.length) {
+      const grown = Buffer.alloc(Math.min(Math.max(end, body.length * 2), MAX_BODY_BYTES))
+      body.copy(grown)
+      body = grown
+    }
+    body.set(chunk, size)
+    size = end
   }
   // Built from its parts, not as `new Request(raw, init)` (what hono/body-limit
   // does): Next.js passes a Request of another class than the global one, and
@@ -62,7 +70,7 @@ export async function limitBody(c: Context, next: Next) {
   c.req.raw = new Request(raw.url, {
     method: raw.method,
     headers: raw.headers,
-    body: size > 0 ? Buffer.concat(chunks) : undefined,
+    body: size > 0 ? body.subarray(0, size) : undefined,
     signal: raw.signal,
   })
   return next()

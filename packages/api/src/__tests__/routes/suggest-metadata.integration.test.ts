@@ -8,8 +8,10 @@ import {
   ensureOutsiderUser,
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
+import { problemTypeUri } from '@kukan/shared'
+import { PackageService } from '../../services/package-service'
 import { suggestRateLimiter } from '../../services/suggest/rate-limit'
-import { SUGGEST_RATE_LIMIT } from '../../config'
+import { SUGGEST_CALLER_MAX, SUGGEST_RATE_LIMIT } from '../../config'
 
 const db = getTestDb()
 
@@ -161,6 +163,41 @@ describe('POST /api/v1/packages/:nameOrId/suggest-metadata', () => {
     }
     const res = await app.request('/api/v1/packages/limited-pkg/suggest-metadata', json())
     expect(res.status).toBe(429)
+    // The dialog tells it from a momentary refusal by this
+    expect((await res.json()).type).toBe(problemTypeUri('suggest-limit-reached'))
+  })
+
+  it('refuses a user past their share of suggestions in flight, without spending quota', async () => {
+    let finish = () => {}
+    const held = new Promise<void>((resolve) => (finish = resolve))
+    const app = createTestApp(db, {
+      search: mockSearch,
+      ai: mockCompletionAi(async () => {
+        await held
+        return VALID_OUTPUT
+      }),
+    })
+    await createPackage(app, 'busy-pkg')
+    const ask = () => app.request('/api/v1/packages/busy-pkg/suggest-metadata', json())
+    const check = vi.spyOn(suggestRateLimiter, 'check')
+    const details = vi.spyOn(PackageService.prototype, 'getDetailByNameOrId')
+    const running = Array.from({ length: SUGGEST_CALLER_MAX }, ask)
+    try {
+      await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(SUGGEST_CALLER_MAX))
+
+      const refused = await ask()
+      expect(refused.status).toBe(429)
+      expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0)
+      expect(check).toHaveBeenCalledTimes(SUGGEST_CALLER_MAX)
+      expect(details).toHaveBeenCalledTimes(SUGGEST_CALLER_MAX)
+    } finally {
+      finish()
+      check.mockRestore()
+      details.mockRestore()
+    }
+    for (const res of await Promise.all(running)) expect(res.status).toBe(200)
+    // Their turns came back
+    expect((await ask()).status).toBe(200)
   })
 
   it('should return 404 for unknown packages', async () => {

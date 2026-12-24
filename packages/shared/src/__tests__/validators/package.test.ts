@@ -6,7 +6,17 @@ import {
   DRAFT_NAME_PLACEHOLDER_RE,
   isValidPackageName,
   MAX_RESOURCES_PER_PACKAGE,
+  MAX_TAGS_PER_PACKAGE,
+  TAG_NAME_MAX_CHARS,
 } from '../../validators/package'
+import {
+  EXTRAS_MAX_CHARS,
+  METADATA_LINE_MAX_CHARS,
+  METADATA_TEXT_MAX_CHARS,
+  METADATA_URL_MAX_CHARS,
+  RESOURCE_DESCRIPTION_MAX_CHARS,
+  RESOURCE_EXTRAS_MAX_CHARS,
+} from '../../validators/metadata-limits'
 import { VALIDATION_MESSAGES } from '../../validators/messages'
 
 const TEST_ORG_ID = '550e8400-e29b-41d4-a716-446655440000'
@@ -92,6 +102,40 @@ describe('createPackageSchema', () => {
         resources: Array.from({ length: MAX_RESOURCES_PER_PACKAGE + 1 }, () => ({ name: 'r' })),
       })
       expect(result.success).toBe(false)
+    })
+
+    it.each([
+      ['title', 'x'.repeat(METADATA_LINE_MAX_CHARS + 1)],
+      ['notes', 'x'.repeat(METADATA_TEXT_MAX_CHARS + 1)],
+      ['author', 'x'.repeat(METADATA_LINE_MAX_CHARS + 1)],
+      ['maintainer', 'x'.repeat(METADATA_LINE_MAX_CHARS + 1)],
+      ['url', `https://example.com/${'x'.repeat(METADATA_URL_MAX_CHARS)}`],
+      ['extras', { a: 'x'.repeat(EXTRAS_MAX_CHARS) }],
+      ['tags', Array.from({ length: MAX_TAGS_PER_PACKAGE + 1 }, (_, i) => ({ name: `t${i}` }))],
+      ['tags', [{ name: 'x'.repeat(TAG_NAME_MAX_CHARS + 1) }]],
+      ['resources', [{ name: 'x'.repeat(METADATA_LINE_MAX_CHARS + 1) }]],
+      ['resources', [{ description: 'x'.repeat(RESOURCE_DESCRIPTION_MAX_CHARS + 1) }]],
+      ['resources', [{ extras: { a: 'x'.repeat(RESOURCE_EXTRAS_MAX_CHARS) } }]],
+    ])('bounds the size of %s, on a create, an update and a draft', (key, value) => {
+      const body = { name: 'test-pkg', ownerOrg: TEST_ORG_ID, [key]: value }
+      expect(createPackageSchema.safeParse(body).success).toBe(false)
+      expect(createDraftPackageSchema.safeParse(body).success).toBe(false)
+      if (key !== 'resources') expect(updatePackageSchema.safeParse(body).success).toBe(false)
+    })
+
+    it('takes values at the limits', () => {
+      const line = 'あ'.repeat(METADATA_LINE_MAX_CHARS)
+      const result = createPackageSchema.safeParse({
+        name: 'test-pkg',
+        ownerOrg: TEST_ORG_ID,
+        title: line,
+        author: line,
+        notes: 'あ'.repeat(METADATA_TEXT_MAX_CHARS),
+        extras: { a: 'x'.repeat(EXTRAS_MAX_CHARS - '{"a":""}'.length) },
+        tags: Array.from({ length: MAX_TAGS_PER_PACKAGE }, (_, i) => ({ name: `t${i}` })),
+        resources: [{ description: 'あ'.repeat(RESOURCE_DESCRIPTION_MAX_CHARS) }],
+      })
+      expect(result.success).toBe(true)
     })
 
     it('lets a draft carry resources as well', () => {

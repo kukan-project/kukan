@@ -85,6 +85,7 @@ export function useProblemMessage() {
           role: t(`roleName.${role}`),
           entity: t(`entityName.${entity}`),
           section: String(details.section ?? ''),
+          max: Number(details.max ?? 0),
         })
       }
       const issues = translatedIssues(details, (message) => {

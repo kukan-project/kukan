@@ -16,8 +16,12 @@ export const VALIDATION_MESSAGES = {
   keyColumnRepeated: 'Key columns must not repeat',
   settledTypeUnknown: 'Not a type a column can be settled on',
   reservedKey: 'This key is reserved',
+  tooLong: 'Too long',
+  extrasTooLarge: 'The custom fields are too large in total',
   tagName: 'A tag name cannot be empty, "." or ".."',
   tagComma: 'A tag name cannot contain a comma ("," or "、")',
+  tagTooLong: 'A tag name is too long',
+  tooManyTags: 'Too many tags',
 } as const
 
 const KEY_BY_MESSAGE = new Map(

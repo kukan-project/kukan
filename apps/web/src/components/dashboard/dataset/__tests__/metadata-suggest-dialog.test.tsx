@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { problemTypeUri } from '@kukan/shared'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import { MetadataSuggestDialog } from '../metadata-suggest-dialog'
@@ -42,8 +43,8 @@ const GROUP_OPTIONS = [
   { name: 'disaster', title: '防災・安全' },
 ]
 
-function jsonResponse(data: unknown, ok = true, status = 200) {
-  return { ok, status, json: async () => data } as Response
+function jsonResponse(data: unknown, ok = true, status = 200, headers = {}) {
+  return { ok, status, headers: new Headers(headers), json: async () => data } as Response
 }
 
 function renderDialog(onApply = vi.fn(), current = CURRENT) {
@@ -162,12 +163,23 @@ describe('MetadataSuggestDialog', () => {
     expect(switches[1]).toBeEnabled()
   })
 
-  it('shows the rate-limit message on 429', async () => {
-    mockClientFetch.mockResolvedValue(jsonResponse({}, false, 429))
+  it('shows the rate-limit message on a 429 that names the limit', async () => {
+    mockClientFetch.mockResolvedValue(
+      jsonResponse({ type: problemTypeUri('suggest-limit-reached') }, false, 429)
+    )
     renderDialog()
 
     await waitFor(() => expect(screen.getByText(/usage limit/)).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Adopt selected fields' })).toBeDisabled()
+  })
+
+  it('says to wait a moment on any other 429', async () => {
+    mockClientFetch.mockResolvedValue(jsonResponse({ type: 'about:blank' }, false, 429))
+    renderDialog()
+
+    await waitFor(() =>
+      expect(screen.getByText(/Other suggestions are being generated/)).toBeInTheDocument()
+    )
   })
 
   it('shows the unavailable message on 503', async () => {

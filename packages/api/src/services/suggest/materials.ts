@@ -27,7 +27,7 @@ import {
   bufferToUtf8,
   stripTrailingReplacementChar,
 } from '@kukan/shared/encoding-node'
-import { sqlIdentifier } from '@kukan/lake'
+import { sqlLiteral } from '@kukan/lake'
 import { QueryService } from '../query/query-service'
 import { readDocumentTextHead } from '../document-text'
 import { documentTextOf, parseResourceSchema } from '../pipeline/pipeline-service'
@@ -38,6 +38,7 @@ import {
   SUGGEST_ZIP_MANIFEST_MAX_BYTES,
   SUGGEST_SAMPLE_ROWS,
   SUGGEST_SAMPLE_CELL_CHARS,
+  SUGGEST_MAX_COLUMNS,
 } from '../../config'
 
 /** Longest path kept from a ZIP listing — entry paths are unbounded free text */
@@ -153,8 +154,7 @@ export async function loadMaterial(
       // pipeline step fails its job, which has the queue retry the same package
       // for ever.
       const schema = parseResourceSchema(artifacts.pipelineMetadata)
-      const shapes = schema?.columns.filter((c) => c.type === 'geometry').map((c) => c.name)
-      const sampleRows = await readSampleRows(resource.id, deps, reader, shapes).catch((err) => {
+      const sampleRows = await readSampleRows(resource.id, deps, reader, schema).catch((err) => {
         deps.log.warn(
           { component: 'material', resourceId: resource.id, err },
           'sample rows unavailable; using the schema alone'
@@ -202,25 +202,27 @@ export async function readDocumentHead(
 /**
  * First rows of the preview Parquet via the sandboxed query path (ADR-032).
  *
- * @param shapes - shape columns, not read: one polygon can be megabytes of
- *   coordinates, which would spend the result's byte cap before the prompt
- *   drops them (ADR-066)
+ * Only what a prompt shows is read, cut in the query rather than here: neither a
+ * huge cell nor a column past the prompt's cap reaches this process. Shape
+ * columns are left out whole, as the prompt drops them (ADR-066).
+ *
+ * Null where there is nothing to show: no schema (such a table is not queryable
+ * either), or shapes alone.
  */
 export async function readSampleRows(
   resourceId: string,
   deps: MaterialDeps,
   reader?: MaterialReader,
-  shapes: string[] = []
-): Promise<Record<string, unknown>[]> {
+  schema: ResourceSchema | null = null
+): Promise<Record<string, unknown>[] | null> {
+  const columns = sampleColumns(schema)
+  if (!columns) return null
   const service = new QueryService(deps.db, deps.storage, deps.log)
-  const columns =
-    shapes.length > 0 ? `* EXCLUDE (${shapes.map((name) => sqlIdentifier(name)).join(', ')})` : '*'
   const sql = `SELECT ${columns} FROM data LIMIT ${SUGGEST_SAMPLE_ROWS}`
   const result =
     reader === PIPELINE_READER
       ? await service.queryForPipeline(resourceId, sql)
       : await service.query(resourceId, sql, reader)
-  // LIMIT bounds rows, not cell size — clamp huge text cells
   return result.rows.map((row) =>
     Object.fromEntries(
       Object.entries(row).map(([key, value]) => [
@@ -231,6 +233,27 @@ export async function readSampleRows(
       ])
     )
   )
+}
+
+/**
+ * The select list of the sample rows, or null for an empty one. Each name is
+ * written once, as `COLUMNS` allows: long headers would otherwise take the
+ * statement past the query's length limit. Text is cut one character over the
+ * clamp, so that a cut cell still says it was.
+ */
+function sampleColumns(schema: ResourceSchema | null): string | null {
+  const shown = (schema?.columns ?? [])
+    .slice(0, SUGGEST_MAX_COLUMNS)
+    .filter((c) => c.type !== 'geometry')
+  const pick = (columns: typeof shown) =>
+    `COLUMNS([${columns.map((c) => sqlLiteral(c.name)).join(', ')}])`
+  const text = shown.filter((c) => c.type === 'string')
+  const others = shown.filter((c) => c.type !== 'string')
+  const parts = [
+    ...(text.length > 0 ? [`left(${pick(text)}::VARCHAR, ${SUGGEST_SAMPLE_CELL_CHARS + 1})`] : []),
+    ...(others.length > 0 ? [pick(others)] : []),
+  ]
+  return parts.length > 0 ? parts.join(', ') : null
 }
 
 /** Head of the storage original, decoded and stripped of a cut multi-byte char */

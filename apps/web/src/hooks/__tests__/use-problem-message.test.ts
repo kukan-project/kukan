@@ -34,6 +34,12 @@ describe('useProblemMessage', () => {
     )
   })
 
+  it('gives the limit a dataset that is full has reached', () => {
+    expect(describeProblem(problem('too-many-resources', 'At most 1000', { max: 1000 }))).toMatch(
+      /at most 1000 resources/
+    )
+  })
+
   it('lists every publish blocker in one sentence', () => {
     const message = describeProblem(
       problem('publish-blocked', 'x; y', { blockers: ['license', 'name'] })

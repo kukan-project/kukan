@@ -87,9 +87,10 @@ export class TooManyRequestsError extends KukanError {
   constructor(
     message = 'Too many requests',
     /** Seconds the response's Retry-After advises, when the refusal is a momentary one. */
-    readonly retryAfterSeconds?: number
+    readonly retryAfterSeconds?: number,
+    problem?: ProblemType
   ) {
-    super(message, 'TOO_MANY_REQUESTS', 429)
+    super(message, 'TOO_MANY_REQUESTS', 429, undefined, problem)
   }
 }
 

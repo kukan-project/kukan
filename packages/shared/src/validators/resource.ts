@@ -4,6 +4,13 @@
 
 import { z } from 'zod'
 import { VALIDATION_MESSAGES } from './messages'
+import {
+  METADATA_LINE_MAX_CHARS,
+  METADATA_URL_MAX_CHARS,
+  RESOURCE_DESCRIPTION_MAX_CHARS,
+  RESOURCE_EXTRAS_MAX_CHARS,
+  extrasSchema,
+} from './metadata-limits'
 import type { ColumnSettings } from '../column-settings'
 import { OVERRIDABLE_COLUMN_ROLES, parseSettledType } from '../pipeline-types'
 import { checkUrlSafety } from '../url'
@@ -59,6 +66,12 @@ export function normalizeSection(value: string | null | undefined): string | nul
     .filter((segment) => segment.length > 0)
   return segments.length > 0 ? segments.join('/') : null
 }
+
+const sectionLabel = z
+  .string()
+  .max(METADATA_LINE_MAX_CHARS, VALIDATION_MESSAGES.tooLong)
+  .nullable()
+  .transform(normalizeSection)
 
 /**
  * The first section name that heads more than one run, or null when every name
@@ -135,7 +148,7 @@ export const RESERVED_RESOURCE_EXTRAS_KEYS: ReadonlySet<string> = new Set([
 ])
 
 /** As a dataset's `extras`, less the reserved keys — refused rather than dropped, so a caller hears of it. */
-const resourceExtrasSchema = z.record(z.string(), z.unknown()).superRefine((extras, ctx) => {
+const resourceExtrasSchema = extrasSchema(RESOURCE_EXTRAS_MAX_CHARS).superRefine((extras, ctx) => {
   for (const key of Object.keys(extras)) {
     if (RESERVED_RESOURCE_EXTRAS_KEYS.has(key)) {
       ctx.addIssue({ code: 'custom', message: VALIDATION_MESSAGES.reservedKey, path: [key] })
@@ -145,15 +158,18 @@ const resourceExtrasSchema = z.record(z.string(), z.unknown()).superRefine((extr
 
 const resourceFieldsSchema = z.object({
   packageId: z.uuid(),
-  url: z.string().nullish(),
+  url: z.string().max(METADATA_URL_MAX_CHARS, VALIDATION_MESSAGES.tooLong).nullish(),
   urlType: z.enum(['upload']).nullish(),
-  name: z.string().nullish(),
-  description: z.string().nullish(),
+  name: z.string().max(METADATA_LINE_MAX_CHARS, VALIDATION_MESSAGES.tooLong).nullish(),
+  description: z
+    .string()
+    .max(RESOURCE_DESCRIPTION_MAX_CHARS, VALIDATION_MESSAGES.tooLong)
+    .nullish(),
   format: z.string().max(100).nullish(),
   mimetype: mediaType.nullish(),
   resourceType: z.string().max(50).nullish(),
   // Absent leaves the stored label alone; null clears it (ADR-050)
-  section: z.string().nullable().transform(normalizeSection).optional(),
+  section: sectionLabel.optional(),
   // Replaced whole on update, absent clearing it, as CKAN's resource_update and a dataset's PUT do
   extras: resourceExtrasSchema.optional(),
 })
@@ -343,7 +359,7 @@ export const reorderResourcesSchema = z.object({
     .array(
       z.object({
         resourceId: z.uuid(),
-        section: z.string().nullable().transform(normalizeSection),
+        section: sectionLabel,
       })
     )
     .optional(),

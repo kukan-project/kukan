@@ -104,8 +104,8 @@ export function buildResourceUserContent(material: ResourceMaterial): string {
 }
 
 export function serializeResource(r: ResourceMaterial) {
-  // Cap columns and project the sample rows onto the same set, so a wide
-  // table's SELECT * rows don't bloat the prompt past the column cap
+  // Cap columns and project the sample rows onto the same set, in its order:
+  // the query returns the text columns first
   const columns = r.schema?.columns.slice(0, SUGGEST_MAX_COLUMNS)
   const shown = (name: string) => cutText(name, MAX_MATERIAL_NAME_CHARS)
   return {

@@ -25,6 +25,8 @@ export const PROBLEM_TYPES = [
   'upload-superseded',
   'upload-not-pending',
   'section-duplicated',
+  'too-many-resources',
+  'suggest-limit-reached',
 ] as const
 
 export type ProblemType = (typeof PROBLEM_TYPES)[number]

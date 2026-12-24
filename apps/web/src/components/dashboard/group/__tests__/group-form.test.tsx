@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GroupForm } from '../group-form'
+import { clientFetch } from '@/lib/client-api'
 
 vi.mock('@/lib/client-api', () => ({
   clientFetch: vi.fn(),
@@ -15,6 +16,10 @@ vi.mock('@kukan/shared', async (importOriginal) => {
         .string()
         .min(2, 'Name must be at least 2 characters')
         .regex(/^[a-z0-9_-]+$/, 'Invalid characters'),
+      extras: z
+        .record(z.string(), z.unknown())
+        .refine((e) => JSON.stringify(e).length < 50_000)
+        .optional(),
       title: z.string().optional(),
       description: z.string().optional(),
       imageUrl: z.string().url('Invalid URL').optional().or(z.literal('')),
@@ -84,5 +89,18 @@ describe('GroupForm', () => {
     )
     expect(screen.getByLabelText('Title')).toHaveValue('Test Category')
     expect(screen.getByLabelText('Description')).toHaveValue('A desc')
+  })
+
+  it('should send a loaded value it has no field for, for the API to judge', async () => {
+    vi.mocked(clientFetch).mockResolvedValue({ ok: true } as Response)
+    const extras = { note: 'x'.repeat(60_000) }
+    render(
+      <GroupForm mode="edit" nameOrId="test-one" defaultValues={{ name: 'test-one', extras }} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(clientFetch).toHaveBeenCalled())
+    expect(JSON.parse(String(vi.mocked(clientFetch).mock.calls[0]![1]!.body)).extras).toEqual(
+      extras
+    )
   })
 })

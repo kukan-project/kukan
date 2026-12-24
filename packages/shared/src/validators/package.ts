@@ -5,6 +5,13 @@
 import { z } from 'zod'
 import { canonicalLicenseId } from '../licenses'
 import { VALIDATION_MESSAGES } from './messages'
+import {
+  EXTRAS_MAX_CHARS,
+  METADATA_LINE_MAX_CHARS,
+  METADATA_TEXT_MAX_CHARS,
+  METADATA_URL_MAX_CHARS,
+  extrasSchema,
+} from './metadata-limits'
 import { createResourceBodySchema } from './resource'
 
 /** package.name (URL slug) contract — single source for the schema below and
@@ -40,19 +47,36 @@ export const PATHLESS_TAG_NAMES: readonly string[] = ['', '.', '..']
  */
 export const TAG_SEPARATOR_CLASS = '[,、]'
 
+/** The `tag.name` column's width */
+export const TAG_NAME_MAX_CHARS = 200
+
 export const tagNameSchema = z
   .string()
+  .max(TAG_NAME_MAX_CHARS, VALIDATION_MESSAGES.tagTooLong)
   .refine((name) => !PATHLESS_TAG_NAMES.includes(name), VALIDATION_MESSAGES.tagName)
   .refine((name) => !new RegExp(TAG_SEPARATOR_CLASS).test(name), VALIDATION_MESSAGES.tagComma)
 
-const packageTagsSchema = z.array(z.object({ name: tagNameSchema }))
+/** Every row of a dataset list carries its tags, so they are part of its size */
+export const MAX_TAGS_PER_PACKAGE = 500
+
+const packageTagsSchema = z
+  .array(z.object({ name: tagNameSchema }))
+  .max(MAX_TAGS_PER_PACKAGE, VALIDATION_MESSAGES.tooManyTags)
 
 /**
  * How many resources one create may carry. A bound on the one transaction
  * and the fan-out that follows it, not a limit on a dataset: more are added
- * one at a time. Above the largest dataset seen so far by a wide margin.
+ * one at a time, up to {@link MAX_ACTIVE_RESOURCES}. Above the largest dataset
+ * seen so far by a wide margin.
  */
 export const MAX_RESOURCES_PER_PACKAGE = 500
+
+/**
+ * How many active resources a dataset may hold. Its detail reads them all, so
+ * adding another past this is refused; a dataset already over it keeps what it
+ * has, and every other edit.
+ */
+export const MAX_ACTIVE_RESOURCES = 1_000
 
 const packageResourcesSchema = z.array(createResourceBodySchema).max(MAX_RESOURCES_PER_PACKAGE)
 
@@ -70,19 +94,19 @@ export const slugNameSchema = z
 
 export const createPackageSchema = z.object({
   name: slugNameSchema,
-  title: z.string().nullish(),
-  notes: z.string().nullish(),
-  url: z.union([z.url(), z.literal('')]).nullish(),
+  title: z.string().max(METADATA_LINE_MAX_CHARS).nullish(),
+  notes: z.string().max(METADATA_TEXT_MAX_CHARS).nullish(),
+  url: z.union([z.url().max(METADATA_URL_MAX_CHARS), z.literal('')]).nullish(),
   version: z.string().max(100).nullish(),
   licenseId: z.string().max(100).transform(canonicalLicenseId).nullish(),
-  author: z.string().nullish(),
-  authorEmail: z.union([z.email(), z.literal('')]).nullish(),
-  maintainer: z.string().nullish(),
-  maintainerEmail: z.union([z.email(), z.literal('')]).nullish(),
+  author: z.string().max(METADATA_LINE_MAX_CHARS).nullish(),
+  authorEmail: z.union([z.email().max(METADATA_LINE_MAX_CHARS), z.literal('')]).nullish(),
+  maintainer: z.string().max(METADATA_LINE_MAX_CHARS).nullish(),
+  maintainerEmail: z.union([z.email().max(METADATA_LINE_MAX_CHARS), z.literal('')]).nullish(),
   ownerOrg: z.uuid(),
   private: z.boolean().default(false),
   type: z.string().max(100).default('dataset'),
-  extras: z.record(z.string(), z.unknown()).default({}),
+  extras: extrasSchema(EXTRAS_MAX_CHARS).default({}),
   tags: packageTagsSchema.default([]),
   groups: z.array(z.object({ name: z.string() })).default([]),
   resources: packageResourcesSchema.default([]),
@@ -110,7 +134,7 @@ export const updatePackageSchema = createPackageSchema
     ownerOrg: z.uuid().nullable().optional(),
     private: z.boolean().optional(),
     type: z.string().max(100).optional(),
-    extras: z.record(z.string(), z.unknown()).optional(),
+    extras: extrasSchema(EXTRAS_MAX_CHARS).optional(),
     tags: packageTagsSchema.optional(),
     groups: z.array(z.object({ name: z.string() })).optional(),
   })

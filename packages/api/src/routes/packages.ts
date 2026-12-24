@@ -50,6 +50,7 @@ import { nameVocabularyFacets, readAreas, siteRegistry } from '../services/searc
 import { enqueueResourceEmbedsIfDue } from '../services/search/resource-embedding'
 import { MetadataSuggestService } from '../services/suggest/metadata-suggest-service'
 import { suggestRateLimiter } from '../services/suggest/rate-limit'
+import { withSuggestSlot } from '../services/suggest/suggest-slot'
 import { getSuggestAvailability } from '../services/suggest/availability'
 import { addExtrasCondition, extrasField, type ExtrasFilters } from './extras-filter'
 import { FORMAT_FILTERS_MAX } from '../config'
@@ -552,14 +553,11 @@ packagesRouter.post(
 
     const db = c.get('db')
     const service = new PackageService(db)
-    const pkg = await service.getDetailByNameOrId(c.req.param('nameOrId'), user, [
+    const existing = await service.getByNameOrIdWithAccessCheck(c.req.param('nameOrId'), user, [
       'active',
       'draft',
     ])
-    await checkPackageWrite(db, user, pkg, 'editor')
-
-    // After authorization so denied requests never consume quota
-    suggestRateLimiter.check(user.id)
+    await checkPackageWrite(db, user, existing, 'editor')
 
     const suggestService = new MetadataSuggestService(
       db,
@@ -567,10 +565,21 @@ packagesRouter.post(
       c.get('ai'),
       c.get('logger')
     )
-    const result = await suggestService.suggest(pkg, user, {
-      locale: c.req.valid('json').locale,
-      ...availability,
-    })
+    const result = await withSuggestSlot(
+      async () => {
+        // Counted last, so a request denied or refused a turn never consumes quota
+        suggestRateLimiter.check(user.id)
+        // Read in the turn: the details of a dataset's every resource are large
+        const pkg = await service.getDetailByNameOrId(existing.id, user, ['active', 'draft'])
+        // Again, on what is about to be sent: the wait may have outlasted the role
+        await checkPackageWrite(db, user, pkg, 'editor')
+        return suggestService.suggest(pkg, user, {
+          locale: c.req.valid('json').locale,
+          ...availability,
+        })
+      },
+      { userId: user.id, signal: c.req.raw.signal }
+    )
     return c.json(result)
   }
 )

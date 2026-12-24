@@ -17,6 +17,24 @@ Auth column legend:
 A request body may be up to 1 MiB; a larger one is refused with `413` (`PAYLOAD_TOO_LARGE`) before it is parsed.
 The file upload (`POST /resources/{id}/upload`) is the exception: it is bounded by the file size limit instead.
 
+### Metadata size limits
+
+A create or an update past one of these limits answers `400` (`VALIDATION_ERROR`).
+
+| What                                                                                | Limit                                                 |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `title`, `author`, `maintainer`, email addresses, a resource's `name` and `section` | 2,000 characters                                      |
+| `url`, `imageUrl`                                                                   | 8,000 characters                                      |
+| A dataset's `notes`, an organization's or a category's `description`                | 30,000 characters                                     |
+| A resource's `description`                                                          | 10,000 characters                                     |
+| `extras` of a dataset, an organization or a category                                | 50,000 characters as JSON                             |
+| `extras` of a resource                                                              | 20,000 characters as JSON                             |
+| A dataset's `tags`                                                                  | 500, of 200 characters each                           |
+| A dataset's resources                                                               | 1,000 (up to 500 sent with the create of the dataset) |
+
+The number of resources is checked only when one is added: a dataset already over the limit can still be read and edited.
+The character limits apply to a value already stored the next time it is sent in a save.
+
 :::note[PUT Semantics]
 PUT endpoints perform full-resource replacement. Fields not included in the request body will be cleared to `null` (or their default value).
 To preserve existing values, GET the current data, apply your changes, and send the full object.
@@ -25,22 +43,22 @@ As an exception, **PUT on a dataset in draft state is a partial update** (see "D
 
 ## Datasets (packages)
 
-| Method | Path                                    | Description                                                                                                                                              | Auth       |
-| ------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| GET    | `/packages`                             | List datasets (with search and filters)                                                                                                                  | Public     |
-| POST   | `/packages`                             | Create dataset (a `resources` array creates them with it; each item is validated as `POST /packages/{id}/resources` is, and one refusal creates nothing) | Org editor |
-| POST   | `/packages/drafts`                      | Create draft dataset (every field optional)                                                                                                              | Auth       |
-| POST   | `/packages/highlights`                  | Lazy-load content highlights (`{ q, chunks }`; visible datasets only)                                                                                    | Public     |
-| GET    | `/packages/{nameOrId}`                  | Get dataset details                                                                                                                                      | Public     |
-| PUT    | `/packages/{nameOrId}`                  | Update dataset (active: full replacement / draft: partial update; `resources` not included)                                                              | Org editor |
-| DELETE | `/packages/{nameOrId}`                  | Delete dataset (active: soft delete / draft: immediate permanent delete)                                                                                 | Org editor |
-| POST   | `/packages/{nameOrId}/publish`          | Publish a draft (`draft` → `active`)                                                                                                                     | Org editor |
-| POST   | `/packages/{nameOrId}/suggest-metadata` | AI metadata suggestions (nothing is saved; 503 when unavailable)                                                                                         | Org editor |
-| POST   | `/packages/{nameOrId}/restore`          | Restore soft-deleted dataset (body `{ private: true }` restores it as private)                                                                           | Org admin  |
-| POST   | `/packages/{nameOrId}/purge`            | Permanently delete soft-deleted dataset                                                                                                                  | Org admin  |
-| GET    | `/packages/{id}/resources`              | List resources                                                                                                                                           | Public     |
-| POST   | `/packages/{id}/resources`              | Add resource                                                                                                                                             | Org editor |
-| PUT    | `/packages/{id}/resources/reorder`      | Reorder resources                                                                                                                                        | Org editor |
+| Method | Path                                    | Description                                                                                                                                                                | Auth       |
+| ------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| GET    | `/packages`                             | List datasets (with search and filters)                                                                                                                                    | Public     |
+| POST   | `/packages`                             | Create dataset (a `resources` array creates them with it; each item is validated as `POST /packages/{id}/resources` is, and one refusal creates nothing)                   | Org editor |
+| POST   | `/packages/drafts`                      | Create draft dataset (every field optional)                                                                                                                                | Auth       |
+| POST   | `/packages/highlights`                  | Lazy-load content highlights (`{ q, chunks }`; visible datasets only)                                                                                                      | Public     |
+| GET    | `/packages/{nameOrId}`                  | Get dataset details                                                                                                                                                        | Public     |
+| PUT    | `/packages/{nameOrId}`                  | Update dataset (active: full replacement / draft: partial update; `resources` not included)                                                                                | Org editor |
+| DELETE | `/packages/{nameOrId}`                  | Delete dataset (active: soft delete / draft: immediate permanent delete)                                                                                                   | Org editor |
+| POST   | `/packages/{nameOrId}/publish`          | Publish a draft (`draft` → `active`)                                                                                                                                       | Org editor |
+| POST   | `/packages/{nameOrId}/suggest-metadata` | AI metadata suggestions (nothing is saved; 503 when unavailable. Up to 2 at once and 60 an hour per user; past that 429, with `Retry-After` when it is the number at once) | Org editor |
+| POST   | `/packages/{nameOrId}/restore`          | Restore soft-deleted dataset (body `{ private: true }` restores it as private)                                                                                             | Org admin  |
+| POST   | `/packages/{nameOrId}/purge`            | Permanently delete soft-deleted dataset                                                                                                                                    | Org admin  |
+| GET    | `/packages/{id}/resources`              | List resources                                                                                                                                                             | Public     |
+| POST   | `/packages/{id}/resources`              | Add resource                                                                                                                                                               | Org editor |
+| PUT    | `/packages/{id}/resources/reorder`      | Reorder resources                                                                                                                                                          | Org editor |
 
 ### Key query parameters (GET /packages)
 
