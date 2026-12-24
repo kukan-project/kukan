@@ -42,6 +42,9 @@ export function timeoutMessage(timeoutMs: number): string {
 export const PIVOT_IN_LIST_MESSAGE =
   "PIVOT needs an explicit IN (…) list of values here, e.g. PIVOT data ON col IN ('a', 'b') USING sum(v)"
 
+export const SQL_TEXT_FUNCTION_MESSAGE =
+  'Functions that run SQL given as text, such as query(), are not allowed'
+
 export interface SandboxResult {
   columns: string[]
   rows: Record<string, unknown>[]
@@ -166,7 +169,15 @@ const READING_NODES = new Set([
 ])
 
 /**
- * Refuse a statement with a node that writes anywhere in it.
+ * Table functions that run SQL, or a function they are given the name of, out of
+ * a string. The parse tree holds that string as a value, so what it runs is not
+ * in the nodes checked.
+ */
+const RUNS_TEXT = /^(query|json_execute_serialized_sql)$|external_resource/i
+
+/**
+ * Refuse a statement with a node that writes anywhere in it, or with a call
+ * whose own statement the tree does not show ({@link RUNS_TEXT}).
  *
  * DuckDB types `WITH x AS (DELETE … RETURNING *) SELECT …` as a SELECT, and an
  * INSERT, UPDATE or COPY TO in a CTE the same, so the statement type does not
@@ -179,7 +190,13 @@ async function assertSelectNodesOnly(conn: DuckDBConnection, userSql: string): P
   const json = String(tree.getRows()[0]?.[0] ?? '')
   const nodes = [...json.matchAll(/"type":"([A-Z_]*NODE)"/g)].map((m) => m[1]!)
   if (nodes.length === 0 || nodes.some((node) => !READING_NODES.has(node))) {
-    throw new ValidationError(READ_ONLY_MESSAGE)
+    // A PIVOT without IN (…) is no tree either: a CREATE TYPE, then the query
+    const pivot = nodes.length === 0 && /\bpivot\b/i.test(userSql)
+    throw new ValidationError(pivot ? PIVOT_IN_LIST_MESSAGE : READ_ONLY_MESSAGE)
+  }
+  const functions = [...json.matchAll(/"function_name":"([^"]*)"/g)].map((m) => m[1]!)
+  if (functions.some((name) => RUNS_TEXT.test(name))) {
+    throw new ValidationError(SQL_TEXT_FUNCTION_MESSAGE)
   }
 }
 
@@ -273,14 +290,13 @@ export async function runSandboxedQuery(
       // Nothing is executed until there is one statement and it is a SELECT.
       const statements = await conn.extractStatements(userSql)
       if (statements.count !== 1) throw new ValidationError(SINGLE_STATEMENT_MESSAGE)
+      // Before `prepare`, whose binding already runs the SQL these functions hold
+      await assertSelectNodesOnly(conn, userSql)
       prepared = await statements.prepare(0)
       const { StatementType } = await import('@duckdb/node-api')
       if (prepared.statementType !== StatementType.SELECT) {
-        // A PIVOT without IN (…) is one MULTI statement: a CREATE TYPE, then the query
-        const pivot = prepared.statementType === StatementType.MULTI && /\bpivot\b/i.test(userSql)
-        throw new ValidationError(pivot ? PIVOT_IN_LIST_MESSAGE : READ_ONLY_MESSAGE)
+        throw new ValidationError(READ_ONLY_MESSAGE)
       }
-      await assertSelectNodesOnly(conn, userSql)
       const described = await resultColumns(prepared)
       if (described.some((c) => c.shape)) {
         shaped = described.map((c) => c.shape)

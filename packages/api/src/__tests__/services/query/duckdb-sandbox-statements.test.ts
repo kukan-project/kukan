@@ -4,6 +4,7 @@ import { ValidationError } from '@kukan/shared'
 import { writeParquet } from '../../test-helpers/parquet'
 import {
   PIVOT_IN_LIST_MESSAGE,
+  SQL_TEXT_FUNCTION_MESSAGE,
   runSandboxedQuery,
   type SandboxLimits,
 } from '../../../services/query/duckdb-sandbox'
@@ -47,6 +48,19 @@ const CTE_WRITES = [
   'WITH x AS (INSERT INTO data SELECT * FROM data RETURNING *) SELECT count(*) AS n FROM x',
   'WITH x AS (UPDATE data SET v = 0 RETURNING *) SELECT count(*) AS n FROM x',
   "WITH x AS (COPY data TO (current_setting('temp_directory') || '/x.csv')) SELECT * FROM x",
+]
+
+// Calls that run what a string says, which the parse tree shows only as a value
+const RUN_TEXT = [
+  "SELECT * FROM query('SELECT 1')",
+  // Refused before DuckDB binds it, which would fail on the table it names
+  "SELECT * FROM query('SELECT * FROM nonexistent')",
+  "SELECT * FROM json_execute_serialized_sql(json_serialize_sql('SELECT 1'))",
+  `SELECT * FROM system.main."JSON_Execute_Serialized_SQL"(json_serialize_sql('SELECT 1'))`,
+  "SELECT * FROM (SUMMARIZE SELECT * FROM query('SELECT 1'))",
+  "WITH x AS (SELECT (SELECT count(*) FROM query('SELECT 1')) AS n) SELECT * FROM x",
+  "SELECT * FROM destroy_external_resource('query', 'SELECT 1')",
+  "SELECT * FROM register_external_resource_type('t', kind := 'compute', create_function := 'query')",
 ]
 
 describe('runSandboxedQuery statement checks', () => {
@@ -95,6 +109,37 @@ describe('runSandboxedQuery statement checks', () => {
       await expect(runSandboxedQuery(fixture, sql, LIMITS)).rejects.toThrow(READ_ONLY_MESSAGE)
     })
 
+    it.each(RUN_TEXT)('refuses a function that runs text: %j', async (sql) => {
+      await expect(runSandboxedQuery(fixture, sql, LIMITS)).rejects.toThrow(
+        SQL_TEXT_FUNCTION_MESSAGE
+      )
+    })
+
+    // One a later DuckDB adds that runs text is likely to show up here. Those not
+    // refused, `check_peg_parser` and `sql_…`, only parse what they are given
+    it('knows the table functions whose parameters say they take SQL or a function', async () => {
+      const { rows } = await runSandboxedQuery(
+        fixture,
+        `SELECT DISTINCT function_name AS name FROM duckdb_functions()
+         WHERE function_type IN ('table', 'table_macro') AND len(list_filter(parameters,
+           lambda p: regexp_matches(p, 'sql|query|statement|function'))) > 0
+         ORDER BY name`,
+        LIMITS
+      )
+      expect(rows.map((r) => r.name)).toMatchInlineSnapshot(`
+        [
+          "check_peg_parser",
+          "destroy_external_resource",
+          "json_execute_serialized_sql",
+          "query",
+          "register_external_resource",
+          "register_external_resource_type",
+          "sql_auto_complete",
+          "sql_tokenize",
+        ]
+      `)
+    })
+
     it.each([
       [
         'WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT * FROM r',
@@ -108,6 +153,7 @@ describe('runSandboxedQuery statement checks', () => {
         3,
       ],
       ["SELECT * FROM (PIVOT data ON cat IN ('c0', 'c1') USING sum(v) GROUP BY id)", 3],
+      ['SELECT id AS query, \'"function_name":"query"\' AS s FROM query_table(\'data\')', 3],
       ['SELECT \'WITH x AS (DELETE FROM data RETURNING *)\' AS "DELETE_QUERY_NODE"', 1],
     ])('still runs a statement that only reads: %j', async (sql, rows) => {
       expect((await runSandboxedQuery(fixture, sql, LIMITS)).rowCount).toBe(rows)
