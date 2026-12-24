@@ -58,7 +58,7 @@ export default function EditOrganizationPage() {
   const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { can, ready: rolesReady } = useMyRoles('organizations')
-  const canEdit = can(nameOrId, 'admin')
+  const canEdit = !!org && can(org.id, 'admin')
 
   const fetchData = useCallback(async () => {
     // Reset to the loading state so a slower refetch (e.g. navigating between
@@ -82,12 +82,13 @@ export default function EditOrganizationPage() {
   }, [fetchData])
 
   async function handleDelete() {
+    if (!org) return
     setDeleting(true)
     setError(null)
     try {
       const url = isDeleted
-        ? `/api/v1/organizations/${encodeURIComponent(nameOrId)}/purge`
-        : `/api/v1/organizations/${encodeURIComponent(nameOrId)}`
+        ? `/api/v1/organizations/${org.id}/purge`
+        : `/api/v1/organizations/${org.id}`
       const res = await clientFetch(url, { method: isDeleted ? 'POST' : 'DELETE' })
       if (res.ok) {
         // Soft-delete navigates to the deleted view of THIS same route, so the
@@ -98,7 +99,7 @@ export default function EditOrganizationPage() {
           router.push('/dashboard/organizations')
         } else {
           // Soft-deleted: move to the deleted view so restore/purge are reachable.
-          router.push(`/dashboard/organizations/${nameOrId}/edit?state=deleted`)
+          router.push(`/dashboard/organizations/${org.id}/edit?state=deleted`)
         }
         return
       }
@@ -111,13 +112,11 @@ export default function EditOrganizationPage() {
   }
 
   async function handleRestore() {
+    if (!org) return
     setRestoring(true)
     try {
-      const res = await clientFetch(
-        `/api/v1/organizations/${encodeURIComponent(nameOrId)}/restore`,
-        { method: 'POST' }
-      )
-      if (res.ok) router.push(`/dashboard/organizations/${nameOrId}/edit`)
+      const res = await clientFetch(`/api/v1/organizations/${org.id}/restore`, { method: 'POST' })
+      if (res.ok) router.push(`/dashboard/organizations/${org.id}/edit`)
     } finally {
       setRestoring(false)
     }
@@ -158,11 +157,7 @@ export default function EditOrganizationPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {canEdit ? (
-              <OrganizationForm
-                mode="edit"
-                nameOrId={nameOrId}
-                defaultValues={toFormDefaults(org)}
-              />
+              <OrganizationForm mode="edit" nameOrId={org.id} defaultValues={toFormDefaults(org)} />
             ) : (
               <>
                 <p className="text-sm text-muted-foreground">{tc('viewOnlyNoAdmin')}</p>
@@ -234,6 +229,7 @@ export default function EditOrganizationPage() {
         onOpenChange={setShowDelete}
         title={isDeleted ? t('purgeOrg') : t('deleteOrg')}
         description={isDeleted ? t('purgeOrgConfirm') : t('deleteOrgConfirm')}
+        target={org.title || org.name}
         onConfirm={handleDelete}
         isDeleting={deleting}
         confirmLabel={isDeleted ? t('purgeOrg') : undefined}

@@ -45,13 +45,13 @@ describe('MembershipPopover', () => {
       expect.anything()
     )
     const cityHall = await screen.findByRole('link', { name: 'City Hall' })
-    expect(cityHall).toHaveAttribute('href', '/dashboard/organizations/city-hall/members')
+    expect(cityHall).toHaveAttribute('href', '/dashboard/organizations/o1/members')
     expect(cityHall.closest('li')).toHaveTextContent('Admin')
     // An organization without a title goes by its name
     expect(screen.getByRole('link', { name: 'library' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Transport' })).toHaveAttribute(
       'href',
-      '/dashboard/groups/transport/members'
+      '/dashboard/groups/g1/members'
     )
   })
 

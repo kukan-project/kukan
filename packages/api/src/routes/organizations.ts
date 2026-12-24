@@ -13,6 +13,7 @@ import {
   SysadminRequiredError,
 } from '@kukan/shared'
 import { OrganizationService } from '../services/organization-service'
+import { assertFoundById } from '../services/name-or-id'
 import { enqueueSearchDocSync } from '../services/search/search-index'
 import { checkOrgRole, ROSTER_ROLE } from '../auth/permissions'
 import { publicCache } from '../middleware/cache-control'
@@ -108,7 +109,7 @@ organizationsRouter.put('/:nameOrId', zValidator('json', updateOrganizationSchem
   await checkOrgRole(db, user, org.id, 'admin')
 
   const input = c.req.valid('json')
-  const updated = await service.update(nameOrId, input)
+  const updated = await service.update(org.id, input)
   // A rename marked the organization's datasets; the job rewrites their
   // documents. Asked for every time, as for groups
   await enqueueSearchDocSync(c.get('queue'), c.get('logger'))
@@ -126,7 +127,7 @@ organizationsRouter.delete('/:nameOrId', async (c) => {
   const org = await service.getByNameOrId(nameOrId)
   await checkOrgRole(db, user, org.id, 'admin')
 
-  const result = await service.delete(nameOrId)
+  const result = await service.delete(org.id)
   return c.json(result)
 })
 
@@ -141,6 +142,7 @@ organizationsRouter.post('/:nameOrId/purge', async (c) => {
   const service = new OrganizationService(db)
   const nameOrId = c.req.param('nameOrId')
   const existing = await service.getByNameOrId(nameOrId, 'deleted')
+  assertFoundById('Organization', nameOrId, existing)
 
   await service.requestPurge(existing.id, { queue: c.get('queue') })
   return c.json({ success: true })

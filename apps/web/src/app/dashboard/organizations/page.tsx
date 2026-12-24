@@ -131,14 +131,14 @@ export default function OrganizationsManagePage() {
             </TableHeader>
             <TableBody>
               {items.map((org) => {
-                const editHref = `/dashboard/organizations/${org.name}/edit${
+                const editHref = `/dashboard/organizations/${org.id}/edit${
                   showDeleted ? '?state=deleted' : ''
                 }`
                 // Only an admin has an editor to open, so only their row opens
                 // one. Activating every row would take a viewer who
                 // cannot edit straight into the form they are not allowed to
                 // use — the thing this list was reported for.
-                const canEdit = can(org.name, 'admin')
+                const canEdit = can(org.id, 'admin')
                 return (
                   <TableRow
                     key={org.id}
@@ -160,9 +160,9 @@ export default function OrganizationsManagePage() {
                           opens the editor for those who have one; these nested
                           links act on their own. */}
                       <div className="flex justify-end gap-1">
-                        {!showDeleted && can(org.name, 'member') && (
+                        {!showDeleted && can(org.id, 'member') && (
                           <Button variant="ghost" size="sm" asChild>
-                            <Link href={`/dashboard/organizations/${org.name}/members`}>
+                            <Link href={`/dashboard/organizations/${org.id}/members`}>
                               {typeof org.memberCount === 'number'
                                 ? tc('membersWithCount', { count: org.memberCount })
                                 : tc('members')}

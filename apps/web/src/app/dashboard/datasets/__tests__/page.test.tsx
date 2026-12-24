@@ -27,6 +27,7 @@ const sampleItems = [
     title: 'Population Data',
     private: false,
     formats: 'CSV',
+    ownerOrg: 'o1',
     orgName: 'tokyo',
     orgTitle: 'Tokyo',
     tags: 'statistics,population',
@@ -38,6 +39,7 @@ const sampleItems = [
     title: 'Budget Report',
     private: true,
     formats: 'PDF,XLSX',
+    ownerOrg: 'o2',
     orgName: 'osaka',
     orgTitle: 'Osaka',
   },
@@ -370,10 +372,9 @@ describe('DatasetsManagePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Purge Dataset' }))
 
     await waitFor(() => {
-      expect(vi.mocked(clientFetch)).toHaveBeenCalledWith(
-        '/api/v1/packages/population-data/purge',
-        { method: 'POST' }
-      )
+      expect(vi.mocked(clientFetch)).toHaveBeenCalledWith('/api/v1/packages/1/purge', {
+        method: 'POST',
+      })
     })
   })
 

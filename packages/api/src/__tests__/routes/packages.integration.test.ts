@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
@@ -709,6 +710,42 @@ describe('Packages API Routes', () => {
       expect(body.title).toBe('ID Match')
     })
   })
+
+  it('refuses the ID of another dataset as a name on create, on a draft and on rename', async () => {
+    const other = await (await createPackage({ name: 'other' })).json()
+    const pkg = await (await createPackage({ name: 'plain-name' })).json()
+
+    const send = (path: string, method: string, body: Record<string, unknown>) =>
+      app.request(`/api/v1/packages/${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    expect((await createPackage({ name: other.id })).status).toBe(400)
+    expect((await send('drafts', 'POST', { name: other.id })).status).toBe(400)
+    const renamed = await send(pkg.id, 'PUT', { name: other.id, ownerOrg: testOrgId })
+    expect(renamed.status).toBe(400)
+    expect((await renamed.json()).type).toBe(problemTypeUri('package-name-taken'))
+  })
+
+  // A name saved before such names were refused
+  it.each([
+    ['deleted', 'POST', '/purge'],
+    ['draft', 'DELETE', ''],
+  ] as const)(
+    'does not erase the %s dataset named after an ID that is gone',
+    async (state, method, action) => {
+      const goneId = randomUUID()
+      const [named] = await db
+        .insert(schema.packageTable)
+        .values({ name: goneId, state, ownerOrg: testOrgId })
+        .returning()
+
+      const erase = (id: string) => app.request(`/api/v1/packages/${id}${action}`, { method })
+      expect((await erase(goneId)).status).toBe(404)
+      expect((await erase(named.id)).status).toBe(200)
+    }
+  )
 
   describe('PUT /api/v1/packages/:nameOrId', () => {
     it('writes the document before answering when an edit makes the dataset private', async () => {

@@ -6,6 +6,7 @@ import { zstdCompressSync } from 'node:zlib'
 import {
   job,
   orphanedObject,
+  packageTable,
   resource as resourceTable,
   resourcePipeline,
   resourcePipelineStep,
@@ -961,9 +962,14 @@ describe('Resources API Routes', () => {
       const draft = await outsiderApp.request('/api/v1/packages/drafts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: pkg.id }),
+        body: JSON.stringify({ name: 'renamed-below' }),
       })
       expect(draft.status).toBe(201)
+      // Straight to the row: the API refuses the name, which older rows may hold
+      await db
+        .update(packageTable)
+        .set({ name: pkg.id })
+        .where(eq(packageTable.name, 'renamed-below'))
 
       const put = await outsiderApp.request(`/api/v1/resources/${resource.id}`, {
         method: 'PUT',

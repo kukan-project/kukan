@@ -76,12 +76,12 @@ export function MembershipPopover({
             <MembershipList
               heading={t('membershipOrganizations')}
               items={memberships.organizations}
-              href={(m) => `/dashboard/organizations/${m.name}/members`}
+              href={(m) => `/dashboard/organizations/${m.id}/members`}
             />
             <MembershipList
               heading={t('membershipGroups')}
               items={memberships.groups}
-              href={(m) => `/dashboard/groups/${m.name}/members`}
+              href={(m) => `/dashboard/groups/${m.id}/members`}
             />
           </div>
         )}

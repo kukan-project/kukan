@@ -15,7 +15,7 @@ interface MembershipItem {
 
 interface UseMyRolesResult {
   /** Whether the viewer holds `required` (or higher) in the entity */
-  can: (nameOrId: string, required: MembershipRole) => boolean
+  can: (id: string, required: MembershipRole) => boolean
   /** False until the memberships are known — do not offer actions before then */
   ready: boolean
   /** The memberships themselves, for callers that also list them (filter options) */
@@ -36,18 +36,10 @@ export function useMyRoles(kind: 'organizations' | 'groups'): UseMyRolesResult {
 
   const items = useMemo(() => data?.items ?? [], [data])
 
-  // Keyed by both, since routes address entities by either (`/[nameOrId]/edit`)
-  const roles = useMemo(() => {
-    const map = new Map<string, MembershipRole>()
-    for (const item of items) {
-      map.set(item.id, item.role)
-      map.set(item.name, item.role)
-    }
-    return map
-  }, [items])
+  const roles = useMemo(() => new Map(items.map((item) => [item.id, item.role])), [items])
 
   return {
-    can: (nameOrId, required) => hasRole(roles.get(nameOrId), required),
+    can: (id, required) => hasRole(roles.get(id), required),
     ready: !loading,
     items,
   }

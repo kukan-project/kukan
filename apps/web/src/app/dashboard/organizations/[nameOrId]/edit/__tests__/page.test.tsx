@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import EditOrganizationPage from '../page'
 
+const nav = vi.hoisted(() => ({ push: vi.fn(), query: '' }))
+
 vi.mock('next/navigation', () => ({
   useParams: () => ({ nameOrId: 'test-org' }),
-  useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: nav.push }),
+  useSearchParams: () => new URLSearchParams(nav.query),
 }))
 
 vi.mock('@/components/dashboard/user-provider', () => ({
@@ -43,6 +45,8 @@ function mockFetch(org: unknown, role: string | null = 'admin') {
 describe('EditOrganizationPage', () => {
   beforeEach(() => {
     vi.mocked(clientFetch).mockReset()
+    nav.push.mockReset()
+    nav.query = ''
   })
 
   it('should fetch and render form with edit mode', async () => {
@@ -64,7 +68,7 @@ describe('EditOrganizationPage', () => {
 
     const form = screen.getByTestId('organization-form')
     expect(form).toHaveAttribute('data-mode', 'edit')
-    expect(form).toHaveAttribute('data-name', 'test-org')
+    expect(form).toHaveAttribute('data-name', 'o1')
   })
 
   it.each([
@@ -157,5 +161,41 @@ describe('EditOrganizationPage', () => {
     // Dialog must close — it must NOT re-render as the purge modal.
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.queryByText('Purge Organization')).not.toBeInTheDocument()
+    expect(vi.mocked(clientFetch)).toHaveBeenCalledWith('/api/v1/organizations/o1', {
+      method: 'DELETE',
+    })
+    expect(nav.push).toHaveBeenCalledWith('/dashboard/organizations/o1/edit?state=deleted')
+  })
+
+  describe('a deleted organization', () => {
+    beforeEach(() => {
+      nav.query = 'state=deleted'
+      mockFetch(jsonResponse({ id: 'o1', name: 'test-org', title: 'Test Organization' }), null)
+    })
+
+    it('should name what is purged, and purge it by ID', async () => {
+      render(<EditOrganizationPage />)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Purge Organization' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByText('Test Organization')).toBeInTheDocument()
+      fireEvent.click(dialog.getByRole('button', { name: 'Purge Organization' }))
+
+      await waitFor(() =>
+        expect(vi.mocked(clientFetch)).toHaveBeenCalledWith('/api/v1/organizations/o1/purge', {
+          method: 'POST',
+        })
+      )
+    })
+
+    it('should restore it by ID', async () => {
+      render(<EditOrganizationPage />)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Restore Organization' }))
+      await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/dashboard/organizations/o1/edit'))
+      expect(vi.mocked(clientFetch)).toHaveBeenCalledWith('/api/v1/organizations/o1/restore', {
+        method: 'POST',
+      })
+    })
   })
 })

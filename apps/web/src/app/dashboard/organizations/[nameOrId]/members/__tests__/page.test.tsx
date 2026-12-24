@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 
 vi.mock('@/lib/client-api', () => ({
@@ -30,7 +30,9 @@ function mockFetch(items: unknown[] = [], role: string | null = null) {
     if (url.startsWith('/api/v1/users/me/organizations')) {
       return jsonResponse({ items: role ? [{ id: 'o1', name: 'test-entity', role }] : [] })
     }
-    return jsonResponse({ items })
+    if (url.endsWith('/members')) return jsonResponse({ items })
+    // The page's own entity, whose ID the address does not carry
+    return jsonResponse({ id: 'o1', name: 'test-entity', title: 'Test Entity' })
   })
 }
 
@@ -44,9 +46,9 @@ describe('OrgMembersPage', () => {
 
   it('should render page heading', async () => {
     render(<OrgMembersPage />)
-    // Title uses organization.orgMembers with {name} param
+    // The display name, not what the address carries
     await waitFor(() => {
-      expect(screen.getByText('Organization Members: test-entity')).toBeInTheDocument()
+      expect(screen.getByText('Organization Members: Test Entity')).toBeInTheDocument()
     })
   })
 
@@ -78,5 +80,47 @@ describe('OrgMembersPage', () => {
     })
     expect(screen.queryByText('Add Member')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('should add and remove members by the ID of what the heading names', async () => {
+    mockFetch(members, 'admin')
+    const route = mockClientFetch.getMockImplementation()!
+    mockClientFetch.mockImplementation(async (url, init) =>
+      url.startsWith('/api/v1/users?q=')
+        ? jsonResponse({ items: [{ id: 'u2', name: 'new-user', email: 'new@test.com' }] })
+        : route(url, init)
+    )
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => true)
+    )
+    render(<OrgMembersPage />)
+
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'new-user' } })
+    fireEvent.click(await screen.findByRole('button', { name: /new@test.com/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() =>
+      expect(mockClientFetch).toHaveBeenCalledWith(
+        '/api/v1/organizations/o1/members',
+        expect.objectContaining({ method: 'POST' })
+      )
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(mockClientFetch).toHaveBeenCalledWith('/api/v1/organizations/o1/members/u1', {
+        method: 'DELETE',
+      })
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('should say so when the address names nothing', async () => {
+    mockClientFetch.mockImplementation(async (url) =>
+      jsonResponse({ items: [] }, url.startsWith('/api/v1/users/me/'))
+    )
+    render(<OrgMembersPage />)
+
+    expect(await screen.findByText('Not found')).toBeInTheDocument()
   })
 })

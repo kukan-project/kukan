@@ -19,6 +19,7 @@ import type { Database } from '@kukan/db'
 import { organization, userOrgMembership, user, packageTable } from '@kukan/db'
 import { orderTerms } from './list-order'
 import { writeAudit, type AuditActor } from './audit'
+import { matchesNameOrId } from './name-or-id'
 import {
   NotFoundError,
   ValidationError,
@@ -134,14 +135,7 @@ export class OrganizationService {
     const base = this.db
       .select()
       .from(organization)
-      .where(
-        and(
-          isUuid(nameOrId)
-            ? or(eq(organization.id, nameOrId), eq(organization.name, nameOrId))
-            : eq(organization.name, nameOrId),
-          eq(organization.state, state)
-        )
-      )
+      .where(and(matchesNameOrId(organization, nameOrId), eq(organization.state, state)))
     const [result] = isUuid(nameOrId)
       ? await base
           .orderBy(sql`CASE WHEN ${organization.id} = ${nameOrId} THEN 0 ELSE 1 END`)
@@ -174,21 +168,25 @@ export class OrganizationService {
     )
   }
 
-  async create(input: CreateOrganizationInput) {
-    // Validate name uniqueness
-    const existing = await this.db
-      .select()
+  /** Throws when the name is taken ({@link matchesNameOrId}). */
+  private async assertNameFree(db: Pick<Database, 'select'>, name: string) {
+    const [taken] = await db
+      .select({ id: organization.id })
       .from(organization)
-      .where(eq(organization.name, input.name))
+      .where(matchesNameOrId(organization, name))
       .limit(1)
 
-    if (existing.length > 0) {
+    if (taken) {
       throw new ValidationError(
         'Organization name already exists',
-        { name: input.name },
+        { name },
         'organization-name-taken'
       )
     }
+  }
+
+  async create(input: CreateOrganizationInput) {
+    await this.assertNameFree(this.db, input.name)
 
     const [created] = await this.db
       .insert(organization)
@@ -205,9 +203,8 @@ export class OrganizationService {
     return created
   }
 
-  async update(nameOrId: string, input: UpdateOrganizationInput) {
-    const existing = await this.getByNameOrId(nameOrId)
-
+  /** By ID only: the row the caller checked permission on, not a second lookup. */
+  async update(id: string, input: UpdateOrganizationInput) {
     return await this.db.transaction(async (tx) => {
       // The name the documents carry now, read under the row's lock: compared
       // with a read before the transaction, a rename that landed in between
@@ -216,13 +213,15 @@ export class OrganizationService {
       const [before] = await tx
         .select({ name: organization.name })
         .from(organization)
-        .where(eq(organization.id, existing.id))
+        .where(and(eq(organization.id, id), eq(organization.state, 'active')))
         .for('no key update')
-      // Its live datasets' search documents carry the name. Marked before the
-      // rename takes the row's full lock, so a dataset edit holding its own row
-      // while it checks its key here is never waited on from behind that lock
-      if (before && input.name !== before.name) {
-        await markPackageDocs(tx, eq(packageTable.ownerOrg, existing.id))
+      if (!before) throw new NotFoundError('Organization', id)
+      if (input.name !== before.name) {
+        await this.assertNameFree(tx, input.name)
+        // Its live datasets' search documents carry the name. Marked before the
+        // rename takes the row's full lock, so a dataset edit holding its own row
+        // while it checks its key here is never waited on from behind that lock
+        await markPackageDocs(tx, eq(packageTable.ownerOrg, id))
       }
       const [updated] = await tx
         .update(organization)
@@ -234,14 +233,14 @@ export class OrganizationService {
           extras: input.extras,
           updated: new Date(),
         })
-        .where(eq(organization.id, existing.id))
+        .where(eq(organization.id, id))
         .returning()
       // Again, now the rename holds the row whole: a dataset that joined since
       // the first pass took the key share its insert needs, and the update
       // waited for it to commit. One joining from here waits for this commit
       // and reads the new name
-      if (before && input.name !== before.name) {
-        await markPackageDocs(tx, eq(packageTable.ownerOrg, existing.id))
+      if (input.name !== before.name) {
+        await markPackageDocs(tx, eq(packageTable.ownerOrg, id))
       }
       return updated
     })
@@ -265,20 +264,20 @@ export class OrganizationService {
     if (linkedPkg) throw new ConflictError(message, undefined, 'organization-has-active-packages')
   }
 
-  /** Soft-delete an organization. Rejects if active packages are still linked. */
-  async delete(nameOrId: string) {
-    const existing = await this.getByNameOrId(nameOrId)
-
+  /** Soft-delete an organization, by ID as in {@link update}. Rejects if active packages are still linked. */
+  async delete(id: string) {
     await this.db.transaction(async (tx) => {
-      await this.assertNoLinkedPackages(tx, existing.id, {
+      await this.assertNoLinkedPackages(tx, id, {
         activeOnly: true,
         message: 'Organization has active packages. Delete or reassign them first.',
       })
 
-      await tx
+      const [deleted] = await tx
         .update(organization)
         .set({ state: 'deleted', updated: new Date() })
-        .where(eq(organization.id, existing.id))
+        .where(and(eq(organization.id, id), eq(organization.state, 'active')))
+        .returning({ id: organization.id })
+      if (!deleted) throw new NotFoundError('Organization', id)
     })
 
     return { success: true }

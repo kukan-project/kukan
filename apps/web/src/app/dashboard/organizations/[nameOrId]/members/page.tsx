@@ -24,6 +24,7 @@ import {
 import { useTranslations } from 'next-intl'
 import { clientFetch, readProblem } from '@/lib/client-api'
 import { PageHeader } from '@/components/dashboard/page-header'
+import { useFetch } from '@/hooks/use-fetch'
 import { useMyRoles } from '@/hooks/use-my-roles'
 import { useProblemMessage } from '@/hooks/use-problem-message'
 
@@ -52,6 +53,14 @@ export default function OrgMembersPage() {
   const tc = useTranslations('common')
   const describeProblem = useProblemMessage()
 
+  // The heading and every request below use this one row, whatever the URL held
+  const { data: org, loading: orgLoading } = useFetch<{
+    id: string
+    name: string
+    title?: string | null
+  }>(`/api/v1/organizations/${encodeURIComponent(nameOrId)}`)
+  const orgId = org?.id
+
   const [members, setMembers] = useState<Member[]>([])
   const membersRef = useRef(members)
   membersRef.current = members
@@ -59,7 +68,7 @@ export default function OrgMembersPage() {
   const [error, setError] = useState<string | null>(null)
   // Any member may read this list, but only an admin may change it
   const { can, ready: rolesReady } = useMyRoles('organizations')
-  const canManage = can(nameOrId, 'admin')
+  const canManage = !!org && can(org.id, 'admin')
 
   // Add member state
   const [searchQuery, setSearchQuery] = useState('')
@@ -69,13 +78,14 @@ export default function OrgMembersPage() {
   const [adding, setAdding] = useState(false)
 
   const fetchMembers = useCallback(async () => {
-    const res = await clientFetch(`/api/v1/organizations/${encodeURIComponent(nameOrId)}/members`)
+    if (!orgId) return
+    const res = await clientFetch(`/api/v1/organizations/${orgId}/members`)
     if (res.ok) {
       const data = await res.json()
       setMembers(data.items)
     }
     setLoading(false)
-  }, [nameOrId])
+  }, [orgId])
 
   useEffect(() => {
     fetchMembers()
@@ -104,7 +114,7 @@ export default function OrgMembersPage() {
     setAdding(true)
     setError(null)
 
-    const res = await clientFetch(`/api/v1/organizations/${encodeURIComponent(nameOrId)}/members`, {
+    const res = await clientFetch(`/api/v1/organizations/${orgId}/members`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id: selectedUserId, role: selectedRole }),
@@ -124,10 +134,9 @@ export default function OrgMembersPage() {
   }
 
   const handleRemoveMember = async (userId: string) => {
-    const res = await clientFetch(
-      `/api/v1/organizations/${encodeURIComponent(nameOrId)}/members/${userId}`,
-      { method: 'DELETE' }
-    )
+    const res = await clientFetch(`/api/v1/organizations/${orgId}/members/${userId}`, {
+      method: 'DELETE',
+    })
     if (res.ok) {
       await fetchMembers()
     }
@@ -144,13 +153,17 @@ export default function OrgMembersPage() {
     }
   }
 
-  if (loading || !rolesReady) {
+  if (!orgLoading && !org) {
+    return <p className="py-12 text-center text-muted-foreground">{tc('notFound')}</p>
+  }
+
+  if (!org || loading || !rolesReady) {
     return <p className="py-12 text-center text-muted-foreground">{tc('loading')}</p>
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={to('orgMembers', { name: nameOrId })}>
+      <PageHeader title={to('orgMembers', { name: org.title || org.name })}>
         <Button variant="outline" asChild>
           <Link href="/dashboard/organizations">{tc('back')}</Link>
         </Button>

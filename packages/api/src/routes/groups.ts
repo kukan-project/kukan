@@ -7,6 +7,7 @@ import { Hono } from 'hono'
 import { zValidator, offsetParam, limitParam } from '../middleware/validator'
 import { z } from 'zod'
 import { GroupService } from '../services/group-service'
+import { assertFoundById } from '../services/name-or-id'
 import { enqueueSearchDocSync } from '../services/search/search-index'
 import {
   createGroupSchema,
@@ -76,7 +77,7 @@ groupsRouter.put('/:nameOrId', zValidator('json', updateGroupSchema), async (c) 
   await checkGroupRole(db, user, existing.id, 'admin')
 
   const input = c.req.valid('json')
-  const grp = await service.update(nameOrId, input)
+  const grp = await service.update(existing.id, input)
   // A rename marked the group's datasets; the job rewrites their documents.
   // Asked for every time: whether it was a rename is the service's to tell,
   // read under the row's lock, and a job with nothing marked does nothing
@@ -95,7 +96,7 @@ groupsRouter.delete('/:nameOrId', async (c) => {
   const existing = await service.getByNameOrId(nameOrId)
   await checkGroupRole(db, user, existing.id, 'admin')
 
-  const result = await service.delete(nameOrId)
+  const result = await service.delete(existing.id)
   // The delete marked the group's datasets; the job drops the group from them
   await enqueueSearchDocSync(c.get('queue'), c.get('logger'))
   return c.json(result)
@@ -111,6 +112,7 @@ groupsRouter.post('/:nameOrId/purge', async (c) => {
   const service = new GroupService(db)
   const nameOrId = c.req.param('nameOrId')
   const existing = await service.getByNameOrId(nameOrId, 'deleted')
+  assertFoundById('Group', nameOrId, existing)
 
   const result = await service.purge(existing.id)
   // The purge marked the group's datasets; the job drops the name from them

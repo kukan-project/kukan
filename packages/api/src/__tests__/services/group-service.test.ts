@@ -70,11 +70,10 @@ describe('GroupService', () => {
   describe('update', () => {
     it('should update and return the group', async () => {
       const grp = createGroupFixture()
-      mock.addResult([grp]) // getByNameOrId
       mock.addResult([{ name: grp.name }]) // the name, read under the row's lock
       mock.addResult([{ ...grp, title: 'Updated Title' }]) // update returning
 
-      const result = await service.update('test-group', {
+      const result = await service.update(grp.id, {
         name: 'test-group',
         title: 'Updated Title',
         extras: {},
@@ -86,10 +85,11 @@ describe('GroupService', () => {
   describe('delete', () => {
     it('should soft delete the group', async () => {
       const group = createGroupFixture()
-      mock.addResult([group]) // getByNameOrId
-      mock.addResult(undefined as never) // update
+      // The row's lock, between the two passes that mark its datasets
+      for (let i = 0; i < 3; i++) mock.addResult([])
+      mock.addResult([{ id: group.id }]) // update returning
 
-      const result = await service.delete('test-group')
+      const result = await service.delete(group.id)
       expect(result).toEqual({ success: true })
     })
   })

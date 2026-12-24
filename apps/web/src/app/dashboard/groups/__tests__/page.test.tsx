@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import GroupsManagePage from '../page'
 
@@ -138,10 +138,10 @@ describe('GroupsManagePage', () => {
 
     await waitFor(() => expect(screen.getByText('demographics')).toBeInTheDocument())
     fireEvent.click(screen.getByText('demographics'))
-    expect(mockPush).toHaveBeenCalledWith('/dashboard/groups/demographics/edit')
+    expect(mockPush).toHaveBeenCalledWith('/dashboard/groups/g1/edit')
 
     const memberLink = screen.getByText('Members (4)').closest('a')
-    expect(memberLink).toHaveAttribute('href', '/dashboard/groups/demographics/members')
+    expect(memberLink).toHaveAttribute('href', '/dashboard/groups/g1/members')
 
     const viewLinks = screen.getAllByText('View')
     const viewLink = viewLinks[0].closest('a')
@@ -180,5 +180,35 @@ describe('GroupsManagePage', () => {
 
     await waitFor(() => expect(screen.getByText('demographics')).toBeInTheDocument())
     expect(screen.getAllByText('Members')).toHaveLength(2)
+  })
+
+  // A row saved before such names were refused: by name, its links would open
+  // the row whose ID the name equals
+  it('should act on the chosen row when its name is the ID of another', async () => {
+    const rows = [
+      { ...sampleGroups[0], name: 'victim' },
+      { ...sampleGroups[1], name: sampleGroups[0].id },
+    ]
+    // Admin only of the row shown under the other's ID
+    mockFetch(mockFetchResponse({ items: rows, total: 2 }), [
+      { ...rows[0], role: 'member' },
+      { ...rows[1], role: 'admin' },
+    ])
+    render(<GroupsManagePage />)
+
+    const chosen = (await screen.findByText(sampleGroups[0].id)).closest('tr')!
+    await waitFor(() => expect(within(chosen).getByText(/^Members/)).toBeInTheDocument())
+    expect(
+      within(chosen)
+        .getByText(/^Members/)
+        .closest('a')
+    ).toHaveAttribute('href', `/dashboard/groups/${rows[1].id}/members`)
+    fireEvent.click(chosen)
+    expect(mockPush).toHaveBeenCalledWith(`/dashboard/groups/${rows[1].id}/edit`)
+
+    // The other row keeps the viewer's own role in it
+    mockPush.mockClear()
+    fireEvent.click(screen.getByText('victim'))
+    expect(mockPush).not.toHaveBeenCalled()
   })
 })

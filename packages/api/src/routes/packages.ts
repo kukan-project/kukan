@@ -7,6 +7,7 @@ import { Hono, type Context } from 'hono'
 import { CONCEPTS } from '@kukan/vocabulary'
 import { zValidator, repeatedParam, offsetParam, limitParam } from '../middleware/validator'
 import { z } from 'zod'
+import { assertFoundById } from '../services/name-or-id'
 import { PackageService } from '../services/package-service'
 import { ResourceService } from '../services/resource-service'
 import {
@@ -492,6 +493,7 @@ packagesRouter.delete('/:nameOrId', async (c) => {
     'purging',
   ])
   if (existing.state === 'draft' || existing.state === 'purging') {
+    assertFoundById('Package', nameOrId, existing)
     const purged = await service.purgeDraft(
       existing.id,
       { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue') },
@@ -579,13 +581,14 @@ packagesRouter.post('/:nameOrId/purge', async (c) => {
   const db = c.get('db')
   const nameOrId = c.req.param('nameOrId')
   const service = new PackageService(db)
-  await service.getByNameOrIdWithAccessCheck(nameOrId, user, 'deleted')
+  const existing = await service.getByNameOrIdWithAccessCheck(nameOrId, user, 'deleted')
+  assertFoundById('Package', nameOrId, existing)
 
   // Rows, search docs and every external trace — raw files, previews, retained
   // versions — all under the resources' claim (ADR-044). The DuckLake tables
   // go in the worker, queued with the rows' deletion.
   const pkg = await service.purge(
-    nameOrId,
+    existing.id,
     { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue') },
     makePackageAuthorize(user, 'admin')
   )

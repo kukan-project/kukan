@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import OrganizationsManagePage from '../page'
 
@@ -125,7 +125,7 @@ describe('OrganizationsManagePage', () => {
     })
     // A deleted-org row click navigates to its edit page in the deleted state.
     fireEvent.click(screen.getByText('tokyo'))
-    expect(mockPush).toHaveBeenCalledWith('/dashboard/organizations/tokyo/edit?state=deleted')
+    expect(mockPush).toHaveBeenCalledWith('/dashboard/organizations/o1/edit?state=deleted')
   })
 
   it('should show empty state when no organizations', async () => {
@@ -186,10 +186,10 @@ describe('OrganizationsManagePage', () => {
 
     await waitFor(() => expect(screen.getByText('tokyo')).toBeInTheDocument())
     fireEvent.click(screen.getByText('tokyo'))
-    expect(mockPush).toHaveBeenCalledWith('/dashboard/organizations/tokyo/edit')
+    expect(mockPush).toHaveBeenCalledWith('/dashboard/organizations/o1/edit')
 
     const memberLink = screen.getByText('Members (5)').closest('a')
-    expect(memberLink).toHaveAttribute('href', '/dashboard/organizations/tokyo/members')
+    expect(memberLink).toHaveAttribute('href', '/dashboard/organizations/o1/members')
 
     const viewLinks = screen.getAllByText('View')
     const viewLink = viewLinks[0].closest('a')
@@ -245,5 +245,35 @@ describe('OrganizationsManagePage', () => {
 
     await waitFor(() => expect(screen.getByText('tokyo')).toBeInTheDocument())
     expect(screen.getAllByText('Members')).toHaveLength(2)
+  })
+
+  // A row saved before such names were refused: by name, its links would open
+  // the row whose ID the name equals
+  it('should act on the chosen row when its name is the ID of another', async () => {
+    const rows = [
+      { ...sampleOrgs[0], name: 'victim' },
+      { ...sampleOrgs[1], name: sampleOrgs[0].id },
+    ]
+    // Admin only of the row shown under the other's ID
+    mockFetch(mockFetchResponse({ items: rows, total: 2 }), [
+      { ...rows[0], role: 'member' },
+      { ...rows[1], role: 'admin' },
+    ])
+    render(<OrganizationsManagePage />)
+
+    const chosen = (await screen.findByText(sampleOrgs[0].id)).closest('tr')!
+    await waitFor(() => expect(within(chosen).getByText(/^Members/)).toBeInTheDocument())
+    expect(
+      within(chosen)
+        .getByText(/^Members/)
+        .closest('a')
+    ).toHaveAttribute('href', `/dashboard/organizations/${rows[1].id}/members`)
+    fireEvent.click(chosen)
+    expect(mockPush).toHaveBeenCalledWith(`/dashboard/organizations/${rows[1].id}/edit`)
+
+    // The other row keeps the viewer's own role in it
+    mockPush.mockClear()
+    fireEvent.click(screen.getByText('victim'))
+    expect(mockPush).not.toHaveBeenCalled()
   })
 })

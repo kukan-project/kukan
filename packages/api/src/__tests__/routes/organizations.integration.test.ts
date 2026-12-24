@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
+import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { packageTable, organization as orgTable, user as userTable } from '@kukan/db'
+import { problemTypeUri } from '@kukan/shared'
 import { createTestApp, mockSearch, mockStorage } from '../test-helpers/test-app'
 import {
   getTestDb,
@@ -436,6 +438,62 @@ describe('Organizations API Routes', () => {
       const body = await res.json()
       expect(body.title).toBeNull()
       expect(body.description).toBeNull()
+    })
+  })
+
+  describe('a name that is the ID of another', () => {
+    it('should be refused on create and on rename, whatever the state of the other', async () => {
+      const other = await (
+        await app.request('/api/v1/organizations', json({ name: 'other' }))
+      ).json()
+      const row = await (await app.request('/api/v1/organizations', json({ name: 'plain' }))).json()
+
+      const refused = async () => {
+        const created = await app.request('/api/v1/organizations', json({ name: other.id }))
+        expect(created.status).toBe(400)
+        expect((await created.json()).type).toBe(problemTypeUri('organization-name-taken'))
+        const renamed = await app.request(`/api/v1/organizations/${row.id}`, {
+          ...json({ name: other.id }),
+          method: 'PUT',
+        })
+        expect(renamed.status).toBe(400)
+      }
+
+      await refused()
+      await app.request(`/api/v1/organizations/${other.id}`, { method: 'DELETE' })
+      await refused()
+    })
+
+    // Saved before such names were refused
+    it('should not update or delete the row named after an ID that is gone', async () => {
+      const service = new OrganizationService(db)
+      const [gone] = await db
+        .insert(orgTable)
+        .values({ name: 'gone', state: 'deleted' })
+        .returning()
+      const [named] = await db.insert(orgTable).values({ name: gone.id }).returning()
+
+      await expect(service.update(gone.id, { name: 'taken-over', extras: {} })).rejects.toThrow(
+        'Organization not found'
+      )
+      await expect(service.delete(gone.id)).rejects.toThrow('Organization not found')
+
+      const rows = await db.select().from(orgTable)
+      expect(rows.find((r) => r.id === named.id)).toEqual(named)
+      expect(rows.find((r) => r.id === gone.id)).toEqual(gone)
+    })
+
+    it('should not purge the row named after an ID that is gone', async () => {
+      const goneId = randomUUID()
+      const [named] = await db
+        .insert(orgTable)
+        .values({ name: goneId, state: 'deleted' })
+        .returning()
+
+      const purge = (id: string) =>
+        app.request(`/api/v1/organizations/${id}/purge`, { method: 'POST' })
+      expect((await purge(goneId)).status).toBe(404)
+      expect((await purge(named.id)).status).toBe(200)
     })
   })
 

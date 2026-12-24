@@ -39,7 +39,7 @@ export default function EditGroupPage() {
   const [grp, setGrp] = useState<GroupDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const { can, ready: rolesReady } = useMyRoles('groups')
-  const canEdit = can(nameOrId, 'admin')
+  const canEdit = !!grp && can(grp.id, 'admin')
 
   const fetchData = useCallback(async () => {
     try {
@@ -81,7 +81,7 @@ export default function EditGroupPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {canEdit ? (
-            <GroupForm mode="edit" nameOrId={nameOrId} defaultValues={toFormDefaults(grp)} />
+            <GroupForm mode="edit" nameOrId={grp.id} defaultValues={toFormDefaults(grp)} />
           ) : (
             <>
               <p className="text-sm text-muted-foreground">{tc('viewOnlyNoAdmin')}</p>

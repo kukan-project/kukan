@@ -48,6 +48,7 @@ interface PkgItem {
   state?: PackageDbState
   updated?: string
   formats?: string
+  ownerOrg?: string | null
   orgName?: string | null
   orgTitle?: string | null
   tags?: string
@@ -298,7 +299,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
     if (!purgeTarget) return
     setPurging(true)
     try {
-      const res = await clientFetch(`/api/v1/packages/${purgeTarget.name}/purge`, {
+      const res = await clientFetch(`/api/v1/packages/${purgeTarget.id}/purge`, {
         method: 'POST',
       })
       if (res.ok) {
@@ -451,7 +452,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
                 const editHref = isDeletedView
                   ? `${datasetEditPath(pkg.id)}?state=deleted`
                   : datasetEditPath(pkg.id)
-                const canPurge = isDeletedView && !!pkg.orgName && canInOrg(pkg.orgName, 'admin')
+                const canPurge = isDeletedView && !!pkg.ownerOrg && canInOrg(pkg.ownerOrg, 'admin')
                 return (
                   <TableRow key={pkg.id} {...rowActivateProps(() => router.push(editHref))}>
                     <TableCell className="font-mono text-sm">{pkg.name}</TableCell>

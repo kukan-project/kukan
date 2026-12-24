@@ -17,6 +17,7 @@ import { markPackageDocs } from './search/doc-marks'
 import { orderTerms } from './list-order'
 import { groupMemberCountSql, packageVisibilitySql, type AuthUser } from '../auth/permissions'
 import { writeAudit, type AuditActor } from './audit'
+import { matchesNameOrId } from './name-or-id'
 
 /** Mark a group's datasets for the sync: their search documents carry its name */
 async function markGroupPackages(tx: Transaction, groupId: string): Promise<void> {
@@ -125,14 +126,7 @@ export class GroupService {
     const base = this.db
       .select()
       .from(group)
-      .where(
-        and(
-          isUuid(nameOrId)
-            ? or(eq(group.id, nameOrId), eq(group.name, nameOrId))
-            : eq(group.name, nameOrId),
-          eq(group.state, state)
-        )
-      )
+      .where(and(matchesNameOrId(group, nameOrId), eq(group.state, state)))
     const [result] = isUuid(nameOrId)
       ? await base.orderBy(sql`CASE WHEN ${group.id} = ${nameOrId} THEN 0 ELSE 1 END`).limit(1)
       : await base.limit(1)
@@ -144,17 +138,21 @@ export class GroupService {
     return result
   }
 
-  async create(input: CreateGroupInput) {
-    // Validate name uniqueness
-    const existing = await this.db.select().from(group).where(eq(group.name, input.name)).limit(1)
+  /** Throws when the name is taken ({@link matchesNameOrId}). */
+  private async assertNameFree(db: Pick<Database, 'select'>, name: string) {
+    const [taken] = await db
+      .select({ id: group.id })
+      .from(group)
+      .where(matchesNameOrId(group, name))
+      .limit(1)
 
-    if (existing.length > 0) {
-      throw new ValidationError(
-        'Group name already exists',
-        { name: input.name },
-        'group-name-taken'
-      )
+    if (taken) {
+      throw new ValidationError('Group name already exists', { name }, 'group-name-taken')
     }
+  }
+
+  async create(input: CreateGroupInput) {
+    await this.assertNameFree(this.db, input.name)
 
     const [created] = await this.db
       .insert(group)
@@ -171,9 +169,8 @@ export class GroupService {
     return created
   }
 
-  async update(nameOrId: string, input: UpdateGroupInput) {
-    const existing = await this.getByNameOrId(nameOrId)
-
+  /** By ID only: the row the caller checked permission on, not a second lookup. */
+  async update(id: string, input: UpdateGroupInput) {
     return await this.db.transaction(async (tx) => {
       // The name the documents carry now, and the datasets marked before the
       // rename — see OrganizationService.update. Here it matters most: a
@@ -182,9 +179,13 @@ export class GroupService {
       const [before] = await tx
         .select({ name: group.name })
         .from(group)
-        .where(eq(group.id, existing.id))
+        .where(and(eq(group.id, id), eq(group.state, 'active')))
         .for('no key update')
-      if (before && input.name !== before.name) await markGroupPackages(tx, existing.id)
+      if (!before) throw new NotFoundError('Group', id)
+      if (input.name !== before.name) {
+        await this.assertNameFree(tx, input.name)
+        await markGroupPackages(tx, id)
+      }
       const [updated] = await tx
         .update(group)
         .set({
@@ -195,26 +196,27 @@ export class GroupService {
           extras: input.extras,
           updated: new Date(),
         })
-        .where(eq(group.id, existing.id))
+        .where(eq(group.id, id))
         .returning()
       // Again, now the rename holds the row whole — see OrganizationService.update
-      if (before && input.name !== before.name) await markGroupPackages(tx, existing.id)
+      if (input.name !== before.name) await markGroupPackages(tx, id)
       return updated
     })
   }
 
-  async delete(nameOrId: string) {
-    const existing = await this.getByNameOrId(nameOrId)
-
+  /** Soft-delete a group, by ID as in {@link update}. */
+  async delete(id: string) {
     await this.db.transaction(async (tx) => {
-      await lockGroupMarkingPackages(tx, existing.id)
-      await tx
+      await lockGroupMarkingPackages(tx, id)
+      const [deleted] = await tx
         .update(group)
         .set({
           state: 'deleted',
           updated: new Date(),
         })
-        .where(eq(group.id, existing.id))
+        .where(and(eq(group.id, id), eq(group.state, 'active')))
+        .returning({ id: group.id })
+      if (!deleted) throw new NotFoundError('Group', id)
     })
 
     return { success: true }

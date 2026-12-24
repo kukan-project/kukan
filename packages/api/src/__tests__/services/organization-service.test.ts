@@ -63,11 +63,10 @@ describe('OrganizationService', () => {
   describe('update', () => {
     it('should update and return the organization', async () => {
       const org = createOrganizationFixture()
-      mock.addResult([org]) // getByNameOrId
       mock.addResult([{ name: org.name }]) // the name, read under the row's lock
       mock.addResult([{ ...org, title: 'Updated' }]) // update returning
 
-      const result = await service.update('test-org', {
+      const result = await service.update(org.id, {
         name: 'test-org',
         title: 'Updated',
         extras: {},
@@ -79,20 +78,18 @@ describe('OrganizationService', () => {
   describe('delete', () => {
     it('should soft delete the organization when no active packages are linked', async () => {
       const org = createOrganizationFixture()
-      mock.addResult([org]) // getByNameOrId
       mock.addResult([]) // linked active package check → none
-      mock.addResult([]) // update
+      mock.addResult([{ id: org.id }]) // update returning
 
-      const result = await service.delete('test-org')
+      const result = await service.delete(org.id)
       expect(result).toEqual({ success: true })
     })
 
     it('should reject deletion when active packages are still linked', async () => {
       const org = createOrganizationFixture()
-      mock.addResult([org]) // getByNameOrId
       mock.addResult([{ id: 'pkg-1' }]) // linked active package check → found
 
-      await expect(service.delete('test-org')).rejects.toThrow('active packages')
+      await expect(service.delete(org.id)).rejects.toThrow('active packages')
     })
   })
 

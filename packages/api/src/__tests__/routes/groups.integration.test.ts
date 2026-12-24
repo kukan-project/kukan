@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { packageTable, user as userTable } from '@kukan/db'
+import { group as groupTable, packageTable, user as userTable } from '@kukan/db'
+import { problemTypeUri } from '@kukan/shared'
 import { createTestApp } from '../test-helpers/test-app'
 import {
   getTestDb,
@@ -10,6 +11,7 @@ import {
   ensureOutsiderUser,
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
+import { GroupService } from '../../services/group-service'
 
 const db = getTestDb()
 const app = createTestApp(db)
@@ -252,6 +254,47 @@ describe('Groups API Routes', () => {
 
       const body = await res.json()
       expect(body.title).toBe('Updated')
+    })
+  })
+
+  describe('a name that is the ID of another', () => {
+    it('should be refused on create and on rename, whatever the state of the other', async () => {
+      const other = await (await app.request('/api/v1/groups', json({ name: 'other' }))).json()
+      const row = await (await app.request('/api/v1/groups', json({ name: 'plain' }))).json()
+
+      const refused = async () => {
+        const created = await app.request('/api/v1/groups', json({ name: other.id }))
+        expect(created.status).toBe(400)
+        expect((await created.json()).type).toBe(problemTypeUri('group-name-taken'))
+        const renamed = await app.request(`/api/v1/groups/${row.id}`, {
+          ...json({ name: other.id }),
+          method: 'PUT',
+        })
+        expect(renamed.status).toBe(400)
+      }
+
+      await refused()
+      await app.request(`/api/v1/groups/${other.id}`, { method: 'DELETE' })
+      await refused()
+    })
+
+    // Saved before such names were refused
+    it('should not update or delete the row named after an ID that is gone', async () => {
+      const service = new GroupService(db)
+      const [gone] = await db
+        .insert(groupTable)
+        .values({ name: 'gone', state: 'deleted' })
+        .returning()
+      const [named] = await db.insert(groupTable).values({ name: gone.id }).returning()
+
+      await expect(service.update(gone.id, { name: 'taken-over', extras: {} })).rejects.toThrow(
+        'Group not found'
+      )
+      await expect(service.delete(gone.id)).rejects.toThrow('Group not found')
+
+      const rows = await db.select().from(groupTable)
+      expect(rows.find((r) => r.id === named.id)).toEqual(named)
+      expect(rows.find((r) => r.id === gone.id)).toEqual(gone)
     })
   })
 

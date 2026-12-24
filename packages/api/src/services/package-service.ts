@@ -61,6 +61,7 @@ import {
   publicResourceColumns,
   ResourceService,
 } from './resource-service'
+import { assertFoundById, matchesNameOrId } from './name-or-id'
 import { markPackageDocs } from './search/doc-marks'
 import type { JobQueue } from '@kukan/queue'
 import { queueResourceLakesDeletion } from './lake/lake-catalog'
@@ -501,14 +502,7 @@ export class PackageService {
     const base = (opts?.tx ?? this.db)
       .select(packageColumns)
       .from(packageTable)
-      .where(
-        and(
-          isUuid(nameOrId)
-            ? or(eq(packageTable.id, nameOrId), eq(packageTable.name, nameOrId))
-            : eq(packageTable.name, nameOrId),
-          this.stateCondition(state)
-        )
-      )
+      .where(and(matchesNameOrId(packageTable, nameOrId), this.stateCondition(state)))
     // When both id and name match different rows, prefer the id match (CKAN compat)
     const qb = isUuid(nameOrId)
       ? base.orderBy(sql`CASE WHEN ${packageTable.id} = ${nameOrId} THEN 0 ELSE 1 END`).limit(1)
@@ -659,6 +653,19 @@ export class PackageService {
     }))
   }
 
+  /** Throws when the name is taken ({@link matchesNameOrId}). */
+  private async assertNameFree(tx: Transaction, name: string) {
+    const [taken] = await tx
+      .select({ id: packageTable.id })
+      .from(packageTable)
+      .where(matchesNameOrId(packageTable, name))
+      .limit(1)
+
+    if (taken) {
+      throw new ValidationError('Package name already exists', { name }, 'package-name-taken')
+    }
+  }
+
   /**
    * Shared INSERT path for {@link create} and {@link createDraft}: name
    * uniqueness check, ownerOrg validation, row insert, tag/group linking, and
@@ -672,19 +679,7 @@ export class PackageService {
     input: CreateDraftPackageInput,
     opts: { name: string; state: 'active' | 'draft'; creatorUserId?: string }
   ) {
-    const existing = await tx
-      .select({ id: packageTable.id })
-      .from(packageTable)
-      .where(eq(packageTable.name, opts.name))
-      .limit(1)
-
-    if (existing.length > 0) {
-      throw new ValidationError(
-        'Package name already exists',
-        { name: opts.name },
-        'package-name-taken'
-      )
-    }
+    await this.assertNameFree(tx, opts.name)
 
     if (input.ownerOrg) {
       await this.assertOwnerOrgActive(
@@ -777,22 +772,7 @@ export class PackageService {
         throw new ValidationError('name and ownerOrg are required for a published package')
       }
 
-      // If name is being changed, check uniqueness
-      if (input.name && input.name !== existing.name) {
-        const duplicate = await tx
-          .select({ id: packageTable.id })
-          .from(packageTable)
-          .where(eq(packageTable.name, input.name))
-          .limit(1)
-
-        if (duplicate.length > 0) {
-          throw new ValidationError(
-            'Package name already exists',
-            { name: input.name },
-            'package-name-taken'
-          )
-        }
-      }
+      if (input.name && input.name !== existing.name) await this.assertNameFree(tx, input.name)
 
       // Validate ownerOrg if being changed
       if (input.ownerOrg && input.ownerOrg !== existing.ownerOrg) {
@@ -929,6 +909,7 @@ export class PackageService {
     authorize?: PackageAuthorize
   ) {
     const target = await this.getByNameOrId(nameOrId, 'deleted')
+    assertFoundById('Package', nameOrId, target)
     if (authorize) await authorize(target, this.db)
     // Read while the rows still exist — the delete below takes them with it.
     const { resourceIds } = await listPurgeTargets(this.db, [target.id])
@@ -1152,6 +1133,7 @@ export class PackageService {
    */
   async claimDraftForPurge(nameOrId: string, authorize?: PackageAuthorize) {
     const existing = await this.getByNameOrId(nameOrId, ['draft', 'purging'])
+    assertFoundById('Package', nameOrId, existing)
     if (authorize) await authorize(existing, this.db)
 
     const [claimed] = await this.db

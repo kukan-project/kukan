@@ -74,8 +74,8 @@ export default function GroupsManagePage() {
                   // one. Activating every row would take a viewer who
                   // cannot edit straight into the form they are not allowed to
                   // use — the thing this list was reported for.
-                  {...(can(grp.name, 'admin')
-                    ? rowActivateProps(() => router.push(`/dashboard/groups/${grp.name}/edit`))
+                  {...(can(grp.id, 'admin')
+                    ? rowActivateProps(() => router.push(`/dashboard/groups/${grp.id}/edit`))
                     : {})}
                 >
                   <TableCell className="font-medium">{grp.name}</TableCell>
@@ -87,9 +87,9 @@ export default function GroupsManagePage() {
                         opens the editor for those who have one; these nested
                         links act on their own. */}
                     <div className="flex justify-end gap-1">
-                      {can(grp.name, 'member') && (
+                      {can(grp.id, 'member') && (
                         <Button variant="ghost" size="sm" asChild>
-                          <Link href={`/dashboard/groups/${grp.name}/members`}>
+                          <Link href={`/dashboard/groups/${grp.id}/members`}>
                             {typeof grp.memberCount === 'number'
                               ? tc('membersWithCount', { count: grp.memberCount })
                               : tc('members')}

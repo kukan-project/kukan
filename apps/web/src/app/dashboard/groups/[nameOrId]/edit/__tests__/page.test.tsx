@@ -59,7 +59,7 @@ describe('EditGroupPage', () => {
 
     const form = screen.getByTestId('group-form')
     expect(form).toHaveAttribute('data-mode', 'edit')
-    expect(form).toHaveAttribute('data-name', 'test-group')
+    expect(form).toHaveAttribute('data-name', 'g1')
   })
 
   it.each([
