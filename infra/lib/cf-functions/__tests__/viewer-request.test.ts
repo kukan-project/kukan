@@ -163,6 +163,11 @@ describe('viewer-request access control', () => {
       )
       expect(r.headers?.['x-cache-bypass']?.value).toBe('req-id')
     })
+    it('drops x-middleware-prefetch, which would have an empty page cached', () => {
+      const r = h(event('8.8.8.8', { headers: { 'x-middleware-prefetch': '1' } }))
+      expect(forwarded(r)).toBe(true)
+      expect(r.headers?.['x-middleware-prefetch']).toBeUndefined()
+    })
   })
 
   describe('token-based cache bypass', () => {

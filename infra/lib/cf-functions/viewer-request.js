@@ -19,6 +19,9 @@ var CLIENT_IP_HEADER = ''
 function handler(event) {
   // The cache key's bypass is this function's to set (below), never the viewer's
   delete event.request.headers['x-cache-bypass']
+  // Next.js answers a page request carrying this with `{}`, which the HTML cache
+  // would store for everyone. Only its Pages Router sends it, and KUKAN has none
+  delete event.request.headers['x-middleware-prefetch']
 
   // --- Access control: IP allowlist OR Basic auth ---
   if ((ALLOWED.length || BASIC_AUTH) && !isIbisOffice(event.request.uri)) {
