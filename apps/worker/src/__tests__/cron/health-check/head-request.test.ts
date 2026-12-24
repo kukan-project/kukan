@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { executeHeadCheck } from '../../../cron/health-check/head-request'
-import { HopRefusedError } from '../../../safe-fetch'
+import { HopRefusedError, NoResponseError } from '../../../safe-fetch'
 import type { ResourceForHealthCheck } from '../../../cron/health-check/types'
 
 // Mock safeFetch to use globalThis.fetch directly (SSRF logic tested separately).
@@ -164,12 +164,14 @@ describe('executeHeadCheck', () => {
     // split-horizon name resolves to an address that is nobody's business but
     // this process's. The log ages out; the row does not.
     fetchSpy.mockRejectedValue(
-      new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 10.0.3.17:443') })
+      new NoResponseError(
+        new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 10.0.3.17:443') })
+      )
     )
 
     const result = await check(makeResource())
 
-    expect(result.errorMessage).toBe('fetch failed')
+    expect(result.errorMessage).toBe(new NoResponseError(null).message)
     expect(result.errorDetail).toBe('connect ECONNREFUSED 10.0.3.17:443')
   })
 

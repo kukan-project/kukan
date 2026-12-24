@@ -65,6 +65,7 @@ const {
   ssrfSafeLookup,
   forgetResolutions,
   HopRefusedError,
+  NoResponseError,
   setLocalRefusals,
   setUserAgent,
 } = await import('../safe-fetch')
@@ -1277,6 +1278,16 @@ describe('ssrfSafeLookup — refusals of this deployment', () => {
   })
 })
 
+/** What the log is told; the message itself says only that no response came. */
+async function reasonOf(fetched: Promise<Response>): Promise<string> {
+  const err: unknown = await fetched.then(
+    () => undefined,
+    (e: unknown) => e
+  )
+  expect(err).toBeInstanceOf(NoResponseError)
+  return ((err as Error).cause as Error).message
+}
+
 describe('safeFetch — refusals of this deployment for address literals', () => {
   // Node connects to an address literal without a lookup, so these have to be
   // refused from the URL, at the start and at every hop.
@@ -1299,7 +1310,7 @@ describe('safeFetch — refusals of this deployment for address literals', () =>
     async (url) => {
       setLocalRefusals({ denyPrivateNetworks: true, serviceUrls: [] })
 
-      await expect(safeFetch(url)).rejects.toThrow('private or reserved IP address')
+      expect(await reasonOf(safeFetch(url))).toContain('private or reserved IP address')
       expect(mockUndiciFetch).not.toHaveBeenCalled()
     }
   )
@@ -1309,7 +1320,7 @@ describe('safeFetch — refusals of this deployment for address literals', () =>
     setLocalRefusals({ denyPrivateNetworks: false, serviceUrls: ['http://opensearch:9200'] })
     await new Promise((resolve) => setImmediate(resolve))
 
-    await expect(safeFetch('http://172.18.0.4:9200/_cat/indices')).rejects.toThrow(
+    expect(await reasonOf(safeFetch('http://172.18.0.4:9200/_cat/indices'))).toContain(
       'private or reserved IP address'
     )
     expect(mockUndiciFetch).not.toHaveBeenCalled()
@@ -1321,7 +1332,7 @@ describe('safeFetch — refusals of this deployment for address literals', () =>
     setLocalRefusals({ denyPrivateNetworks: false, serviceUrls: ['http://opensearch:9200'] })
     await new Promise((resolve) => setImmediate(resolve))
 
-    await expect(safeFetch('http://172.18.0.4:9200/_search')).rejects.toThrow(
+    expect(await reasonOf(safeFetch('http://172.18.0.4:9200/_search'))).toContain(
       'private or reserved IP address'
     )
     const viaAlias = await new Promise<Error | null>((resolve) => {
@@ -1339,16 +1350,18 @@ describe('safeFetch — refusals of this deployment for address literals', () =>
       hosts: ['opensearch-dashboards'],
     })
 
-    await expect(
-      safeFetch('http://opensearch-dashboards:5601/api/dsl/cat.indices?format=json')
-    ).rejects.toThrow('Blocked hostname: opensearch-dashboards')
+    expect(
+      await reasonOf(safeFetch('http://opensearch-dashboards:5601/api/dsl/cat.indices?format=json'))
+    ).toContain('Blocked hostname: opensearch-dashboards')
     expect(mockUndiciFetch).not.toHaveBeenCalled()
   })
 
   it('refuses a service by name from the URL', async () => {
     setLocalRefusals({ denyPrivateNetworks: false, serviceUrls: ['http://opensearch:9200'] })
 
-    await expect(safeFetch('http://opensearch:9200/_search')).rejects.toThrow('Blocked hostname')
+    expect(await reasonOf(safeFetch('http://opensearch:9200/_search'))).toContain(
+      'Blocked hostname'
+    )
   })
 
   it("refuses a redirect to a service's address literal", async () => {
@@ -1358,8 +1371,8 @@ describe('safeFetch — refusals of this deployment for address literals', () =>
     )
     mockResolve4.mockResolvedValue(['203.0.113.7'])
 
-    await expect(safeFetch('http://www.example.go.jp/a')).rejects.toThrow(
-      'Redirect target is unsafe: URL points to a private or reserved IP address'
+    expect(await reasonOf(safeFetch('http://www.example.go.jp/a'))).toContain(
+      'URL points to a private or reserved IP address'
     )
     expect(mockUndiciFetch).toHaveBeenCalledTimes(1)
   })

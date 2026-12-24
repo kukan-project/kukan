@@ -74,10 +74,11 @@ export async function executeHeadCheck(
     // is wrong with the resource — there is only no verdict on it.
     if (err instanceof HopRefusedError) return null
     const message = err instanceof Error ? err.message : String(err)
-    // `fetch` says only `fetch failed` and leaves the reason underneath. It
-    // goes to the log and not to the row: the reason names the address that was
-    // tried and the hosts on the certificate that was rejected, and the log
-    // ages out where a row keeps it until the URL is checked again.
+    // `safeFetch` says only that no response came and leaves the reason
+    // underneath. It goes to the log and not to the row: the reason names the
+    // address that was tried and the hosts on the certificate that was
+    // rejected, and the log ages out where a row keeps it until the URL is
+    // checked again.
     const detail = rootCauseMessage(err)
     return {
       httpStatus: null,

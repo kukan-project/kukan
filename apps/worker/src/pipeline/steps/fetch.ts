@@ -11,11 +11,13 @@ import {
   PayloadTooLargeError,
   NotFoundError,
   ValidationError,
+  createLogger,
   getStorageKey,
   normalizeHostname,
+  rootCauseMessage,
   urlForLog,
 } from '@kukan/shared'
-import { HopRefusedError, discardBody, safeFetch } from '@/safe-fetch'
+import { HopRefusedError, NoResponseError, discardBody, safeFetch } from '@/safe-fetch'
 import { HASH_PREFIX, digestStream } from '@kukan/shared/hash-node'
 import type { PipelineContext } from '../run/types'
 import {
@@ -24,6 +26,8 @@ import {
   MAX_FETCH_SIZE,
   MAX_REDIRECT_WAITS,
 } from '@/config'
+
+const log = createLogger({ name: 'worker' }).child({ component: 'fetch' })
 
 const SIZE_LIMIT_MSG = `Resource exceeds ${MAX_FETCH_SIZE / 1024 / 1024}MB limit`
 
@@ -151,6 +155,14 @@ export async function executeFetch(
     try {
       measured = await downloadToStorage(res.url, key, ctx, onHost)
     } catch (err) {
+      if (err instanceof NoResponseError) {
+        log.warn(
+          { resourceId, url: urlForLog(res.url), detail: rootCauseMessage(err) },
+          'No response from the resource URL'
+        )
+        // Without the cause, which the run would record as its reason
+        throw new KukanError(err.message, 'BAD_GATEWAY', 502)
+      }
       // A host the chain redirected to was over its own limit. The same answer
       // as the registered host being over its limit: nothing is wrong with the
       // resource, so come back rather than record a failure against it — until

@@ -15,7 +15,10 @@ networks:
     name: kukan-shared
     external: true
 
+# Only the names listed here reach the containers: the site's env file fills the
+# ${...} below and is not passed on.
 x-app-environment: &app-environment
+  TIME_ZONE: ${TIME_ZONE:-Asia/Tokyo}
   POSTGRES_HOST: kukan-shared-postgres
   POSTGRES_PORT: '5432'
   POSTGRES_DB: kukan_${SITE}
@@ -41,6 +44,8 @@ x-app-environment: &app-environment
   OPENSEARCH_INDEX_PREFIX: kukan-${SITE}
   AI_TYPE: ${AI_TYPE:-none}
   AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+  # Empty = the adapter's default (env.ts treats '' as unset)
+  AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-}
   AI_COMPLETION_MODELS: ${AI_COMPLETION_MODELS:-gemma4:e4b}
   AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-}
   USER_AGENT_URL: ${USER_AGENT_URL:-}
@@ -51,6 +56,10 @@ x-app-environment: &app-environment
   # enforce = the pages' Content-Security-Policy blocks instead of reporting (ADR-071)
   CSP_MODE: ${CSP_MODE:-enforce}
   OLLAMA_URL: http://kukan-shared-ollama:11434
+  # true = resource URLs on private networks are refused too (see .env.example)
+  FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}
+  # Other hosts to refuse; the shared services above are refused either way
+  FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-}
   BETTER_AUTH_SECRET: ${SITE_AUTH_SECRET:?set SITE_AUTH_SECRET}
   BETTER_AUTH_URL: ${SITE_URL}
   # Other names the site is reached under: signed in, and named in the CSP (ADR-065)

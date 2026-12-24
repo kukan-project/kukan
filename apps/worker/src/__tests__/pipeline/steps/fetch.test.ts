@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createHash } from 'crypto'
 import { Readable } from 'stream'
+import { rootCauseMessage } from '@kukan/shared'
 import { executeFetch } from '../../../pipeline/steps/fetch'
 import { FETCH_TURN_SPACING_S, MAX_FETCH_SIZE, MAX_REDIRECT_WAITS } from '../../../config'
 import type { ResourceForPipeline } from '../../../pipeline/run/types'
@@ -12,7 +13,8 @@ import {
 // The real class, not a copy: `executeFetch` decides on `instanceof`, so a
 // second declaration would let the mapping below pass while production's
 // refusal fell through as an error.
-const { HopRefusedError } = await vi.importActual<typeof import('@/safe-fetch')>('@/safe-fetch')
+const { HopRefusedError, NoResponseError } =
+  await vi.importActual<typeof import('@/safe-fetch')>('@/safe-fetch')
 
 // Mock safeFetch to use globalThis.fetch directly (SSRF logic tested separately)
 const safeFetchImpl = vi.hoisted(() => ({
@@ -287,6 +289,23 @@ describe('executeFetch', () => {
     expect((err as Error).message).toBe('Failed to fetch https://example.com/data.csv: 403')
 
     fetchSpy.mockRestore()
+  })
+
+  it('keeps why no response came out of the reason the run records', async () => {
+    safeFetchImpl.run = () =>
+      Promise.reject(
+        new NoResponseError(
+          new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 10.0.3.17:443') })
+        )
+      )
+    const ctx = createMockCtx()
+    vi.mocked(ctx.getResource).mockResolvedValue(
+      makeResource({ url: 'https://example.com/data.csv' })
+    )
+
+    const err = await executeFetch('res-1', ctx).catch((e: unknown) => e)
+
+    expect(rootCauseMessage(err)).toBe(new NoResponseError(null).message)
   })
 
   it('should throw when Content-Length exceeds limit', async () => {

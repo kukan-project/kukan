@@ -405,19 +405,38 @@ async function refusedHere(addresses: readonly string[]): Promise<string | undef
 }
 
 /**
- * `checkUrlSafety`, and this worker's refusals on top. Asked of the URL as well
- * as at connect time, because a connection to an address literal never asks
- * the lookup below — Node only resolves names.
+ * No response came back from a host, for whatever reason: the name did not
+ * resolve, the connection failed or timed out, or this worker refuses the
+ * host. One message for all of them, because it is shown to whoever entered the
+ * URL, and which of them it was describes the network the worker is in. The
+ * reason is in `cause`, for the log.
  */
-async function urlRefusal(url: string): Promise<string | null> {
-  const shared = checkUrlSafety(url)
-  if (shared) return shared.message
-  const { hostname } = new URL(url)
-  if (isRefusedHostname(hostname)) return `Blocked hostname: ${normalizeHostname(hostname)}`
-  if (addressKey(hostname) && (await refusedHere([hostname]))) {
-    return 'URL points to a private or reserved IP address'
+export class NoResponseError extends Error {
+  constructor(cause: unknown) {
+    super(
+      "No response from the URL. Check the host name and that the site is up; an administrator can find the reason in the worker's log",
+      { cause }
+    )
+    this.name = 'NoResponseError'
   }
-  return null
+}
+
+/**
+ * This worker's refusals, for a URL `checkUrlSafety` allows. Asked of the URL
+ * as well as at connect time, because a connection to an address literal never
+ * asks the lookup below — Node only resolves names.
+ */
+async function assertAllowedHere(url: string): Promise<void> {
+  const { hostname, username, password } = new URL(url)
+  // `fetch` refuses such a URL too, with the password in its message. Ahead of
+  // the refusals below, or its own message would tell which hosts they are.
+  if (username || password) throw new Error('URL must not include a user name or password')
+  if (isRefusedHostname(hostname)) {
+    throw new NoResponseError(new Error(`Blocked hostname: ${normalizeHostname(hostname)}`))
+  }
+  if (addressKey(hostname) && (await refusedHere([hostname]))) {
+    throw new NoResponseError(new Error('URL points to a private or reserved IP address'))
+  }
 }
 
 /**
@@ -624,16 +643,19 @@ export interface SafeFetchHooks {
  * - Validates URL hostname and protocol (string-level)
  * - Uses undici Agent with DNS-pinning to block private IP resolution
  * - Manually follows redirects with safety checks at each hop
+ *
+ * @throws NoResponseError when a host in the chain gives no response
  */
 export async function safeFetch(
   url: string,
   init?: RequestInit,
   hooks?: SafeFetchHooks
 ): Promise<Response> {
-  const safetyError = await urlRefusal(url)
+  const safetyError = checkUrlSafety(url)
   if (safetyError) {
-    throw new Error(`Unsafe URL: ${safetyError}`)
+    throw new Error(`Unsafe URL: ${safetyError.message}`)
   }
+  await assertAllowedHere(url)
 
   let currentUrl = url
   const headers = new Headers(init?.headers)
@@ -650,6 +672,8 @@ export async function safeFetch(
       ...(currentInit as Record<string, unknown>),
       redirect: 'manual',
       dispatcher: ssrfSafeAgent,
+    }).catch((err: unknown) => {
+      throw new NoResponseError(err)
     })) as unknown as Response
 
     if (!REDIRECT_STATUSES.has(response.status)) {
@@ -709,10 +733,11 @@ export async function safeFetch(
       throw new Error(`Redirect target is unsafe: https downgraded to ${next.protocol}`)
     }
 
-    const nextSafetyError = await urlRefusal(next.href)
+    const nextSafetyError = checkUrlSafety(next.href)
     if (nextSafetyError) {
-      throw new Error(`Redirect target is unsafe: ${nextSafetyError}`)
+      throw new Error(`Redirect target is unsafe: ${nextSafetyError.message}`)
     }
+    await assertAllowedHere(next.href)
 
     // Before the slot below, because that is the first thing here with an
     // effect outside this process. Decided after it, the last hop of an

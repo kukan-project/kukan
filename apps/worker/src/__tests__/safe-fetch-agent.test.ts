@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vites
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
+import { rootCauseMessage } from '@kukan/shared'
 
 const answers = new Map<string, string[]>()
 let onResolve: (() => void) | undefined
@@ -45,7 +46,7 @@ vi.mock('node:dns', async (importOriginal) => {
   }
 })
 
-const { safeFetch, forgetResolutions } = await import('../safe-fetch')
+const { safeFetch, forgetResolutions, setLocalRefusals } = await import('../safe-fetch')
 
 let server: Server
 let port: number
@@ -79,12 +80,9 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
 // was added.
 beforeEach(forgetResolutions)
 
-const causeOf = (err: unknown) =>
-  ((err as { cause?: Error }).cause?.message ?? String(err)) as string
-
 /** Whatever stopped the fetch — or how far it got, which is the failure case. */
 const failureOf = (url: string, init?: RequestInit) =>
-  safeFetch(url, init).then((r) => `REACHED ${r.status}`, causeOf)
+  safeFetch(url, init).then((r) => `REACHED ${r.status}`, rootCauseMessage)
 
 describe('the SSRF-safe agent, end to end', () => {
   it('should refuse a hostname that resolves to loopback', async () => {
@@ -127,10 +125,60 @@ describe('the SSRF-safe agent, end to end', () => {
       // Nothing answers at 10.x and the connect never errors, so only the abort
       // ends it — this is dead wait, and it was 2s of a 2.4s project run. The
       // block it is distinguished from reports in 1-10ms.
-      signal: AbortSignal.timeout(150),
+      signal: AbortSignal.timeout(1000),
     })
 
     expect(err).not.toContain('private address')
+  })
+})
+
+describe('what a failure says, end to end', () => {
+  it('should say the same of a host refused, unresolved, closed or silent', async () => {
+    const closed = createServer()
+    await new Promise<void>((resolve) => closed.listen(0, resolve))
+    const closedPort = (closed.address() as AddressInfo).port
+    await new Promise<void>((resolve) => closed.close(() => resolve()))
+    answers.set('refused.test', ['127.0.0.1'])
+    answers.set('closed.test', [privateAddress ?? '10.255.255.1'])
+    answers.set('silent.test', ['10.255.255.1'])
+
+    const failures = await Promise.all(
+      [
+        `http://refused.test:${port}/`,
+        `http://unresolved.test:${port}/`,
+        `http://closed.test:${closedPort}/`,
+        `http://silent.test:${port}/`,
+      ].map((url) =>
+        safeFetch(url, { signal: AbortSignal.timeout(1000) }).then(
+          () => expect.unreachable(),
+          (err: unknown) => err as Error
+        )
+      )
+    )
+
+    expect(new Set(failures.map((err) => err.message)).size).toBe(1)
+    expect(failures[0]!.message).not.toMatch(/\d+\.\d+/)
+    // Told apart underneath, for the log
+    expect(new Set(failures.map(rootCauseMessage)).size).toBeGreaterThan(2)
+  })
+})
+
+describe('a URL with a password in it', () => {
+  it('should be refused without repeating the password', async () => {
+    const failure = await failureOf('http://user:s3cret@files.test/x')
+    expect(failure).toBe('URL must not include a user name or password')
+  })
+
+  it('should be refused the same for a host this worker refuses', async () => {
+    setLocalRefusals({ denyPrivateNetworks: true, serviceUrls: ['http://internal-service/'] })
+    try {
+      for (const host of ['internal-service', '10.255.255.1']) {
+        const failure = await failureOf(`http://user:s3cret@${host}/x`)
+        expect(failure).toBe('URL must not include a user name or password')
+      }
+    } finally {
+      setLocalRefusals({ denyPrivateNetworks: false, serviceUrls: [] })
+    }
   })
 })
 
@@ -180,7 +228,7 @@ describe('following a redirect, end to end', () => {
 
     const err = await safeFetch(`http://start.test:${port}/go`).then(
       (r) => `REACHED ${r.status}`,
-      (e: unknown) => causeOf(e)
+      (e: unknown) => rootCauseMessage(e)
     )
 
     expect(err).toContain('private address')
