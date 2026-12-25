@@ -46,6 +46,10 @@ CKAN 互換の読み取り API を備え、既存の CKAN クライアントを�
 ### 1. Install dependencies / 依存関係インストール
 
 ```bash
+# If you do not have pnpm: installs the version this repository uses, beside your Node.js
+# pnpm が無い場合：このリポジトリが使う版を、今の Node.js と同じ場所に入れる
+sh scripts/install-pnpm.sh "$(node -p 'path.resolve(process.execPath, "../..")')"
+
 pnpm install
 ```
 
@@ -154,6 +158,7 @@ pnpm dev
 ```
 
 - Web: http://localhost:3000
+- The first start takes longer: it builds the packages the servers read / 初回は各パッケージをビルドするため時間がかかる
 - Worker: Woken by the web when a job is queued / ジョブ投入時に web から通知を受ける
 
 ## Common Commands / よく使うコマンド

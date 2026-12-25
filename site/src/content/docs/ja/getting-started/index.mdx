@@ -29,6 +29,12 @@ git checkout vX.Y.Z   # 最新リリースを指定（開発版を試す場合�
 pnpm install
 ```
 
+pnpm が無い場合は、先に次を実行します。このリポジトリが使う版を、今の Node.js と同じ場所に入れます（nodenv では、続けて `nodenv rehash` も実行します）。
+
+```bash
+sh scripts/install-pnpm.sh "$(node -p 'path.resolve(process.execPath, "../..")')"
+```
+
 ### 3. 環境変数
 
 ```bash
@@ -65,21 +71,16 @@ docker compose up -d
 - **macOS**: Docker Desktop は Apple GPU をコンテナに渡せないため、コンテナ内 `ollama` は CPU のみです。Metal で高速化するには [Ollama をネイティブ実行](https://ollama.com/download)し、`.env` の `OLLAMA_URL=http://localhost:11434` でネイティブ側を参照します。
   :::
 
-### 5. データベースマイグレーション
-
-```bash
-pnpm --filter @kukan/db db:migrate
-```
-
-### 6. 開発サーバー起動
+### 5. 開発サーバー起動
 
 ```bash
 pnpm dev
 ```
 
-`http://localhost:3000` でアクセスできます。
+`http://localhost:3000` でアクセスできます。初回は各パッケージをビルドするため、起動に時間がかかります。
+データベースのマイグレーションは、一緒に起動する worker が実行します。
 
-### 7. 初期ユーザー登録
+### 6. 初期ユーザー登録
 
 `http://localhost:3000/auth/sign-up` を開いて最初のユーザーを登録します。
 ユーザーが1人も存在しない間だけ開ける画面で、**ここで作ったユーザーは

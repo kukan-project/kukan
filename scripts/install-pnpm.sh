@@ -17,16 +17,19 @@ hash=${spec##*+sha512.}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# node rather than curl or wget: it is the one fetcher every place this runs
-# is sure to have (the Alpine image has no curl).
+# node rather than curl or wget, and sha512sum: it is the one tool every place
+# this runs is sure to have (the Alpine image has no curl, older macOS no
+# sha512sum). Nothing is written unless the hash matches.
 node -e '
-  const [url, out] = process.argv.slice(1)
+  const [url, hash, out] = process.argv.slice(1)
   fetch(url).then(async (res) => {
     if (!res.ok) throw new Error(`${url}: ${res.status}`)
-    require("node:fs").writeFileSync(out, Buffer.from(await res.arrayBuffer()))
+    const body = Buffer.from(await res.arrayBuffer())
+    const actual = require("node:crypto").createHash("sha512").update(body).digest("hex")
+    if (actual !== hash) throw new Error(`${url}: sha512 is ${actual}, not ${hash}`)
+    require("node:fs").writeFileSync(out, body)
   })
-' "https://registry.npmjs.org/pnpm/-/pnpm-$version.tgz" "$tmp/pnpm.tgz"
-echo "$hash  $tmp/pnpm.tgz" | sha512sum -c -
+' "https://registry.npmjs.org/pnpm/-/pnpm-$version.tgz" "$hash" "$tmp/pnpm.tgz"
 
 mkdir -p "$prefix/lib/pnpm" "$prefix/bin"
 tar -xzf "$tmp/pnpm.tgz" -C "$prefix/lib/pnpm" --strip-components=1
