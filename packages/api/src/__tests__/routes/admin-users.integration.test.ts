@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { createTestApp, defaultTestUser } from '../test-helpers/test-app'
 import {
   getTestDb,
@@ -12,7 +12,14 @@ import { pagedField, rankedId } from '../test-helpers/paging'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import { PASSWORD_MIN_SCORE } from '@kukan/shared'
 import type { Auth } from '../../auth/auth'
-import { account, organization, group, userOrgMembership, userGroupMembership } from '@kukan/db'
+import {
+  account,
+  organization,
+  group,
+  user,
+  userOrgMembership,
+  userGroupMembership,
+} from '@kukan/db'
 import { SsoProviderService } from '../../services/sso-provider-service'
 
 const db = getTestDb()
@@ -318,6 +325,23 @@ describe('Admin Users API', () => {
       expect(byName.alice).toMatchObject({ hasPassword: true, ssoLinked: true })
       // A link to an IdP the site no longer has is no link
       expect(byName.bob).toMatchObject({ hasPassword: false, ssoLinked: false })
+    })
+
+    it('says whose email address is not known to be theirs', async () => {
+      await insertUser('00000000-0000-0000-0000-000000000010', 'alice', 'alice@example.com')
+      await insertUser('00000000-0000-0000-0000-000000000011', 'bob', 'bob@example.com')
+      await db
+        .update(user)
+        .set({ emailVerified: false })
+        .where(eq(user.id, '00000000-0000-0000-0000-000000000011'))
+
+      const res = await createTestApp(db, { auth: mockAuth }).request('/api/v1/admin/users')
+
+      const byName = Object.fromEntries(
+        (await res.json()).items.map((u: { name: string }) => [u.name, u])
+      )
+      expect(byName.alice).toMatchObject({ emailVerified: true })
+      expect(byName.bob).toMatchObject({ emailVerified: false })
     })
 
     it('should search by name', async () => {

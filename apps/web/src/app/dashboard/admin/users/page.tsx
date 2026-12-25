@@ -26,6 +26,7 @@ import {
   Input,
   Field,
   FieldControl,
+  FieldDescription,
   FieldLabel,
   Table,
   TableBody,
@@ -101,6 +102,8 @@ interface UserItem extends SsoLinkTarget {
   role: UserRole
   state: string
   createdAt: string
+  /** Whether the address is known to be theirs: a self-registered one is not (ADR-076 §4) */
+  emailVerified: boolean
   /** How they can sign in (ADR-076) */
   hasPassword: boolean
   /** Active organizations and groups they are in */
@@ -626,6 +629,12 @@ export default function AdminUsersPage() {
                     <div className="truncate text-sm text-muted-foreground" title={u.email}>
                       {u.email}
                     </div>
+                    {/* Below the address, which it would cut short beside it */}
+                    {!u.emailVerified && (
+                      <Badge variant="outline" className="mt-1">
+                        {t('emailUnverified')}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col items-start gap-1">
@@ -851,6 +860,9 @@ export default function AdminUsersPage() {
                   {...editForm.register('email')}
                 />
               </FieldControl>
+              {editTarget && !editTarget.emailVerified && (
+                <FieldDescription>{t('emailUnverifiedHint')}</FieldDescription>
+              )}
             </Field>
             <Field id="edit-displayName">
               <FieldLabel>{t('fieldDisplayName')}</FieldLabel>

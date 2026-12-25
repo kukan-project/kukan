@@ -714,6 +714,8 @@
       "fieldRole": "Role",
       "roleUser": "User",
       "roleSysadmin": "sysadmin",
+      "emailUnverified": "Email unverified",
+      "emailUnverifiedHint": "Email unverified: this address has not been confirmed as theirs. Before raising the role, check with the person that they registered it.",
       "stateActive": "Active",
       "stateDeleted": "Deleted",
       "createError": "Failed to create user",

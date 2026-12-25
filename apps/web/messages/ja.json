@@ -714,6 +714,8 @@
       "fieldRole": "役割",
       "roleUser": "一般ユーザー",
       "roleSysadmin": "システム管理者",
+      "emailUnverified": "メール未確認",
+      "emailUnverifiedHint": "メール未確認：このアドレスが本人のものか、まだ確かめていません。役割を上げる前に、本人が登録したか確かめてください。",
       "stateActive": "有効",
       "stateDeleted": "削除済",
       "createError": "ユーザーの作成に失敗しました",

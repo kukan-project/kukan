@@ -179,6 +179,7 @@ export class UserService {
         role: user.role,
         state: user.state,
         createdAt: user.createdAt,
+        emailVerified: user.emailVerified,
         hasPassword: signsInWith(this.db, 'credential'),
         ssoLinked: ssoProviderId ? signsInWith(this.db, ssoProviderId) : sql<boolean>`false`,
         organizationCount: this.db.$count(userOrgMembership, inActiveOrg(this.db)),

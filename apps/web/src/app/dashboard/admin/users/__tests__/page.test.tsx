@@ -137,6 +137,31 @@ describe('AdminUsersPage', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  it('marks a user whose email is unverified, in the list and where the role is changed', () => {
+    const base = {
+      displayName: null,
+      role: 'user',
+      state: 'active',
+      createdAt: '2026-12-01T00:00:00Z',
+      hasPassword: true,
+      ssoLinked: false,
+    }
+    mockPaginatedFetch.items = [
+      { ...base, id: 'u10', name: 'hachiro', email: 'hachiro@example.com', emailVerified: false },
+      { ...base, id: 'u11', name: 'kuro', email: 'kuro@example.com', emailVerified: true },
+    ] as never
+    mockPaginatedFetch.total = 2
+    render(<AdminUsersPage />)
+
+    const unverified = screen.getByText('hachiro').closest('tr')!
+    const verified = screen.getByText('kuro').closest('tr')!
+    expect(within(unverified).getByText('Email unverified')).toBeInTheDocument()
+    expect(within(verified).queryByText('Email unverified')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('hachiro'))
+    expect(within(screen.getByRole('dialog')).getByText(/^Email unverified:/)).toBeInTheDocument()
+  })
+
   it('says how each user signs in', () => {
     mockPaginatedFetch.items = [
       {
