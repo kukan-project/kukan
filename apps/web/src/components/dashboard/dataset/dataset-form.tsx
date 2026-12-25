@@ -738,8 +738,8 @@ export function DatasetForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="url" error={errors.url?.message}>
-          <FieldLabel>URL</FieldLabel>
+        <Field id="url" description={t('sourceUrlHelp')} error={errors.url?.message}>
+          <FieldLabel>{t('sourceUrl')}</FieldLabel>
           <FieldControl>
             <Input type="url" placeholder="https://example.com" {...register('url')} />
           </FieldControl>

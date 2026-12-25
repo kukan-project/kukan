@@ -135,6 +135,7 @@
     "createdDate": "Created",
     "updatedDate": "Modified",
     "sourceUrl": "Source URL",
+    "sourceUrlHelp": "The page where the original data is published",
     "editDataset": "Edit Dataset",
     "notFound": "Dataset not found",
     "noEditPermission": "You do not have permission to edit this dataset. Editing needs the editor role or higher in the dataset's organization.",

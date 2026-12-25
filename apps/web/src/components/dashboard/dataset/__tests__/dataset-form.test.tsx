@@ -78,6 +78,11 @@ describe('DatasetForm (draft flows)', () => {
       setupMocks(jsonResponse({}))
       render(<DatasetForm mode="create" organizations={organizations} />)
 
+      // Named for what it holds, as the public page does: a bare "URL" drew any link
+      expect(screen.getByLabelText('Source URL')).toHaveAccessibleDescription(
+        /original data is published/
+      )
+
       expect(screen.getByText('URL Identifier')).toBeInTheDocument()
       expect(screen.queryByText('URL Identifier (required)')).not.toBeInTheDocument()
       expect(screen.getByText('Organization')).toBeInTheDocument()
