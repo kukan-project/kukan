@@ -38,7 +38,7 @@ export const DEFAULT_REGION = 'ap-northeast-1'
 
 /** Matches the bedrock adapter's default (packages/adapters/ai). Resolved here so
  *  the container env and the IAM model scope always agree. */
-export const DEFAULT_BEDROCK_EMBEDDING_MODEL = 'amazon.titan-embed-text-v2:0'
+export const DEFAULT_BEDROCK_EMBEDDING_MODEL = 'cohere.embed-v4:0'
 
 /** Images kept in the container-assets repository when `ecrImageRetention` is omitted:
  *  roughly two months of daily deploys, and far beyond what running tasks reference. */
@@ -593,7 +593,7 @@ export function loadConfig(
   // visible in the committed entry rather than one deploy's flags
   const enableExecuteCommand = env.enableExecuteCommand ?? false
   // env-only (no ctx): structured value, awkward to pass via -c. Default ON —
-  // hybrid search is the flagship behaviour and Titan v2 costs are usage-based.
+  // hybrid search is the flagship behaviour and its costs are usage-based.
   const bedrock = resolveBedrock(env.bedrock ?? {})
   // The connectors reach Bedrock through an interface endpoint in the VPC,
   // which serves its own Region only (ADR-068 §決定 2)

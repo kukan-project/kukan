@@ -213,8 +213,9 @@ ollama:
 - **Measured model-selection results**: Cohere Embed v4 (nDCG 75) > Titan v2 (nDCG 70),
   by +12pt in particular on question-form queries. However, Cohere is an **AWS Marketplace
   model**, so a one-time invoke with administrator privileges (plus a few minutes of propagation)
-  is required to activate the account subscription — the default is therefore the friction-free
-  Titan, with Cohere as an opt-in in environments.ts
+  is required to activate the account subscription — the default was therefore the friction-free
+  Titan at first. On 2026-12-25 Cohere became the default and Titan the opt-in in environments.ts
+  (ADR-034)
 
 ## 6. Step 3: Embedding Generation Pipeline
 

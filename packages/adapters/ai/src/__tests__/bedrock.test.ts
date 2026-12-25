@@ -89,20 +89,22 @@ function tokenHeader(inputTokens?: number) {
     : { $headers: { 'x-amzn-bedrock-input-token-count': String(inputTokens) } }
 }
 
+const TITAN = 'amazon.titan-embed-text-v2:0'
+
 describe('BedrockAIAdapter', () => {
   beforeEach(() => {
     mockSend.mockReset()
   })
 
-  it('embeds a single text via Titan v2 by default', async () => {
+  it('embeds a single text via Titan v2 when chosen', async () => {
     mockSend.mockResolvedValueOnce(invokeResponse([0.1, 0.2]))
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
 
     const result = await adapter.embed('こんにちは')
 
     expect(result).toEqual([0.1, 0.2])
     const command = mockSend.mock.calls[0][0]
-    expect(command.input.modelId).toBe('amazon.titan-embed-text-v2:0')
+    expect(command.input.modelId).toBe(TITAN)
     const body = JSON.parse(command.input.body)
     expect(body).toEqual({ inputText: 'こんにちは', dimensions: 1024, normalize: true })
   })
@@ -183,7 +185,7 @@ describe('BedrockAIAdapter', () => {
       const { inputText } = JSON.parse(command.input.body)
       return Promise.resolve(invokeResponse([Number(inputText)]))
     })
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
 
     const texts = Array.from({ length: 20 }, (_, i) => String(i))
     const results = await adapter.embedBatch(texts)
@@ -202,7 +204,7 @@ describe('BedrockAIAdapter', () => {
         { name: 'ValidationException' }
       )
     )
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
 
     const err = await adapter.embedBatch(['long']).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(AiInputRejectedError)
@@ -224,9 +226,9 @@ describe('BedrockAIAdapter', () => {
   it('exposes embedding info as capability', () => {
     const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
     expect(adapter.getEmbeddingInfo()).toEqual({
-      model: 'amazon.titan-embed-text-v2:0',
+      model: 'cohere.embed-v4:0',
       dimensions: 1024,
-      recommendedMinSimilarity: 0.15,
+      recommendedMinSimilarity: 0.3,
     })
   })
 
@@ -255,10 +257,11 @@ describe('BedrockAIAdapter', () => {
     const adapter = () =>
       new BedrockAIAdapter({
         region: 'ap-northeast-1',
+        embeddingModel: TITAN,
         completionModels: [HAIKU, 'jp.amazon.nova-2-lite-v1:0'],
         inferenceProfiles: {
           [HAIKU]: HAIKU_PROFILE,
-          'amazon.titan-embed-text-v2:0': TITAN_PROFILE,
+          [TITAN]: TITAN_PROFILE,
         },
       })
 
@@ -286,7 +289,7 @@ describe('BedrockAIAdapter', () => {
       const ai = adapter()
       expect(ai.getCompletionInfo().defaultModel).toBe(HAIKU)
       expect(await ai.listCompletionModels()).toEqual([HAIKU, 'jp.amazon.nova-2-lite-v1:0'])
-      expect(ai.getEmbeddingInfo().model).toBe('amazon.titan-embed-text-v2:0')
+      expect(ai.getEmbeddingInfo().model).toBe(TITAN)
     })
   })
 
@@ -589,7 +592,7 @@ describe('BedrockAIAdapter', () => {
       const { inputText } = JSON.parse(command.input.body) as { inputText: string }
       return Promise.resolve(invokeResponse([0], inputText.length))
     })
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
     const seen: unknown[] = []
 
     await adapter.embedBatch(['a', 'bb', 'ccc'], { onUsage: (u) => seen.push(u) })
@@ -630,7 +633,7 @@ describe('BedrockAIAdapter', () => {
       const { inputText } = JSON.parse(command.input.body) as { inputText: string }
       return inputText === 'bad' ? Promise.reject(refused) : Promise.resolve(invokeResponse([0], 4))
     })
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
     const seen: unknown[] = []
 
     // Nine texts: the first chunk of eight succeeds, and its sibling of the
@@ -646,7 +649,7 @@ describe('BedrockAIAdapter', () => {
       name: 'ValidationException',
     })
     mockSend.mockResolvedValueOnce(invokeResponse([0])).mockRejectedValueOnce(refused)
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
     const seen: unknown[] = []
 
     await expect(
@@ -662,7 +665,7 @@ describe('BedrockAIAdapter', () => {
     mockSend
       .mockResolvedValueOnce(invokeResponse([0], 5))
       .mockResolvedValueOnce(invokeResponse([0]))
-    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1' })
+    const adapter = new BedrockAIAdapter({ region: 'ap-northeast-1', embeddingModel: TITAN })
     const seen: unknown[] = []
 
     await adapter.embedBatch(['a', 'b'], { onUsage: (u) => seen.push(u) })

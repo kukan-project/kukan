@@ -247,7 +247,7 @@ describe('typical (medium / aurora / OpenSearch / bedrock defaults)', () => {
 
     it('makes one per model, as the AI component', () => {
       expect(profiles.map((p) => p.model).sort()).toEqual([
-        'amazon.titan-embed-text-v2:0',
+        'cohere.embed-v4:0',
         'jp.anthropic.claude-haiku-5-5',
       ])
       for (const { name } of profiles) expect(name).toMatch(/^kukan-dev-ai-[0-9a-f]{8}$/)
@@ -283,10 +283,10 @@ describe('typical (medium / aurora / OpenSearch / bedrock defaults)', () => {
           .map((st) => JSON.stringify(st.Resource))
           .join()
       const idOf = (model: string) => profiles.find((p) => p.model === model)!.id
-      expect(granted('WebService')).toContain(idOf('amazon.titan-embed-text-v2:0'))
+      expect(granted('WebService')).toContain(idOf('cohere.embed-v4:0'))
       expect(granted('WebService')).toContain(idOf('jp.anthropic.claude-haiku-5-5'))
       // No abstracts here, so the worker generates no text
-      expect(granted('WorkerService')).toContain(idOf('amazon.titan-embed-text-v2:0'))
+      expect(granted('WorkerService')).toContain(idOf('cohere.embed-v4:0'))
       expect(granted('WorkerService')).not.toContain(idOf('jp.anthropic.claude-haiku-5-5'))
     })
   })

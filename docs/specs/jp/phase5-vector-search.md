@@ -195,7 +195,8 @@ ollama:
 - **モデル選定の実測結果**: Cohere Embed v4（nDCG 75）> Titan v2（nDCG 70）、
   特に質問文で +12pt。ただし Cohere は **AWS Marketplace モデル**のため、初回のみ
   管理者権限での invoke 1回（+数分の伝播待ち）でアカウント購読の有効化が必要 —
-  デフォルトは摩擦ゼロの Titan とし、Cohere は environments.ts でのオプトイン
+  当初のデフォルトは摩擦ゼロの Titan だった。2026-12-25 に Cohere をデフォルトにし、Titan を
+  environments.ts でのオプトインにした（ADR-034）
 
 ## 6. Step 3: 埋め込み生成パイプライン
 

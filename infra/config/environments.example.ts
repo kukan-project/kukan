@@ -163,23 +163,23 @@ export const environments = {
 
     // --- AI (Bedrock: semantic search ADR-034, metadata suggestions ADR-040,
     //     resource abstracts ADR-053) ---
-    // Presence enables it. Amazon models (the Titan v2 embedding) work on first
-    // invocation; Anthropic models — the default completion model, Claude Haiku 5.5,
-    // is one — need a one-time per-account step: submit the Anthropic use-case form
-    // in the Bedrock console and subscribe through Marketplace (system admin guide).
-    // (The Model access page is retired — serverless models auto-enable on first
-    // invoke; Marketplace models like Cohere need the one-time invoke below.)
+    // On unless opted out. The defaults are Marketplace models and need a one-time
+    // step per AWS account, before the first deploy (system admin guide):
+    // - Cohere Embed v4 (embedding): an admin invokes it once to subscribe:
+    //     aws bedrock-runtime invoke-model --region ap-northeast-1 \
+    //       --model-id cohere.embed-v4:0 --content-type application/json \
+    //       --body '{"texts":["test"],"input_type":"search_document"}' /dev/stdout
+    // - Claude Haiku 5.5 (completion): submit the Anthropic use-case form in the
+    //   Bedrock console and subscribe through Marketplace.
+    // Amazon models (Titan, Nova) work on first invocation.
     // `bedrock: false` opts out (AI_TYPE=none).
     // One `bedrock` object with the fields you want to override:
     // bedrock: {
     //   vectorMinSimilarity: 0.2, // similarity floor override — omit → model default (Titan 0.15 / Cohere 0.3, ADR-034)
-    //   // Stronger Japanese retrieval (measured nDCG 75 vs Titan 70): Cohere Embed v4.
-    //   // Marketplace model — an admin must invoke it once to subscribe the account,
-    //   // then reindex to re-embed:
-    //   //   aws bedrock-runtime invoke-model --region ap-northeast-1 \
-    //   //     --model-id cohere.embed-v4:0 --content-type application/json \
-    //   //     --body '{"texts":["test"],"input_type":"search_document"}' /dev/stdout
-    //   embeddingModel: 'cohere.embed-v4:0',
+    //   // Embedding model. Omit → Cohere Embed v4. Titan v2 needs no subscription but
+    //   // finds less in Japanese (measured nDCG 84 vs Cohere 87, ADR-034). After
+    //   // changing it, regenerate the embeddings from the admin screen:
+    //   embeddingModel: 'amazon.titan-embed-text-v2:0',
     //   // AI-suggestion completion models (ADR-040): the task role is granted InvokeModel
     //   // on exactly these and they become the admin model-picker options. The first
     //   // entry is the provider default. Omit → the default jp. Claude Haiku 5.5 profile

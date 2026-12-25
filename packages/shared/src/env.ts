@@ -193,7 +193,7 @@ const envObject = z.object({
 
   // AI
   AI_TYPE: z.enum([...AI_PROVIDERS, 'none']).default('none'),
-  AI_EMBEDDING_MODEL: z.preprocess(emptyAsUndefined, z.string().optional()), // adapter defaults: Titan v2 / bge-m3 / text-embedding-3-small
+  AI_EMBEDDING_MODEL: z.preprocess(emptyAsUndefined, z.string().optional()), // adapter defaults: Cohere Embed v4 / bge-m3 / text-embedding-3-small
   AI_EMBEDDING_DIMENSIONS: z.preprocess(
     emptyAsUndefined,
     z.coerce.number().int().positive().optional()

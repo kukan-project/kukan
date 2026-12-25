@@ -32,7 +32,8 @@ export type RdsCaCertificate = (typeof RDS_CA_CERTIFICATES)[number]
 export interface BedrockConfig {
   /** Bedrock API region. Omit → the deployment region. */
   region?: string
-  /** Embedding model ID. Omit → Titan Text Embeddings v2. */
+  /** Embedding model ID. Omit → Cohere Embed v4, which the AWS
+   *  account subscribes to by an admin invoking it once (system admin guide). */
   embeddingModel?: string
   /** Embedding dimensions. Omit → adapter default (1024). */
   embeddingDimensions?: number
@@ -329,10 +330,10 @@ export interface EnvironmentConfig {
    */
   hstsIncludeSubDomains?: boolean
   /**
-   * Bedrock embedding for semantic search (ADR-034). Omit → enabled with Titan v2
-   * defaults; `false` → AI disabled (AI_TYPE=none). No console setup needed —
-   * serverless foundation models auto-enable on first invocation; the task-role
-   * IAM policy added here is the only access gate.
+   * Bedrock embedding for semantic search (ADR-034). Omit → enabled with Cohere
+   * Embed v4; `false` → AI disabled (AI_TYPE=none). Cohere and Anthropic models
+   * need a one-time subscription per AWS account (system admin guide); after
+   * that the task-role IAM policy added here is the only access gate.
    * Multi-site environments set the shared default here and adjust it per site
    * (`sites[].bedrock`).
    */

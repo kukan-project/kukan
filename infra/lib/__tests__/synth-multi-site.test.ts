@@ -126,7 +126,7 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
     ] as const) {
       const profiles = bedrockProfiles(template)
       expect(profiles.map((p) => p.model).sort()).toEqual([
-        'amazon.titan-embed-text-v2:0',
+        'cohere.embed-v4:0',
         'jp.anthropic.claude-haiku-5-5',
       ])
       for (const { name } of profiles) expect(name).toMatch(`kukan-dev-${site}-ai-`)

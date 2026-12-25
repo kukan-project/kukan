@@ -40,7 +40,7 @@ export interface BedrockConfig {
   inferenceProfiles?: Readonly<Record<string, string>>
 }
 
-const DEFAULT_EMBEDDING_MODEL = 'amazon.titan-embed-text-v2:0'
+const DEFAULT_EMBEDDING_MODEL = 'cohere.embed-v4:0'
 const DEFAULT_EMBEDDING_DIMENSIONS = 1024
 const DEFAULT_COMPLETION_MAX_TOKENS = 2048
 /** The effort JSON output is asked at, on the models that take it (ADR-040) */

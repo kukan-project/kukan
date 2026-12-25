@@ -91,7 +91,7 @@ prd 専用の CI/CD アカウント)に置きます。パイプラインを別�
 | `sharedAlb`                  | boolean                                                          | fargate なら `true`、web-function なら `false` | 共有 ALB を残すか。web-function へ移す 1 回目のデプロイでだけ `true` を書く                                                                                                                                                                                         |
 | `webFunctionNetwork`         | boolean                                                          | web-function なら `true`、fargate なら `false` | Web Functions 用の共有ネットワークを残すか。fargate に戻す 1 回目のデプロイでだけ `true` を書く                                                                                                                                                                     |
 | `rdsCaCertificate`           | `rds-ca-rsa2048-g1` \| `rds-ca-rsa4096-g1` \| `rds-ca-ecc384-g1` | `rds-ca-rsa2048-g1`                            | データベースのサーバー証明書を発行する CA。web と worker はこの証明書を検証して接続する(下記「データベースの証明書」)                                                                                                                                               |
-| `bedrock`                    | object \| `false`                                                | 有効(Titan v2)                                 | セマンティック検索・AI メタデータ提案・AI による説明(抄録)。`false` で無効(`AI_TYPE=none`)。フィールドは下記「`bedrock` のフィールド」                                                                                                                              |
+| `bedrock`                    | object \| `false`                                                | 有効(Cohere Embed v4)                          | セマンティック検索・AI メタデータ提案・AI による説明(抄録)。`false` で無効(`AI_TYPE=none`)。フィールドは下記「`bedrock` のフィールド」                                                                                                                              |
 | `githubRepo`                 | string                                                           | なし                                           | CodeConnections ソースリポジトリ(`owner/repo`)。未設定の env はパイプライン対象外                                                                                                                                                                                   |
 | `deployBranch`               | string                                                           | `main`                                         | この env を pipeline でデプロイするブランチ                                                                                                                                                                                                                         |
 | `connectionArn`              | string                                                           | トップレベルの値                               | この env のパイプラインが使う CodeConnections の接続。パイプラインはこの接続のアカウントに作られる                                                                                                                                                                  |
@@ -106,14 +106,14 @@ prd 専用の CI/CD アカウント)に置きます。パイプラインを別�
 
 ### `bedrock` のフィールド
 
-| フィールド            | 型       | デフォルト                          | 説明                                                                                                                                |
-| --------------------- | -------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `region`              | string   | デプロイ先リージョン                | Bedrock API のリージョン                                                                                                            |
-| `embeddingModel`      | string   | `amazon.titan-embed-text-v2:0`      | 埋め込みモデル ID。変えたら再デプロイのうえ埋め込みベクトルの再生成が要る                                                           |
-| `embeddingDimensions` | number   | アダプター既定(1024)                | 埋め込みの次元数                                                                                                                    |
-| `vectorMinSimilarity` | number   | モデルごとの実測推奨値              | 意味検索に含める類似度の下限の上書き                                                                                                |
-| `completionModels`    | string[] | `['jp.anthropic.claude-haiku-5-5']` | タスクロールに `InvokeModel` を許可する生成モデル。管理画面のモデル選択肢も兼ね、先頭が AI メタデータ提案の既定。変更には再デプロイ |
-| `summaryModel`        | string   | なし(AI による説明を生成しない)     | AI による説明(抄録)を書くモデル。`completionModels` に含まれないと synth エラー                                                     |
+| フィールド            | 型       | デフォルト                          | 説明                                                                                                                                                   |
+| --------------------- | -------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `region`              | string   | デプロイ先リージョン                | Bedrock API のリージョン                                                                                                                               |
+| `embeddingModel`      | string   | `cohere.embed-v4:0`                 | 埋め込みモデル ID。既定の Cohere Embed v4 は、AWS アカウントごとに一度だけサブスクライブが要る。変えたら再デプロイのうえ埋め込みベクトルの再生成が要る |
+| `embeddingDimensions` | number   | アダプター既定(1024)                | 埋め込みの次元数                                                                                                                                       |
+| `vectorMinSimilarity` | number   | モデルごとの実測推奨値              | 意味検索に含める類似度の下限の上書き                                                                                                                   |
+| `completionModels`    | string[] | `['jp.anthropic.claude-haiku-5-5']` | タスクロールに `InvokeModel` を許可する生成モデル。管理画面のモデル選択肢も兼ね、先頭が AI メタデータ提案の既定。変更には再デプロイ                    |
+| `summaryModel`        | string   | なし(AI による説明を生成しない)     | AI による説明(抄録)を書くモデル。`completionModels` に含まれないと synth エラー                                                                        |
 
 ### CPU アーキテクチャ
 

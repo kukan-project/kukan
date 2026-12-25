@@ -273,6 +273,13 @@ committed (see `golden-queries.example.yaml`).
 - **Conclusion**: on-prem = bge-m3 (confirmed). AWS default = Titan v2 (zero friction);
   opt in to Cohere Embed v4 when quality matters (+5–12pt, especially question-form
   queries). Re-measure with the golden set whenever the model changes.
+- **Revised (2026-12-25): Cohere Embed v4 is the AWS default, and Titan v2 the opt-in.**
+  Titan's one advantage is needing no subscription, and the price gap is small (re-embedding
+  100,000 resources of 1,000 tokens costs $10 against $2). The default completion model (Claude
+  Haiku 5.5) needs a subscription as well, so the default is no longer free of friction either way.
+  A site that names no model subscribes before upgrading and then regenerates its embeddings.
+  Search reads only the vectors whose model and dimensions match, so old and new never mix: until
+  the regeneration it is keyword-only.
 - Cohere v3 and multilingual-e5 were disqualified before the shootout by their 512-token
   input limit (the concatenated text needs ~8K); Cohere v4 (128K) removed that constraint.
 
@@ -591,7 +598,7 @@ exact setting is a value fitted to this catalogue.
 ## Open Issues
 
 1. ~~**Final model selection**~~ → **Resolved** (see "Evaluation Results": on-prem =
-   bge-m3; AWS = Titan v2 default / Cohere Embed v4 recommended opt-in).
+   bge-m3; AWS = Cohere Embed v4 default / Titan v2 opt-in, revised 2026-12-25).
 2. ~~**Golden set creation**~~ → **Resolved** (39 questions local + 39 on demo;
    established as a per-deployment, non-committed practice).
 3. ~~**Fusion parameters**~~ → **Resolved** ("Settling the fusion parameters": `RRF_K` 60 → 10

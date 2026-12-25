@@ -166,10 +166,10 @@ exports[`edge-gated (basic auth + IP allowlist, WAF auto-off) > matches the gold
       "Type": "AWS::SecretsManager::Secret",
       "UpdateReplacePolicy": "Delete",
     },
-    "BedrockProfiles395676235E0393CD": {
+    "BedrockProfiles559108f9C6EB538F": {
       "Properties": {
-        "Description": "amazon.titan-embed-text-v2:0",
-        "InferenceProfileName": "kukan-dev-ai-39567623",
+        "Description": "cohere.embed-v4:0",
+        "InferenceProfileName": "kukan-dev-ai-559108f9",
         "ModelSource": {
           "CopyFrom": {
             "Fn::Join": [
@@ -183,7 +183,7 @@ exports[`edge-gated (basic auth + IP allowlist, WAF auto-off) > matches the gold
                 {
                   "Ref": "AWS::Region",
                 },
-                "::foundation-model/amazon.titan-embed-text-v2:0",
+                "::foundation-model/cohere.embed-v4:0",
               ],
             ],
           },
@@ -3435,7 +3435,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -3443,10 +3443,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -3816,13 +3816,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -4401,7 +4401,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -4409,10 +4409,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -4794,13 +4794,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -5246,10 +5246,10 @@ exports[`full (large / domain with supplied ARNs / GA4 / AWS Backup) > matches t
       "Type": "AWS::Backup::BackupVault",
       "UpdateReplacePolicy": "Retain",
     },
-    "BedrockProfiles395676235E0393CD": {
+    "BedrockProfiles559108f9C6EB538F": {
       "Properties": {
-        "Description": "amazon.titan-embed-text-v2:0",
-        "InferenceProfileName": "kukan-dev-ai-39567623",
+        "Description": "cohere.embed-v4:0",
+        "InferenceProfileName": "kukan-dev-ai-559108f9",
         "ModelSource": {
           "CopyFrom": {
             "Fn::Join": [
@@ -5263,7 +5263,7 @@ exports[`full (large / domain with supplied ARNs / GA4 / AWS Backup) > matches t
                 {
                   "Ref": "AWS::Region",
                 },
-                "::foundation-model/amazon.titan-embed-text-v2:0",
+                "::foundation-model/cohere.embed-v4:0",
               ],
             ],
           },
@@ -8711,7 +8711,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -8719,10 +8719,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -9127,13 +9127,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -9712,7 +9712,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -9720,10 +9720,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -10109,13 +10109,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -15083,10 +15083,10 @@ exports[`self-created global stack (domain without certificateArn) > matches the
       "Type": "AWS::SecretsManager::Secret",
       "UpdateReplacePolicy": "Delete",
     },
-    "BedrockProfiles395676235E0393CD": {
+    "BedrockProfiles559108f9C6EB538F": {
       "Properties": {
-        "Description": "amazon.titan-embed-text-v2:0",
-        "InferenceProfileName": "kukan-dev-ai-39567623",
+        "Description": "cohere.embed-v4:0",
+        "InferenceProfileName": "kukan-dev-ai-559108f9",
         "ModelSource": {
           "CopyFrom": {
             "Fn::Join": [
@@ -15100,7 +15100,7 @@ exports[`self-created global stack (domain without certificateArn) > matches the
                 {
                   "Ref": "AWS::Region",
                 },
-                "::foundation-model/amazon.titan-embed-text-v2:0",
+                "::foundation-model/cohere.embed-v4:0",
               ],
             ],
           },
@@ -18516,7 +18516,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -18524,10 +18524,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -18884,13 +18884,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -19469,7 +19469,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -19477,10 +19477,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -19862,13 +19862,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -20123,10 +20123,10 @@ exports[`typical (medium / aurora / OpenSearch / bedrock defaults) > matches the
       "Type": "AWS::SecretsManager::Secret",
       "UpdateReplacePolicy": "Delete",
     },
-    "BedrockProfiles395676235E0393CD": {
+    "BedrockProfiles559108f9C6EB538F": {
       "Properties": {
-        "Description": "amazon.titan-embed-text-v2:0",
-        "InferenceProfileName": "kukan-dev-ai-39567623",
+        "Description": "cohere.embed-v4:0",
+        "InferenceProfileName": "kukan-dev-ai-559108f9",
         "ModelSource": {
           "CopyFrom": {
             "Fn::Join": [
@@ -20140,7 +20140,7 @@ exports[`typical (medium / aurora / OpenSearch / bedrock defaults) > matches the
                 {
                   "Ref": "AWS::Region",
                 },
-                "::foundation-model/amazon.titan-embed-text-v2:0",
+                "::foundation-model/cohere.embed-v4:0",
               ],
             ],
           },
@@ -23532,7 +23532,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -23540,10 +23540,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -23913,13 +23913,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
@@ -24498,7 +24498,7 @@ function expandV6(addr) {
               },
               {
                 "Name": "AI_EMBEDDING_MODEL",
-                "Value": "amazon.titan-embed-text-v2:0",
+                "Value": "cohere.embed-v4:0",
               },
               {
                 "Name": "BEDROCK_INFERENCE_PROFILES",
@@ -24506,10 +24506,10 @@ function expandV6(addr) {
                   "Fn::Join": [
                     "",
                     [
-                      "{"amazon.titan-embed-text-v2:0":"",
+                      "{"cohere.embed-v4:0":"",
                       {
                         "Fn::GetAtt": [
-                          "BedrockProfiles395676235E0393CD",
+                          "BedrockProfiles559108f9C6EB538F",
                           "InferenceProfileArn",
                         ],
                       },
@@ -24891,13 +24891,13 @@ function expandV6(addr) {
                       {
                         "Ref": "AWS::Region",
                       },
-                      "::foundation-model/amazon.titan-embed-text-v2:0",
+                      "::foundation-model/cohere.embed-v4:0",
                     ],
                   ],
                 },
                 {
                   "Fn::GetAtt": [
-                    "BedrockProfiles395676235E0393CD",
+                    "BedrockProfiles559108f9C6EB538F",
                     "InferenceProfileArn",
                   ],
                 },
