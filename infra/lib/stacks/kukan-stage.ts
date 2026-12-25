@@ -78,14 +78,15 @@ export class KukanStage extends cdk.Stage {
     // Environments without `sites` keep the all-in-one KukanStack below with
     // unchanged logical IDs (guarded by the synth snapshot tests).
     if (config.sites?.length) {
-      for (const warning of warnings) {
-        cdk.Annotations.of(this).addWarningV2(warning.key, warning.message)
-      }
       const globalStack = this.createGlobalStack(config, waf, account, props.inPipeline)
       const shared = new KukanSharedStack(this, 'KukanSharedStack', {
         env: { account, region },
         envConfig: config,
       })
+      // On a stack: synth never shows an annotation of the stage itself
+      for (const warning of warnings) {
+        cdk.Annotations.of(shared).addWarningV2(warning.key, warning.message)
+      }
       if (resolveWebCompute(config) === 'web-function') {
         planWebFunctionBuilds(
           this,

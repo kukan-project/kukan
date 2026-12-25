@@ -272,6 +272,15 @@ opensearch / ollama / caddy)を 1 回起動し、サイトごとに web/worker �
 
 ## キャパシティの目安
 
+- **CloudFront のポリシー数(AWS)**: 1 サイトにつき、キャッシュポリシーを 3 つ、
+  レスポンスヘッダーポリシーを 1 つ(`webCompute: 'web-function'` では 3 つ)作ります。
+  どちらも上限の既定値は AWS アカウントあたり 20 なので、そのままでは 7 サイト目の
+  デプロイが `Account's Cache Policies limit reached` で失敗します。同じアカウントの
+  ほかの環境やほかのシステムの分も合わせて数えてください。7 サイト以上にするときは、
+  先に Service Quotas(リージョンは us-east-1、サービスは Amazon CloudFront)で
+  「Cache policies per AWS account」と「Response headers policies」の引き上げを申請します
+  (無料。承認まで数時間以上かかることがあります)。synth 時にも、サイト数から数えて
+  20 を超えると警告が出ます。引き上げが済んでいれば、この警告は無視してかまいません
 - **データベース接続数**: 各サイトの接続プール上限 × 最大タスク数の合計が
   共有クラスタの `max_connections` に収まる必要があります。AWS では synth 時に
   自動検査され、超過時はエラー、70% 超で警告になります。この検査は全サイトが同時に

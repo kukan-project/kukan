@@ -6,11 +6,12 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { Match, Template } from 'aws-cdk-lib/assertions'
+import { Annotations, Match, Template } from 'aws-cdk-lib/assertions'
 import * as cdk from 'aws-cdk-lib'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
+  CLOUDFRONT_POLICIES_PER_SITE,
   DERIVED_ALB_PRIORITY_MAX,
   DERIVED_ALB_PRIORITY_MIN,
   RDS_DEFAULT_INSTANCE_CLASS,
@@ -86,6 +87,12 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
   it('matches the golden site templates', () => {
     expect(normalize(siteA)).toMatchSnapshot()
     expect(normalize(siteB)).toMatchSnapshot()
+  })
+
+  it('creates the CloudFront policies the quota warning counts', () => {
+    const { cache, responseHeaders } = CLOUDFRONT_POLICIES_PER_SITE
+    siteA.resourceCountIs('AWS::CloudFront::CachePolicy', cache.fargate)
+    siteA.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', responseHeaders.fargate)
   })
 
   it('turns the generator meta off for the one site that asks, and sets nothing for the rest', () => {
@@ -1143,6 +1150,38 @@ describe('validateSites', () => {
     expect(validateSites({ postgresVersion: '16', ...base, scale: 'medium', sites })).toEqual([])
   })
 
+  it('warns when the sites need more CloudFront policies than the default quota', () => {
+    const warnings = (count: number, webCompute?: EnvironmentConfig['webCompute']) =>
+      validateSites({
+        postgresVersion: '16',
+        ...base,
+        webCompute,
+        connectionBudget: 'warn',
+        sites: Array.from({ length: count }, (_, i) => ({ name: `s${i + 1}`, albPriority: i + 1 })),
+      })
+        .filter((w) => w.key === 'kukan:cloudfront-policy-quota')
+        .map((w) => w.message)
+    expect(warnings(6)).toEqual([])
+    expect(warnings(6, 'web-function')).toEqual([])
+    expect(warnings(7)).toEqual([
+      expect.stringContaining('7 sites create 21 CloudFront cache policies, over'),
+    ])
+    expect(warnings(7, 'web-function')).toEqual([
+      expect.stringContaining(
+        '21 CloudFront cache policies and 21 CloudFront response headers policies'
+      ),
+    ])
+  })
+
+  it('puts its warnings where synth shows them, on a stack', () => {
+    const stage = synthStage({ ...MULTI_SITE, scale: 'small' })
+    const shared = stage.node.findChild('KukanSharedStack') as cdk.Stack
+    Annotations.fromStack(shared).hasWarning(
+      '*',
+      Match.stringLikeRegexp('Sites share one OpenSearch domain')
+    )
+  })
+
   it('enforces the shared-database connection budget', () => {
     // medium preset: 60 worst-case connections per site (10×5 web + 5×2
     // worker), plus one site's rolling update (+15); maxACU 2 → 400 estimated
@@ -1274,7 +1313,7 @@ describe('validateSites', () => {
           ...s,
           overrides: { dbPool: { webMax: 5 }, web: { maxSize: 2 } },
         })),
-      })
+      }).filter((w) => w.key.startsWith('kukan:site-connection-budget'))
     ).toEqual([])
   })
 
@@ -1588,6 +1627,12 @@ describe('web on Lambda Web Functions (ADR-068)', () => {
   it('matches the golden templates', () => {
     expect(normalize(shared)).toMatchSnapshot()
     expect(normalize(site)).toMatchSnapshot()
+  })
+
+  it('creates the CloudFront policies the quota warning counts', () => {
+    const { cache, responseHeaders } = CLOUDFRONT_POLICIES_PER_SITE
+    site.resourceCountIs('AWS::CloudFront::CachePolicy', cache['web-function'])
+    site.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', responseHeaders['web-function'])
   })
 
   it('gives the public subnets an IPv6 /64 each and a ::/0 route, and nothing else', () => {

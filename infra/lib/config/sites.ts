@@ -11,6 +11,7 @@ import type {
   Scale,
   ScaleComputed,
   SiteConfig,
+  WebCompute,
 } from './types.js'
 import {
   AURORA_MAX_CONNECTIONS_CEILING,
@@ -114,6 +115,16 @@ export function deployWaves<T>(sites: readonly T[], concurrency: number): T[][] 
  *  shared VPC origin (ADR-049), so it caps the sites per environment. */
 export const MAX_SITES_PER_ENVIRONMENT = 50
 
+/** CloudFront's default quota on cache policies, and on response headers
+ *  policies, per account — both adjustable, on request. */
+export const CLOUDFRONT_POLICY_QUOTA = 20
+
+/** Policies each site's distribution creates (constructs/cdn.ts). */
+export const CLOUDFRONT_POLICIES_PER_SITE = {
+  cache: { fargate: 3, 'web-function': 3 },
+  responseHeaders: { fargate: 1, 'web-function': 3 },
+} satisfies Record<string, Record<WebCompute, number>>
+
 /** Range of site-name-derived listener rule priorities (ADR-049). Explicit
  *  `albPriority` values are confined below the floor, so the two can never collide. */
 export const DERIVED_ALB_PRIORITY_MIN = 1000
@@ -149,7 +160,7 @@ export interface SiteWarning {
  * an actionable message — misconfiguration must never reach CloudFormation.
  * Returns warning messages (for cdk.Annotations) for conditions that deploy
  * but deserve operator attention (connection budget over 70%, burstable
- * shared OpenSearch).
+ * shared OpenSearch, CloudFront policies over the default quota).
  * Pass the stage as `scope` so CLI context (-c scale / -c dbEngine) enters the
  * budget the same way it enters loadConfig — the check must see the numbers
  * that actually deploy.
@@ -336,6 +347,28 @@ export function validateSites(env: EnvironmentConfig, scope?: Construct): SiteWa
         `webCompute "${webCompute}" does not read ` +
         settingUnread.map(([where, settings]) => `${where}: ${settings.join(', ')}`).join('; ') +
         ` (it sizes the web by ${read}, ADR-068)`,
+    })
+  }
+
+  // Not an error: the account's quota may have been raised, which synth cannot see
+  const policiesOverQuota = (
+    [
+      ['cache policies', CLOUDFRONT_POLICIES_PER_SITE.cache],
+      ['response headers policies', CLOUDFRONT_POLICIES_PER_SITE.responseHeaders],
+    ] as const
+  )
+    .map(([kind, perSite]) => ({ kind, count: perSite[webCompute] * sites.length }))
+    .filter(({ count }) => count > CLOUDFRONT_POLICY_QUOTA)
+  if (policiesOverQuota.length) {
+    warnings.push({
+      key: 'kukan:cloudfront-policy-quota',
+      message:
+        `${sites.length} sites create ` +
+        policiesOverQuota.map(({ kind, count }) => `${count} CloudFront ${kind}`).join(' and ') +
+        `, over the default quota of ${CLOUDFRONT_POLICY_QUOTA} of each per AWS account — ` +
+        'the deploy of a site past it fails. Request an increase in Service Quotas ' +
+        '(us-east-1) first, counting the other environments in the account; ignore this ' +
+        'once the quota is raised (ADR-049)',
     })
   }
 

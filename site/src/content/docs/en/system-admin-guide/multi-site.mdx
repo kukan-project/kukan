@@ -301,6 +301,16 @@ The multi-site layout is not a hard multi-tenant boundary between sites.
 
 ## Capacity guidelines
 
+- **CloudFront policies (AWS)**: each site creates three cache policies and one
+  response headers policy (three with `webCompute: 'web-function'`). The default
+  quota on each kind is 20 per AWS account, so without an increase the deploy of
+  the seventh site fails with `Account's Cache Policies limit reached`. Count
+  what other environments and systems in the same account use, too. Before going
+  to seven sites or more, request an increase of "Cache policies per AWS account"
+  and "Response headers policies" in Service Quotas (Region us-east-1, service
+  Amazon CloudFront). It is free, but approval can take several hours or longer.
+  Synth also warns when the environment's own sites need more than 20; once the
+  quota is raised, you can ignore the warning
 - **Database connections**: the sum of each site's pool limits × maximum task
   counts must fit within the shared cluster's `max_connections`. On AWS this is
   checked automatically at synth — exceeding the estimate fails, and crossing
