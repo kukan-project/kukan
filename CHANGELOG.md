@@ -6,6 +6,36 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.62.1] - 2026-12-25
+
+**Bug Fixes**
+
+- Development: on a fresh clone, `pnpm dev` now starts the worker too. The packages it reads are built first; before, the worker stopped with `ERR_MODULE_NOT_FOUND` (#1607).
+- Development: `scripts/install-pnpm.sh`, which installs the pnpm version this repository uses, no longer needs the `sha512sum` command, which older versions of macOS do not have (#1607).
+
+**Documentation**
+
+- The README and the Quick Start say how to install pnpm. The Quick Start no longer has a step for the database migrations: it failed on a fresh clone, and the worker runs them when it starts (#1607).
+
+**Upgrade Notes** (for system administrators)
+
+- A running site does not change, so there is no hurry to update from 0.62.0. There is no migration and no setting to change. If you are updating from 0.61.1 or earlier, read the Upgrade Notes of 0.62.0 first.
+
+---
+
+**バグ修正**
+
+- 開発環境：clone した直後の `pnpm dev` で、worker も起動するようになりました。worker が読むパッケージを先にビルドします。これまでは `ERR_MODULE_NOT_FOUND` で止まっていました（#1607）。
+- 開発環境：このリポジトリが使う版の pnpm を入れる `scripts/install-pnpm.sh` で、`sha512sum` コマンドが要らなくなりました。古い macOS には無いコマンドです（#1607）。
+
+**文書**
+
+- README とクイックスタートに、pnpm の入れ方を書きました。クイックスタートから、データベースのマイグレーションの手順を削りました。clone した直後は失敗する手順で、マイグレーションは worker が起動時に実行します（#1607）。
+
+**更新時の注意**（システム管理者向け）
+
+- 稼働中のサイトの動きは変わらないので、0.62.0 から急いで上げる必要はありません。マイグレーションも、変える設定もありません。0.61.1 以前から上げる場合は、先に 0.62.0 の「更新時の注意」を読んでください。
+
 ## [0.62.0] - 2026-12-25
 
 **Breaking Changes**
