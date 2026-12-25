@@ -161,6 +161,119 @@ describe('the first SSO sign-in', () => {
   })
 })
 
+describe('an Entra ID user with no email attribute', () => {
+  const ENTRA = 'https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0'
+  const UPN = 'taro.yamada@example.org'
+
+  /** The test IdP, answering as the tenant whose issuer this is */
+  async function saveAs(issuer: string, overrides: Partial<SsoProviderInput> = {}) {
+    const url = idp.issuer.url!
+    const endpoints = {
+      authorization: `${url}/authorize`,
+      token: `${url}/token`,
+      jwks: `${url}/jwks`,
+    }
+    providerId = (await providers.save(input({ issuer, endpoints, ...overrides }), ADMIN))
+      .providerId
+    idTokenOnly = { iss: issuer, upn: 'Taro.Yamada@example.org' }
+  }
+
+  beforeEach(async () => {
+    claims = { sub: 'entra-sub-1', name: 'Taro Yamada' }
+    await saveAs(ENTRA)
+  })
+
+  it('is created with the UPN, which counts as verified', async () => {
+    expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
+    expect(await userByEmail(UPN)).toMatchObject({
+      name: 'taro.yamada',
+      displayName: 'Taro Yamada',
+      emailVerified: true,
+    })
+  })
+
+  it('keeps the address once the email attribute is filled in', async () => {
+    await signInWithSso()
+    claims.email = 'taro@example.com'
+
+    expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
+    expect(await userByEmail(UPN)).toBeDefined()
+    expect(await userByEmail('taro@example.com')).toBeUndefined()
+  })
+
+  it('takes the email over the UPN, unverified unless xms_edov says so', async () => {
+    claims.email = 'taro@example.com'
+
+    await signInWithSso()
+
+    expect(await userByEmail(UPN)).toBeUndefined()
+    expect(await userByEmail('taro@example.com')).toMatchObject({ emailVerified: false })
+  })
+
+  describe('and a local user with that address', () => {
+    let localId: string
+    beforeEach(async () => {
+      await auth.api.signUpEmail({
+        body: { email: UPN, password: 'harbor-lantern-quiet-42', name: 'local-taro' },
+      })
+      localId = (await userByEmail(UPN)).id
+      await db.update(user).set({ emailVerified: true }).where(eq(user.id, localId))
+    })
+    const links = () => db.select().from(account).where(eq(account.providerId, providerId))
+
+    it('is linked where the domain is listed', async () => {
+      await saveAs(ENTRA, { linkDomains: ['example.org'] })
+
+      expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
+      expect(await links()).toMatchObject([{ userId: localId }])
+    })
+
+    it('is refused where it is not', async () => {
+      const { location } = await signInWithSso()
+
+      expect(new URL(location).searchParams.get('error')).toBe('SSO_LINK_REQUIRED')
+      expect(await links()).toEqual([])
+    })
+
+    it('is refused when an unverified email claim says the same as the UPN', async () => {
+      await saveAs(ENTRA, { linkDomains: ['example.org'] })
+      claims.email = UPN
+
+      const { location } = await signInWithSso()
+
+      expect(new URL(location).searchParams.get('error')).toBe('SSO_LINK_REQUIRED')
+      expect(await links()).toEqual([])
+    })
+
+    it('is linked by a reservation', async () => {
+      await new SsoLinkService(db, providers).reserve(localId, UPN, ADMIN)
+
+      expect((await signInWithSso()).location).toBe(`${SITE}/dashboard`)
+      expect(await links()).toMatchObject([{ userId: localId }])
+    })
+  })
+
+  it('does not stand in for another claim the sysadmin chose', async () => {
+    await saveAs(ENTRA, { emailClaim: 'mail' })
+
+    const { location } = await signInWithSso()
+
+    expect(new URL(location).searchParams.get('error_description')).toBe('missing_user_info')
+  })
+
+  it.each([
+    ['another IdP', 'https://idp.example.org/realms/kukan', 'taro.yamada@example.org'],
+    ['a guest', ENTRA, 'taro_example.com#EXT#@example.onmicrosoft.com'],
+  ])('does not take the upn of %s', async (_, issuer, upn) => {
+    await saveAs(issuer)
+    idTokenOnly.upn = upn
+
+    const { location } = await signInWithSso()
+
+    expect(new URL(location).searchParams.get('error_description')).toBe('missing_user_info')
+  })
+})
+
 describe('an SSO sign-in that is refused', () => {
   it('does not link to a local user with the same email', async () => {
     await auth.api.signUpEmail({

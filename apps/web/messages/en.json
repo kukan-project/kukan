@@ -756,7 +756,7 @@
       "signInReserved": "Reserved",
       "signInUnavailable": "They cannot sign in this way now",
       "ssoAutoLink": "Linked automatically at the next SSO sign-in. No reservation needed.",
-      "ssoAutoLinkCondition": "Provided the IdP has verified the email address (on Entra ID, add email and xms_edov to the ID token in the app registration). Without that, neither automatic linking nor a reservation links them, so check the IdP configuration.",
+      "ssoAutoLinkCondition": "Provided the IdP has verified the email address (on Entra ID, add email, xms_edov and upn to the ID token in the app registration). Without that, neither automatic linking nor a reservation links them, so check the IdP configuration.",
       "ssoNoAutoLink": "Not linked automatically: {reason} Reserve the link below.",
       "ssoNoAutoLinkCondition": "A reservation also needs the IdP to have verified the email address.",
       "ssoLastRefusal": "The last SSO sign-in ({at}) was refused: {reason}",

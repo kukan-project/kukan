@@ -36,15 +36,19 @@ This is done in the Microsoft Entra admin center.
 3. Create a secret under **Certificates & secrets → New client secret** and note its value.
    It lasts at most two years. Before it expires, create a new one and replace it in the KUKAN settings.
    Once an SSO sign-in works with the new value, delete the old secret (it keeps working until deleted or expired).
-4. Under **Token configuration → Add optional claim**, choose the "ID" token type and add **`email`** and
-   **`xms_edov`**. Grant the Microsoft Graph permission if asked.
+4. Under **Token configuration → Add optional claim**, choose the "ID" token type and add **`email`**,
+   **`xms_edov`** and **`upn`**. Grant the Microsoft Graph permission if asked.
    If `xms_edov` is not in the list, open the app registration's **Manifest** and add
    `{ "name": "xms_edov", "essential": false }` to `idToken` under `optionalClaims`, then save.
-   - Entra ID does not put the email address in the ID token by default. Without `email`, no one can sign in.
-   - `xms_edov` marks that the tenant has verified the domain of the address. Without it, both automatic
-     linking to existing users and linking by reservation are refused because the IdP did not mark the address
-     as verified. `xms_edov` is true only for addresses in domains the tenant has verified.
-   - `email` carries the user's "Mail" attribute. Users with an empty one cannot sign in.
+   - Entra ID does not put the email address in the ID token by default. Without `email` or `upn`, no one can sign in.
+   - `xms_edov` marks that the tenant has verified the domain of the address. Without it, someone
+     signing in with `email` is refused both automatic linking to an existing user and linking by reservation,
+     because the IdP did not mark the address as verified. `xms_edov` is true only for addresses in domains the tenant has verified.
+   - `email` carries the user's "Mail" attribute. For users with an empty one, `upn` (the user principal name)
+     becomes their email address in KUKAN instead, and counts as verified. Without `upn` added, those users cannot
+     sign in. Filling in "Mail" later does not change the address in KUKAN; correct it in the user list if needed.
+   - A guest's `upn` may not be an email address (`…#EXT#@…`), and such a value is not used. Do not leave a
+     guest's "Mail" attribute empty.
 5. **Limit who can sign in.** KUKAN does not limit it: anyone the IdP lets through is created as a user at
    their first sign-in. Open the same app under **Enterprise applications**, set **Properties → Assignment
    required?** to "Yes", and assign the people who use it under **Users and groups** (assigning groups needs
@@ -128,7 +132,7 @@ Someone signing in through SSO for the first time is handled in this order:
 1. **Reservation**: if the address the IdP returns has a live reservation, they are linked to the reserved user
    (below), even when another user has that address.
 2. **Automatic linking**: if the domain of the address the IdP returns is among the "Email domains to link by"
-   and the IdP verified the address (`email_verified`, or `xms_edov` in Entra ID), they are linked to the active
+   and the IdP verified the address (`email_verified`; in Entra ID, `xms_edov`, or the address being the `upn`), they are linked to the active
    user with the same address. Only users whose address KUKAN counts as verified are linked this way: users created
    by an admin, the first sysadmin, users from before the upgrade to v0.57.0, and users whose address the IdP had
    verified at their first SSO sign-in. Their password, sessions and API tokens stay. If the site ever had

@@ -8,6 +8,7 @@
  */
 
 import { and, eq, gt, lte, ne, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import type { SSOUserResolution, SSOUserResolutionInput } from '@better-auth/sso'
 import {
   account,
@@ -60,6 +61,21 @@ function revokesAccess(target: { emailVerified: boolean; role: string | null }):
   return !target.emailVerified && target.role !== 'sysadmin'
 }
 
+/** Entra ID's v2.0 issuer: one tenant of the public cloud */
+const ENTRA_ISSUER = /^https:\/\/login\.microsoftonline\.com\/[0-9a-f-]{36}\/v2\.0$/
+
+/**
+ * The UPN Entra ID signed into the ID token, for a user with no `email`
+ * (ADR-076 §4). Its domain is one the tenant has verified, or the tenant's
+ * own onmicrosoft.com; other IdPs promise nothing of what they put in `upn`.
+ * A guest's (`…#EXT#@…`) is no email address and is not taken.
+ */
+export function entraUpn(verifiedIdTokenClaims: Record<string, unknown>): string | undefined {
+  const { iss, upn } = verifiedIdTokenClaims
+  if (typeof iss !== 'string' || !ENTRA_ISSUER.test(iss)) return undefined
+  return z.email().safeParse(upn).data
+}
+
 /**
  * Whether the IdP vouches for `email`: `email_verified`, or Entra ID's
  * `xms_edov` (the domain's owner verified), on the `email` claim itself. Not
@@ -110,9 +126,12 @@ export class SsoLinkService {
     }
 
     const email = input.providerUser.email.toLowerCase()
+    // With an `email` claim, only the IdP's word on that claim counts
+    const noEmailClaim = !input.verifiedIdTokenClaims.email && !input.providerClaims.email
     const verified =
       idpVerifiedEmail(input.verifiedIdTokenClaims, email) ||
-      idpVerifiedEmail(input.providerClaims, email)
+      idpVerifiedEmail(input.providerClaims, email) ||
+      (noEmailClaim && entraUpn(input.verifiedIdTokenClaims)?.toLowerCase() === email)
     // For the user this sign-in creates, if it does
     if (verified) noteIdpVerifiedEmail(email)
 

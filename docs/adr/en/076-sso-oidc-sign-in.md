@@ -213,7 +213,8 @@ would differ between AWS and on-premises.
   - The IdP vouches for the email: `email_verified` is true, or, on Entra ID, the marker that the domain's
     ownership was verified (`xms_edov`) is true. `preferred_username` is not a basis: the person or an
     administrator can change it, it is not guaranteed to hold the UPN, and Microsoft advises against using
-    it for authorization decisions.
+    it for authorization decisions. The `upn` of a user with no `email` counts as vouched for on Entra ID
+    alone, as described below.
   - The matching local user is active (`state` is `active`) and has no SSO account under the current
     provider ID yet. Links under old provider IDs do not count.
   - The matching local user's email is verified (`emailVerified` is true). KUKAN's self-registration does
@@ -279,8 +280,22 @@ would differ between AWS and on-premises.
   sessions or API tokens, since the people linked were the right ones.
 - Identifying by `oid`, which is stable within a tenant, is not adopted: the plugin's key is fixed to `sub`,
   and recreating the registration is rare.
-- Entra ID does not emit an email claim by default. Add `email` and `xms_edov` as optional claims in the app
+- Entra ID does not emit an email claim by default. Add `email`, `xms_edov` and `upn` as optional claims in the app
   registration. The admin guide says so.
+- **On Entra ID, a user with no `email` gets their `upn` as the email address.** The "Mail" attribute behind
+  `email` is optional and often empty in organizations without Exchange. The UPN is required and never empty.
+  - It is Entra ID when the `iss` of the signature-checked ID token is
+    `https://login.microsoftonline.com/<tenant ID>/v2.0`. Another IdP's `upn` is not used: nothing is promised
+    of its content, and Keycloak can be set to put the user name there.
+  - Entra ID's `upn` counts as an address the IdP vouches for. Its domain is one the tenant has verified or the
+    tenant's `onmicrosoft.com`, as strong an assurance as `xms_edov`; it is unique in the tenant, and ordinary
+    users cannot change their own. Matching still needs the domain to be listed.
+  - It does not identify anyone: a UPN changes, for example with a surname. When `email` appears later, `sub`
+    still tells it is the same person, and the address in KUKAN stays.
+  - A guest's UPN (`…#EXT#@…`) is not an email address and is not used.
+  - A UPN may not receive mail. KUKAN sends none, so nothing breaks.
+  - `@better-auth/sso` fails before calling `resolveUser` when the email claim is missing, and takes no
+    substitute. A pnpm patch adds `fallbackEmail`; it has to be remade when the plugin is upgraded.
 
 ### 5. Create the user at first sign-in
 

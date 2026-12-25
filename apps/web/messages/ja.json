@@ -756,7 +756,7 @@
       "signInReserved": "予約中",
       "signInUnavailable": "今はこの方法でログインできません",
       "ssoAutoLink": "次の SSO ログインで自動で紐づきます。予約は要りません。",
-      "ssoAutoLinkCondition": "ただし、IdP がメールアドレスを確かめていることが条件です（Entra ID では、アプリの登録で email と xms_edov を ID トークンに追加します）。確かめていないと、自動でも予約でも紐づかないので、IdP の設定を見直してください。",
+      "ssoAutoLinkCondition": "ただし、IdP がメールアドレスを確かめていることが条件です（Entra ID では、アプリの登録で email・xms_edov・upn を ID トークンに追加します）。確かめていないと、自動でも予約でも紐づかないので、IdP の設定を見直してください。",
       "ssoNoAutoLink": "自動では紐づきません。{reason}下で紐づけを予約してください。",
       "ssoNoAutoLinkCondition": "予約も、IdP がメールアドレスを確かめていることが条件です。",
       "ssoLastRefusal": "最後の SSO ログイン（{at}）は断りました：{reason}",

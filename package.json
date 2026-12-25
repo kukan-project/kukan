@@ -69,7 +69,8 @@
     ],
     "patchedDependencies": {
       "pdfjs-dist@6.2.108": "patches/pdfjs-dist@6.2.108.patch",
-      "officeparser@8.1.0": "patches/officeparser@8.1.0.patch"
+      "officeparser@8.1.0": "patches/officeparser@8.1.0.patch",
+      "@better-auth/sso@1.7.30": "patches/@better-auth__sso@1.7.30.patch"
     },
     "overrides": {
       "@types/node": "$@types/node",
