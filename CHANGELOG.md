@@ -6,6 +6,132 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.62.0] - 2026-12-25
+
+**Breaking Changes**
+
+- **Docker Compose: a site still on the published passwords does not start.** With PostgreSQL's password left at `kukan` or MinIO's at `minioadmin`, the web and the worker refuse to start in production. Change the passwords before updating (see the Upgrade Notes). Multi-site Compose requires all of its passwords to be set (#1599). AWS is not affected.
+- **Docker Compose: only the reverse proxy (Caddy) opens ports on the host.** PostgreSQL, MinIO, OpenSearch and Ollama are no longer reachable through the host's ports, and OpenSearch Dashboards no longer starts in production (#1599).
+- **Self-registration is gone.** Only the first person on a new site can sign up, and becomes its sysadmin. After that, users are created by a sysadmin or at their first single sign-on. People already registered sign in as before (#1600, #1605).
+- **Linking a user to single sign-on no longer ends their other access.** Their password, sessions and API tokens stay as they are. A site that had self-registration on should check those users before linking them (see the Upgrade Notes) (#1605).
+- **On AWS Bedrock, the default model for semantic search is now Cohere Embed v4** instead of Titan Text Embeddings v2. It finds more in Japanese. Sites that name a model in `embeddingModel` do not change; the others need a one-time subscription and regenerated embeddings (#1602).
+
+**Highlights**
+
+- **Safer as installed.** This release completes the changes from the security review that began in 0.61.0, including the ones that change how a site is set up.
+- **You are told before earlier files become public.** When a dataset is published, the files replaced while it was a draft or private can be downloaded from its version history too. The dashboard now lists them and asks first (#1586).
+
+**Features**
+
+- A confirmation when a dataset that holds earlier files is published. The API gives the same list at `GET /api/v1/packages/{nameOrId}/earlier-files`, for editors (#1586).
+- Single sign-on with Entra ID now works for people whose "Mail" attribute is empty: their user principal name (UPN) is used as the email address (#1601).
+- The user list marks users whose email address has not been confirmed as their own, and the edit screen says to check with the person before raising their role (#1596).
+- The sign-up page is now “Create the first administrator”. Once a user exists, it leads to the sign-in page (#1605).
+- After you change your password, the screen says that your API tokens still work and links to the list, so that you can delete any you do not recognize (#1591).
+
+**Bug Fixes**
+
+- The worker no longer stops when the database restarts or fails over. The connection that was cut is replaced (#1597).
+- Saving two datasets at the same moment can no longer drop a tag from one of them (#1594).
+- When a sysadmin changes a user's email address, whether the address counts as confirmed stays as it was. It used to become confirmed every time (#1585).
+- After publishing a dataset from its form, saving another field no longer brings back the values from before it was published (#1586).
+- One person registering many files in drafts outside any organization no longer holds up the processing of other organizations' files (#1588).
+- Public answers no longer include a resource's table settings, which could still name columns of a purged version (#1587).
+- AWS multi-site: the database extensions of each site are kept where the site itself cannot change them (#1598).
+- Creating a user with a username or an email address already in use now says so (409), as changing one already did (#1605).
+- AWS multi-site: the warnings about the environment's settings, such as too many database connections, now appear at synth. They were never shown. A new one tells you when the sites need more CloudFront policies than an AWS account allows by default, which is from the seventh site on (#1604).
+
+**Maintenance**
+
+- The OpenSearch image for Docker Compose is updated to a newer build of the same version, 3.10.1 (#1527). Updating with `--build` rebuilds it.
+- For development only: Keycloak 26.8.4 (#1528), and the GitHub Actions used by CI (#1529).
+
+**Documentation**
+
+- The administrator guides cover updating a site that runs on the published passwords, creating a user from the command line under Docker Compose, when to refuse resource URLs on your internal network, and checking the users again after resetting a sysadmin's password (#1589, #1595, #1599). The API page now gives the parameter names as the API reads them, without brackets (#1594).
+
+**Upgrade Notes** (for system administrators)
+
+- **Migrations:** none. If you are updating from 0.60.0 or earlier, read the Upgrade Notes of 0.61.0 first.
+- **Docker Compose, single site:**
+  - If PostgreSQL or MinIO still has its published password, change it first, in the order given in the administrator guide under updating. Writing a new PostgreSQL password only in `.env.prod` does not work: the existing database keeps the old one, and the site cannot connect.
+  - Update with `docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans`. Without `--remove-orphans`, an OpenSearch Dashboards started by an earlier version keeps running, and it shows the search index without a password. **The worker no longer refuses resource URLs that point at it**, so add the option to any automated update too.
+  - Backups and monitoring that connect to the host's ports (5432, 9000, 9001, 9200, 5601, 11435) have to run inside the containers instead, or open the ports they need in `compose.override.yml`.
+  - `pnpm db:create-user` can no longer reach the database from the host. Run it with the new `cli` service, as the administrator guide shows.
+- **Docker Compose, multi-site:** set `POSTGRES_PASSWORD` and `MINIO_ROOT_PASSWORD` in `docker/multi-site/.env`, and `SITE_DB_PASSWORD` and `S3_SECRET_KEY` in each site's env file. Compose stops with a message if one is missing. `docker/multi-site/README.md` has the steps for a site on the published passwords.
+- **AWS Bedrock sites that do not set `embeddingModel`** (`AI_EMBEDDING_MODEL` outside AWS CDK):
+  - Before updating, have an administrator of the AWS account invoke Cohere Embed v4 once, which subscribes the account. The administrator guide has the command.
+  - After updating, regenerate the embeddings from the dashboard. Until that finishes, semantic search does not find the resources not yet regenerated; keyword search works as usual.
+  - To stay on Titan, set `embeddingModel` to `amazon.titan-embed-text-v2:0`. Nothing changes then.
+- **Sites that had self-registration on:** the switch is gone from the dashboard, and `PUT /api/v1/admin/settings/registration-enabled` returns 404. To let many people in, use single sign-on. If you link existing users to single sign-on, first find the ones who registered themselves, as the single sign-on guide shows: someone else may have registered with that address, and their password, sessions and API tokens would go on working. Reset the password of any you cannot confirm; that ends all three. Do this before updating if links are already reserved for such users: a reservation made on the earlier version is still used after the update, and no longer ends that access.
+- **AWS multi-site:** the deploy moves each site's extensions by itself. From then until the new version has replaced the old one, search may be keyword-only; embeddings that could not be saved are retried. To load a dump taken from a site before this release into a new site, follow the multi-site guide: the extensions have to be moved back for the load.
+- **Single sign-on with Entra ID:** to let in people with an empty "Mail" attribute, add `upn` to the ID token's optional claims in the app registration. People who can sign in today are not affected.
+- **API clients:** resources and datasets no longer carry `columnSettings`, which was not documented. Read the types, primary key and roles of the columns from `GET /api/v1/resources/{id}/schema`.
+- **Developers:** the ports and OpenSearch Dashboards for local work moved to `compose.override.dev.sample.yml`. Run `cp compose.override.dev.sample.yml compose.override.yml` once, then `docker compose up -d`. If you already have a `compose.override.yml`, merge the two; the GPU settings are in the sample as comments.
+
+---
+
+**破壊的変更**
+
+- **Docker Compose：公開されている既定のパスワードのままのサイトは起動しません。** PostgreSQL のパスワードが `kukan`、MinIO が `minioadmin` のままだと、本番の web と worker が起動を断ります。上げる前にパスワードを変えてください（「更新時の注意」を参照）。マルチサイトの Compose では、すべてのパスワードの設定が必須になります（#1599）。AWS は対象外です。
+- **Docker Compose：ホストにポートを開くのは、リバースプロキシ（Caddy）だけになります。** PostgreSQL・MinIO・OpenSearch・Ollama には、ホストのポートからつなげなくなります。OpenSearch Dashboards は、本番では起動しません（#1599）。
+- **ユーザーの自己登録を廃止しました。** 自分で登録できるのは、新しいサイトの最初の 1 人だけで、その人が sysadmin になります。以後のユーザーは、sysadmin が作るか、SSO での初回ログインで作られます。登録済みの人は、今までどおりログインできます（#1600、#1605）。
+- **ユーザーを SSO に紐づけても、それまでの使い方は止まらなくなりました。** パスワード・セッション・API トークンはそのまま残ります。自己登録を有効にしていたサイトは、紐づける前にユーザーを確かめてください（「更新時の注意」を参照）（#1605）。
+- **AWS Bedrock でのセマンティック検索の既定のモデルを、Titan Text Embeddings v2 から Cohere Embed v4 に変えました。** 日本語の検索で、より見つかりやすくなります。`embeddingModel` でモデルを指定しているサイトは変わりません。指定していないサイトは、一度だけのサブスクライブと、埋め込みベクトルの再生成が要ります（#1602）。
+
+**ハイライト**
+
+- **導入したままの状態で、より安全になりました。** 0.61.0 から続けてきたセキュリティ点検への対応のうち、サイトの設定のしかたが変わるものを含む残りを入れました。
+- **以前のファイルが公開される前に確認します。** データセットを公開すると、下書きや非公開の間に差し替えたファイルも、バージョン履歴からダウンロードできるようになります。管理画面が、公開の前に該当するファイルを示して確認を求めます（#1586）。
+
+**機能**
+
+- 以前のファイルが残っているデータセットを公開するときに、確認を出します。同じ一覧は、編集者なら API の `GET /api/v1/packages/{nameOrId}/earlier-files` でも取れます（#1586）。
+- Entra ID での SSO で、「メール」属性が空の人もログインできるようになりました。ユーザー プリンシパル名（UPN）をメールアドレスとして使います（#1601）。
+- ユーザー一覧で、メールアドレスが本人のものか確かめていないユーザーに「メール未確認」と表示します。編集の画面では、役割を上げる前に本人に確かめるよう案内します（#1596）。
+- 登録の画面は「最初の管理者を作る」画面になりました。ユーザーがいるサイトで開くと、ログイン画面に移ります（#1605）。
+- パスワードを変えた後の画面で、API トークンはそのまま使えることを伝え、一覧へ案内します。心当たりのないトークンを削除できます（#1591）。
+
+**バグ修正**
+
+- データベースの再起動やフェイルオーバーで、worker が止まることがなくなりました。切れた接続はつなぎ直します（#1597）。
+- 2 つのデータセットを同時に保存したとき、片方のタグが失われることがなくなりました（#1594）。
+- sysadmin がユーザーのメールアドレスを変えても、確認済みかどうかは元のままにします。これまでは、変えると必ず確認済みになっていました（#1585）。
+- データセットの編集画面から公開した後に別の項目を保存しても、公開する前の値に戻らなくなりました（#1586）。
+- 組織に属さない下書きに 1 人が大量のファイルを登録しても、ほかの組織のファイルの処理が待たされなくなりました（#1588）。
+- 公開の応答に、リソースの「表の設定」を含めないようにしました。完全削除した版の列名が残っていることがありました（#1587）。
+- AWS のマルチサイト：各サイトのデータベースの拡張機能を、サイト自身が書き換えられない場所に置くようにしました（#1598）。
+- 使用中のユーザー名やメールアドレスでユーザーを作ろうとしたとき、変更のときと同じように、使用中だと伝えるようにしました（409）（#1605）。
+- AWS のマルチサイト：データベースの接続数が多すぎるなど、環境の設定についての警告が、synth のときに表示されるようになりました。これまでは表示されていませんでした。あわせて、サイトに必要な CloudFront のポリシーの数が AWS アカウントの既定の上限を超えるとき（7 サイト目から）の警告を足しました（#1604）。
+
+**保守**
+
+- Docker Compose の OpenSearch のイメージを、同じ 3.10.1 の新しいビルドに更新しました（#1527）。`--build` を付けて上げると作り直されます。
+- 開発用だけの更新：Keycloak 26.8.4（#1528）と、CI の GitHub Actions（#1529）。
+
+**文書**
+
+- 管理者ガイドに、既定のパスワードで動いているサイトの上げ方、Docker Compose でコマンドからユーザーを作る方法、庁内ネットワークのリソース URL を断るとよい場合、sysadmin のパスワードを再設定した後にユーザーをもう一度確かめることを書きました（#1589、#1595、#1599）。API のページのパラメータ名を、API が実際に読む、角括弧の無い名前に直しました（#1594）。
+
+**更新時の注意**（システム管理者向け）
+
+- **マイグレーション**：ありません。0.60.0 以前から上げる場合は、先に 0.61.0 の「更新時の注意」を読んでください。
+- **Docker Compose（シングルサイト）**：
+  - PostgreSQL か MinIO が既定のパスワードのままなら、先に変えます。順番は、管理者ガイドの更新の節にあります。PostgreSQL の新しいパスワードを `.env.prod` に書くだけでは変わりません。既存のデータベースは古いパスワードのままなので、サイトがつながらなくなります。
+  - `docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans` で上げます。`--remove-orphans` を付けないと、以前の版が起動した OpenSearch Dashboards が動いたまま残り、パスワードなしで検索の索引を読めます。**worker は、Dashboards を指すリソース URL を断らなくなった**ので、自動の更新にもこのオプションを足してください。
+  - ホストのポート（5432・9000・9001・9200・5601・11435）につないでいるバックアップや監視は、コンテナの中で実行する形に変えるか、必要なポートを `compose.override.yml` で開けてください。
+  - `pnpm db:create-user` は、ホストからデータベースにつなげなくなります。管理者ガイドのとおり、新しい `cli` サービスで実行してください。
+- **Docker Compose（マルチサイト）**：`docker/multi-site/.env` に `POSTGRES_PASSWORD` と `MINIO_ROOT_PASSWORD` を、各サイトの env ファイルに `SITE_DB_PASSWORD` と `S3_SECRET_KEY` を設定します。足りないと、Compose がメッセージを出して止まります。既定のパスワードで動いているサイトの手順は `docker/multi-site/README.md` にあります。
+- **`embeddingModel` を指定していない AWS Bedrock のサイト**（CDK を使わない場合は `AI_EMBEDDING_MODEL`）：
+  - 上げる前に、AWS アカウントの管理者が Cohere Embed v4 を一度呼び出して、サブスクライブします。コマンドは管理者ガイドにあります。
+  - 上げた後に、管理画面で埋め込みベクトルを再生成します。終わるまで、まだ再生成していないリソースはセマンティック検索では見つかりません。キーワードでの検索は、今までどおりできます。
+  - Titan のまま使うなら、`embeddingModel` に `amazon.titan-embed-text-v2:0` を指定します。何も変わりません。
+- **自己登録を有効にしていたサイト**：管理画面の切り替えが無くなり、`PUT /api/v1/admin/settings/registration-enabled` は 404 を返します。多くの人に使ってもらうサイトは、SSO を使ってください。既存のユーザーを SSO に紐づける場合は、先に、SSO のガイドの手順で自分で登録したユーザーを確かめてください。他人がそのアドレスで登録していると、その人のパスワード・セッション・API トークンが使えるまま残ります。本人と確かめられないユーザーは、パスワードを再設定してください。3 つとも使えなくなります。そうしたユーザーの紐づけをすでに予約しているなら、上げる前に済ませてください。以前の版で作った予約は上げた後も使われ、それまでの使い方は止まりません。
+- **AWS のマルチサイト**：拡張機能の移動は、デプロイが自動で行います。移動してから新しい版に入れ替わるまでの間、検索がキーワードだけになることがあります。保存できなかった埋め込みベクトルは、後で作り直されます。この版より前に取ったサイトのダンプを新しいサイトに戻すときは、拡張機能をいったん元の場所へ戻す必要があります。マルチサイトのガイドの手順に従ってください。
+- **Entra ID での SSO**：「メール」属性が空の人も入れるようにするには、アプリの登録で、ID トークンのオプションの要求に `upn` を追加します。今ログインできている人には影響しません。
+- **API の利用者**：リソースとデータセットの応答から `columnSettings` が無くなりました（文書には載せていなかった項目です）。列の型・主キー・役割は `GET /api/v1/resources/{id}/schema` で読めます。
+- **開発者**：手元で使うポートと OpenSearch Dashboards は `compose.override.dev.sample.yml` に移しました。一度だけ `cp compose.override.dev.sample.yml compose.override.yml` を実行し、`docker compose up -d` してください。すでに `compose.override.yml` がある場合は、内容を合わせてください。GPU の設定は、見本にコメントで入っています。
+
 ## [0.61.1] - 2026-12-25
 
 **Maintenance**
