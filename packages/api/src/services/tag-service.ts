@@ -24,23 +24,29 @@ function visibleUsageJoin(visibility: SQL | undefined) {
   )
 }
 
-type DbOrTx = Database | Parameters<Parameters<Database['transaction']>[0]>[0]
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 /**
  * Delete free tags (no vocabulary) that are no longer linked to any package.
  * Free tags are created on demand when linked to a package, so unlinked ones
  * are garbage. Vocabulary tags are managed explicitly and never collected.
  * Call inside the same transaction as the operation that removes tag links.
+ *
+ * Locked first, then asked again: a link committed since the first statement
+ * began is not in what it saw, and deleting the tag would cascade to it. A tag
+ * another transaction is linking is passed over, not waited for (two updates
+ * swapping tags would deadlock); if that one fails, a later call collects it.
  */
-export async function deleteOrphanFreeTags(db: DbOrTx): Promise<void> {
-  await db
-    .delete(tag)
-    .where(
-      and(
-        isNull(tag.vocabularyId),
-        notExists(db.select({}).from(packageTag).where(eq(packageTag.tagId, tag.id)))
-      )
-    )
+export async function deleteOrphanFreeTags(tx: Transaction): Promise<void> {
+  const unlinked = notExists(tx.select({}).from(packageTag).where(eq(packageTag.tagId, tag.id)))
+  const orphans = await tx
+    .select({ id: tag.id })
+    .from(tag)
+    .where(and(isNull(tag.vocabularyId), unlinked))
+    .for('update', { skipLocked: true })
+  if (orphans.length === 0) return
+  const ids = orphans.map((t) => t.id)
+  await tx.delete(tag).where(and(sql`${tag.id} = ANY(${sql.param(ids)}::uuid[])`, unlinked))
 }
 
 export class TagService {

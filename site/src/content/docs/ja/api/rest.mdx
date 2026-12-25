@@ -70,14 +70,14 @@ PUT エンドポイントは全フィールド置換です。リクエストに�
 | `semantic`         | `false` でキーワード一致のみ（デフォルト: `true`）                                                                                            |
 | `match`            | `relaxed` で、`q` のすべての語を持つデータセットが無いとき、語の少ない一致に緩める（デフォルト: `all`。後述）                                 |
 | `offset` / `limit` | ページネーション（`limit` は最大 100。`offset + limit` は最大 10,000、`my_org=true` と `state=draft` を除く）                                 |
-| `organization[]`   | 組織で絞り込み                                                                                                                                |
-| `groups[]`         | カテゴリーで絞り込み                                                                                                                          |
-| `tags[]`           | タグで絞り込み                                                                                                                                |
-| `res_format[]`     | リソース形式で絞り込み（例: `CSV`）。20 個まで                                                                                                |
-| `license_id[]`     | ライセンスで絞り込み                                                                                                                          |
-| `area[]`           | 表の列が指す地域の都道府県で絞り込み（`13`・`130001`・`東京都` のどれでも可、`*` は全国の表）。列の語彙を有効にしたサイトだけ（試験的、後述） |
-| `area_place[]`     | 表の列が指す市区町村で絞り込み（例: `131016`・`東京都千代田区`。試験的）                                                                      |
-| `meaning[]`        | 表の列の意味で絞り込み（`admin-area`＝行政区域、`location`＝位置。試験的、後述）                                                              |
+| `organization`     | 組織で絞り込み                                                                                                                                |
+| `groups`           | カテゴリーで絞り込み                                                                                                                          |
+| `tags`             | タグで絞り込み                                                                                                                                |
+| `res_format`       | リソース形式で絞り込み（例: `CSV`）。20 個まで                                                                                                |
+| `license_id`       | ライセンスで絞り込み                                                                                                                          |
+| `area`             | 表の列が指す地域の都道府県で絞り込み（`13`・`130001`・`東京都` のどれでも可、`*` は全国の表）。列の語彙を有効にしたサイトだけ（試験的、後述） |
+| `area_place`       | 表の列が指す市区町村で絞り込み（例: `131016`・`東京都千代田区`。試験的）                                                                      |
+| `meaning`          | 表の列の意味で絞り込み（`admin-area`＝行政区域、`location`＝位置。試験的、後述）                                                              |
 | `lang`             | ファセットの地域の名前の言語（例: `en`。その言語の名前が無ければ日本語）                                                                      |
 | `extras_<key>`     | データセットの extras で、キー `<key>` の値が一致するもの（後述）                                                                             |
 | `res_extras_<key>` | いずれかのリソースの extras で、キー `<key>` の値が一致するもの（後述）                                                                       |
@@ -110,7 +110,7 @@ curl -G "https://your-kukan-site/api/v1/packages" \
   値が配列なら、要素のどれかが一致すれば当たります。オブジェクトと `null` の値には一致しません
 - 条件はすべて AND です。同じパラメータを繰り返しても AND になります
 - `res_extras_*` は、条件ごとに「どれか 1 つのリソースが満たす」ものです。複数の条件を同じリソースが
-  満たす必要はありません（`res_format[]` と同じ）
+  満たす必要はありません（`res_format` と同じ）
 - キーが空（`extras_=`）のものと、1 リクエストで 20 を超える条件は `400` です
 
 ### 列の語彙で絞り込む（試験的）
@@ -180,9 +180,9 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
 **一覧** — `GET /packages?state=draft`（要認証）:
 
 自分が作成した下書きと、所属組織（editor 以上）の下書きのみが返ります。
-対応フィルタは `q` / `name` / `organization[]` / `private` / `sort_by` / `sort_order` /
-`offset` / `limit`。`tags[]` / `groups[]` / `res_format[]` / `license_id[]` /
-`extras_<key>` / `res_extras_<key>` / `area[]` / `area_place[]` / `meaning[]` / `creator_user_id` /
+対応フィルタは `q` / `name` / `organization` / `private` / `sort_by` / `sort_order` /
+`offset` / `limit`。`tags` / `groups` / `res_format` / `license_id` /
+`extras_<key>` / `res_extras_<key>` / `area` / `area_place` / `meaning` / `creator_user_id` /
 `my_org` / `include_facets` を指定すると `400` になります。
 削除が途中で失敗した行（削除未完了）も一覧に含まれます。
 
@@ -810,7 +810,7 @@ curl -X POST https://your-kukan-site/api/v1/resources/{id}/versions/2/purge \
 | ------ | ----------- | ---------------------------------------------------------------------------------- | ---- |
 | GET    | `/passages` | 文書の本文から検索語に一致する箇所を、出典とページ付きで取得（閲覧可能な範囲のみ） | 公開 |
 
-MCP の `search_passages` と同じ検索です。パラメータは `q`（必須、500 字まで）、`organization`、`tags[]`（`tags` でも可）、
+MCP の `search_passages` と同じ検索です。パラメータは `q`（必須、500 字まで）、`organization`、`tags`、
 `k`（デフォルト: 5、最大: 20）、`per_resource`（デフォルト: 2）、`max_chars`（デフォルト: 8,000、最大: 32,000）、
 `semantic`（`false` でキーワード一致のみ）。すべての語を持つデータセットが無いときは、語の少ない一致に
 緩めて文書を探し、応答に `minWords`（一致に求めた語の数）を付けます。各箇所は、リソースとデータセット、位置（`first` / `last` のページ・

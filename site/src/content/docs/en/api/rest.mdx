@@ -70,14 +70,14 @@ As an exception, **PUT on a dataset in draft state is a partial update** (see "D
 | `semantic`         | `false` limits results to keyword matches only (default: `true`)                                                                                                                                |
 | `match`            | `relaxed` settles for fewer of `q`'s words where no dataset holds them all (default: `all`; see below)                                                                                          |
 | `offset` / `limit` | Pagination (`limit` at most 100; `offset + limit` at most 10,000, except with `my_org=true` or `state=draft`)                                                                                   |
-| `organization[]`   | Filter by organization                                                                                                                                                                          |
-| `groups[]`         | Filter by category                                                                                                                                                                              |
-| `tags[]`           | Filter by tag                                                                                                                                                                                   |
-| `res_format[]`     | Filter by resource format (e.g., `CSV`), at most 20                                                                                                                                             |
-| `license_id[]`     | Filter by license                                                                                                                                                                               |
-| `area[]`           | Filter by the prefecture of the places a table's columns name (`13`, `130001` or `東京都`; `*` for nationwide tables). Only on sites with column vocabulary turned on (experimental, see below) |
-| `area_place[]`     | Filter by a municipality a table's columns name (e.g. `131016` or `東京都千代田区`; experimental)                                                                                               |
-| `meaning[]`        | Filter by what a table's columns stand for (`admin-area` for administrative areas, `location` for locations; experimental, see below)                                                           |
+| `organization`     | Filter by organization                                                                                                                                                                          |
+| `groups`           | Filter by category                                                                                                                                                                              |
+| `tags`             | Filter by tag                                                                                                                                                                                   |
+| `res_format`       | Filter by resource format (e.g., `CSV`), at most 20                                                                                                                                             |
+| `license_id`       | Filter by license                                                                                                                                                                               |
+| `area`             | Filter by the prefecture of the places a table's columns name (`13`, `130001` or `東京都`; `*` for nationwide tables). Only on sites with column vocabulary turned on (experimental, see below) |
+| `area_place`       | Filter by a municipality a table's columns name (e.g. `131016` or `東京都千代田区`; experimental)                                                                                               |
+| `meaning`          | Filter by what a table's columns stand for (`admin-area` for administrative areas, `location` for locations; experimental, see below)                                                           |
 | `lang`             | Language to name the places in the facets in (e.g. `en`; Japanese where a place has no name in it)                                                                                              |
 | `extras_<key>`     | Datasets whose extras hold the value under `<key>` (see below)                                                                                                                                  |
 | `res_extras_<key>` | Datasets with a resource whose extras hold the value under `<key>` (see below)                                                                                                                  |
@@ -110,7 +110,7 @@ yourself: `extras_%E6%95%B4%E5%82%99%E5%8D%98%E4%BD%8D=...` for `extras_整備�
   matches when any of its elements does. Object and `null` values match nothing
 - Every condition is ANDed, a repeated parameter included
 - Each `res_extras_*` condition is met by some resource; two conditions need not be met by the same
-  one (as with `res_format[]`)
+  one (as with `res_format`)
 - An empty key (`extras_=`) and more than 20 conditions in one request answer `400`
 
 ### Filtering by column vocabulary (experimental)
@@ -182,10 +182,10 @@ different from the current one, and how many (`items` is empty when there are no
 **List** — `GET /packages?state=draft` (auth required):
 
 Returns only drafts created by the caller plus drafts of organizations where the caller is
-editor or above. Supported filters: `q` / `name` / `organization[]` / `private` /
-`sort_by` / `sort_order` / `offset` / `limit`. Specifying `tags[]` / `groups[]` /
-`res_format[]` / `license_id[]` / `extras_<key>` / `res_extras_<key>` / `area[]` / `area_place[]` /
-`meaning[]` / `creator_user_id` /
+editor or above. Supported filters: `q` / `name` / `organization` / `private` /
+`sort_by` / `sort_order` / `offset` / `limit`. Specifying `tags` / `groups` /
+`res_format` / `license_id` / `extras_<key>` / `res_extras_<key>` / `area` / `area_place` /
+`meaning` / `creator_user_id` /
 `my_org` / `include_facets` returns `400`. Rows whose deletion failed partway (deletion incomplete) are included in
 the listing.
 
@@ -857,7 +857,7 @@ Member roles are one of `admin` / `editor` / `member`.
 | GET    | `/passages` | Passages of documents' text that match a query, with where each is from and its page (visible ones only) | Public |
 
 The same search as MCP's `search_passages`. Parameters: `q` (required, up to 500 characters),
-`organization`, `tags[]` (or `tags`), `k` (default: 5, max: 20), `per_resource` (default: 2), `max_chars`
+`organization`, `tags`, `k` (default: 5, max: 20), `per_resource` (default: 2), `max_chars`
 (default: 8,000, max: 32,000), and `semantic` (`false` for keyword matches only). Where no dataset holds every
 word, the documents are found by fewer of them, and the response carries `minWords` (how many words were
 required). Each passage carries its

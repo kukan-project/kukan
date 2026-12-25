@@ -965,15 +965,19 @@ export class PackageService {
   private async linkTags(tx: Transaction, packageId: string, tags: { name: string }[]) {
     const names = [...new Set(tags.map((t) => t.name))]
     if (names.length === 0) return []
-    // No unique key covers free tags (vocabulary_id is NULL), so a name can have two rows
+    // Locked until this commits: deleteOrphanFreeTags passes over a tag being
+    // linked, and one it is deleting is waited for and then made anew below
     const found = await tx
-      .selectDistinctOn([tag.name], { id: tag.id, name: tag.name })
+      .select({ id: tag.id, name: tag.name })
       .from(tag)
       .where(and(isNull(tag.vocabularyId), sql`${tag.name} = ANY(${sql.param(names)}::text[])`))
       .orderBy(tag.name, tag.id)
-    const ids = found.map((t) => t.id)
+      .for('key share')
+    // No unique key covers free tags (vocabulary_id is NULL), so a name can have two rows
+    const known = new Map<string, string>()
+    for (const t of found) if (!known.has(t.name)) known.set(t.name, t.id)
+    const ids = [...known.values()]
 
-    const known = new Set(found.map((t) => t.name))
     const missing = names.filter((name) => !known.has(name))
     if (missing.length > 0) {
       const { rows } = await tx.execute<{ id: string }>(sql`

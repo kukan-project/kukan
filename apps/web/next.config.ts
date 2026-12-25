@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { config } from 'dotenv'
 import type { NextConfig } from 'next'
 import createNextIntlPlugin from 'next-intl/plugin'
+import duckdbExtensions from './vendor/duckdb-extensions/manifest.json'
 import ibisOffice from './vendor/ibis-office/manifest.json'
 
 config({ path: '../../.env' })
@@ -71,9 +72,10 @@ const nextConfig: NextConfig = {
       source: `/vendor/ibis-office/${ibisOffice.version}/:dir(pkg|assets)/:path*`,
       headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
     },
-    // DuckDB's extensions, under a directory named by the DuckDB they are built for
+    // DuckDB's extensions, under a directory named by the DuckDB they are built for:
+    // this build's alone, for the same reason
     {
-      source: '/vendor/duckdb-extensions/:path*',
+      source: `/vendor/duckdb-extensions/${duckdbExtensions.duckdb}/:path*`,
       headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
     },
   ],

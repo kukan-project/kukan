@@ -7,9 +7,20 @@
  */
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { sql } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { Client } from 'pg'
+import * as schema from '@kukan/db'
 import { PackageService } from '../../services/package-service'
 import { OrganizationService } from '../../services/organization-service'
-import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../test-helpers/test-db'
+import { deleteOrphanFreeTags } from '../../services/tag-service'
+import {
+  getTestDb,
+  getTestDatabaseUrl,
+  cleanDatabase,
+  closeTestDb,
+  ensureTestUser,
+  waitForBlocked,
+} from '../test-helpers/test-db'
 import { mockQueue, mockStorage } from '../test-helpers/test-app'
 
 const db = getTestDb()
@@ -105,6 +116,57 @@ describe('orphan free-tag GC', () => {
       await service.purge(pkg.id, { storage: mockStorage, queue: mockQueue })
 
       expect(await tagNames()).toEqual(['shared'])
+    })
+  })
+
+  describe('while another transaction links the same tag', () => {
+    async function linkedTags(packageId: string): Promise<string[]> {
+      const result = await db.execute(sql`
+        SELECT t.name FROM package_tag pt JOIN tag t ON t.id = pt.tag_id
+        WHERE pt.package_id = ${packageId}::uuid ORDER BY t.name
+      `)
+      return result.rows.map((r) => (r as { name: string }).name)
+    }
+
+    it('keeps a tag whose new link is not committed yet', async () => {
+      const service = new PackageService(db)
+      const last = await service.create(createInput('pkg-a', ['shared']))
+      const other = await service.create(createInput('pkg-b', []))
+
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO package_tag (package_id, tag_id)
+          SELECT ${other.id}::uuid, id FROM tag WHERE name = 'shared'
+        `)
+        // Neither waits for this transaction nor takes the tag from under it
+        await service.update(last.id, packageInput('pkg-a', []))
+      })
+
+      expect(await linkedTags(other.id)).toEqual(['shared'])
+    })
+
+    it('makes the tag anew when the one it found is being deleted', async () => {
+      const service = new PackageService(db)
+      const last = await service.create(createInput('pkg-a', ['shared']))
+      const other = await service.create(createInput('pkg-b', []))
+
+      const blocker = new Client({ connectionString: getTestDatabaseUrl() })
+      await blocker.connect()
+      try {
+        const linking = await drizzle(blocker, { schema }).transaction(async (tx) => {
+          await tx.execute(sql`DELETE FROM package_tag WHERE package_id = ${last.id}::uuid`)
+          await deleteOrphanFreeTags(tx)
+          const linked = service.update(other.id, packageInput('pkg-b', ['shared']))
+          linked.catch(() => {})
+          await waitForBlocked(blocker, 1)
+          return { linked }
+        })
+        await linking.linked
+      } finally {
+        await blocker.end()
+      }
+
+      expect(await linkedTags(other.id)).toEqual(['shared'])
     })
   })
 
