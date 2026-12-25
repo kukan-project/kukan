@@ -14,6 +14,7 @@ import {
   closeTestDb,
   ensureTestUser,
 } from '../test-helpers/test-db'
+import { signedInUser } from '../test-helpers/auth-user'
 import { createAuth, type Auth } from '../../auth/auth'
 import { authSurface } from '../../middleware/auth-surface'
 import { errorHandler } from '../../middleware/error-handler'
@@ -31,11 +32,11 @@ beforeEach(async () => {
   await ensureTestUser()
 
   auth = createAuth(db, 'x-forwarded-for')
-  const signUp = await auth.api.signUpEmail({
-    body: { email: 'renamer@example.com', password: 'harbor-lantern-quiet-42', name: 'renamer' },
-    asResponse: true,
-  })
-  cookie = signUp.headers.get('set-cookie') ?? ''
+  ;({ cookie } = await signedInUser(auth, {
+    email: 'renamer@example.com',
+    password: 'harbor-lantern-quiet-42',
+    name: 'renamer',
+  }))
 })
 
 afterAll(async () => {

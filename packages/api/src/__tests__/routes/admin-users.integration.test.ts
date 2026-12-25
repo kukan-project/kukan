@@ -723,6 +723,26 @@ describe('Admin Users API', () => {
       expect(mockCreateUser).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['name', { name: 'existing-user' }, {}],
+      [
+        'email, whatever its case',
+        { email: 'EX@example.com' },
+        { type: 'https://kukan.dev/problems/user-email-taken' },
+      ],
+    ])('should refuse a taken %s before creating anyone', async (_, taken, problem) => {
+      await insertUser('00000000-0000-0000-0000-000000000011', 'existing-user', 'ex@example.com')
+
+      const res = await app.request('/api/v1/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...validBody, ...taken }),
+      })
+      expect(res.status).toBe(409)
+      expect(await res.json()).toMatchObject({ title: 'CONFLICT', ...problem })
+      expect(mockCreateUser).not.toHaveBeenCalled()
+    })
+
     it('should return 400 when auth.api.createUser fails', async () => {
       mockCreateUser.mockResolvedValueOnce(null)
 

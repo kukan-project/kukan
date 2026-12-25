@@ -5,12 +5,18 @@
  */
 
 import { parseArgs } from 'node:util'
-import { randomBytes, scrypt } from 'node:crypto'
-import { generateId } from './generate-id'
+import { generateId } from 'better-auth'
+import { hashPassword } from 'better-auth/crypto'
 import { config } from 'dotenv'
 import { and, eq, or, count, sql } from 'drizzle-orm'
-import { loadEnv, checkPasswordGuessability, normalizePassword } from '@kukan/shared'
-import { createUserSchema, userRoleSchema, type UserRole } from '@kukan/shared/validators/user'
+import {
+  loadEnv,
+  checkPasswordGuessability,
+  passwordLengthSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from '@kukan/shared'
+import { userFieldsSchema, userRoleSchema, type UserRole } from '@kukan/shared/validators/user'
 import { createDb, closePool } from '../src/client'
 import { user, account, auditLog } from '../src/schema'
 import { PASSWORD_ENV, PasswordInputError, promptHidden, readPassword } from './read-password'
@@ -90,7 +96,7 @@ async function parseArguments(): Promise<CreateUserArgs> {
   }
 
   // Before the prompt, so a mistyped address does not cost the password typed twice
-  const userResult = createUserSchema
+  const userResult = userFieldsSchema
     .pick({ email: true, name: true })
     .safeParse({ email: values.email, name: values.name })
   if (!userResult.success) exitWithIssues(userResult.error.issues)
@@ -107,7 +113,10 @@ async function parseArguments(): Promise<CreateUserArgs> {
     console.error(`Error: ${err.message}`)
     process.exit(1)
   }
-  const passwordResult = createUserSchema.shape.password.unwrap().safeParse(password)
+  const passwordResult = passwordLengthSchema({
+    tooShort: `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
+    tooLong: `Password must be at most ${PASSWORD_MAX_LENGTH} characters`,
+  }).safeParse(password)
   if (!passwordResult.success) exitWithIssues(passwordResult.error.issues, 'password')
 
   return { ...userResult.data, password: passwordResult.data, role: roleResult.data }
@@ -118,23 +127,6 @@ function exitWithIssues(issues: { path: PropertyKey[]; message: string }[], fiel
     console.error(`Error: ${field ?? issue.path.join('.')} — ${issue.message}`)
   }
   process.exit(1)
-}
-
-/** Hash password using scrypt — must match Better Auth's parameters (N=16384, r=16, p=1, dkLen=64) */
-function hashPassword(password: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const salt = randomBytes(16).toString('hex')
-    scrypt(
-      normalizePassword(password),
-      salt,
-      64,
-      { N: 16384, r: 16, p: 1, maxmem: 128 * 16384 * 16 * 2 },
-      (err, key) => {
-        if (err) return reject(err)
-        resolve(`${salt}:${key.toString('hex')}`)
-      }
-    )
-  })
 }
 
 /** Same policy the API enforces — this script writes the credential row directly. */

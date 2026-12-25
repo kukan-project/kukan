@@ -136,7 +136,7 @@ Someone signing in through SSO for the first time is handled in this order:
    user with the same address. Only users whose address KUKAN counts as verified are linked this way: users created
    by an admin, the first sysadmin, users from before the upgrade to v0.57.0, and users whose address the IdP had
    verified at their first SSO sign-in. Their password, sessions and API tokens stay. If the site ever had
-   self-registration open, go through [the check below](#sites-that-had-self-registration-open-before-v0570) before
+   self-registration open, go through [the check below](#sites-that-had-self-registration-open-on-v061-or-earlier) before
    linking automatically.
 3. **A new user**: with no user at that address, a user without a password is created. The user name is made from
    the local part of the address (before the `@`), numbered `-2`, `-3` … when taken. The IdP's name becomes the
@@ -152,21 +152,20 @@ the user list.
 - Enter the address the IdP returns when that person signs in, and reserve. They are linked at their next SSO
   sign-in. A reservation lasts 14 days. KUKAN sends no email.
 - A reservation too needs the IdP to have verified the address.
-- **Linking by reservation a user whose address KUKAN does not count as verified ends their password, sessions
-  and API tokens.** Someone else may have registered with that address first. If it was the person themselves,
-  they issue their API tokens again. After that, their address counts as verified if it is the one the IdP
-  returned. Sysadmins are spared this, and their address stays unverified.
+- Linking keeps their password, sessions and API tokens. Their address counts as verified after that if it is the one
+  the IdP returned. If the site ever had self-registration open, go through
+  [the check below](#sites-that-had-self-registration-open-on-v061-or-earlier) before reserving.
 - The dialog shows whether the next sign-in links automatically, and the last refused sign-in with its reason.
   If the reason is that the IdP did not mark the address as verified, check the IdP's settings (`xms_edov` in
   Entra ID, Email verified in Keycloak).
 - Reservations can be made while SSO is off. Once it is turned on, they take effect.
 
-### Sites that had self-registration open before v0.57.0
+### Sites that had self-registration open on v0.61 or earlier
 
-The upgrade to v0.57.0 counts the address of every user already there as verified. That includes users who registered
-themselves, and their password, sessions and API tokens stay after linking. KUKAN does not check who owns an address
-at self-registration, so if the site ever had it open, check the following before listing "Email domains to link by"
-and before linking anyone by reservation. Sites that never opened self-registration need not.
+KUKAN did not check who owns an address at self-registration, so someone else may have registered with it first, and
+the password they chose, their sessions and API tokens stay after linking. If the site ever had self-registration
+open, check the following before listing "Email domains to link by" and before linking anyone by reservation. Sites
+that never opened it need not.
 
 1. In the user list, look for users you do not recall an admin creating. Users an admin created on v0.43.0 or later
    have a creation record in the audit log, so running this in the database narrows the list to those without one
@@ -176,7 +175,6 @@ and before linking anyone by reservation. Sites that never opened self-registrat
    SELECT u.name, u.email, u."createdAt"
    FROM "user" u
    WHERE u.state = 'active'
-     AND u."emailVerified"
      AND NOT EXISTS (
        SELECT FROM audit_log a
        WHERE a.entity_type = 'user' AND a.action = 'create' AND a.changes->>'userId' = u.id
@@ -194,6 +192,9 @@ and before linking anyone by reservation. Sites that never opened self-registrat
    instead.
 
 Do the same for users already linked.
+
+A user created through SSO has no password to reset. If you cannot confirm whose an "Email unverified" user is, delete the
+user and restore them: the sessions and API tokens they had stop working.
 
 ### Undoing a wrong link
 

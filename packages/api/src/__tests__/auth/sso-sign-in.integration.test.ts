@@ -6,7 +6,7 @@
  * come back to the callback with the cookies the start set.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { OAuth2Server } from 'oauth2-mock-server'
 import {
   account,
@@ -26,6 +26,7 @@ import {
   ensureTestUser,
   TEST_USER_ID,
 } from '../test-helpers/test-db'
+import { createPasswordUser } from '../test-helpers/auth-user'
 import { createAuth, type Auth } from '../../auth/auth'
 import { authAwareDb } from '../../auth/auth-transaction'
 import { SsoProviderService, type SsoProviderInput } from '../../services/sso-provider-service'
@@ -136,12 +137,10 @@ describe('the first SSO sign-in', () => {
   })
 
   it('numbers the name when another user has it', async () => {
-    await auth.api.signUpEmail({
-      body: {
-        email: 'other@example.com',
-        password: 'harbor-lantern-quiet-42',
-        name: 'taro.yamada',
-      },
+    await createPasswordUser(auth, {
+      email: 'other@example.com',
+      password: 'harbor-lantern-quiet-42',
+      name: 'taro.yamada',
     })
 
     await signInWithSso()
@@ -213,11 +212,12 @@ describe('an Entra ID user with no email attribute', () => {
   describe('and a local user with that address', () => {
     let localId: string
     beforeEach(async () => {
-      await auth.api.signUpEmail({
-        body: { email: UPN, password: 'harbor-lantern-quiet-42', name: 'local-taro' },
+      await createPasswordUser(auth, {
+        email: UPN,
+        password: 'harbor-lantern-quiet-42',
+        name: 'local-taro',
       })
       localId = (await userByEmail(UPN)).id
-      await db.update(user).set({ emailVerified: true }).where(eq(user.id, localId))
     })
     const links = () => db.select().from(account).where(eq(account.providerId, providerId))
 
@@ -276,12 +276,10 @@ describe('an Entra ID user with no email attribute', () => {
 
 describe('an SSO sign-in that is refused', () => {
   it('does not link to a local user with the same email', async () => {
-    await auth.api.signUpEmail({
-      body: {
-        email: 'taro.yamada@example.org',
-        password: 'harbor-lantern-quiet-42',
-        name: 'local-taro',
-      },
+    await createPasswordUser(auth, {
+      email: 'taro.yamada@example.org',
+      password: 'harbor-lantern-quiet-42',
+      name: 'local-taro',
     })
 
     const { location, cookies } = await signInWithSso()
@@ -451,7 +449,7 @@ describe('password sign-in for sysadmins only', () => {
   const PASSWORD = 'harbor-lantern-quiet-42'
 
   async function passwordUser(email: string, name: string, role = 'user') {
-    await auth.api.signUpEmail({ body: { email, password: PASSWORD, name } })
+    await createPasswordUser(auth, { email, password: PASSWORD, name })
     await db.update(user).set({ role }).where(eq(user.email, email))
   }
 
@@ -517,13 +515,12 @@ describe('linking an SSO sign-in to a local user', () => {
   let localId: string
 
   /** A local user with a password, a session and an API token, as one who has been using KUKAN */
-  async function localUser(overrides: { emailVerified?: boolean; role?: string } = {}) {
-    await auth.api.signUpEmail({ body: { email: EMAIL, password: PASSWORD, name: 'local-taro' } })
-    const { id } = await userByEmail(EMAIL)
-    await db
-      .update(user)
-      .set({ emailVerified: overrides.emailVerified ?? false, role: overrides.role ?? 'user' })
-      .where(eq(user.id, id))
+  async function localUser({ emailVerified = false } = {}) {
+    const { id } = await createPasswordUser(
+      auth,
+      { email: EMAIL, password: PASSWORD, name: 'local-taro' },
+      { emailVerified }
+    )
     await auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD } })
     await db.insert(apiToken).values({ userId: id, name: 't', tokenHash: 'h' })
     return id
@@ -557,7 +554,7 @@ describe('linking an SSO sign-in to a local user', () => {
       expect(audits[0].changes).toMatchObject({ userId: localId, by: 'email' })
     })
 
-    it("does not link a self-registered user, whose address may be someone else's", async () => {
+    it('does not link a user whose own address is not verified', async () => {
       localId = await localUser()
       claims.email_verified = true
 
@@ -565,65 +562,6 @@ describe('linking an SSO sign-in to a local user', () => {
 
       expect(new URL(location).searchParams.get('error')).toBe('SSO_LINK_REQUIRED')
       expect(await linkedTo(localId)).toEqual([])
-      // Nothing ended: a reservation decides that
-      const left = await db.select().from(account).where(eq(account.userId, localId))
-      expect(left.map((a) => a.providerId)).toEqual(['credential'])
-      expect(await db.select().from(apiToken).where(eq(apiToken.userId, localId))).toHaveLength(1)
-    })
-
-    it("drops a password sign-in's session when a link ended its password meanwhile", async () => {
-      localId = await localUser()
-      const before = await db.select().from(session).where(eq(session.userId, localId))
-      const adapter = (await auth.$context).internalAdapter
-      const createSession = adapter.createSession
-      // The link lands between the password check and the session
-      const spy = vi.spyOn(adapter, 'createSession').mockImplementationOnce(async (...args) => {
-        await db
-          .delete(account)
-          .where(and(eq(account.userId, localId), eq(account.providerId, 'credential')))
-        return createSession.apply(adapter, args)
-      })
-
-      await expect(
-        auth.api.signInEmail({ body: { email: EMAIL, password: PASSWORD } })
-      ).rejects.toThrow()
-
-      spy.mockRestore()
-      expect(await db.select().from(session).where(eq(session.userId, localId))).toEqual(before)
-    })
-
-    it("drops a password change's session when a link ended the password meanwhile", async () => {
-      localId = await localUser()
-      const { headers } = await auth.api.signInEmail({
-        body: { email: EMAIL, password: PASSWORD },
-        returnHeaders: true,
-      })
-      const cookie = headers.getSetCookie().map((c) => c.split(';')[0])
-      const adapter = (await auth.$context).internalAdapter
-      const deleteUserSessions = adapter.deleteUserSessions
-      // The link lands between the password check and the writes
-      const spy = vi.spyOn(adapter, 'deleteUserSessions').mockImplementationOnce(async (id) => {
-        await db.delete(account).where(eq(account.userId, localId))
-        await db.delete(session).where(eq(session.userId, localId))
-        return deleteUserSessions.call(adapter, id)
-      })
-
-      const res = await auth.handler(
-        new Request(`${SITE}/api/auth/change-password`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: SITE, cookie: cookie.join('; ') },
-          body: JSON.stringify({
-            currentPassword: PASSWORD,
-            newPassword: 'meadow-copper-signal-77',
-            revokeOtherSessions: true,
-          }),
-        })
-      )
-
-      expect(spy).toHaveBeenCalledOnce()
-      spy.mockRestore()
-      expect(res.status).toBe(401)
-      expect(await db.select().from(session).where(eq(session.userId, localId))).toEqual([])
     })
 
     it("takes Entra ID's xms_edov as the IdP's word", async () => {
@@ -704,45 +642,29 @@ describe('linking an SSO sign-in to a local user', () => {
       claims.email_verified = true
     })
 
-    it('links, ends the access of an unverified address, and is used up', async () => {
+    it('links with their access kept, verifies the address, and is used up', async () => {
       localId = await localUser()
       await links.reserve(localId, EMAIL, ADMIN)
 
       const { location } = await signInWithSso()
 
       expect(location).toBe(`${SITE}/dashboard`)
-      expect(await linkedTo(localId)).toHaveLength(1)
-      const left = await db.select().from(account).where(eq(account.userId, localId))
-      expect(left.map((a) => a.providerId)).toEqual([providerId])
-      expect(await db.select().from(apiToken).where(eq(apiToken.userId, localId))).toEqual([])
-      // Only the session this sign-in made
-      expect(await db.select().from(session).where(eq(session.userId, localId))).toHaveLength(1)
+      const held = await db.select().from(account).where(eq(account.userId, localId))
+      expect(held.map((a) => a.providerId).sort()).toEqual(['credential', providerId].sort())
+      expect(await db.$count(apiToken, eq(apiToken.userId, localId))).toBe(1)
       expect(await db.select().from(ssoLinkReservation)).toEqual([])
       const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, 'sso-link'))
-      expect(audit.changes).toMatchObject({ by: 'reservation', accessRevoked: true })
-      // Nobody else's access is left, and the IdP vouched for this address
+      expect(audit.changes).toMatchObject({ userId: localId, by: 'reservation' })
+      // The IdP vouched for this address
       expect((await userByEmail(EMAIL)).emailVerified).toBe(true)
     })
 
-    it.each([
-      ['an address known to be theirs', { emailVerified: true }],
-      ['a sysadmin, who may be the only one with a password', { role: 'sysadmin' }],
-    ])('keeps the password and the mark of %s', async (_, overrides) => {
-      localId = await localUser(overrides)
-      await links.reserve(localId, EMAIL, ADMIN)
-
-      await signInWithSso()
-
-      const left = await db.select().from(account).where(eq(account.userId, localId))
-      expect(left.map((a) => a.providerId).sort()).toEqual(['credential', providerId].sort())
-      expect(await db.select().from(apiToken).where(eq(apiToken.userId, localId))).toHaveLength(1)
-      expect((await userByEmail(EMAIL)).emailVerified).toBe('emailVerified' in overrides)
-    })
-
     it("links a user whose own address differs from the IdP's", async () => {
-      await auth.api.signUpEmail({
-        body: { email: 'old@example.net', password: PASSWORD, name: 'old-taro' },
-      })
+      await createPasswordUser(
+        auth,
+        { email: 'old@example.net', password: PASSWORD, name: 'old-taro' },
+        { emailVerified: false }
+      )
       localId = (await userByEmail('old@example.net')).id
       await links.reserve(localId, EMAIL, ADMIN)
 
@@ -780,9 +702,7 @@ describe('linking an SSO sign-in to a local user', () => {
 
       await expect(links.reserve(localId, EMAIL, ADMIN)).rejects.toThrow('already linked')
       await links.reserve(TEST_USER_ID, 'x@example.org', ADMIN)
-      await auth.api.signUpEmail({
-        body: { email: 'b@example.net', password: PASSWORD, name: 'b-user' },
-      })
+      await createPasswordUser(auth, { email: 'b@example.net', password: PASSWORD, name: 'b-user' })
       const other = await userByEmail('b@example.net')
       await expect(links.reserve(other.id, 'x@example.org', ADMIN)).rejects.toThrow(
         'Another user has a reservation'

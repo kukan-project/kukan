@@ -394,7 +394,7 @@ For details and design rationale, see `docs/specs/en/phase4-deploy.md` and ADR-0
 
 While no users exist yet, anyone can register, and **the first
 registered user automatically becomes a sysadmin**. After deploying, open
-the sign-up page in a browser and register the first user.
+the sign-in page in a browser and choose "Create the first administrator".
 
 :::caution
 Until the first registration completes, anyone who can reach the URL can
@@ -448,7 +448,7 @@ For signing in through your organization's identity provider (Entra ID, Keycloak
 
 - Change user display name, email address and role (user / sysadmin)
 - Cannot demote your own role (lockout prevention)
-- "Email unverified" marks users whose address has not been confirmed as theirs, such as those who registered themselves on v0.57.0 or later. Before raising such a user's role, check with the person that they registered it
+- "Email unverified" marks users whose address has not been confirmed as theirs, such as those who registered themselves on v0.57.0 to v0.61. Before raising such a user's role, check with the person that it is theirs
 - An email address is stored in lower case, and cannot be one another user already has. Changing it leaves the address verified or unverified as it was, and the user stays signed in
 
 ### Resetting a password

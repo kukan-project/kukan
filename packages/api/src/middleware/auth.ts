@@ -10,12 +10,7 @@
  */
 
 import type { Context, MiddlewareHandler, Next } from 'hono'
-import {
-  ForbiddenError,
-  UnauthorizedError,
-  SESSION_COOKIE_NAME,
-  SysadminRequiredError,
-} from '@kukan/shared'
+import { ForbiddenError, SESSION_COOKIE_NAME } from '@kukan/shared'
 import type { Auth } from '../auth/auth'
 import { ApiTokenService } from '../services/api-token-service'
 
@@ -131,33 +126,3 @@ export function refuseApiToken(detail: string): MiddlewareHandler {
 export const sessionOnly = refuseApiToken(
   'This operation is available only from a signed-in session'
 )
-
-/**
- * Required authentication - returns 401 if not authenticated
- */
-export function requireAuth(auth: Auth) {
-  return async (c: Context, next: Next) => {
-    await optionalAuth(auth)(c, async () => {
-      const user = c.get('user')
-      if (!user) {
-        throw new UnauthorizedError()
-      }
-      await next()
-    })
-  }
-}
-
-/**
- * Require sysadmin role
- */
-export function requireSysadmin(auth: Auth) {
-  return async (c: Context, next: Next) => {
-    await requireAuth(auth)(c, async () => {
-      const user = c.get('user')
-      if (!user?.sysadmin) {
-        throw new SysadminRequiredError('Sysadmin role required')
-      }
-      await next()
-    })
-  }
-}

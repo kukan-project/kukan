@@ -26,6 +26,9 @@ export interface CreateApiTokenInput {
   expiresAt?: Date
 }
 
+/** How far `last_used` may lag; the screens show the date */
+const LAST_USED_STEP_MS = 60_000
+
 export class ApiTokenService {
   constructor(private db: Database) {}
 
@@ -137,6 +140,7 @@ export class ApiTokenService {
         role: user.role,
         state: user.state,
         banned: user.banned,
+        lastUsed: apiToken.lastUsed,
       })
       .from(apiToken)
       .innerJoin(user, eq(apiToken.userId, user.id))
@@ -167,11 +171,14 @@ export class ApiTokenService {
       return null
     }
 
-    // Update last_used timestamp
-    await this.db
-      .update(apiToken)
-      .set({ lastUsed: new Date() })
-      .where(eq(apiToken.id, result.tokenId))
+    // To the minute: a write on every request would have a client's parallel
+    // calls wait for each other on the token's row
+    if (!result.lastUsed || Date.now() - result.lastUsed.getTime() > LAST_USED_STEP_MS) {
+      await this.db
+        .update(apiToken)
+        .set({ lastUsed: new Date() })
+        .where(eq(apiToken.id, result.tokenId))
+    }
 
     return {
       id: result.userId,

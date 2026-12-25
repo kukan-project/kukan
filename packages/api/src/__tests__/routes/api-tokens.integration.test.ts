@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { Client } from 'pg'
 import { apiToken, session } from '@kukan/db'
 import { createLogger } from '@kukan/shared'
+import { signedInUser } from '../test-helpers/auth-user'
 import { createAuth, type Auth } from '../../auth/auth'
 import { errorHandler } from '../../middleware/error-handler'
 import { optionalAuth } from '../../middleware/auth'
@@ -196,12 +197,13 @@ describe('API Tokens API', () => {
       await cleanUsers()
       await ensureTestUser()
       auth = createAuth(db, 'x-forwarded-for')
-      const { headers, response } = await auth.api.signUpEmail({
-        body: { email: 'taro@example.com', password: 'harbor-lantern-quiet-42', name: 'taro' },
-        returnHeaders: true,
+      const signedIn = await signedInUser(auth, {
+        email: 'taro@example.com',
+        password: 'harbor-lantern-quiet-42',
+        name: 'taro',
       })
-      userId = response.user.id
-      cookie = headers.getSetCookie()[0].split(';')[0]
+      userId = signedIn.user.id
+      cookie = signedIn.cookie
     })
 
     const resetPassword = () =>

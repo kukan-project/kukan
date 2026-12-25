@@ -29,8 +29,7 @@ import {
   generationKey,
   generateSummariesSchema,
   enqueueAllSchema,
-  userNameSchema,
-  userEmailSchema,
+  userFieldsSchema,
   userRoleSchema,
   passwordLengthSchema,
   REANALYSE_INDEX_JOB_TYPE,
@@ -59,12 +58,7 @@ import { AI_SUMMARY_LOCALE_KEY } from '../services/system-setting'
 import { markContentUnindexed } from '../services/search/content-index-record'
 import { LAKE_DATA_PREFIX, LAKE_METADATA_SCHEMA } from '@kukan/lake'
 import { ResourceVersionService } from '../services/resource-version-service'
-import {
-  UserService,
-  userEmailTaken,
-  userNameTaken,
-  type UserUpdates,
-} from '../services/user-service'
+import { refuseTaken, UserService } from '../services/user-service'
 import { deleteAllCatalogData } from '../services/catalog-wipe'
 import {
   VECTOR_SIMILARITY_NOTCHES_KEY,
@@ -985,17 +979,15 @@ adminRouter.post(
   sessionOnly,
   zValidator(
     'json',
-    z.object({
-      name: userNameSchema,
-      email: userEmailSchema,
+    userFieldsSchema.extend({
       password: passwordLengthSchema(),
-      displayName: z.string().max(200).optional(),
       role: userRoleSchema.default('user'),
     })
   ),
   async (c) => {
     const auth = c.get('auth')
     const body = c.req.valid('json')
+    await refuseTaken(c.get('db'), body)
 
     // The strength policy is the auth hook's; its APIError is translated to
     // Problem Details by the error handler, refusal code and all
@@ -1006,8 +998,8 @@ adminRouter.post(
         password: body.password,
         ...(body.role === 'sysadmin' && { role: 'sysadmin' as const }),
         // Extra columns flow through Better Auth's `data` passthrough. The
-        // sysadmin chose the address, so it counts as verified: linking this
-        // user to SSO keeps their password (ADR-076 §4)
+        // sysadmin chose the address, so it counts as verified: SSO may link
+        // this user by it (ADR-076 §4)
         data: {
           emailVerified: true,
           ...(body.displayName && { displayName: body.displayName }),
@@ -1032,15 +1024,7 @@ adminRouter.post(
 adminRouter.patch(
   '/users/:userId',
   sessionOnly,
-  zValidator(
-    'json',
-    z.object({
-      name: userNameSchema.optional(),
-      email: userEmailSchema.optional(),
-      displayName: z.string().max(200).optional(),
-      role: userRoleSchema.optional(),
-    })
-  ),
+  zValidator('json', userFieldsSchema.partial()),
   async (c) => {
     const currentUser = c.get('user')!
     const userId = c.req.param('userId')
@@ -1051,26 +1035,11 @@ adminRouter.patch(
       throw new ValidationError('Cannot demote yourself')
     }
 
-    const db = c.get('db')
-
-    const [nameTaken, emailTaken] = await Promise.all([
-      body.name ? userNameTaken(db, body.name, userId) : false,
-      body.email ? userEmailTaken(db, body.email, userId) : false,
-    ])
-    if (nameTaken) throw new ConflictError('Username already taken')
-    if (emailTaken) throw new ConflictError('Email already taken', undefined, 'user-email-taken')
-
-    const updates: UserUpdates = {}
-    if (body.name !== undefined) updates.name = body.name
-    if (body.email !== undefined) updates.email = body.email
-    if (body.displayName !== undefined) updates.displayName = body.displayName
-    if (body.role !== undefined) updates.role = body.role
-
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(body).length === 0) {
       throw new ValidationError('No fields to update')
     }
 
-    const updated = await new UserService(db).update(userId, updates, currentUser)
+    const updated = await new UserService(c.get('db')).update(userId, body, currentUser)
     return c.json(updated)
   }
 )
@@ -1109,27 +1078,13 @@ adminRouter.delete('/users/:userId', sessionOnly, async (c) => {
 
 // POST /api/v1/admin/users/:userId/restore — Restore a soft-deleted user
 adminRouter.post('/users/:userId/restore', sessionOnly, async (c) => {
-  const currentUser = c.get('user')!
-  const userId = c.req.param('userId')
-  if (userId === currentUser.id) {
-    throw new ValidationError('Cannot restore yourself')
-  }
-
-  const service = new UserService(c.get('db'))
-  await service.restore(userId, currentUser)
+  await new UserService(c.get('db')).restore(c.req.param('userId'), c.get('user')!)
   return c.json({ success: true })
 })
 
 // POST /api/v1/admin/users/:userId/purge — Permanently delete a soft-deleted user
 adminRouter.post('/users/:userId/purge', sessionOnly, async (c) => {
-  const currentUser = c.get('user')!
-  const userId = c.req.param('userId')
-  if (userId === currentUser.id) {
-    throw new ValidationError('Cannot purge yourself')
-  }
-
-  const service = new UserService(c.get('db'))
-  await service.purge(userId, currentUser)
+  await new UserService(c.get('db')).purge(c.req.param('userId'), c.get('user')!)
   return c.json({ success: true })
 })
 

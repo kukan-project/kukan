@@ -186,11 +186,11 @@ would differ between AWS and on-premises.
   default), all of them wait on each other and fail, as a morning rush of sign-ins can.
   - The database handed to the adapter is wrapped, and the transaction Better Auth opens is recorded in
     AsyncLocalStorage. Hooks and services query through it when one is recorded.
-  - `claimBootstrapPromotion` writes its claim in the same transaction, so a rolled-back creation takes the
-    claim with it. A concurrent sign-up waits on the claim's unique key and decides once the first settles.
+  - Who is the first user (ADR-038) is decided under an advisory lock in the same transaction. A concurrent
+    sign-up waits on the lock and decides once the first settles.
   - The audit log write after user creation (ADR-038) runs after commit, so writing from another connection
     does not wait on the foreign key.
-  - What `resolveUser` writes (the consumed reservation, the revocation, the audit row) commits or rolls back
+  - What `resolveUser` writes (the consumed reservation, the audit row) commits or rolls back
     with the sign-in.
 - The PR that turns it on runs the full authentication test suite.
 
@@ -217,28 +217,20 @@ would differ between AWS and on-premises.
     alone, as described below.
   - The matching local user is active (`state` is `active`) and has no SSO account under the current
     provider ID yet. Links under old provider IDs do not count.
-  - The matching local user's email is verified (`emailVerified` is true). KUKAN's self-registration does
-    not verify email ownership, so someone else may have registered first with the person's email. Linked
-    as is, the registrant could use the person's synced permissions with the original password. A user
-    without the mark is not linked automatically, only by a sysadmin's reservation (below). So matching by
-    email never revokes anything.
-- **The "email verified" mark is set on users who did not choose their own email.** Only
-  self-registration, where people choose their own, lets someone register first with another person's
-  email.
+  - The matching local user's email is verified (`emailVerified` is true). A user
+    without the mark is not linked automatically, only by a sysadmin's reservation (below).
+- **The "email verified" mark is set on users whose email a sysadmin or the IdP vouched for.**
   - Users a sysadmin created in the admin screens or with the CLI. The sysadmin chose the address and the
     first password and gave the account to the person, so nobody else can have registered it first.
-  - A sysadmin changing the email does not change the mark: users marked when created stay marked, and
-    self-registered users stay unmarked. Whoever set the address, the password and API tokens of the person
-    who registered are still there. With the mark, they would keep working after the right person is linked,
-    if the registrant was someone else.
+  - A sysadmin changing the email does not change the mark: a new address
+    says nothing of who is using the account now.
   - The first sysadmin from bootstrap. ADR-038 trusts the first registrant, so their email is trusted too.
-  - Users created at their first SSO sign-in, if the IdP vouched for the email in that sign-in. The IdP gave
-    the address, not a self-registrant. When their link is removed, or the app registration is recreated
+  - Users created at their first SSO sign-in, if the IdP vouched for the email in that sign-in. When their link is removed, or the app registration is recreated
     and the links go, matching by email links them again. Users whose email the IdP did not vouch for do
     not get it: someone else whose email the IdP later vouches for would be matched to them, and the first
     person's sessions and API tokens would remain.
-  - Self-registered users do not get it: KUKAN has no way yet to send email and have the person confirm
-    it. Self-registration is closed by default after bootstrap, and few sites open it.
+  - Users who registered themselves on v0.57.0 to v0.61 do not have it. Later versions have no
+    self-registration (ADR-079).
   - Users who were there before the mark was set this way were almost all created by a sysadmin, so the
     migration that brings this in marks them all. How they were created cannot be told apart: the audit
     log before v0.43.0 does not record it. On a site that had self-registration open, the self-registered
@@ -249,26 +241,20 @@ would differ between AWS and on-premises.
   - `resolveUser` returns `link` when no account exists yet and a valid reservation matches the claim's
     email, and then deletes the reservation. As with matching, the email must be one the IdP vouches for.
     The reserved user must not have an SSO account under the current provider ID yet.
-  - **If the reserved user is not "email verified", existing access is revoked as the link is made.** Even
-    when a sysadmin confirms the person and their IdP email, they cannot tell whether that person created
-    the KUKAN account. If someone else self-registered it first, the registrant's password and API tokens
-    would remain. So the password (the credential account), sessions and API tokens are removed. If the
-    account was the person's own, they issue tokens again. "Email verified" users keep theirs as before.
-    Once revoked, no earlier access is left, so the user becomes "email verified" if their KUKAN email is the
-    one the IdP vouched for. When the reservation named a different email, the KUKAN email has not been
-    verified, and the user stays unmarked.
-  - **Sysadmins are exempt from this revocation.** A self-registered user later raised to sysadmin has no
-    mark, so would be linked by reservation and lose their password. On a site with a single sysadmin,
-    nobody could get in while the IdP is down (losing the emergency path in 8 below). The sysadmin role
-    comes only from bootstrap or from another sysadmin, so it cannot be someone else's self-registered
-    account. The migration guide says to
-    keep at least one sysadmin who can sign in with a password.
+  - A link keeps the user's password, sessions and API tokens. They become "email verified" if their KUKAN
+    email is the one the IdP vouched for. When the reservation named a different email, the KUKAN email has
+    not been verified, and the user stays unmarked.
+  - A link used to revoke the existing access of a user who was not "email verified", in case someone else had
+    self-registered first with the person's email. With self-registration gone (ADR-079), this was removed on
+    2026-12-25. A site that had it open resets the password of any user it does not recognize before matching
+    or reserving, which revokes the same things; the administrator guide has the steps. The migration guide
+    also says to keep at least one sysadmin who can sign in with a password.
 - When a local user has the same email and neither the matching conditions nor a reservation apply, that
   sign-in is rejected (`reject` from `resolveUser`). The screen tells the person to ask a sysadmin for a
   link.
 - There is no path, for now, for a person signed in with a password to link themselves. It would need the
   sign-in state carried across the round trip to the IdP.
-- Linking an "email verified" user does not remove their password. On a site where password sign-in is
+- On a site where password sign-in is
   "everyone", a linked person can sign in with SSO or with the password (8 below).
 - **A sysadmin can remove the SSO link of one person linked by mistake, in the admin screens.** The user ID
   and memberships stay; at the next sign-in, matching or a reservation links them again. Sessions and API
@@ -457,18 +443,12 @@ link clears it.
   - It can happen only while the original owner's local user is active and not yet linked.
   - Matching uses only emails the IdP verified, within domains the site lists. Reservations expire, and a
     wrong link can be removed. Accepted on these grounds.
-- A self-registered user is not matched by email and needs a sysadmin's reservation. Linked by one, they
-  lose their password, sessions and API tokens, even if it was they who had been using the password. If
-  someone else self-registered first with the person's email, the person's SSO sign-in is refused until a
-  sysadmin acts. Few sites open self-registration; accepted as the cost of not trusting self-registered
-  emails unverified.
 - A user created at a first SSO sign-in whose email the IdP did not vouch for also needs a reservation once
   their link is removed, or the app registration is recreated and the links go. It does not happen when
   the IdP is set up to send that it verified the email.
-- The migration that brings this in marks existing self-registered users "email verified" too. On a site
-  that had self-registration open, if someone else registered first with the person's email, that password
-  remains after the link. Few sites open self-registration, and a sysadmin who sets that user a new password ends the old one,
-  so this is accepted.
+- On a site that had self-registration open, if someone else registered first with the person's email, that
+  password remains after the link. Few sites had it open, and a sysadmin who sets that user a new password
+  ends the old one, so this is accepted, with the check asked for in the guide.
 - Manual rows take precedence over sync, so a membership assigned by hand remains after the IdP removes it.
   The admin screens make the source distinguishable.
 - The emergency path is a sysadmin's password, so it relies on the strength of that password. Multi-factor

@@ -4,7 +4,7 @@
  *
  * `resolve` runs inside the plugin's sign-in transaction and is given a
  * database that queries through it (auth-transaction.ts): a consumed
- * reservation and the access it ends roll back with a sign-in that fails.
+ * reservation rolls back with a sign-in that fails.
  */
 
 import { and, eq, gt, lte, ne, sql } from 'drizzle-orm'
@@ -41,8 +41,7 @@ const inactive = reject(USER_INACTIVE, 'This account is not active')
 /**
  * Why a sign-in returning the local user's email would not link to them
  * without a reservation, or null when it would: the domain must be listed,
- * and the user's own address known to be theirs, since a self-registered one
- * may be someone else's (ADR-076 §4)
+ * and the user's own address known to be theirs (`emailVerified`, ADR-076 §4)
  */
 function emailLinkRefusal(
   linking: SsoLinking | null,
@@ -50,15 +49,6 @@ function emailLinkRefusal(
 ): Extract<SsoRefusalReason, 'domain-not-listed' | 'local-unverified'> | null {
   if (!linking?.linkDomains.includes(local.email.split('@')[1] ?? '')) return 'domain-not-listed'
   return local.emailVerified ? null : 'local-unverified'
-}
-
-/**
- * Whether linking ends the access the user has now: an unverified address may
- * have been registered by someone else first; never a sysadmin's, who may be
- * the only one left with a password (ADR-076 §4, §8)
- */
-function revokesAccess(target: { emailVerified: boolean; role: string | null }): boolean {
-  return !target.emailVerified && target.role !== 'sysadmin'
 }
 
 /** Entra ID's v2.0 issuer: one tenant of the public cloud */
@@ -191,13 +181,11 @@ export class SsoLinkService {
   }
 
   /**
-   * Link this sign-in to an existing user. Whoever registered the address
-   * before them keeps nothing: the user's password, sessions and API tokens
-   * go, unless the address was verified; never a sysadmin's, who may be the
-   * only one left with a password (ADR-076 §4, §8). With that access gone, the
-   * address counts as verified if it is the one the IdP vouched for (`email`),
-   * not merely one the reservation named. `this.db` is the sign-in's
-   * transaction, so all of it rolls back with a sign-in that fails.
+   * Link this sign-in to an existing user, who keeps their password, sessions
+   * and API tokens. Their address counts as verified from now on if it is the
+   * one the IdP vouched for (`email`), not merely one the reservation named.
+   * `this.db` is the sign-in's transaction, so all of it rolls back with a
+   * sign-in that fails.
    */
   private async link(
     userId: string,
@@ -208,7 +196,6 @@ export class SsoLinkService {
     const [target] = await this.db
       .select({
         state: user.state,
-        role: user.role,
         email: user.email,
         emailVerified: user.emailVerified,
       })
@@ -222,18 +209,11 @@ export class SsoLinkService {
       return this.refuse(userId, 'linked-to-another')
     }
 
-    const revoke = revokesAccess(target)
-    if (revoke) {
+    if (target.email === email && !target.emailVerified) {
       await this.db
-        .delete(account)
-        .where(and(eq(account.userId, userId), eq(account.providerId, 'credential')))
-      await revokeAccess(this.db, userId)
-      if (target.email === email) {
-        await this.db
-          .update(user)
-          .set({ emailVerified: true, updatedAt: new Date() })
-          .where(eq(user.id, userId))
-      }
+        .update(user)
+        .set({ emailVerified: true, updatedAt: new Date() })
+        .where(eq(user.id, userId))
     }
     await this.db.delete(ssoLinkRefusal).where(eq(ssoLinkRefusal.userId, userId))
     await writeAudit(
@@ -242,7 +222,7 @@ export class SsoLinkService {
       {
         entityType: 'user',
         action: 'sso-link',
-        changes: { userId, providerId, ...how, accessRevoked: revoke },
+        changes: { userId, providerId, ...how },
       }
     )
     return { action: 'link', userId, profile: 'preserve' }
@@ -259,15 +239,14 @@ export class SsoLinkService {
 
   /**
    * What the user list says about a user's next SSO sign-in: why it would not
-   * link by email without a reservation (null: it would), whether linking ends
-   * the access the user has now, and why the last one was refused, if it was
+   * link by email without a reservation (null: it would), and why the last one
+   * was refused, if it was
    */
   async status(userId: string) {
     const linking = await this.ssoProviders.linking()
     const [target] = await this.db
       .select({
         email: user.email,
-        role: user.role,
         emailVerified: user.emailVerified,
         refused: ssoLinkRefusal.refused,
         reason: ssoLinkRefusal.reason,
@@ -279,7 +258,6 @@ export class SsoLinkService {
     if (!target) throw new NotFoundError('User', userId)
     return {
       autoLinkRefusal: emailLinkRefusal(linking, target),
-      revokesAccess: revokesAccess(target),
       lastRefusal: target.refused
         ? { at: target.refused, reason: target.reason as SsoRefusalReason }
         : null,

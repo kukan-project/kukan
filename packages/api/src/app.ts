@@ -21,7 +21,6 @@ import { AnalyticsService } from './services/analytics-service'
 import { createAuth } from './auth/auth'
 import { authAwareDb } from './auth/auth-transaction'
 import { SsoProviderService } from './services/sso-provider-service'
-import { isBootstrapActive } from './services/bootstrap'
 import { SystemSettingService } from './services/system-setting'
 import { optionalAuth } from './middleware/auth'
 import { authSurface } from './middleware/auth-surface'
@@ -130,23 +129,7 @@ export async function createApp(): Promise<{
   // Better Auth endpoints - handle all /api/auth/** routes
   // Must be registered BEFORE optionalAuth to avoid body stream consumption
   app.use('/api/auth/*', authSurface)
-  app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
-    // Sign-up is only for the first user, who becomes the sysadmin (ADR-038, ADR-079)
-    if (c.req.path.endsWith('/sign-up/email')) {
-      if (!(await isBootstrapActive(db))) {
-        return c.json(
-          {
-            type: 'about:blank',
-            title: 'FORBIDDEN',
-            status: 403,
-            detail: 'Self-registration is disabled',
-          },
-          403
-        )
-      }
-    }
-    return auth.handler(c.req.raw)
-  })
+  app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw))
 
   // OData feed for BI tools (ADR-055). Mounted ahead of the auth middleware on
   // purpose: it serves public resources only, so there is no session to resolve

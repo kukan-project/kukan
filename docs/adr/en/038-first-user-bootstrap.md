@@ -28,23 +28,21 @@ This setup has two problems:
 **While the user table has zero rows** (deleted users still count as rows),
 the system is considered "bootstrapping" and behaves specially in two ways:
 
-- **Self-registration is allowed** regardless of the registration setting.
+- **Sign-up is open** (only then; ADR-079).
 - The first registered user is **automatically promoted to sysadmin**
   (the `role` is injected via Better Auth's
   `databaseHooks.user.create.before`; the admin plugin's before hook merges
   with priority to the incoming data, so this does not depend on hook
   execution order).
 
-The promotion is decided not by re-checking the row count but by a
-**one-shot claim**: an `INSERT ... ON CONFLICT DO NOTHING` of a unique key
-(`bootstrap-completed`, a sentinel row outside the registry) into
-`system_setting`. Even if concurrent sign-ups all observe "zero users",
-the unique constraint limits the promotion to exactly one winner (the same
-durable-claim idea as ADR-028).
+The promotion is decided inside the transaction that creates the user, by
+taking an advisory lock and then counting the rows. A concurrent sign-up waits
+for the first to settle: it is refused with 403 if the first committed, or
+takes its place if it rolled back. There is always exactly one winner.
 
 The promotion is recorded in `audit_log` (entityType `user`, with
 `{ bootstrap: true }` in changes). Once at least one user exists, bootstrap
-ends permanently and normal registration control applies (the positive
+ends permanently and later sign-ups are refused (the positive
 result is cached in-process, skipping further COUNT queries).
 
 - **The check counts all rows.** Checking "zero active users" instead would
@@ -52,18 +50,11 @@ result is cached in-process, skipping further COUNT queries).
   registration and make the next sign-up a sysadmin — but we prefer
   predictable behavior and do not adopt it. Lockout recovery remains a CLI
   operation (`pnpm db:create-user`).
-- **A leftover claim self-heals.** If the first registration fails after
-  claiming but before creating its user, only the sentinel remains. A claim
-  older than 60 seconds with the user table still empty is treated as such
-  a leftover and **stolen atomically** (`UPDATE ... WHERE updated <
-now() - 60s RETURNING`), so the next sign-up is promoted. Claims younger
-  than 60 seconds are respected as belonging to an in-flight concurrent
-  sign-up, preserving the race exclusion.
-- **While a fresh claim exists, subsequent sign-ups are rejected with 409**
-  (retryable). Allowing a regular-user creation here would make that user
-  the "first user" if the claim holder died before creating its own —
-  ending bootstrap with no sysadmin. With the rejection, the claim either
-  completes or goes stale within 60 seconds and becomes stealable.
+
+> Originally a sentinel row in `system_setting` (`bootstrap-completed`) was the claim; a leftover was
+> stolen after 60 seconds and a claim in flight answered 409. Sign-up now runs in a transaction
+> (ADR-076 §3) and leaves nothing behind when it fails, so this was simplified to the above on
+> 2026-12-25. A remaining sentinel row is not read and does no harm.
 
 ### 2. Registration as a runtime setting; environment variable removed
 

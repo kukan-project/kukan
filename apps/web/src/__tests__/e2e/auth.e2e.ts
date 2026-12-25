@@ -10,9 +10,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 test.describe('Authentication', () => {
   test('sign-up is closed once the site has a user', async ({ page, request }) => {
     await page.goto('/auth/sign-up')
-    // The header links to sign-in too, so wait for the page's own link
-    await expect(page.locator('main a[href="/auth/sign-in"]')).toBeVisible()
-    await expect(page.locator('#email')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/auth\/sign-in/, { timeout: 10_000 })
 
     const res = await request.post('/api/auth/sign-up/email', {
       data: { name: 'e2e-late', email: 'e2e-late@test.local', password: TEST_PASSWORD },

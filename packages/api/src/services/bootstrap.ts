@@ -5,13 +5,10 @@
  * by a sysadmin or at their first SSO sign-in.
  */
 
-import { and, count, eq, lt } from 'drizzle-orm'
+import { count } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
-import { systemSetting, user } from '@kukan/db'
-import { BOOTSTRAP_CLAIM_STALE_MS } from '../config'
-
-/** Sentinel row key marking the sysadmin promotion as consumed (not a registry setting) */
-const BOOTSTRAP_CLAIM_KEY = 'bootstrap-completed'
+import { user } from '@kukan/db'
+import { lockInTransaction } from './concurrency/advisory-lock'
 
 // Bootstrap can never restart once a user row exists (deleted users still
 // count as rows), so a positive result is cached for the process lifetime.
@@ -26,43 +23,14 @@ export async function isBootstrapActive(db: Database): Promise<boolean> {
 }
 
 /**
- * 'claimed' — this sign-up won the promotion and must become sysadmin.
- * 'in-progress' — another first sign-up holds a fresh claim; user creation
- *   must be rejected (retryable) so it cannot end bootstrap without a sysadmin.
- * 'inactive' — users already exist; normal sign-up.
+ * Whether the user `tx` is about to create is the site's first. Concurrent
+ * sign-ups can all see an empty table, so each holds the lock to the end of its
+ * transaction: the next one looks once the first has committed its user, or
+ * takes its place if it rolled back.
  */
-export type BootstrapClaimResult = 'claimed' | 'in-progress' | 'inactive'
-
-/**
- * One-shot claim of the first-user sysadmin promotion. Concurrent sign-ups can
- * all observe an empty user table, so the promotion is decided by inserting a
- * sentinel row instead — the unique key constraint guarantees exactly one
- * winner ever (same durable-claim idea as ADR-028).
- */
-export async function claimBootstrapPromotion(db: Database): Promise<BootstrapClaimResult> {
-  if (!(await isBootstrapActive(db))) return 'inactive'
-  const inserted = await db
-    .insert(systemSetting)
-    .values({ key: BOOTSTRAP_CLAIM_KEY, value: true })
-    .onConflictDoNothing()
-    .returning({ id: systemSetting.id })
-  if (inserted.length > 0) return 'claimed'
-
-  // A claim row while the user table is still empty means an earlier sign-up
-  // failed between claiming and creating its user. Steal such stale claims
-  // atomically so the bootstrap self-heals; a fresh claim belongs to an
-  // in-flight concurrent sign-up and is respected.
-  const stolen = await db
-    .update(systemSetting)
-    .set({ updated: new Date() })
-    .where(
-      and(
-        eq(systemSetting.key, BOOTSTRAP_CLAIM_KEY),
-        lt(systemSetting.updated, new Date(Date.now() - BOOTSTRAP_CLAIM_STALE_MS))
-      )
-    )
-    .returning({ id: systemSetting.id })
-  return stolen.length > 0 ? 'claimed' : 'in-progress'
+export async function claimFirstUser(tx: Database): Promise<boolean> {
+  await lockInTransaction(tx, 'first_user', '')
+  return isBootstrapActive(tx)
 }
 
 /** Drop the cached state (tests). */

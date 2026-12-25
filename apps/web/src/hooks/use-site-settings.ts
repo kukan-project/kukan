@@ -24,7 +24,7 @@ export function useSiteSettings() {
   const { data, loading, error } = useFetch<SiteSettings>('/api/v1/site/settings')
 
   return {
-    registrationEnabled: error ? true : (data?.registrationEnabled ?? null),
+    registrationEnabled: error ? false : (data?.registrationEnabled ?? null),
     // null while loading; consumers should only hide UI on an explicit false
     semanticSearchEnabled: error ? true : (data?.semanticSearchEnabled ?? null),
     // null while loading/on error — consumers render nothing until known

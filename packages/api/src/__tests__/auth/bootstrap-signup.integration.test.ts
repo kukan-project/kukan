@@ -1,118 +1,86 @@
 /**
- * First-user bootstrap through the real Better Auth sign-up flow (ADR-038).
+ * First-user bootstrap through the real Better Auth sign-up flow (ADR-038), and
+ * the sign-up closing behind it (ADR-079).
  */
-import { describe, it, expect, beforeEach, afterAll } from 'vitest'
-import { eq, sql } from 'drizzle-orm'
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { user, auditLog } from '@kukan/db'
 import { getTestDb, cleanDatabase, cleanUsers, closeTestDb } from '../test-helpers/test-db'
-import { createAuth } from '../../auth/auth'
+import { createAuth, type Auth } from '../../auth/auth'
 import { resetBootstrapCache } from '../../services/bootstrap'
 
 const db = getTestDb()
+const password = 'harbor-lantern-quiet-42'
+let auth: Auth
 
 beforeEach(async () => {
   await cleanDatabase()
   await cleanUsers()
   resetBootstrapCache()
+  auth = createAuth(db, 'x-forwarded-for')
 })
 
 afterAll(async () => {
   await closeTestDb()
 })
 
+const signUp = (name: string) =>
+  auth.api.signUpEmail({ body: { email: `${name}@example.com`, password, name } })
+
+const CLOSED = { statusCode: 403, body: { code: 'SIGN_UP_CLOSED' } }
+
 describe('first-user bootstrap', () => {
-  it('promotes the first sign-up to sysadmin, audits it, and keeps later users regular', async () => {
-    const auth = createAuth(db, 'x-forwarded-for')
+  it('makes the first sign-up the sysadmin and audits it', async () => {
+    await signUp('first-user')
 
-    await auth.api.signUpEmail({
-      body: { email: 'first@example.com', password: 'harbor-lantern-quiet-42', name: 'first-user' },
-    })
-    const [first] = await db.select().from(user).where(eq(user.email, 'first@example.com'))
-    expect(first.role).toBe('sysadmin')
+    const [first] = await db.select().from(user)
     // Trusted with their address too, for SSO to link them by email (ADR-076 §4)
-    expect(first.emailVerified).toBe(true)
-
-    // The audit write runs in an after-transaction hook — allow it to flush
-    let logs: (typeof auditLog.$inferSelect)[] = []
-    for (let i = 0; i < 20 && logs.length === 0; i++) {
-      logs = await db.select().from(auditLog).where(eq(auditLog.entityType, 'user'))
-      if (logs.length === 0) await new Promise((r) => setTimeout(r, 50))
-    }
+    expect(first).toMatchObject({ role: 'sysadmin', emailVerified: true })
+    const logs = await db.select().from(auditLog).where(eq(auditLog.entityType, 'user'))
     expect(logs).toHaveLength(1)
-    expect(logs[0].changes).toMatchObject({
+    expect(logs[0]).toMatchObject({
       userId: first.id,
-      role: 'sysadmin',
-      bootstrap: true,
+      changes: { userId: first.id, role: 'sysadmin', bootstrap: true },
     })
-
-    await auth.api.signUpEmail({
-      body: {
-        email: 'second@example.com',
-        password: 'harbor-lantern-quiet-42',
-        name: 'second-user',
-      },
-    })
-    const [second] = await db.select().from(user).where(eq(user.email, 'second@example.com'))
-    expect(second.role).toBe('user')
-    expect(second.emailVerified).toBe(false)
   })
 
-  it('promotes exactly one user under concurrent sign-ups', async () => {
-    const auth = createAuth(db, 'x-forwarded-for')
+  it('refuses everyone after them, without a word on the address or the password', async () => {
+    await signUp('first-user')
+    const hash = vi.spyOn((await auth.$context).password, 'hash')
 
-    // Claim-race losers are rejected with a retryable CONFLICT, so some
-    // settle as rejected — never as extra sysadmins or claim-window users
+    await expect(signUp('second-user')).rejects.toMatchObject(CLOSED)
+    await expect(signUp('first-user')).rejects.toMatchObject(CLOSED)
+
+    expect(hash).not.toHaveBeenCalled()
+    expect(await db.$count(user)).toBe(1)
+  })
+
+  it('makes exactly one user of concurrent sign-ups', async () => {
     const results = await Promise.allSettled(
-      Array.from({ length: 5 }, (_, i) =>
-        auth.api.signUpEmail({
-          body: {
-            email: `race-${i}@example.com`,
-            password: 'harbor-lantern-quiet-42',
-            name: `race-${i}`,
-          },
-        })
-      )
+      Array.from({ length: 5 }, (_, i) => signUp(`race-${i}`))
     )
-    const fulfilled = results.filter((r) => r.status === 'fulfilled').length
-    expect(fulfilled).toBeGreaterThanOrEqual(1)
 
-    const admins = await db.select().from(user).where(eq(user.role, 'sysadmin'))
-    expect(admins).toHaveLength(1)
-    const all = await db.select().from(user)
-    expect(all).toHaveLength(fulfilled)
+    const refused = results.filter((r) => r.status === 'rejected')
+    expect(refused).toHaveLength(4)
+    for (const { reason } of refused) expect(reason).toMatchObject(CLOSED)
+    expect(await db.select().from(user)).toMatchObject([{ role: 'sysadmin' }])
   })
 
-  it('re-claims a stale leftover claim (failed first sign-up) and still promotes', async () => {
-    // Simulate a first sign-up that claimed but died before creating its user
-    await db.execute(sql`
-      INSERT INTO system_setting (key, value, created, updated)
-      VALUES ('bootstrap-completed', 'true'::jsonb, now() - interval '5 minutes',
-              now() - interval '5 minutes')
-    `)
+  it('stays open when the first sign-up fails halfway', async () => {
+    const adapter = (await auth.$context).internalAdapter
+    vi.spyOn(adapter, 'linkAccount').mockRejectedValueOnce(new Error('connection lost'))
+    await expect(signUp('failed-user')).rejects.toThrow('connection lost')
 
-    const auth = createAuth(db, 'x-forwarded-for')
-    await auth.api.signUpEmail({
-      body: { email: 'retry@example.com', password: 'harbor-lantern-quiet-42', name: 'retry-user' },
+    await signUp('retry-user')
+
+    expect(await db.select().from(user)).toMatchObject([{ name: 'retry-user', role: 'sysadmin' }])
+  })
+
+  it('refuses a name the sign-up form would not send, and creates no user', async () => {
+    await expect(signUp('Evil User')).rejects.toMatchObject({
+      statusCode: 400,
+      body: { code: 'INVALID_USER_NAME' },
     })
-    const [retried] = await db.select().from(user).where(eq(user.email, 'retry@example.com'))
-    expect(retried.role).toBe('sysadmin')
-  })
-
-  it('rejects sign-up while a fresh claim is in flight (retryable)', async () => {
-    // A just-written claim (updated = now) must not be stolen — and the
-    // sign-up must not create a user either, or bootstrap would end without
-    // a sysadmin if the claim holder died mid-creation
-    await db.execute(sql`
-      INSERT INTO system_setting (key, value) VALUES ('bootstrap-completed', 'true'::jsonb)
-    `)
-
-    const auth = createAuth(db, 'x-forwarded-for')
-    await expect(
-      auth.api.signUpEmail({
-        body: { email: 'late@example.com', password: 'harbor-lantern-quiet-42', name: 'late-user' },
-      })
-    ).rejects.toThrow()
-
-    expect(await db.select().from(user)).toHaveLength(0)
+    expect(await db.$count(user)).toBe(0)
   })
 })

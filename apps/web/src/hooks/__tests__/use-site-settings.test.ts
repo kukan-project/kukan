@@ -47,7 +47,7 @@ describe('useSiteSettings', () => {
     expect(result.current.registrationEnabled).toBe(false)
   })
 
-  it('should default to true on error', async () => {
+  it('takes registration as closed on error', async () => {
     mockClientFetch.mockResolvedValue(jsonResponse(null, false))
 
     const { result } = renderHook(() => useSiteSettings())
@@ -55,6 +55,6 @@ describe('useSiteSettings', () => {
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
     })
-    expect(result.current.registrationEnabled).toBe(true)
+    expect(result.current.registrationEnabled).toBe(false)
   })
 })

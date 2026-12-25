@@ -163,7 +163,7 @@ export class SsoProviderService {
     const provider = await this.current()
     return {
       ssoProviderId: provider?.providerId ?? null,
-      passwordSysadminOnly: !!provider?.enabled && provider.passwordSysadminOnly,
+      passwordSysadminOnly: await this.passwordSysadminOnly(),
     }
   }
 

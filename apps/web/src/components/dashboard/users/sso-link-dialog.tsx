@@ -43,8 +43,6 @@ const REFUSAL_KEYS = {
 interface LinkStatus {
   /** Why the next sign-in would not link by email; null: it would */
   autoLinkRefusal: 'domain-not-listed' | 'local-unverified' | null
-  /** Linking ends the user's password, sessions and API tokens (ADR-076 §4) */
-  revokesAccess: boolean
   lastRefusal: { at: string; reason: keyof typeof REFUSAL_KEYS } | null
 }
 
@@ -169,11 +167,6 @@ export function SsoLinkDialog({ target, idpOff, onClose, onChanged }: Props) {
                         reason: t(REFUSAL_KEYS[status.lastRefusal.reason]),
                       })}
                     </AlertDescription>
-                  </Alert>
-                )}
-                {status?.revokesAccess && (
-                  <Alert>
-                    <AlertDescription>{t('ssoReserveRevokes')}</AlertDescription>
                   </Alert>
                 )}
                 <Field id="sso-reserve-email">

@@ -162,7 +162,7 @@ export default function SignInPage() {
         {registrationEnabled && (
           <CardFooter className="justify-center">
             <p className="text-sm text-muted-foreground">
-              {t('noAccount')}{' '}
+              {t('noUserYet')}{' '}
               <Link
                 href="/auth/sign-up"
                 className="text-primary underline-offset-4 hover:underline"

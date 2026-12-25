@@ -56,15 +56,9 @@ import { CountTabs } from '@/components/dashboard/count-tabs'
 import { SearchableSelect } from '@/components/searchable-select'
 import { MembershipPopover } from '@/components/dashboard/users/membership-popover'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
-import {
-  userNameSchema,
-  userEmailSchema,
-  userRoleSchema,
-  passwordLengthSchema,
-  type UserRole,
-} from '@kukan/shared'
-import { PASSWORD_LENGTH_KEYS, passwordLengthArgs } from '@/lib/password-messages'
-import { PasswordField } from '@/components/auth/password-field'
+import { passwordLengthSchema, userFieldsSchema, type UserRole } from '@kukan/shared'
+import { PASSWORD_LENGTH_KEYS } from '@/lib/password-messages'
+import { NewPasswordField } from '@/components/auth/password-field'
 import { PasswordStrengthMeter } from '@/components/auth/password-strength-meter'
 import { clientFetch, readProblem } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
@@ -102,7 +96,7 @@ interface UserItem extends SsoLinkTarget {
   role: UserRole
   state: string
   createdAt: string
-  /** Whether the address is known to be theirs: a self-registered one is not (ADR-076 §4) */
+  /** Whether the address is known to be theirs: one no sysadmin or IdP vouched for is not (ADR-076 §4) */
   emailVerified: boolean
   /** How they can sign in (ADR-076) */
   hasPassword: boolean
@@ -111,24 +105,12 @@ interface UserItem extends SsoLinkTarget {
   groupCount: number
 }
 
-const createUserSchema = z.object({
-  name: userNameSchema,
-  email: userEmailSchema,
+const createUserSchema = userFieldsSchema.extend({
   password: passwordLengthSchema(PASSWORD_LENGTH_KEYS),
-  displayName: z.string().max(200).optional(),
-  role: userRoleSchema,
 })
 
 type CreateUserValues = z.infer<typeof createUserSchema>
-
-const editUserSchema = z.object({
-  name: userNameSchema,
-  email: userEmailSchema,
-  displayName: z.string().max(200).optional(),
-  role: userRoleSchema,
-})
-
-type EditUserValues = z.infer<typeof editUserSchema>
+type EditUserValues = z.infer<typeof userFieldsSchema>
 
 const setPasswordSchema = z.object({
   newPassword: passwordLengthSchema(PASSWORD_LENGTH_KEYS),
@@ -160,12 +142,45 @@ function SetPasswordStrength({
   return <PasswordStrengthMeter password={password ?? ''} account={account} />
 }
 
+/** A dialog that acts on one user once confirmed, and stays open to say why it was refused */
+function useUserAction(
+  request: (userId: string) => Promise<Response>,
+  refusal: (res: Response) => Promise<string>,
+  onDone: () => Promise<unknown>
+) {
+  const [target, setTarget] = useState<UserItem | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return {
+    target,
+    busy,
+    error,
+    open: (user: UserItem) => {
+      setError(null)
+      setTarget(user)
+    },
+    close: () => setTarget(null),
+    run: async () => {
+      if (!target) return
+      setBusy(true)
+      setError(null)
+      const res = await request(target.id)
+      setBusy(false)
+      if (!res.ok) {
+        setError(await refusal(res))
+        return
+      }
+      setTarget(null)
+      await onDone()
+    },
+  }
+}
+
 export default function AdminUsersPage() {
   const user = useUser()
   const locale = useLocale()
   const t = useTranslations('dashboard.adminUsers')
   const tc = useTranslations('common')
-  const tp = useTranslations('password')
   const describeProblem = useProblemMessage()
 
   // What the site takes now, against which each user's credentials are shown
@@ -281,6 +296,13 @@ export default function AdminUsersPage() {
     offsetRef.current = offset
   }, [offset])
 
+  /** The list where it stands, and the counts over it */
+  const refresh = () => Promise.all([fetchPage(offsetRef.current), fetchStats()])
+
+  /** Why the server refused, in the reader's language where it can say */
+  const refusal = (fallback: string) => async (res: Response) =>
+    describeProblem(await readProblem(res)) ?? fallback
+
   // Create user dialog
   const [dialogOpen, setDialogOpen] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -305,8 +327,7 @@ export default function AdminUsersPage() {
       body: JSON.stringify({ ...values, displayName: values.displayName || undefined }),
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      setCreateError(describeProblem(data) || data.message || t('createError'))
+      setCreateError(await refusal(t('createError'))(res))
       return
     }
     setDialogOpen(false)
@@ -319,7 +340,7 @@ export default function AdminUsersPage() {
   const [editError, setEditError] = useState<string | null>(null)
 
   const editForm = useForm<EditUserValues>({
-    resolver: useZodResolver<EditUserValues>(editUserSchema),
+    resolver: useZodResolver<EditUserValues>(userFieldsSchema),
   })
 
   const openEditDialog = (u: UserItem) => {
@@ -348,12 +369,11 @@ export default function AdminUsersPage() {
       }),
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      setEditError(describeProblem(data) || data.message || t('editError'))
+      setEditError(await refusal(t('editError'))(res))
       return
     }
     setEditTarget(null)
-    await Promise.all([fetchPage(offsetRef.current), fetchStats()])
+    await refresh()
   }
 
   // Set password dialog
@@ -379,8 +399,7 @@ export default function AdminUsersPage() {
       body: JSON.stringify(values),
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      setPasswordError(describeProblem(data) || data.message || t('setPasswordError'))
+      setPasswordError(await refusal(t('setPasswordError'))(res))
       return
     }
     setPasswordTarget(null)
@@ -388,67 +407,21 @@ export default function AdminUsersPage() {
 
   // SSO link dialog (ADR-076 §4)
   const [linkTarget, setLinkTarget] = useState<UserItem | null>(null)
-  // Delete user dialog
-  const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-
-  const onDeleteUser = async () => {
-    if (!deleteTarget) return
-    setIsDeleting(true)
-    setDeleteError(null)
-    const res = await clientFetch(`/api/v1/admin/users/${deleteTarget.id}`, { method: 'DELETE' })
-    setIsDeleting(false)
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      setDeleteError(describeProblem(data) || data.message || t('deleteError'))
-      return
-    }
-    setDeleteTarget(null)
-    await Promise.all([fetchPage(offsetRef.current), fetchStats()])
-  }
-
-  // Restore user
-  const [restoreTarget, setRestoreTarget] = useState<UserItem | null>(null)
-  const [isRestoring, setIsRestoring] = useState(false)
-  const [restoreError, setRestoreError] = useState<string | null>(null)
-
-  const onRestoreUser = async () => {
-    if (!restoreTarget) return
-    setIsRestoring(true)
-    setRestoreError(null)
-    const res = await clientFetch(`/api/v1/admin/users/${restoreTarget.id}/restore`, {
-      method: 'POST',
-    })
-    setIsRestoring(false)
-    if (!res.ok) {
-      const problem = await readProblem(res)
-      setRestoreError(describeProblem(problem) ?? t('restoreError'))
-      return
-    }
-    setRestoreTarget(null)
-    await Promise.all([fetchPage(offsetRef.current), fetchStats()])
-  }
-
-  // Purge user dialog
-  const [purgeTarget, setPurgeTarget] = useState<UserItem | null>(null)
-  const [isPurging, setIsPurging] = useState(false)
-  const [purgeError, setPurgeError] = useState<string | null>(null)
-
-  const onPurgeUser = async () => {
-    if (!purgeTarget) return
-    setIsPurging(true)
-    setPurgeError(null)
-    const res = await clientFetch(`/api/v1/admin/users/${purgeTarget.id}/purge`, { method: 'POST' })
-    setIsPurging(false)
-    if (!res.ok) {
-      const problem = await readProblem(res)
-      setPurgeError(describeProblem(problem) ?? t('purgeError'))
-      return
-    }
-    setPurgeTarget(null)
-    await Promise.all([fetchPage(offsetRef.current), fetchStats()])
-  }
+  const deletion = useUserAction(
+    (id) => clientFetch(`/api/v1/admin/users/${id}`, { method: 'DELETE' }),
+    refusal(t('deleteError')),
+    refresh
+  )
+  const restoration = useUserAction(
+    (id) => clientFetch(`/api/v1/admin/users/${id}/restore`, { method: 'POST' }),
+    refusal(t('restoreError')),
+    refresh
+  )
+  const purge = useUserAction(
+    (id) => clientFetch(`/api/v1/admin/users/${id}/purge`, { method: 'POST' }),
+    refusal(t('purgeError')),
+    refresh
+  )
 
   /** A filter by a way in: either, yes, or no */
   const signInRadios = (
@@ -705,8 +678,7 @@ export default function AdminUsersPage() {
                             size="icon"
                             className="h-8 w-8 text-destructive hover:text-destructive"
                             onClick={() => {
-                              setDeleteError(null)
-                              setDeleteTarget(u)
+                              deletion.open(u)
                             }}
                             title={t('deleteUser')}
                           >
@@ -721,8 +693,7 @@ export default function AdminUsersPage() {
                             size="icon"
                             className="h-8 w-8"
                             onClick={() => {
-                              setRestoreError(null)
-                              setRestoreTarget(u)
+                              restoration.open(u)
                             }}
                             title={t('restoreUser')}
                           >
@@ -733,8 +704,7 @@ export default function AdminUsersPage() {
                             size="icon"
                             className="h-8 w-8 text-destructive hover:text-destructive"
                             onClick={() => {
-                              setPurgeError(null)
-                              setPurgeTarget(u)
+                              purge.open(u)
                             }}
                             title={t('purgeUser')}
                           >
@@ -793,22 +763,13 @@ export default function AdminUsersPage() {
                 <Input type="email" placeholder="user@example.com" {...register('email')} />
               </FieldControl>
             </Field>
-            <div className="flex flex-col gap-2">
-              <PasswordField
-                id="create-password"
-                label={t('fieldPassword')}
-                autoComplete="new-password"
-                error={
-                  errors.password &&
-                  tp(
-                    errors.password.message ?? PASSWORD_LENGTH_KEYS.tooShort,
-                    passwordLengthArgs(errors.password.message)
-                  )
-                }
-                {...register('password')}
-              />
-              <CreateUserStrength control={control} />
-            </div>
+            <NewPasswordField
+              id="create-password"
+              label={t('fieldPassword')}
+              errorKey={errors.password?.message}
+              meter={<CreateUserStrength control={control} />}
+              {...register('password')}
+            />
             <Field>
               <FieldLabel>{t('fieldRole')}</FieldLabel>
               <Select defaultValue="user" onValueChange={(v) => setValue('role', v as UserRole)}>
@@ -916,25 +877,17 @@ export default function AdminUsersPage() {
                 <AlertDescription>{passwordError}</AlertDescription>
               </Alert>
             )}
-            <div className="flex flex-col gap-2">
-              <PasswordField
-                id="set-password"
-                label={t('fieldNewPassword')}
-                autoComplete="new-password"
-                error={
-                  passwordForm.formState.errors.newPassword &&
-                  tp(
-                    passwordForm.formState.errors.newPassword.message ??
-                      PASSWORD_LENGTH_KEYS.tooShort,
-                    passwordLengthArgs(passwordForm.formState.errors.newPassword.message)
-                  )
-                }
-                {...passwordForm.register('newPassword')}
-              />
-              {passwordTarget && (
-                <SetPasswordStrength control={passwordForm.control} account={passwordTarget} />
-              )}
-            </div>
+            <NewPasswordField
+              id="set-password"
+              label={t('fieldNewPassword')}
+              errorKey={passwordForm.formState.errors.newPassword?.message}
+              meter={
+                passwordTarget && (
+                  <SetPasswordStrength control={passwordForm.control} account={passwordTarget} />
+                )
+              }
+              {...passwordForm.register('newPassword')}
+            />
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => setPasswordTarget(null)}>
                 {tc('cancel')}
@@ -952,33 +905,35 @@ export default function AdminUsersPage() {
         target={linkTarget}
         onClose={() => setLinkTarget(null)}
         onChanged={async () => {
-          await Promise.all([fetchPage(offsetRef.current), fetchStats()])
+          await refresh()
         }}
       />
 
       {/* Delete User Dialog */}
       <DeleteConfirmDialog
-        open={!!deleteTarget}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        open={!!deletion.target}
+        onOpenChange={(open) => !open && deletion.close()}
         title={t('deleteUserTitle')}
-        description={deleteError || t('deleteUserWarning')}
-        onConfirm={onDeleteUser}
-        isDeleting={isDeleting}
+        description={deletion.error || t('deleteUserWarning')}
+        onConfirm={deletion.run}
+        isDeleting={deletion.busy}
       />
 
       {/* Restore User Dialog */}
-      <Dialog open={!!restoreTarget} onOpenChange={(open) => !open && setRestoreTarget(null)}>
+      <Dialog open={!!restoration.target} onOpenChange={(open) => !open && restoration.close()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('restoreUserTitle')}</DialogTitle>
-            <DialogDescription>{restoreError || t('restoreUserDescription')}</DialogDescription>
+            <DialogDescription>
+              {restoration.error || t('restoreUserDescription')}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRestoreTarget(null)}>
+            <Button variant="outline" onClick={() => restoration.close()}>
               {tc('cancel')}
             </Button>
-            <Button onClick={onRestoreUser} disabled={isRestoring}>
-              {isRestoring ? tc('loading') : t('restoreUser')}
+            <Button onClick={restoration.run} disabled={restoration.busy}>
+              {restoration.busy ? tc('loading') : t('restoreUser')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -986,12 +941,12 @@ export default function AdminUsersPage() {
 
       {/* Purge User Dialog */}
       <DeleteConfirmDialog
-        open={!!purgeTarget}
-        onOpenChange={(open) => !open && setPurgeTarget(null)}
+        open={!!purge.target}
+        onOpenChange={(open) => !open && purge.close()}
         title={t('purgeUserTitle')}
-        description={purgeError || t('purgeUserWarning')}
-        onConfirm={onPurgeUser}
-        isDeleting={isPurging}
+        description={purge.error || t('purgeUserWarning')}
+        onConfirm={purge.run}
+        isDeleting={purge.busy}
         confirmLabel={t('purgeUser')}
       />
     </div>

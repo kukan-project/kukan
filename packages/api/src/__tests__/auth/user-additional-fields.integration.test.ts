@@ -15,6 +15,7 @@ import {
   ensureTestUser,
   TEST_USER_ID,
 } from '../test-helpers/test-db'
+import { createPasswordUser, signedInUser } from '../test-helpers/auth-user'
 import { createAuth, type Auth } from '../../auth/auth'
 import { optionalAuth } from '../../middleware/auth'
 import { errorHandler } from '../../middleware/error-handler'
@@ -81,11 +82,11 @@ describe('user additional fields', () => {
 
   it('refuses a displayName a user sets on themselves', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
-    const signUp = await auth.api.signUpEmail({
-      body: { email: 'self@example.com', password: 'harbor-lantern-quiet-42', name: 'self-user' },
-      asResponse: true,
+    const { cookie } = await signedInUser(auth, {
+      email: 'self@example.com',
+      password: 'harbor-lantern-quiet-42',
+      name: 'self-user',
     })
-    const headers = new Headers({ cookie: signUp.headers.get('set-cookie') ?? '' })
 
     // Through the HTTP surface an attacker would use, not the typed API — which
     // no longer offers the field either. Declaring the column to Better Auth
@@ -94,7 +95,7 @@ describe('user additional fields', () => {
     const res = await auth.handler(
       new Request('http://localhost:3000/api/auth/update-user', {
         method: 'POST',
-        headers: { cookie: headers.get('cookie') ?? '', 'content-type': 'application/json' },
+        headers: { cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ displayName: 'システム管理者' }),
       })
     )
@@ -106,11 +107,11 @@ describe('user additional fields', () => {
 
   it('turns away the session of a user deleted after signing in', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
-    const signUp = await auth.api.signUpEmail({
-      body: { email: 'gone@example.com', password: 'harbor-lantern-quiet-42', name: 'gone-user' },
-      asResponse: true,
+    const { cookie } = await signedInUser(auth, {
+      email: 'gone@example.com',
+      password: 'harbor-lantern-quiet-42',
+      name: 'gone-user',
     })
-    const cookie = signUp.headers.get('set-cookie') ?? ''
     const app = createSessionApp(auth)
 
     expect((await app.request('/api/v1/users/me', { headers: { cookie } })).status).toBe(200)
@@ -124,11 +125,11 @@ describe('user additional fields', () => {
   it("keeps Better Auth's own routes from a user deleted after signing in", async () => {
     const auth = createAuth(db, 'x-forwarded-for')
     const password = 'harbor-lantern-quiet-42'
-    const signUp = await auth.api.signUpEmail({
-      body: { email: 'lingering@example.com', password, name: 'lingering-user' },
-      asResponse: true,
+    const { cookie } = await signedInUser(auth, {
+      email: 'lingering@example.com',
+      password,
+      name: 'lingering-user',
     })
-    const cookie = signUp.headers.get('set-cookie') ?? ''
     // The row alone, as a sign-in racing the deletion would leave it
     await db.update(user).set({ state: 'deleted' }).where(eq(user.email, 'lingering@example.com'))
 
@@ -145,15 +146,11 @@ describe('user additional fields', () => {
 
   it('answers get-session with nothing for a user deleted after signing in', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
-    const signUp = await auth.api.signUpEmail({
-      body: {
-        email: 'lingering@example.com',
-        password: 'harbor-lantern-quiet-42',
-        name: 'lingering-user',
-      },
-      asResponse: true,
+    const { cookie } = await signedInUser(auth, {
+      email: 'lingering@example.com',
+      password: 'harbor-lantern-quiet-42',
+      name: 'lingering-user',
     })
-    const cookie = signUp.headers.get('set-cookie') ?? ''
     await db.update(user).set({ state: 'deleted' }).where(eq(user.email, 'lingering@example.com'))
 
     const res = await auth.handler(
@@ -167,8 +164,8 @@ describe('user additional fields', () => {
   it('refuses a deleted user signing in again', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
     const credentials = { email: 'returning@example.com', password: 'harbor-lantern-quiet-42' }
-    const created = await auth.api.signUpEmail({ body: { ...credentials, name: 'returning-user' } })
-    await new UserService(db).delete(created.user.id, {
+    const created = await createPasswordUser(auth, { ...credentials, name: 'returning-user' })
+    await new UserService(db).delete(created.id, {
       id: TEST_USER_ID,
       authMethod: 'session',
     })
@@ -182,10 +179,12 @@ describe('user additional fields', () => {
     )
     expect(res.status).toBe(403)
     expect((await res.json()).code).toBe('USER_INACTIVE')
-    expect(await db.$count(session, eq(session.userId, created.user.id))).toBe(0)
+    expect(await db.$count(session, eq(session.userId, created.id))).toBe(0)
   })
 
   it('refuses a state set at sign-up', async () => {
+    await cleanUsers()
+    resetBootstrapCache()
     const auth = createAuth(db, 'x-forwarded-for')
     const signUp = (extra: Record<string, unknown>) =>
       auth.handler(

@@ -6,9 +6,9 @@
 import { Hono } from 'hono'
 import { zValidator, limitParam } from '../middleware/validator'
 import { z } from 'zod'
-import { eq, and, sql, ilike, or, getTableColumns } from 'drizzle-orm'
+import { eq, and, ilike, or, getTableColumns } from 'drizzle-orm'
 import { organization, userOrgMembership, group, userGroupMembership, user } from '@kukan/db'
-import { escapeLike, NotFoundError, UnauthorizedError } from '@kukan/shared'
+import { escapeLike, UnauthorizedError } from '@kukan/shared'
 import { orgPackageCount } from '../services/organization-service'
 import type { AppContext } from '../context'
 
@@ -22,25 +22,8 @@ usersRouter.get('/me', async (c) => {
     throw new UnauthorizedError()
   }
 
-  // Fetch from DB to include displayName and other fields not in session
-  const db = c.get('db')
-  const [row] = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      displayName: user.displayName,
-      sysadmin: sql<boolean>`(${user.role} = 'sysadmin')`.as('sysadmin'),
-    })
-    .from(user)
-    .where(eq(user.id, currentUser.id))
-    .limit(1)
-
-  if (!row) {
-    throw new NotFoundError('User')
-  }
-
-  return c.json(row)
+  const { id, name, email, displayName, sysadmin } = currentUser
+  return c.json({ id, name, email, displayName, sysadmin })
 })
 
 // GET /api/v1/users/me/organizations - Get organizations the current user belongs to

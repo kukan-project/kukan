@@ -35,7 +35,7 @@ describe('SsoLinkDialog', () => {
   let answer: Response
 
   beforeEach(() => {
-    status = { autoLinkRefusal: 'domain-not-listed', revokesAccess: true, lastRefusal: null }
+    status = { autoLinkRefusal: 'domain-not-listed', lastRefusal: null }
     answer = respond({})
     mockClientFetch.mockReset()
     // The status the dialog asks for on opening, then whatever the test acts on
@@ -67,7 +67,6 @@ describe('SsoLinkDialog', () => {
   it('says whether the next sign-in links by itself, and why the last was refused', async () => {
     status = {
       autoLinkRefusal: null,
-      revokesAccess: false,
       lastRefusal: { at: '2026-12-12T06:30:00Z', reason: 'idp-unverified' },
     }
     renderDialog(TARO)
@@ -87,11 +86,8 @@ describe('SsoLinkDialog', () => {
     expect(await screen.findByText(/Not linked automatically/)).toHaveTextContent(why)
   })
 
-  it('reserves the link for the address the IdP returns, warning what it ends', async () => {
+  it('reserves the link for the address the IdP returns', async () => {
     const { onChanged } = renderDialog(TARO)
-    expect(
-      await screen.findByText(/ends this user's password, sessions and API tokens/)
-    ).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Email address the IdP returns'), {
       target: { value: 'taro@example.org' },
     })
@@ -102,13 +98,6 @@ describe('SsoLinkDialog', () => {
     expect(url).toBe('/api/v1/admin/sso/reservations/u2')
     expect(init?.method).toBe('PUT')
     expect(JSON.parse(init!.body as string)).toEqual({ email: 'taro@example.org' })
-  })
-
-  it('does not warn where the server says the access stays', async () => {
-    status = { autoLinkRefusal: 'domain-not-listed', revokesAccess: false, lastRefusal: null }
-    renderDialog(TARO)
-    expect(await screen.findByText(/Not linked automatically/)).toBeInTheDocument()
-    expect(screen.queryByText(/ends this user's password/)).not.toBeInTheDocument()
   })
 
   it('unlinks a linked user', async () => {

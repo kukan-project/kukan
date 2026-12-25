@@ -28,8 +28,10 @@ Leaving it open does harm:
 2. Every later user is created by a sysadmin, in the admin screens or with the CLI, or at their first SSO
    sign-in
 3. Keep `registrationEnabled` in `GET /api/v1/site/settings`, `true` only while there is no user. The
-   sign-up page and the link on the sign-in page follow it as before
-4. Leave a saved row of the setting in place. Nothing reads it, and it does no harm
+   sign-up page becomes the set-up page that creates the first sysadmin, and leads to sign-in after that
+4. Stop revoking a user's existing access when they are linked for SSO (ADR-076 §4). It guarded against a
+   self-registered user being someone else, which cannot happen without self-registration
+5. Leave a saved row of the setting in place. Nothing reads it, and it does no harm
 
 ### Alternatives not taken
 
@@ -43,8 +45,10 @@ Leaving it open does harm:
 - A site that had self-registration open takes no new registrations from this version on. Those already
   registered sign in as before. A site that wants many people to register uses SSO
 - `PUT /api/v1/admin/settings/registration-enabled` answers 404
-- Users who registered themselves earlier remain, so the handling of users not marked "email verified" in
-  SSO matching (ADR-076 §4) does not change
+- Users who registered themselves earlier remain. A site that had it open and moves to SSO checks the users it
+  does not recognize and resets their passwords before linking (administrator guide)
+- The "email verified" mark and the "Email unverified" label stay. A first SSO sign-in can create a user whose
+  address the IdP did not vouch for, and the mark keeps someone else from being matched to them
 
 ## Related
 

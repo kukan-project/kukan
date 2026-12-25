@@ -4,10 +4,8 @@
  * is what holds when a request comes in directly.
  */
 
-import { and, eq } from 'drizzle-orm'
-import { BASE_ERROR_CODES } from 'better-auth'
-import { APIError } from 'better-auth/api'
-import { account, session, user, type Database } from '@kukan/db'
+import { eq } from 'drizzle-orm'
+import { user, type Database } from '@kukan/db'
 import type { SsoProviderService } from '../services/sso-provider-service'
 
 /**
@@ -19,10 +17,8 @@ import type { SsoProviderService } from '../services/sso-provider-service'
 export async function refusePasswordForNonSysadmins(
   db: Database,
   ssoProviders: SsoProviderService,
-  path: string | undefined,
   body: unknown
 ): Promise<{ context: { body: { email: string } } } | undefined> {
-  if (path !== '/sign-in/email') return
   if (!(await ssoProviders.passwordSysadminOnly())) return
 
   const email = (body as { email?: unknown } | undefined)?.email
@@ -36,28 +32,4 @@ export async function refusePasswordForNonSysadmins(
   if (found?.role === 'sysadmin') return
   // Better Auth merges this over the request's body
   return { context: { body: { email: `${crypto.randomUUID()}@kukan.invalid` } } }
-}
-
-/**
- * Drop the new session of a password sign-in or a password change when the
- * password went meanwhile: an SSO link of an unverified address ends the
- * password, then the sessions (ADR-076 §4), and a request checked against the
- * password before may create its session after both. Locking the password's
- * row waits out a link that is deleting it; a link that deletes it later ends
- * this session too.
- */
-export async function dropSessionWithoutPassword(
-  db: Database,
-  path: string | undefined,
-  created: { id: string; userId: string }
-): Promise<void> {
-  if (path !== '/sign-in/email' && path !== '/change-password') return
-  const [credential] = await db
-    .select({ id: account.id })
-    .from(account)
-    .where(and(eq(account.userId, created.userId), eq(account.providerId, 'credential')))
-    .for('share')
-  if (credential) return
-  await db.delete(session).where(eq(session.id, created.id))
-  throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD)
 }

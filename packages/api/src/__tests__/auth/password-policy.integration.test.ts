@@ -5,13 +5,8 @@ import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vites
 import { eq } from 'drizzle-orm'
 import { user } from '@kukan/db'
 import { PASSWORD_MIN_SCORE } from '@kukan/shared'
-import {
-  getTestDb,
-  cleanDatabase,
-  cleanUsers,
-  closeTestDb,
-  ensureTestUser,
-} from '../test-helpers/test-db'
+import { getTestDb, cleanDatabase, cleanUsers, closeTestDb } from '../test-helpers/test-db'
+import { signedInUser } from '../test-helpers/auth-user'
 import { createAuth } from '../../auth/auth'
 import { resetBootstrapCache } from '../../services/bootstrap'
 
@@ -25,10 +20,6 @@ beforeEach(async () => {
   await cleanDatabase()
   await cleanUsers()
   resetBootstrapCache()
-  // Seed a user so sign-ups here are not the bootstrap one (ADR-038): its audit
-  // write lands in an after-transaction hook that would outlive the file and
-  // collide with the next one's cleanup
-  await ensureTestUser()
 })
 
 afterEach(() => {
@@ -66,11 +57,12 @@ describe('password strength policy', () => {
 
   it('rejects a weak password on change, and accepts a strong one', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
-    const signUp = await auth.api.signUpEmail({
-      body: { email: 'changer@example.com', password: STRONG, name: 'changer' },
-      asResponse: true,
+    const { cookie } = await signedInUser(auth, {
+      email: 'changer@example.com',
+      password: STRONG,
+      name: 'changer',
     })
-    const headers = new Headers({ cookie: signUp.headers.get('set-cookie') ?? '' })
+    const headers = new Headers({ cookie })
 
     await expect(
       auth.api.changePassword({
@@ -105,11 +97,12 @@ describe('password strength policy', () => {
 
   it('weighs the display name a change is made under', async () => {
     const auth = createAuth(db, 'x-forwarded-for')
-    const signUp = await auth.api.signUpEmail({
-      body: { email: 'named@example.com', password: STRONG, name: 'u-8842' },
-      asResponse: true,
+    const { cookie } = await signedInUser(auth, {
+      email: 'named@example.com',
+      password: STRONG,
+      name: 'u-8842',
     })
-    const headers = new Headers({ cookie: signUp.headers.get('set-cookie') ?? '' })
+    const headers = new Headers({ cookie })
     await db
       .update(user)
       .set({ displayName: 'copper-vault-drizzle' })

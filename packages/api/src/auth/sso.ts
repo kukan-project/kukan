@@ -38,11 +38,7 @@ export function ssoPlugin(links: SsoLinkService) {
 }
 
 /** The button is hidden while SSO is off; a direct request is refused too (ADR-076 §1). */
-export async function refuseSsoWhileOff(
-  ssoProviders: SsoProviderService,
-  path: string | undefined
-): Promise<void> {
-  if (!path || !SSO_PATHS.includes(path)) return
+export async function refuseSsoWhileOff(ssoProviders: SsoProviderService): Promise<void> {
   if (!(await ssoProviders.signIn())) {
     throw new APIError('FORBIDDEN', {
       message: 'Single sign-on is turned off',

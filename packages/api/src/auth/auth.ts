@@ -2,24 +2,21 @@
  * KUKAN Better Auth Configuration
  */
 
-import { sql } from 'drizzle-orm'
 import { betterAuth, generateId } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { createAuthMiddleware } from 'better-auth/api'
 import { admin } from 'better-auth/plugins'
 import { adminAc } from 'better-auth/plugins/admin/access'
 import type { Database } from '@kukan/db'
-import { auditLog } from '@kukan/db'
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, trustedOrigins, type Env } from '@kukan/shared'
-import { claimBootstrapPromotion } from '../services/bootstrap'
 import { checkPasswordPolicy } from './password-policy'
-import { enforceSignUpName, refuseTakenName } from './sign-up-name'
+import { checkSignUp, claimSignUp, SIGN_UP_PATH } from './sign-up'
 import { inactiveUser } from './inactive-user'
 import { SsoProviderService } from '../services/sso-provider-service'
 import { SsoLinkService } from '../services/sso-link-service'
 import { adapterDatabase, authAwareDb, idpVerifiedInTransaction } from './auth-transaction'
 import { writeAudit } from '../services/audit'
-import { dropSessionWithoutPassword, refusePasswordForNonSysadmins } from './password-sign-in'
+import { refusePasswordForNonSysadmins } from './password-sign-in'
 import {
   refuseSsoDuringBootstrap,
   refuseSsoWhileOff,
@@ -53,9 +50,6 @@ export function createAuth(
     // Auto-trust Vercel preview URLs (*.vercel.app)
     ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
   ]
-  // Links the before-hook promotion decision to the after-hook audit write.
-  // Safe as a closure flag: bootstrap promotes at most one user per process.
-  let bootstrapPromotion = false
   // For the hooks that run inside the adapter's transactions
   const txDb = authAwareDb(db)
   return betterAuth({
@@ -74,10 +68,13 @@ export function createAuth(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        enforceSignUpName(ctx.path, ctx.body)
+        if (ctx.path === SIGN_UP_PATH) await checkSignUp(db, ctx.body)
         await checkPasswordPolicy(ctx)
-        await refuseSsoWhileOff(ssoProviders, ctx.path)
-        return refusePasswordForNonSysadmins(db, ssoProviders, ctx.path, ctx.body)
+        if (SSO_PATHS.includes(ctx.path)) await refuseSsoWhileOff(ssoProviders)
+        if (ctx.path === '/sign-in/email') {
+          return refusePasswordForNonSysadmins(db, ssoProviders, ctx.body)
+        }
+        return undefined
       }),
     },
     user: {
@@ -98,79 +95,48 @@ export function createAuth(
     databaseHooks: {
       user: {
         create: {
-          // First sign-up on an empty user table becomes sysadmin (ADR-038);
-          // the claim's unique key makes this race-safe under concurrent
-          // sign-ups. The admin plugin's before hook merges with priority to
-          // incoming data, so this wins regardless of hook execution order.
+          // Each path a user is created on. The admin plugin's before hook merges
+          // with priority to incoming data, so a role set here wins regardless
+          // of hook execution order.
           before: async (userData, ctx) => {
-            // The IdP's `name` is a display name; KUKAN's `name` is a unique
-            // slug. No bootstrap claim: SSO never makes the first sysadmin.
-            // The plugin's callback, the one path where it creates users
+            // The plugin's callback, the one path where it creates users. The
+            // IdP's `name` is a display name; KUKAN's `name` is a unique slug.
             if (ctx?.path === SSO_CALLBACK_PATH) {
               await refuseSsoDuringBootstrap(txDb)
               const name = await ssoUserName(txDb, userData.email)
-              // An address the IdP vouched for, not one a self-registrant chose:
-              // SSO matches it by email again once the link is gone (ADR-076 §4)
               return {
                 data: {
                   ...userData,
                   name,
                   displayName: userData.name || null,
+                  // SSO matches the address again once the link is gone (ADR-076 §4)
                   emailVerified: idpVerifiedInTransaction(userData.email),
                 },
               }
             }
-            // Ahead of the claim: a refused creation must not hold it until it goes stale
-            await refuseTakenName(txDb, userData.name)
-            const claim = await claimBootstrapPromotion(txDb)
-            if (claim === 'claimed') {
-              bootstrapPromotion = true
-              // ADR-038 trusts the first registrant, their address included:
-              // SSO matches it by email (ADR-076 §4)
+            if (ctx?.path === SIGN_UP_PATH) {
+              await claimSignUp(txDb)
+              // ADR-038 trusts the first user, their address included: SSO
+              // matches it by email (ADR-076 §4)
               return { data: { ...userData, role: 'sysadmin', emailVerified: true } }
             }
-            // While a fresh claim is in flight, creating this user would end
-            // bootstrap without a sysadmin if the claim holder died mid-creation.
-            // Reject; the claim completes or goes stale within a minute.
-            if (claim === 'in-progress') {
-              throw new APIError('CONFLICT', {
-                message: 'Initial setup is in progress. Please retry in a minute.',
-              })
-            }
+            // The admin API, whose route has set the rest
             return undefined
           },
-          after: async (createdUser, ctx) => {
-            if (ctx?.path === SSO_CALLBACK_PATH) {
-              // After the sign-in's transaction commits, so the row is there to refer to
-              await writeAudit(
+          // After the creation commits, so the row is there to refer to. A user
+          // the admin API creates is audited by its route, under who did it.
+          after: async ({ id }, ctx) => {
+            const audit = (authMethod: 'sso' | 'session', changes: Record<string, unknown>) =>
+              writeAudit(
                 db,
-                { id: createdUser.id, authMethod: 'sso' },
-                {
-                  entityType: 'user',
-                  action: 'create',
-                  changes: { userId: createdUser.id, role: 'user', sso: true },
-                }
+                { id, authMethod },
+                { entityType: 'user', action: 'create', changes: { userId: id, ...changes } }
               )
-              return
+            if (ctx?.path === SSO_CALLBACK_PATH) await audit('sso', { role: 'user', sso: true })
+            if (ctx?.path === SIGN_UP_PATH) {
+              await audit('session', { role: 'sysadmin', bootstrap: true })
             }
-            // The role check keeps a concurrent non-promoted creation from
-            // consuming the flag before the promoted user's hook runs
-            if (!bootstrapPromotion || createdUser.role !== 'sysadmin') return
-            bootstrapPromotion = false
-            // entityId is uuid; Better Auth user IDs are text, so store in changes instead
-            await db.insert(auditLog).values({
-              entityType: 'user',
-              entityId: sql`gen_random_uuid()`,
-              action: 'create',
-              userId: createdUser.id,
-              changes: { userId: createdUser.id, role: 'sysadmin', bootstrap: true },
-            })
           },
-        },
-      },
-      session: {
-        create: {
-          after: async (created, ctx) => dropSessionWithoutPassword(db, ctx?.path, created),
         },
       },
     },

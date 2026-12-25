@@ -87,9 +87,9 @@ describe('SignInPage', () => {
     expect(screen.getByLabelText('Password').closest('form')).toHaveAttribute('method', 'post')
   })
 
-  it('should render sign-up link when registration is enabled', () => {
+  it('should link to creating the first user while there is none', () => {
     render(<SignInPage />)
-    expect(screen.getByText('Create Account')).toBeInTheDocument()
+    expect(screen.getByText('Create the first administrator')).toBeInTheDocument()
   })
 
   it('should show validation errors for empty submission', async () => {

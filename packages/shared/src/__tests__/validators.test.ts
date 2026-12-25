@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { createUserSchema } from '../validators/user'
+import { userFieldsSchema } from '../validators/user'
 import { columnSettingsBodySchema } from '../validators/resource'
 
-describe('createUserSchema', () => {
+describe('userFieldsSchema', () => {
   const valid = (name: string) =>
-    createUserSchema.safeParse({ name, email: 'a@b.com', password: 'harbor-lantern-quiet-42' })
+    userFieldsSchema.safeParse({ name, email: 'a@b.com', role: 'user' })
 
   describe('name validation', () => {
     it('should accept lowercase alphanumeric with hyphens and underscores', () => {
@@ -54,46 +54,27 @@ describe('createUserSchema', () => {
   describe('email validation', () => {
     it('should accept valid emails', () => {
       expect(
-        createUserSchema.safeParse({
+        userFieldsSchema.safeParse({
           name: 'test',
           email: 'user@example.com',
-          password: 'harbor-lantern-quiet-42',
+          role: 'user',
         }).success
       ).toBe(true)
     })
 
     it('should reject invalid emails', () => {
       expect(
-        createUserSchema.safeParse({
+        userFieldsSchema.safeParse({
           name: 'test',
           email: 'not-an-email',
-          password: 'harbor-lantern-quiet-42',
+          role: 'user',
         }).success
       ).toBe(false)
     })
   })
 
-  describe('password validation', () => {
-    it('should accept passwords of 8+ characters', () => {
-      expect(
-        createUserSchema.safeParse({
-          name: 'test',
-          email: 'a@b.com',
-          password: 'harbor-lantern-quiet-42',
-        }).success
-      ).toBe(true)
-    })
-
-    it('should reject passwords shorter than 8 characters', () => {
-      expect(
-        createUserSchema.safeParse({ name: 'test', email: 'a@b.com', password: 'short-one' })
-          .success
-      ).toBe(false)
-    })
-
-    it('should allow password to be omitted (OIDC users)', () => {
-      expect(createUserSchema.safeParse({ name: 'test', email: 'a@b.com' }).success).toBe(true)
-    })
+  it('names no role on an update that gives none', () => {
+    expect(userFieldsSchema.partial().parse({})).toEqual({})
   })
 })
 

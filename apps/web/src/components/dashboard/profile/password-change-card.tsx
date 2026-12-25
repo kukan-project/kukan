@@ -19,7 +19,7 @@ import {
 import { passwordLengthSchema } from '@kukan/shared'
 import { PASSWORD_LENGTH_KEYS, passwordLengthArgs } from '@/lib/password-messages'
 import { changePassword } from '@/lib/auth-client'
-import { PasswordField } from '@/components/auth/password-field'
+import { NewPasswordField, PasswordField } from '@/components/auth/password-field'
 import { PasswordStrengthMeter } from '@/components/auth/password-strength-meter'
 import { useUser } from '@/components/dashboard/user-provider'
 
@@ -134,22 +134,13 @@ export function PasswordChangeCard() {
             }
             {...register('currentPassword')}
           />
-          <div className="flex flex-col gap-2">
-            <PasswordField
-              id="newPassword"
-              label={t('newPassword')}
-              autoComplete="new-password"
-              error={
-                errors.newPassword &&
-                tp(
-                  errors.newPassword.message ?? PASSWORD_LENGTH_KEYS.tooShort,
-                  passwordLengthArgs(errors.newPassword.message)
-                )
-              }
-              {...register('newPassword')}
-            />
-            {newPassword && <PasswordStrengthMeter password={newPassword} account={user} />}
-          </div>
+          <NewPasswordField
+            id="newPassword"
+            label={t('newPassword')}
+            errorKey={errors.newPassword?.message}
+            meter={newPassword && <PasswordStrengthMeter password={newPassword} account={user} />}
+            {...register('newPassword')}
+          />
           <PasswordField
             id="confirmPassword"
             label={t('confirmPassword')}

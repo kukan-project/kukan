@@ -36,17 +36,35 @@ export type UserUpdates = Partial<
   Pick<typeof user.$inferInsert, 'name' | 'email' | 'displayName' | 'role'>
 >
 
-/** Whether another user than `exceptUserId` has `name`: sign-up and a rename ask the same. */
-export function userNameTaken(db: Database, name: string, exceptUserId?: string) {
+/** Whether another user than `exceptUserId` has `name` */
+export function userNameTaken(db: Database | Transaction, name: string, exceptUserId?: string) {
   return userHolds(db, eq(user.name, name), exceptUserId)
 }
 
-/** Whether another user than `exceptUserId` signs in with `email`, as `userEmailSchema` gives it. */
-export function userEmailTaken(db: Database, email: string, exceptUserId?: string) {
-  return userHolds(db, eq(user.email, email), exceptUserId)
+/**
+ * Refuse a name or an email (as `userEmailSchema` gives it) another user has,
+ * whether creating a user or changing one. The unique indexes refuse them
+ * anyway, but as a failed insert the screen can say nothing about; two requests
+ * racing for one still meet the index.
+ */
+export async function refuseTaken(
+  db: Database | Transaction,
+  { name, email }: Pick<UserUpdates, 'name' | 'email'>,
+  exceptUserId?: string
+): Promise<void> {
+  if (name && (await userNameTaken(db, name, exceptUserId))) {
+    throw new ConflictError('Username already taken')
+  }
+  if (email && (await userHolds(db, eq(user.email, email), exceptUserId))) {
+    throw new ConflictError('Email already taken', undefined, 'user-email-taken')
+  }
 }
 
-async function userHolds(db: Database, condition: SQL, exceptUserId?: string): Promise<boolean> {
+async function userHolds(
+  db: Database | Transaction,
+  condition: SQL,
+  exceptUserId?: string
+): Promise<boolean> {
   const [taken] = await db
     .select({ id: user.id })
     .from(user)
@@ -213,17 +231,20 @@ export class UserService {
    * them or not).
    */
   async counts(filters: Omit<UserListFilters, 'role'>, rules: SignInRules) {
-    const base = this.filtered(filters, rules)
-    const [all, sysadmin, regular, deleted] = await Promise.all([
-      this.db.$count(user, base),
-      this.db.$count(user, and(base, eq(user.role, 'sysadmin'))),
-      this.db.$count(user, and(base, eq(user.role, 'user'))),
-      this.db.$count(
-        user,
-        and(this.filtered({ ...filters, includeDeleted: true }, rules), eq(user.state, 'deleted'))
-      ),
-    ])
-    return { all, sysadmin, user: regular, deleted }
+    // One pass, not a query each: the web pool is small
+    const shown = filters.includeDeleted ? undefined : eq(user.state, 'active')
+    const countOf = (...conditions: (SQL | undefined)[]) =>
+      sql<number>`(COUNT(*) FILTER (WHERE ${and(...conditions) ?? sql`true`}))::int`
+    const [counts] = await this.db
+      .select({
+        all: countOf(shown),
+        sysadmin: countOf(shown, eq(user.role, 'sysadmin')),
+        user: countOf(shown, eq(user.role, 'user')),
+        deleted: countOf(eq(user.state, 'deleted')),
+      })
+      .from(user)
+      .where(this.filtered({ ...filters, includeDeleted: true }, rules))
+    return counts
   }
 
   /** The active organizations and groups a user is in, with the role in each */
@@ -292,9 +313,8 @@ export class UserService {
   }
 
   /**
-   * Record a user the admin API created. Not in the creating transaction:
-   * Better Auth writes the user and its account itself, without one, and runs
-   * its own after-hooks only once that is done.
+   * Record a user the admin API created, once Better Auth's own transaction
+   * has: it does not know which sysadmin asked.
    */
   async recordCreated(created: { id: string; role?: string | null }, actor: AuditActor) {
     await writeAudit(this.db, actor, {
@@ -316,12 +336,13 @@ export class UserService {
         .for('no key update')
         .limit(1)
       if (!before) throw new NotFoundError('User')
+      await refuseTaken(tx, updates, userId)
 
       const emailChanged = updates.email !== undefined && updates.email !== before.email
       const [updated] = await tx
         .update(user)
-        // `emailVerified` stays as it was: whoever registered the account still
-        // holds its password, whoever's the new address is (ADR-076 §4)
+        // `emailVerified` stays as it was: a new address says nothing of who
+        // holds the account (ADR-076 §4)
         .set({ ...updates, updatedAt: new Date() })
         .where(eq(user.id, userId))
         .returning({

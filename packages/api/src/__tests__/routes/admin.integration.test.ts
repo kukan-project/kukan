@@ -2094,17 +2094,6 @@ describe('Admin API Routes', () => {
       expect(res.status).toBe(403)
     })
 
-    it('should prevent self-restore', async () => {
-      const res = await app.request(
-        '/api/v1/admin/users/00000000-0000-0000-0000-000000000001/restore',
-        { method: 'POST' }
-      )
-      expect(res.status).toBe(400)
-      const body = await res.json()
-      expect(body.title).toBe('VALIDATION_ERROR')
-      expect(body.detail).toContain('yourself')
-    })
-
     it('should return 404 for non-existent user', async () => {
       const res = await app.request('/api/v1/admin/users/non-existent-id/restore', {
         method: 'POST',
@@ -2204,17 +2193,6 @@ describe('Admin API Routes', () => {
       expect(res.status).toBe(409)
       const body = await res.json()
       expect(body.detail).toContain('linked packages')
-    })
-
-    it('should prevent self-purge', async () => {
-      const res = await app.request(
-        '/api/v1/admin/users/00000000-0000-0000-0000-000000000001/purge',
-        { method: 'POST' }
-      )
-      expect(res.status).toBe(400)
-      const body = await res.json()
-      expect(body.title).toBe('VALIDATION_ERROR')
-      expect(body.detail).toContain('yourself')
     })
 
     it('should purge a soft-deleted user and nullify activity/audit references', async () => {

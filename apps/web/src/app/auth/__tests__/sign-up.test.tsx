@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-const { mockSignUpEmail } = vi.hoisted(() => ({
+const { mockSignUpEmail, router } = vi.hoisted(() => ({
   mockSignUpEmail: vi.fn(),
+  router: { replace: vi.fn() },
 }))
+
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 vi.mock('@/lib/auth-client', () => ({
   signUp: { email: mockSignUpEmail },
@@ -24,12 +27,13 @@ import SignUpPage from '../sign-up/page'
 describe('SignUpPage', () => {
   beforeEach(() => {
     mockSignUpEmail.mockReset()
+    router.replace.mockReset()
     mockRegistrationEnabled = true
   })
 
-  it('should render sign-up form when registration is enabled', () => {
+  it('should render the form while the site has no user', () => {
     render(<SignUpPage />)
-    expect(screen.getAllByText('Create Account').length).toBeGreaterThan(0)
+    expect(screen.getByText('Create the first administrator')).toBeInTheDocument()
     expect(screen.getByLabelText('Username')).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
@@ -41,14 +45,11 @@ describe('SignUpPage', () => {
     expect(screen.getByLabelText('Username')).toHaveAccessibleDescription(/lowercase/i)
   })
 
-  it('should show registration disabled message', () => {
+  it('should send whoever comes after the first user to sign in', () => {
     mockRegistrationEnabled = false
-    render(<SignUpPage />)
-    expect(
-      screen.getByText(
-        'This site does not take new registrations. If you need an account, please contact its administrator.'
-      )
-    ).toBeInTheDocument()
+    const { container } = render(<SignUpPage />)
+    expect(container.innerHTML).toBe('')
+    expect(router.replace).toHaveBeenCalledWith('/auth/sign-in')
   })
 
   it('should render nothing while loading settings', () => {
@@ -60,7 +61,7 @@ describe('SignUpPage', () => {
   it('should show validation errors for empty submission', async () => {
     render(<SignUpPage />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create administrator' }))
 
     await waitFor(() => {
       expect(screen.getByText('Please enter a valid email address')).toBeInTheDocument()
@@ -81,7 +82,7 @@ describe('SignUpPage', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'harbor-lantern-quiet-42' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create administrator' }))
 
     await waitFor(() => {
       expect(mockSignUpEmail).toHaveBeenCalledWith({
@@ -93,7 +94,7 @@ describe('SignUpPage', () => {
   })
 
   it('should show error message on failed sign-up', async () => {
-    mockSignUpEmail.mockResolvedValue({ error: { message: 'Exists' } })
+    mockSignUpEmail.mockResolvedValue({ error: { message: 'Failed' } })
 
     render(<SignUpPage />)
 
@@ -106,18 +107,11 @@ describe('SignUpPage', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'harbor-lantern-quiet-42' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create administrator' }))
 
     await waitFor(() => {
-      expect(
-        screen.getByText('Registration failed. Please try a different email address.')
-      ).toBeInTheDocument()
+      expect(screen.getByText('Could not create the user. Please try again.')).toBeInTheDocument()
     })
-  })
-
-  it('should show sign-in link', () => {
-    render(<SignUpPage />)
-    expect(screen.getByText('Sign In')).toBeInTheDocument()
   })
 
   it('should report a password the server rejects as too weak', async () => {
@@ -136,7 +130,7 @@ describe('SignUpPage', () => {
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'passwordpassword' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create administrator' }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('too easy to guess'))
   })

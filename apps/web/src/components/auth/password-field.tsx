@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import {
@@ -12,6 +12,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@kukan/ui'
+import { passwordLengthArgs } from '@/lib/password-messages'
 
 type Props = Omit<ComponentProps<typeof InputGroupInput>, 'type' | 'id'> & {
   label: string
@@ -62,5 +63,28 @@ export function PasswordField({
         </InputGroupAddon>
       </InputGroup>
     </Field>
+  )
+}
+
+/**
+ * The field a password is set in. `errorKey` is a key of the `password`
+ * messages, which `PASSWORD_LENGTH_KEYS` carries through the form's schema;
+ * `meter` is the strength meter under it.
+ */
+export function NewPasswordField({
+  errorKey,
+  meter,
+  ...props
+}: Omit<Props, 'error' | 'autoComplete'> & { errorKey?: string; meter?: ReactNode }) {
+  const t = useTranslations('password')
+  return (
+    <div className="flex flex-col gap-2">
+      <PasswordField
+        {...props}
+        autoComplete="new-password"
+        error={errorKey && t(errorKey, passwordLengthArgs(errorKey))}
+      />
+      {meter}
+    </div>
   )
 }

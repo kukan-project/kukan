@@ -5,11 +5,6 @@
 
 import { z } from 'zod'
 import { slugNameSchema } from './package'
-import {
-  passwordLengthSchema,
-  PASSWORD_MIN_LENGTH,
-  PASSWORD_MAX_LENGTH,
-} from '../password-strength'
 
 export const userNameSchema = slugNameSchema
 
@@ -21,19 +16,14 @@ export const userRoleSchema = z.enum(USER_ROLES)
 /** Lowercased, as Better Auth stores an address and looks it up at sign-in */
 export const userEmailSchema = z.email().max(200).toLowerCase()
 
-export const createUserSchema = z.object({
+/**
+ * What a sysadmin sets on a user, creating or changing one. `role` takes no
+ * default here: `.partial()` would keep it, and an update naming no role would
+ * then demote a sysadmin.
+ */
+export const userFieldsSchema = z.object({
   name: userNameSchema,
   email: userEmailSchema,
-  displayName: z.string().optional(),
-  // Optional for OIDC users. Length only — guessability needs the dictionaries,
-  // so it is scored where the password is set (see `evaluatePassword`)
-  password: passwordLengthSchema({
-    tooShort: `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
-    tooLong: `Password must be at most ${PASSWORD_MAX_LENGTH} characters`,
-  }).optional(),
+  displayName: z.string().max(200).optional(),
+  role: userRoleSchema,
 })
-
-export const updateUserSchema = createUserSchema.omit({ password: true }).partial()
-
-export type CreateUserInput = z.infer<typeof createUserSchema>
-export type UpdateUserInput = z.infer<typeof updateUserSchema>
