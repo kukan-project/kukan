@@ -1367,10 +1367,10 @@ Client ─→ Caddy (:80/:443) ─→ web (:3000)
 
 ### プロファイル設計
 
-| コマンド                              | 起動サービス                             |
-| ------------------------------------- | ---------------------------------------- |
-| `docker compose up -d`                | インフラのみ（開発用、現状通り）         |
-| `docker compose --profile prod up -d` | フルスタック本番（web + worker + caddy） |
+| コマンド                              | 起動サービス                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `docker compose up -d`                | インフラのみ（開発用。`compose.override.dev.sample.yml` をコピーした `compose.override.yml` がポートを開く） |
+| `docker compose --profile prod up -d` | フルスタック本番（web + worker + caddy）                                                                     |
 
 ### 設定ファイル
 
@@ -1388,11 +1388,13 @@ Client ─→ Caddy (:80/:443) ─→ web (:3000)
 
 ユーザーが設定すべき値:
 
-| 変数                 | 必須 | 説明                                                                                 |
-| -------------------- | ---- | ------------------------------------------------------------------------------------ |
-| `BETTER_AUTH_URL`    | Yes  | 公開 URL（例: `https://catalog.example.com`）                                        |
-| `BETTER_AUTH_SECRET` | Yes  | 認証セッション秘密鍵（32 文字以上）                                                  |
-| `LOG_LEVEL`          | No   | pino ログレベル（`trace`/`debug`/`info`/`warn`/`error`/`fatal`、デフォルト: `info`） |
+| 変数                  | 必須 | 説明                                                                                 |
+| --------------------- | ---- | ------------------------------------------------------------------------------------ |
+| `BETTER_AUTH_URL`     | Yes  | 公開 URL（例: `https://catalog.example.com`）                                        |
+| `BETTER_AUTH_SECRET`  | Yes  | 認証セッション秘密鍵（32 文字以上）                                                  |
+| `POSTGRES_PASSWORD`   | Yes  | 同梱の PostgreSQL のパスワード                                                       |
+| `MINIO_ROOT_PASSWORD` | Yes  | 同梱の MinIO のパスワード                                                            |
+| `LOG_LEVEL`           | No   | pino ログレベル（`trace`/`debug`/`info`/`warn`/`error`/`fatal`、デフォルト: `info`） |
 
 その他すべてのオプションは `.env.prod.example` を参照。
 
@@ -1401,8 +1403,8 @@ Client ─→ Caddy (:80/:443) ─→ web (:3000)
 - **TLS 終端**: Caddyfile で設定。Let's Encrypt 自動証明書またはカスタム証明書に対応。
 - **IP 制限**: Caddyfile の `remote_ip` マッチャーで設定可能。
 - **サインインの回数制限**: 回数は DB の `rate_limit` 表に置き、クライアントの IP は `CLIENT_IP_HEADER`（既定 `x-forwarded-for`、Caddy が付ける）から取る。AWS では CDK が CloudFront の viewer-request 関数が上書きする `x-kukan-client-ip` を指定する（閲覧者が偽れない）。
-- **ポート公開**: インフラサービス（postgres:5432, minio:9000 等）はホストに公開される。本番環境ではファイアウォールでアクセスを制限するか、compose.yml の `ports:` を `expose:` に変更する。
-- **パスワード管理**: `.env.prod` は `.gitignore` 対象。デフォルトパスワードから必ず変更すること。
+- **ポート公開**: `compose.yml` がホストに開くのは Caddy だけ（開発用の `sso` プロファイルを除く）。インフラサービスのポートと OpenSearch Dashboards は、開発用の `compose.override.dev.sample.yml` にある。
+- **パスワード管理**: `.env.prod` は `.gitignore` 対象。PostgreSQL と MinIO の既定のパスワードのままでは、本番の web と worker は起動しない（`packages/shared/src/env.ts`。接続先が localhost のときは、開発用のサービスに本番ビルドをつなぐ E2E のために許す）。
 - **DB SSL**: `POSTGRES_SSLMODE` で指定する。`verify-full` は暗号化に加えてサーバーの証明書（発行元とホスト名）を検証し、`require` は暗号化だけで証明書を検証しない。AWS（RDS/Aurora PG16+）は SSL 必須のため、CDK が `verify-full` を設定し、サーバーの証明書の CA を `rdsCaCertificate`（既定 `rds-ca-rsa2048-g1`、全リージョンで使える）で固定する。検証に使う CA の束はイメージの `/etc/ssl/rds-ca.crt` にあり、CDK が `POSTGRES_SSLROOTCERT` でそこを指す（商用パーティションの全リージョン共通の束。ビルド時に checksum 付きで取得し、AWS が束を差し替えるとビルドが落ちる）。GovCloud・中国は束の配布元が別で、この束では検証できない（未対応）。既存の環境で、インスタンスの今の CA が `rdsCaCertificate` と違うと、デプロイで CA が切り替わり DB が再起動する。オンプレで独自 CA の PostgreSQL に `verify-full` でつなぐときは、CA のファイルを web と worker にマウントし `POSTGRES_SSLROOTCERT` で指す（compose.yml の `volumes` の例）。オンプレは postgres:16-alpine が SSL 非対応のためデフォルト `disable`。
 - **ALB 直アクセス防止**: AWS では CloudFront VPC Origin により ALB は internal（パブリック IP なし）。オンプレミスでは Caddy がリバースプロキシとして前面に立つ。
 

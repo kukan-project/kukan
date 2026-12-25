@@ -5,6 +5,9 @@
 #   cp compose.override.gpu.sample.yml compose.override.yml
 #   docker compose up -d --force-recreate ollama
 #
+# For development, use compose.override.dev.sample.yml instead: it holds these
+# lines too, commented out.
+#
 # compose.override.yml is git-ignored, so GPU stays a local, per-machine choice
 # and a GPU-less host's `docker compose up` never fails on the missing driver.
 services:

@@ -44,21 +44,23 @@ sed -i.bak "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 3
 Start PostgreSQL, MinIO, OpenSearch, OpenSearch Dashboards, and Ollama with Docker Compose.
 
 ```bash
+cp compose.override.dev.sample.yml compose.override.yml
 docker compose up -d
 ```
+
+`compose.override.yml` opens the ports development uses on `127.0.0.1` and adds OpenSearch Dashboards. Without it no port is open and `pnpm dev` cannot connect. Do not use it on a production host.
 
 :::note[Ollama GPU acceleration (optional)]
 The bundled `ollama` service (used for vector search and AI metadata suggestions) runs on **CPU by default**. To use a GPU:
 
-- **NVIDIA GPU (Linux / Windows WSL2)**: install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then copy the git-ignored sample override and recreate the container.
+- **NVIDIA GPU (Linux / Windows WSL2)**: install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then uncomment the GPU lines of `ollama` in `compose.override.yml` and recreate the container.
 
   ```bash
-  cp compose.override.gpu.sample.yml compose.override.yml
   docker compose up -d --force-recreate ollama
   docker compose exec ollama ollama ps   # PROCESSOR should read "100% GPU"
   ```
 
-  `docker compose` auto-merges `compose.override.yml`; delete it to fall back to CPU.
+  Comment them out again and recreate it to fall back to CPU.
 
 - **macOS**: Docker Desktop cannot pass the Apple GPU into Linux containers, so the containerized `ollama` stays CPU-only. For Metal GPU acceleration, run [Ollama natively](https://ollama.com/download) and point KUKAN at it with `OLLAMA_URL=http://localhost:11434` in `.env`.
   :::

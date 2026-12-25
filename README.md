@@ -97,6 +97,7 @@ See [.env.example](.env.example) for all options including pool tuning.
 ### 3. Start infrastructure / インフラ起動
 
 ```bash
+cp compose.override.dev.sample.yml compose.override.yml   # publish the ports below / 下のポートを開く
 docker compose up -d
 ```
 
@@ -126,17 +127,16 @@ The bundled `ollama` service runs on **CPU by default**. To use a GPU:
 
 同梱の `ollama` サービスは既定で **CPU 実行**。GPU を使う場合:
 
-- **Linux / Windows (WSL2) with an NVIDIA GPU** — install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then copy the git-ignored sample override and recreate the container:
-  NVIDIA GPU の Linux / Windows (WSL2) — NVIDIA Container Toolkit を入れ、git-ignore されたサンプル override をコピーしてコンテナを再作成:
+- **Linux / Windows (WSL2) with an NVIDIA GPU** — install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), then uncomment the GPU lines of `ollama` in `compose.override.yml` and recreate the container:
+  NVIDIA GPU の Linux / Windows (WSL2) — NVIDIA Container Toolkit を入れ、`compose.override.yml` の `ollama` にある GPU の行のコメントを外してコンテナを再作成:
 
   ```bash
-  cp compose.override.gpu.sample.yml compose.override.yml
   docker compose up -d --force-recreate ollama
   docker compose exec ollama ollama ps   # PROCESSOR should read "100% GPU"
   ```
 
-  `docker compose` auto-merges `compose.override.yml`; delete it to fall back to CPU.
-  `docker compose` は `compose.override.yml` を自動マージする。削除すれば CPU に戻る。
+  On a production host, copy `compose.override.gpu.sample.yml` to `compose.override.yml` instead: it opens no port.
+  本番のホストでは、代わりに `compose.override.gpu.sample.yml` を `compose.override.yml` へコピーする（ポートを開かない）。
 
 - **macOS** — Docker Desktop cannot pass the Apple GPU into Linux containers, so the containerized `ollama` stays CPU-only. For Metal GPU acceleration, run [Ollama natively](https://ollama.com/download) and point KUKAN at it instead:
   macOS — Docker Desktop は Apple GPU をコンテナに渡せず、コンテナ内 `ollama` は CPU のみ。Metal で高速化するには Ollama をネイティブ実行し、KUKAN からそれを参照:
@@ -349,6 +349,9 @@ Docker Compose でオンプレミス・閉域網環境にデプロイ。
 cp .env.example .env
 sed -i.bak "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env && rm .env.bak
 cp .env.prod.example .env.prod  # Set BETTER_AUTH_URL etc. / BETTER_AUTH_URL 等を設定
+# Passwords of PostgreSQL and MinIO / PostgreSQL と MinIO のパスワード
+chmod 600 .env .env.prod
+for v in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD; do sed -i.bak "s|^$v=.*|$v=$(openssl rand -hex 24)|" .env.prod; done; rm .env.prod.bak
 
 # 2. Build and start all services / ビルド＆全サービス起動
 docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
@@ -364,9 +367,9 @@ curl http://localhost/api/health
 | Caddy      | Reverse proxy (HTTP/HTTPS)           | 80, 443       |
 | Web        | Next.js application                  | —             |
 | Worker     | Pipeline worker (job queue)          | —             |
-| PostgreSQL | Database                             | 5432          |
-| `minio`    | S3-compatible storage (`pgsty/silo`) | 9000          |
-| OpenSearch | Full-text search (kuromoji)          | 9200          |
+| PostgreSQL | Database                             | —             |
+| `minio`    | S3-compatible storage (`pgsty/silo`) | —             |
+| OpenSearch | Full-text search (kuromoji)          | —             |
 
 ### Environment / 環境変数
 
@@ -376,10 +379,12 @@ curl http://localhost/api/health
 `.env.prod` contains Docker internal endpoints (e.g. `http://minio:9000`) that override
 the `localhost` values in `.env`. See [.env.prod.example](.env.prod.example) for all options.
 
-| Variable             | Required | Description                                     |
-| -------------------- | -------- | ----------------------------------------------- |
-| `BETTER_AUTH_URL`    | Yes      | Public URL (e.g. `https://catalog.example.com`) |
-| `BETTER_AUTH_SECRET` | Yes      | Auth session secret (min 32 chars)              |
+| Variable              | Required | Description                                                 |
+| --------------------- | -------- | ----------------------------------------------------------- |
+| `BETTER_AUTH_URL`     | Yes      | Public URL (e.g. `https://catalog.example.com`)             |
+| `BETTER_AUTH_SECRET`  | Yes      | Auth session secret (min 32 chars)                          |
+| `POSTGRES_PASSWORD`   | Yes      | Password of the bundled PostgreSQL (`openssl rand -hex 24`) |
+| `MINIO_ROOT_PASSWORD` | Yes      | Password of the bundled MinIO (`openssl rand -hex 24`)      |
 
 ### TLS / HTTPS
 
@@ -407,7 +412,7 @@ When the notes say to stop first, run `docker compose --env-file .env --env-file
 ```bash
 git fetch --tags
 git checkout vX.Y.Z   # latest release / 最新リリース
-docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
+docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans
 ```
 
 ### Logs / ログ確認

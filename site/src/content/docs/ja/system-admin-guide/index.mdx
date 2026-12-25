@@ -21,8 +21,19 @@ cp .env.example .env
 # 認証用の秘密鍵を生成
 sed -i.bak "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env && rm .env.bak
 cp .env.prod.example .env.prod
+# PostgreSQL と MinIO のパスワードを生成
+chmod 600 .env .env.prod
+for v in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD; do sed -i.bak "s|^$v=.*|$v=$(openssl rand -hex 24)|" .env.prod; done; rm .env.prod.bak
 # .env.prod を編集
 docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
+```
+
+PostgreSQL と MinIO のパスワードは必須です。既定の値のままでは、web と worker が起動しません。
+
+PostgreSQL・MinIO・OpenSearch のポートは、ホストに開きません。DB のバックアップなどは、コンテナの中で実行します。
+
+```bash
+docker compose --env-file .env --env-file .env.prod exec -T postgres pg_dump -U kukan kukan > backup.sql
 ```
 
 :::caution[公開は Caddy 経由のみ]
@@ -53,14 +64,44 @@ docker compose --env-file .env --env-file .env.prod --profile prod down
 ```bash
 git fetch --tags
 git checkout vX.Y.Z   # 新しいリリース
-docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
+docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans
 ```
+
+`--remove-orphans` は、新しい版で使わなくなったサービスのコンテナを消します。付けないと動いたまま残ります（以前の版が起動していた OpenSearch Dashboards は、認証なしで検索の索引を読めます）。
 
 データベースのマイグレーションは Worker の起動時に自動適用されます。適用後のデータベースに旧バージョンのイメージを戻せるとは限りません。
 
 PostgreSQL の版（16 → 18）の上げ方は、[PostgreSQL のアップグレード](/ja/system-admin-guide/postgres-upgrade/)を参照してください。
 
 アップデートが反映されたかは、管理画面で確認できます（[動作中のバージョンの確認](#動作中のバージョンの確認)。出るのは Web が動かしているリリースです）。
+
+:::caution[既定のパスワードで動いているサイトを上げるとき]
+PostgreSQL か MinIO を既定のパスワード（`kukan`・`minioadmin`）のまま使っているサイトは、次の順で変えてから上げてください。変えずに上げると、web と worker が起動しません。
+
+1. 新しいパスワードを 2 つ作る（`openssl rand -hex 24` を 2 回）
+2. 今の版が動いているうちに、DB のパスワードを変える。入力を求められたら、1 つ目を 2 回入れる。ここから手順 4 が終わるまで、サイトは DB に新しくつなげない
+
+   ```bash
+   docker compose --env-file .env --env-file .env.prod exec postgres psql -U kukan -d kukan -c '\password'
+   ```
+
+3. `.env.prod` に次の 4 行を書く（下の 2 行は空のまま。MinIO のパスワードは、ここに書くだけで変わる）
+
+   ```bash
+   POSTGRES_PASSWORD=<1 つ目>
+   MINIO_ROOT_PASSWORD=<2 つ目>
+   S3_ACCESS_KEY=
+   S3_SECRET_KEY=
+   ```
+
+4. 新しい版を起動する
+
+   ```bash
+   docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans
+   ```
+
+ホストのポート（5432・9000・9001・9200・5601・11435）に直接つないでいるバックアップや監視は、コンテナの中で実行する形に変えてください。`compose.override.yml` に `ports` を書けば、必要なポートだけを開けます。
+:::
 
 :::caution[ジョブキューを PostgreSQL に移した版（v0.33.0）へ上げるとき]
 v0.33.0 から、ジョブは各サイトのデータベースの `job` 表で扱い、SQS / ElasticMQ は使いません。キューに残っていたジョブは引き継がれないので、次の順で上げてください。
@@ -355,6 +396,13 @@ CLI を使います。
 
 ```bash
 pnpm db:create-user --email admin@example.com --name admin --role sysadmin
+```
+
+Docker Compose の本番環境では、データベースのポートをホストに開かないので、コンテナの中で実行します。
+
+```bash
+docker compose --env-file .env --env-file .env.prod run --rm --build cli \
+  pnpm db:create-user --email admin@example.com --name admin --role sysadmin
 ```
 
 | オプション | 説明                                                           | 必須 |

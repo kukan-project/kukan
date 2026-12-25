@@ -274,6 +274,11 @@ const envObject = z.object({
   GA4_PRIVATE_KEY: z.string().optional(),
 })
 
+/** Whether a host is this machine: the development services, as a local production build uses them. */
+function isLocalHost(host: string | undefined): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'
+}
+
 // Production only: development and the tests keep using the examples
 export const envSchema = envObject.superRefine((env, ctx) => {
   if (env.NODE_ENV === 'production' && PLACEHOLDER_AUTH_SECRETS.has(env.BETTER_AUTH_SECRET)) {
@@ -282,6 +287,29 @@ export const envSchema = envObject.superRefine((env, ctx) => {
       path: ['BETTER_AUTH_SECRET'],
       message:
         'BETTER_AUTH_SECRET is a published example value; generate one with `openssl rand -base64 32`',
+    })
+  }
+  if (env.NODE_ENV !== 'production') return
+  // What compose.yml gives PostgreSQL and MinIO when no password is set
+  if (env.POSTGRES_PASSWORD === 'kukan' && !isLocalHost(env.POSTGRES_HOST)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['POSTGRES_PASSWORD'],
+      message:
+        'POSTGRES_PASSWORD is the published default; generate one with `openssl rand -hex 24`, ' +
+        'and change it in an existing database first (\\password in psql)',
+    })
+  }
+  if (
+    env.S3_SECRET_KEY === 'minioadmin' &&
+    !isLocalHost(URL.parse(env.S3_ENDPOINT ?? '')?.hostname)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['S3_SECRET_KEY'],
+      message:
+        'S3_SECRET_KEY is the published default; with Compose, set MINIO_ROOT_PASSWORD ' +
+        '(generate it with `openssl rand -hex 24`) and leave S3_SECRET_KEY empty',
     })
   }
 })

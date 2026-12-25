@@ -37,3 +37,20 @@ describe('environment of the Compose files', () => {
     expect(site.filter((name) => !single.includes(name))).toEqual(MULTI_SITE_ONLY)
   })
 })
+
+// OpenSearch has no authentication, and a published port is open to every
+// account on the host: development publishes them in its own override.
+describe('ports the Compose files publish on the host', () => {
+  it.each([
+    ['compose.yml', ['keycloak', 'caddy']], // keycloak: --profile sso, development only
+    ['docker/multi-site/compose.shared.yml', ['caddy']],
+    ['docker/multi-site/compose.site.yml', []],
+  ])('%s publishes no infrastructure service', (file, expected) => {
+    const services = readFileSync(resolve(ROOT, file), 'utf8').split(/^services:$/m)[1]!
+    const published = services
+      .split(/^ {2}(?=[a-z])/m)
+      .filter((service) => /^ {4}ports:/m.test(service))
+      .map((service) => service.slice(0, service.indexOf(':')))
+    expect(published).toEqual(expected)
+  })
+})

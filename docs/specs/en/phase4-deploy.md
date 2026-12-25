@@ -1461,10 +1461,10 @@ Client ─→ Caddy (:80/:443) ─→ web (:3000)
 
 ### Profile design
 
-| Command                               | Services started                                 |
-| ------------------------------------- | ------------------------------------------------ |
-| `docker compose up -d`                | Infrastructure only (for development, as before) |
-| `docker compose --profile prod up -d` | The full production stack (web + worker + caddy) |
+| Command                               | Services started                                                                                                              |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose up -d`                | Infrastructure only (for development; `compose.override.yml`, copied from `compose.override.dev.sample.yml`, opens the ports) |
+| `docker compose --profile prod up -d` | The full production stack (web + worker + caddy)                                                                              |
 
 ### Configuration files
 
@@ -1483,11 +1483,13 @@ layered with `--env-file`. `.env.prod` contains the Docker-internal endpoints
 
 Values the user must set:
 
-| Variable             | Required | Description                                                                        |
-| -------------------- | -------- | ---------------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL`    | Yes      | The public URL (e.g. `https://catalog.example.com`)                                |
-| `BETTER_AUTH_SECRET` | Yes      | The auth session secret (32 characters or more)                                    |
-| `LOG_LEVEL`          | No       | The pino log level (`trace`/`debug`/`info`/`warn`/`error`/`fatal`, default `info`) |
+| Variable              | Required | Description                                                                        |
+| --------------------- | -------- | ---------------------------------------------------------------------------------- |
+| `BETTER_AUTH_URL`     | Yes      | The public URL (e.g. `https://catalog.example.com`)                                |
+| `BETTER_AUTH_SECRET`  | Yes      | The auth session secret (32 characters or more)                                    |
+| `POSTGRES_PASSWORD`   | Yes      | The password of the bundled PostgreSQL                                             |
+| `MINIO_ROOT_PASSWORD` | Yes      | The password of the bundled MinIO                                                  |
+| `LOG_LEVEL`           | No       | The pino log level (`trace`/`debug`/`info`/`warn`/`error`/`fatal`, default `info`) |
 
 For every other option see `.env.prod.example`.
 
@@ -1497,10 +1499,13 @@ For every other option see `.env.prod.example`.
   or custom certificates.
 - **IP restriction**: configurable with the Caddyfile's `remote_ip` matcher.
 - **Sign-in rate limits**: the counts are kept in the DB table `rate_limit`, and the client IP is read from `CLIENT_IP_HEADER` (default `x-forwarded-for`, set by Caddy). On AWS the CDK names `x-kukan-client-ip`, which CloudFront's viewer-request function overwrites (viewers cannot spoof it).
-- **Exposed ports**: infrastructure services (postgres:5432, minio:9000 etc.) are exposed on the
-  host. In production, restrict access with a firewall or change `ports:` to `expose:` in
-  compose.yml.
-- **Password management**: `.env.prod` is gitignored. Always change the default passwords.
+- **Exposed ports**: `compose.yml` opens only Caddy's ports on the host (besides the development
+  profile `sso`). The infrastructure services' ports and OpenSearch Dashboards are in
+  `compose.override.dev.sample.yml`, for development.
+- **Password management**: `.env.prod` is gitignored. On the default passwords
+  of PostgreSQL and MinIO, the production web and worker do not start (`packages/shared/src/env.ts`;
+  allowed when the service is on localhost, for the E2E tests, which run a production build against
+  the development services).
 - **DB SSL**: set with `POSTGRES_SSLMODE`. `verify-full` encrypts and also checks the server
   certificate (its issuer and host name); `require` encrypts without checking the certificate.
   AWS (RDS/Aurora PG16+) requires SSL, so CDK sets `verify-full` and pins the CA of the server

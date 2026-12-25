@@ -47,14 +47,13 @@ If the restore reports errors, the script brings the 16 server and the services 
 
 ### Multi-site
 
-Stop each site's web and worker first, then run the script with the variables you start the shared stack with (`S3_BUCKETS` and so on).
+Stop each site's web and worker first, then run the script. It reads the shared stack's settings (`POSTGRES_PASSWORD`, `S3_BUCKETS` and so on) from `docker/multi-site/.env`; if you pass them as variables when you start the stack, pass the same ones here.
 
 ```bash
 # For each site, stop it with the file and env it was started with
 docker compose -f docker/multi-site/compose.site.yml \
   --env-file docker/multi-site/sites/<site>.env -p kukan-<site> stop
-S3_BUCKETS="kukan-citya kukan-cityb" \
-  scripts/upgrade-postgres.sh -f docker/multi-site/compose.shared.yml
+scripts/upgrade-postgres.sh -f docker/multi-site/compose.shared.yml
 # For each site, start it again the same way
 docker compose -f docker/multi-site/compose.site.yml \
   --env-file docker/multi-site/sites/<site>.env -p kukan-<site> start

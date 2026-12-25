@@ -6,6 +6,8 @@
 #
 #   docker compose -f docker/multi-site/compose.shared.yml up -d
 #
+# The passwords have no default: put them in docker/multi-site/.env (README).
+#
 # Sites join the `kukan-shared` network (compose.site.yml) and reach these
 # services by container name (kukan-shared-postgres etc.). This file is a
 # template: it deliberately duplicates the single-site compose.yml settings —
@@ -20,7 +22,7 @@ networks:
 
 x-minio-credentials: &minio-credentials
   MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-  MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+  MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in docker/multi-site/.env}
 
 services:
   postgres:
@@ -32,7 +34,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kukan}
       POSTGRES_USER: ${POSTGRES_USER:-kukan}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kukan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/multi-site/.env}
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
       interval: 10s

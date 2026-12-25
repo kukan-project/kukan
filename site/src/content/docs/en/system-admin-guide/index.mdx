@@ -21,8 +21,19 @@ cp .env.example .env
 # Generate the auth secret
 sed -i.bak "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env && rm .env.bak
 cp .env.prod.example .env.prod
+# Generate the passwords of PostgreSQL and MinIO
+chmod 600 .env .env.prod
+for v in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD; do sed -i.bak "s|^$v=.*|$v=$(openssl rand -hex 24)|" .env.prod; done; rm .env.prod.bak
 # Edit .env.prod
 docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
+```
+
+The passwords of PostgreSQL and MinIO are required: with the default ones, the web and the worker do not start.
+
+PostgreSQL, MinIO and OpenSearch open no port on the host. Run a database backup, for one, inside the container:
+
+```bash
+docker compose --env-file .env --env-file .env.prod exec -T postgres pg_dump -U kukan kukan > backup.sql
 ```
 
 :::caution[Expose it through Caddy only]
@@ -53,14 +64,44 @@ After the migration, images older than the release may no longer run against the
 ```bash
 git fetch --tags
 git checkout vX.Y.Z   # the new release
-docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
+docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans
 ```
+
+`--remove-orphans` removes the containers of services the new version no longer has. Without it they keep running (the OpenSearch Dashboards that earlier versions started reads the search index with no authentication).
 
 Database migrations are applied automatically when the worker starts. An older image cannot always be brought back against a migrated database.
 
 To move the database from PostgreSQL 16 to 18, see [Upgrading PostgreSQL](/en/system-admin-guide/postgres-upgrade/).
 
 You can check that the update took effect in the dashboard ([Checking the running version](#checking-the-running-version)). It shows the release the web process is running.
+
+:::caution[Upgrading a site that runs on the default passwords]
+A site that still uses the default password of PostgreSQL or MinIO (`kukan`, `minioadmin`) has to change it before upgrading, in this order. Otherwise the web and the worker do not start.
+
+1. Generate two passwords (run `openssl rand -hex 24` twice)
+2. While the current version is running, change the database password. Enter the first one twice when asked. From here until step 4 is done, the site cannot open new connections to the database
+
+   ```bash
+   docker compose --env-file .env --env-file .env.prod exec postgres psql -U kukan -d kukan -c '\password'
+   ```
+
+3. Put these four lines in `.env.prod` (leave the last two empty; writing the MinIO password here is all it takes to change it)
+
+   ```bash
+   POSTGRES_PASSWORD=<the first>
+   MINIO_ROOT_PASSWORD=<the second>
+   S3_ACCESS_KEY=
+   S3_SECRET_KEY=
+   ```
+
+4. Start the new version
+
+   ```bash
+   docker compose --env-file .env --env-file .env.prod --profile prod up -d --build --remove-orphans
+   ```
+
+A backup or a monitor that connects to a port on the host (5432, 9000, 9001, 9200, 5601, 11435) has to run inside the containers instead. To open only the ports you need, list them under `ports` in `compose.override.yml`.
+:::
 
 :::caution[Upgrading to the release that moves the job queue into PostgreSQL (v0.33.0)]
 From v0.33.0, jobs live in the `job` table of each site's database, and SQS / ElasticMQ are no longer used. Jobs left in the old queue are not carried over, so upgrade in this order:
@@ -366,6 +407,14 @@ the CLI.
 
 ```bash
 pnpm db:create-user --email admin@example.com --name admin --role sysadmin
+```
+
+A production Docker Compose deployment does not publish the database's port on the host, so run it in a
+container there.
+
+```bash
+docker compose --env-file .env --env-file .env.prod run --rm --build cli \
+  pnpm db:create-user --email admin@example.com --name admin --role sysadmin
 ```
 
 | Option    | Description                                                      | Required |

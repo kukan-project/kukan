@@ -23,7 +23,7 @@ x-app-environment: &app-environment
   POSTGRES_PORT: '5432'
   POSTGRES_DB: kukan_${SITE}
   POSTGRES_USER: kukan_${SITE}
-  POSTGRES_PASSWORD: ${SITE_DB_PASSWORD}
+  POSTGRES_PASSWORD: ${SITE_DB_PASSWORD:?set SITE_DB_PASSWORD}
   POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
   # CA for verify-full: mount it (`volumes` on web and worker); empty = Node's trust store
   POSTGRES_SSLROOTCERT: ${POSTGRES_SSLROOTCERT:-}
@@ -38,7 +38,7 @@ x-app-environment: &app-environment
   S3_ENDPOINT: http://kukan-shared-minio:9000
   S3_BUCKET: kukan-${SITE}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:-minioadmin}}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-minioadmin}}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:?set S3_SECRET_KEY to the MINIO_ROOT_PASSWORD of the shared stack}}
   SEARCH_TYPE: ${SEARCH_TYPE:-opensearch}
   OPENSEARCH_URL: http://kukan-shared-opensearch:9200
   OPENSEARCH_INDEX_PREFIX: kukan-${SITE}

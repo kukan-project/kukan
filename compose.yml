@@ -47,8 +47,8 @@ x-app-environment: &app-environment
   OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
   # true = resource URLs on private networks are refused too (see .env.example)
   FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}
-  # Reachable from the worker without authentication, and not a service it uses
-  FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-opensearch-dashboards}
+  # Other hosts to refuse; the services above are refused either way
+  FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost}
   # Other names the site is reached under: signed in, and named in the CSP (ADR-065)
   TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
@@ -56,8 +56,10 @@ x-app-environment: &app-environment
 
 services:
   # ===== Infrastructure (always started) =====
-  # Pinned by digest (Dependabot keeps them current) but for OpenSearch
-  # Dashboards, which is for development only.
+  # Pinned by digest (Dependabot keeps them current). None is published on the
+  # host, which in production has no use for them; development publishes them,
+  # and adds OpenSearch Dashboards, in compose.override.yml
+  # (compose.override.dev.sample.yml).
 
   postgres:
     # Image and volume per major version: compose.postgres.yml
@@ -65,8 +67,6 @@ services:
       file: compose.postgres.yml
       service: postgres${POSTGRES_VERSION:?set POSTGRES_VERSION in .env - 16 for a database created before it was required, 18 for a new one}
     container_name: kukan-postgres
-    ports:
-      - '127.0.0.1:5432:5432'
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kukan}
       POSTGRES_USER: ${POSTGRES_USER:-kukan}
@@ -80,9 +80,6 @@ services:
   minio:
     image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
     container_name: kukan-minio
-    ports:
-      - '127.0.0.1:9000:9000'
-      - '127.0.0.1:9001:9001'
     environment:
       <<: *minio-credentials
     command: server /data --console-address ":9001"
@@ -132,8 +129,6 @@ services:
       # heap and 1.6gb against the 1.8gb parent breaker, and a search alongside
       # it is what turns into a 503.
       - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms2g -Xmx2g}
-    ports:
-      - '127.0.0.1:9200:9200'
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     healthcheck:
@@ -142,24 +137,10 @@ services:
       timeout: 5s
       retries: 5
 
-  opensearch-dashboards:
-    image: opensearchproject/opensearch-dashboards:3
-    container_name: kukan-opensearch-dashboards
-    ports:
-      - '127.0.0.1:5601:5601'
-    environment:
-      - OPENSEARCH_HOSTS=["http://opensearch:9200"]
-      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
-    depends_on:
-      opensearch:
-        condition: service_healthy
-
   ollama:
     # Embedding model server (ADR-034). Same configuration for dev and on-prem;
     # the model is pulled automatically by ollama-init when AI_TYPE=ollama, and
     # closed networks pre-distribute the ollama-models volume instead.
-    # Host port defaults to 11435 (not 11434) so a natively installed Ollama
-    # doesn't collide; in-network services still use http://ollama:11434.
     image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
     container_name: kukan-ollama
     environment:
@@ -167,8 +148,6 @@ services:
       # idle, so the first search afterwards exceeds the 2s embed timeout and
       # silently degrades to keyword-only.
       - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:--1}
-    ports:
-      - '127.0.0.1:${OLLAMA_PORT:-11435}:11434'
     volumes:
       - ollama-models:/root/.ollama
 
@@ -261,6 +240,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # One-off commands against this deployment's database, which has no port on the
+  # host: docker compose ... run --rm --build cli pnpm db:create-user ...
+  cli:
+    profiles: [cli]
+    build:
+      context: .
+      target: build
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   worker:
     profiles: [prod]

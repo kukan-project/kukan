@@ -1,0 +1,54 @@
+# Development override sample: publishes the infrastructure on this machine, for
+# `pnpm dev` and the tests, and adds OpenSearch Dashboards. Copy it to
+# compose.override.yml, which `docker compose` auto-merges:
+#
+#   cp compose.override.dev.sample.yml compose.override.yml
+#   docker compose up -d
+#
+# Not for production: OpenSearch has no authentication, and every account on the
+# host reaches a published port.
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:5432:5432'
+
+  minio:
+    ports:
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
+
+  opensearch:
+    ports:
+      - '127.0.0.1:9200:9200'
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:3
+    container_name: kukan-opensearch-dashboards
+    ports:
+      - '127.0.0.1:5601:5601'
+    environment:
+      - OPENSEARCH_HOSTS=["http://opensearch:9200"]
+      - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
+    depends_on:
+      opensearch:
+        condition: service_healthy
+
+  # Only under --profile prod: Dashboards has no authentication, so a resource
+  # URL must not reach it
+  worker:
+    environment:
+      FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-opensearch-dashboards}
+
+  ollama:
+    # Host port defaults to 11435 (not 11434) so a natively installed Ollama
+    # doesn't collide; in-network services still use http://ollama:11434.
+    ports:
+      - '127.0.0.1:${OLLAMA_PORT:-11435}:11434'
+    # With an NVIDIA GPU (needs the NVIDIA Container Toolkit), uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]

@@ -127,6 +127,31 @@ describe('envSchema', () => {
     ).toBe(true)
   })
 
+  it('should reject the default PostgreSQL and MinIO passwords in production, on another host', () => {
+    const env = {
+      NODE_ENV: 'production',
+      BETTER_AUTH_SECRET: 'q3J8vXr0LmZ2bT7wYk5nHc1sPdE9uGf4',
+      POSTGRES_HOST: 'postgres',
+      S3_ENDPOINT: 'http://minio:9000',
+      S3_SECRET_KEY: 'minioadmin',
+    }
+    const paths = (input: object) =>
+      envSchema.safeParse(input).error?.issues.map((issue) => issue.path[0]) ?? []
+
+    // POSTGRES_PASSWORD unset is the default too
+    expect(paths(env)).toEqual(['POSTGRES_PASSWORD', 'S3_SECRET_KEY'])
+    expect(paths({ ...env, POSTGRES_PASSWORD: 'generated', S3_SECRET_KEY: 'generated' })).toEqual(
+      []
+    )
+    // An IAM role: no key at all
+    expect(paths({ ...env, POSTGRES_PASSWORD: 'generated', S3_SECRET_KEY: undefined })).toEqual([])
+    // A production build against the development services, as the E2E tests run it
+    expect(
+      paths({ ...env, POSTGRES_HOST: 'localhost', S3_ENDPOINT: 'http://localhost:9000' })
+    ).toEqual([])
+    expect(paths({ ...env, NODE_ENV: 'development' })).toEqual([])
+  })
+
   it('should coerce string numbers to numbers', () => {
     const result = envSchema.safeParse({
       BETTER_AUTH_SECRET: 'a'.repeat(32),

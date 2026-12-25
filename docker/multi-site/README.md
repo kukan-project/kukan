@@ -29,28 +29,39 @@ opt-in テンプレート集。AWS 版(SharedStack / SiteStack)と同じ
 # サイト一覧に合わせて事前に編集するもの:
 #   - Caddyfile        … サイトごとの vhost
 #   - S3_BUCKETS       … サイトごとのバケット名(スペース区切り)
-POSTGRES_VERSION=18 S3_BUCKETS="kukan-citya kukan-cityb" \
-  docker compose -f docker/multi-site/compose.shared.yml up -d
+
+# 設定ファイルを作る(1 回だけ。パスワードは生成する)
+(umask 077; cat > docker/multi-site/.env <<EOF
+POSTGRES_VERSION=18
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+MINIO_ROOT_PASSWORD=$(openssl rand -hex 24)
+S3_BUCKETS="kukan-citya kukan-cityb"
+EOF
+)
+docker compose -f docker/multi-site/compose.shared.yml up -d
 ```
+
+`POSTGRES_PASSWORD` は全サイトの DB に届く superuser、`MINIO_ROOT_PASSWORD` は全サイトの
+ファイルに届く管理者のパスワード。どちらも必須で、無ければ起動しない。
 
 PostgreSQL の版は `POSTGRES_VERSION` で選ぶ(必須。この設定ができる前に作った DB は 16、
 新しく作るなら 18 を推奨する)。
-`S3_BUCKETS` と同じく起動時に渡すか、`docker/multi-site/.env` に書く。イメージとボリュームは
+イメージとボリュームは
 リポジトリルートの `compose.postgres.yml` にあり、`compose.shared.yml` が相対パスで参照する
 (テンプレートを別の場所へコピーしたときはパスも直す)。既存の 16 の DB を 18 に移すときは、
-各サイトの web と worker を止めてから、共有スタックを起動するときと同じ変数を付けて
+各サイトの web と worker を止めてから、
 `scripts/upgrade-postgres.sh -f docker/multi-site/compose.shared.yml` を実行する。
 全サイトの DB とロールを 18 のボリュームに移し、`docker/multi-site/.env` に
 `POSTGRES_VERSION=18` を書き込む(16 のボリュームはそのまま残る)。
 
-ローカル AI(Ollama)を使う場合は、**共有スタックの起動時にも** AI 設定を渡す
+ローカル AI(Ollama)を使う場合は、**共有スタックの `docker/multi-site/.env` にも** AI 設定を書く
 (モデルの取得は共有側の `ollama-init` が行うため。サイト env の `AI_TYPE` は
 アプリの利用設定であり、モデル取得はトリガーしない):
 
 ```bash
-POSTGRES_VERSION=18 S3_BUCKETS="kukan-citya kukan-cityb" \
-  AI_TYPE=ollama AI_EMBEDDING_MODEL=bge-m3 AI_COMPLETION_MODELS=gemma4:e4b \
-  docker compose -f docker/multi-site/compose.shared.yml up -d
+AI_TYPE=ollama
+AI_EMBEDDING_MODEL=bge-m3
+AI_COMPLETION_MODELS=gemma4:e4b
 ```
 
 AI による説明（ADR-053）はサイト単位の設定で、サイト env の `AI_SUMMARY_MODEL` に
@@ -73,7 +84,9 @@ docker exec -i kukan-shared-postgres psql -U kukan -d postgres \
 
 ```bash
 cp docker/multi-site/sites/citya.env.example docker/multi-site/sites/citya.env
-# SITE / SITE_URL / SITE_DB_PASSWORD / SITE_AUTH_SECRET を編集
+chmod 600 docker/multi-site/sites/citya.env
+# SITE / SITE_URL / SITE_DB_PASSWORD / S3_SECRET_KEY / SITE_AUTH_SECRET を編集
+# (S3_SECRET_KEY は docker/multi-site/.env の MINIO_ROOT_PASSWORD と同じ値)
 
 docker compose -f docker/multi-site/compose.site.yml \
   --env-file docker/multi-site/sites/citya.env -p kukan-citya up -d --build
@@ -86,9 +99,27 @@ docker compose -f docker/multi-site/compose.site.yml \
 
 ### 4. サイトの追加
 
-1. `S3_BUCKETS` に追加して `minio-init` を再実行(`up -d` で再走する)
+1. `docker/multi-site/.env` の `S3_BUCKETS` に追加して `minio-init` を再実行(`up -d` で再走する)
 2. `Caddyfile` に vhost を追記 → `docker exec kukan-shared-caddy caddy reload -c /etc/caddy/Caddyfile`
 3. 手順 2〜3 を新サイトで実行
+
+### 既定のパスワードで動いている環境を新しい版へ上げるとき
+
+`POSTGRES_PASSWORD` と `MINIO_ROOT_PASSWORD` は、以前は既定値(`kukan`・`minioadmin`)で
+起動できた。既定値のまま使っている環境は、次の順で変えてから上げる。
+
+1. 新しいパスワードを 2 つ作る(`openssl rand -hex 24` を 2 回)
+2. 共有スタックの DB で、superuser のパスワードを変える(1 つ目を 2 回入れる)
+
+   ```bash
+   docker exec -it kukan-shared-postgres psql -U kukan -d postgres -c '\password'
+   ```
+
+3. `docker/multi-site/.env` に `POSTGRES_PASSWORD`(1 つ目)と `MINIO_ROOT_PASSWORD`(2 つ目)、
+   これまで起動時に渡していた `POSTGRES_VERSION`・`S3_BUCKETS` なども書く
+4. 各サイトの env に `S3_SECRET_KEY`(2 つ目)を書く
+5. 共有スタックを `up -d` し、続けて各サイトを `up -d --build` する。その間、サイトはファイルを
+   読み書きできない
 
 ## セキュリティ境界(重要)
 
