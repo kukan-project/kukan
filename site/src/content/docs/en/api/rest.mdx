@@ -52,6 +52,7 @@ As an exception, **PUT on a dataset in draft state is a partial update** (see "D
 | GET    | `/packages/{nameOrId}`                  | Get dataset details                                                                                                                                                        | Public     |
 | PUT    | `/packages/{nameOrId}`                  | Update dataset (active: full replacement / draft: partial update; `resources` not included)                                                                                | Org editor |
 | DELETE | `/packages/{nameOrId}`                  | Delete dataset (active: soft delete / draft: immediate permanent delete)                                                                                                   | Org editor |
+| GET    | `/packages/{nameOrId}/download`         | Download every file as a ZIP (narrowed by `section` and `resource_id`; see Download as a ZIP below)                                                                        | Public     |
 | GET    | `/packages/{nameOrId}/earlier-files`    | Resources that keep versions with a file different from the current one (to check before publishing)                                                                       | Org editor |
 | POST   | `/packages/{nameOrId}/publish`          | Publish a draft (`draft` → `active`)                                                                                                                                       | Org editor |
 | POST   | `/packages/{nameOrId}/suggest-metadata` | AI metadata suggestions (nothing is saved; 503 when unavailable. Up to 2 at once and 60 an hour per user; past that 429, with `Retry-After` when it is the number at once) | Org editor |
@@ -199,6 +200,17 @@ the listing.
 - `DELETE` on a draft skips the trash and **permanently deletes it immediately**
   (irreversible). If a deletion fails partway, re-running the same `DELETE` completes
   the permanent deletion
+
+**Download as a ZIP** — `GET /packages/{nameOrId}/download`:
+
+Returns the dataset's files as one ZIP. A `datapackage.json` at its root describes the dataset and each
+file, as a [Data Package v2](https://datapackage.org/). Sections become folders.
+
+- Narrow it with `section` (which covers the sections nested under it) and `resource_id` (up to 100). Both
+  are repeatable; given both, whatever matches either is included
+- Resources at external URLs are not in the ZIP. `datapackage.json` lists them with their URLs
+- `400` when the files total more than 500 MB, `404` when there is no file to include. One caller (the user,
+  or the IP address when not signed in) can have 4 running at once, counted per web process; past that, `429`
 
 ## Resources
 

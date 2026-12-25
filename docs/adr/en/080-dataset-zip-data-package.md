@@ -1,0 +1,109 @@
+> **Note**: This is a machine-translated version of the original Japanese ADR for reference purposes. The authoritative version is [`jp/080-dataset-zip-data-package.md`](../jp/080-dataset-zip-data-package.md).
+
+# ADR-080: A Dataset Downloads as One ZIP That Carries a Data Package
+
+## Status
+
+**Accepted** — 2026-12-25. The API is implemented, the screens are not. Complements ADR-017 (downloading
+one file at a time).
+
+## Context
+
+When a dataset holds a file per month, a reader has to download them one by one. They should be able to
+take them all at once.
+
+A ZIP of the files alone loses the source, the license and the descriptions once it is on someone's disk,
+so it should carry the metadata as JSON too. A shape of our own would have to be learned by every reader,
+so we want to follow a standard.
+
+### What we found (2026-12-25)
+
+| Standard                                                          | What it is for                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Data Package v2](https://datapackage.org/standard/data-package/) | Handing over a set of files with their description. Points to files by relative path, with properties for size, hash, license, column types and primary key. CKAN's ckanext-downloadall extension also puts a `datapackage.json` in its ZIP |
+| DCAT 3                                                            | Exchanging metadata between catalogs, not pointing to files inside a ZIP. In KUKAN, its versions and URIs are still to be designed                                                                                                          |
+| RO-Crate 1.2                                                      | Close to Data Package in use. Aimed at research data, and needs knowledge of JSON-LD                                                                                                                                                        |
+
+Across the demo's 194 public datasets, the resources' total size had a median of 0.1 MB, a 99th percentile
+of 182 MB and a maximum of 396 MB (resources at external URLs included).
+
+## Decision
+
+### 1. Put a Data Package v2 `datapackage.json` at the root of the ZIP
+
+- What the standard has a property for goes there. What it does not is added under `kukan:`, the way the
+  standard recommends naming custom properties: the organization, categories, sections, extras, and when
+  the catalog's record was created and updated
+- A resource's `name` is its ID and its `title` the name people read. The standard's `name` is an
+  identifier, unique in the package
+- `homepage` is the dataset's page in the catalog, `sources` the `url` inherited from CKAN (the source),
+  and `created` when the ZIP was made
+- Only facts the catalog holds are written. A property with no value is left out
+- When only some resources are selected, only those are described
+
+Column types and primary keys (Table Schema) are left to a later change.
+
+### 2. A resource at an external URL is not packed; its `path` is the URL
+
+KUKAN does not hand out what it does not hold the original of. With the URL in `datapackage.json`, a reader
+can see which file is missing and where it is. A resource whose upload never completed is in neither.
+
+### 3. `GET /api/v1/packages/{nameOrId}/download`
+
+- `section` and `resource_id`, both repeatable, narrow it. Given both, whatever matches either is packed.
+  `section` covers the sections nested under it. At most 100 `resource_id`s (the length of a URL)
+- Who may see it is decided as for the dataset's details
+
+### 4. Store without compression, and announce the length
+
+- Files are read from storage one at a time as they are sent. The whole is never held in memory or on disk
+- Nothing is compressed. PDF and XLSX already are, and being able to send `Content-Length` is worth more
+  than smaller CSVs
+- If a read fails after sending has begun, the connection is cut. What arrived is shorter than
+  `Content-Length`, so the browser knows it failed
+- Sizes are asked of storage, not taken from the database: a wrong one there would break the length, and
+  the download, every time
+
+### 5. File names that extract on Windows, macOS and Linux alike
+
+- Names are written in UTF-8, with the ZIP header's UTF-8 flag (general purpose bit 11) set
+- They are normalized to composed characters (NFC)
+- Section headings become folders. Characters Windows forbids, control characters and characters that
+  reorder text become `_`; leading dots and `..` are removed; names that are too long are cut
+- Names differing only in case count as the same, and from the second on get ` (2)`
+
+### 6. Limits
+
+- 500 MB of files in total. Above it the request is refused with 400 before the ZIP is started. The number
+  of files is bounded by what a dataset may hold (1,000 resources)
+- One caller (the user, or the IP address when not signed in) may have 4 downloads running. Beyond that, 429.
+  Like the limits on queries and OData, it is counted per web process, so a site running several allows that
+  many times more. It keeps one caller from taking up a process; it is not an exact quota
+- No limit on the site as a whole. As for downloads of one file, that is left to the CDN and the WAF
+
+### 7. A ZIP counts as one download
+
+Counted per file, it could not be told from files chosen one by one. The `file_download` event the screens
+send gets a mark that says it was a ZIP.
+
+### Alternatives not taken
+
+- **Put the REST API's response in as it is**: easy to build, but unreadable to people and tools that do not
+  know KUKAN, and a change to the API would change the ZIPs too
+- **Build the ZIP ahead and keep it in storage**: it would be rebuilt on every update and take as much
+  storage as the originals, and could not serve a selection
+
+## Consequences
+
+- The ZIP alone tells the source, the license and what each file is. Libraries that support Data Package
+  read it as it is
+- Old extractors that do not read the flag may garble Japanese names
+- A dataset over 500 MB has to be taken in parts, by section or by file
+- DCAT 3 output, for exchange between catalogs, goes ahead separately
+
+## Related
+
+- ADR-017: Server-proxied download URLs
+- ADR-024: Access analytics with GA4 (`file_download`)
+- ADR-050: Sections of resources
+- ADR-068: Running the web on Lambda Web Functions (a response runs 15 minutes at most)

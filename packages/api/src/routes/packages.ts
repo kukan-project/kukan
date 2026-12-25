@@ -3,6 +3,7 @@
  * /api/v1/packages endpoints
  */
 
+import { Readable } from 'node:stream'
 import { Hono, type Context } from 'hono'
 import { CONCEPTS } from '@kukan/vocabulary'
 import { zValidator, repeatedParam, offsetParam, limitParam } from '../middleware/validator'
@@ -20,6 +21,7 @@ import {
   createResourceBodySchema,
   reorderResourcesSchema,
   suggestMetadataRequestSchema,
+  publicOrigin,
   UnauthorizedError,
   ValidationError,
   ServiceUnavailableError,
@@ -54,7 +56,15 @@ import { suggestRateLimiter } from '../services/suggest/rate-limit'
 import { withSuggestSlot } from '../services/suggest/suggest-slot'
 import { getSuggestAvailability } from '../services/suggest/availability'
 import { addExtrasCondition, extrasField, type ExtrasFilters } from './extras-filter'
-import { FORMAT_FILTERS_MAX } from '../config'
+import { callerOf } from '../middleware/client-ip'
+import { CallerLimit } from '../services/concurrency/caller-limit'
+import { openPackageZip, planPackageDownload } from '../services/download/package-download'
+import { downloadHeaders } from './resources'
+import {
+  FORMAT_FILTERS_MAX,
+  PACKAGE_DOWNLOAD_CALLER_MAX,
+  PACKAGE_DOWNLOAD_MAX_SELECTED,
+} from '../config'
 import type { AppContext } from '../context'
 import type { PackageAuthorize } from '../services/package-service'
 
@@ -444,6 +454,65 @@ packagesRouter.get(
     const service = new PackageService(c.get('db'))
     const pkg = await service.getDetailByNameOrId(nameOrId, user, effectiveState)
     return c.json(pkg)
+  }
+)
+
+/** Held until the ZIP is sent, not until its response is built */
+const downloadCallerLimit = new CallerLimit(
+  'Too many dataset downloads from this caller at once; wait for one to finish',
+  30
+)
+
+// GET /api/v1/packages/:nameOrId/download - The dataset's files as one ZIP, with a
+// datapackage.json that describes them (ADR-080). `section` and `resource_id`, both
+// repeatable, narrow it to what either names.
+packagesRouter.get(
+  '/:nameOrId/download',
+  zValidator(
+    'query',
+    z.object({
+      section: repeatedParam,
+      resource_id: repeatedParam.pipe(
+        z.array(z.uuid().toLowerCase()).max(PACKAGE_DOWNLOAD_MAX_SELECTED).optional()
+      ),
+    })
+  ),
+  async (c) => {
+    const { section, resource_id } = c.req.valid('query')
+    const release = downloadCallerLimit.enter(callerOf(c), PACKAGE_DOWNLOAD_CALLER_MAX)
+    try {
+      const db = c.get('db')
+      const storage = c.get('storage')
+      const logger = c.get('logger')
+      const pkg = await new PackageService(db).getDetailByNameOrId(
+        c.req.param('nameOrId'),
+        c.get('user'),
+        ['active', 'draft']
+      )
+      const plan = await planPackageDownload(
+        db,
+        storage,
+        logger,
+        pkg,
+        { sections: section, resourceIds: resource_id },
+        publicOrigin(c.get('env'))
+      )
+
+      const { stream, size } = openPackageZip(storage, plan)
+      stream.once('close', release)
+      // The status is sent by now: the client sees a transfer shorter than announced
+      stream.on('error', (err) => logger.error({ err, packageId: pkg.id }, 'ZIP download failed'))
+      const headers = downloadHeaders(plan.filename, 'application/zip', size)
+      // Hono answers HEAD through here and drops the body unread
+      if (c.req.method === 'HEAD') {
+        stream.destroy()
+        return new Response(null, { headers })
+      }
+      return new Response(Readable.toWeb(stream) as ReadableStream, { headers })
+    } catch (err) {
+      release()
+      throw err
+    }
   }
 )
 

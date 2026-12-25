@@ -52,6 +52,7 @@ PUT エンドポイントは全フィールド置換です。リクエストに�
 | GET    | `/packages/{nameOrId}`                  | データセット詳細                                                                                                                                                                  | 公開        |
 | PUT    | `/packages/{nameOrId}`                  | データセット更新（active は全置換 / draft は部分更新、`resources` は対象外）                                                                                                      | 組織 editor |
 | DELETE | `/packages/{nameOrId}`                  | データセット削除（active は論理削除 / draft は即時完全削除）                                                                                                                      | 組織 editor |
+| GET    | `/packages/{nameOrId}/download`         | 全ファイルを ZIP でダウンロード（`section`・`resource_id` で絞り込み。下の「まとめてダウンロード」）                                                                              | 公開        |
 | GET    | `/packages/{nameOrId}/earlier-files`    | 今と違うファイルの版が残っているリソース（公開する前の確認用）                                                                                                                    | 組織 editor |
 | POST   | `/packages/{nameOrId}/publish`          | 下書きを公開（`draft` → `active`）                                                                                                                                                | 組織 editor |
 | POST   | `/packages/{nameOrId}/suggest-metadata` | AI によるメタデータ提案（保存はしない。使えない場合は 503。同時に生成できるのは 1 人 2 件まで、1 時間に 60 回まで。超えると 429 で、同時実行の上限のときは `Retry-After` が付く） | 組織 editor |
@@ -195,6 +196,18 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
   ブロックされます）。`active` への `PUT` は従来どおり全置換です
 - draft への `DELETE` はゴミ箱を経由せず**即時完全削除**します（復元不可）。削除が
   途中で失敗した場合は、同じ `DELETE` の再実行が完全削除を完了します
+
+**まとめてダウンロード** — `GET /packages/{nameOrId}/download`:
+
+データセットのファイルを 1 つの ZIP で返します。ZIP の直下の `datapackage.json` に、データセットと各ファイルの
+メタデータが [Data Package v2](https://datapackage.org/) の形で入ります。セクションはフォルダになります。
+
+- `section`（その下のセクションも含む）と `resource_id`（100 件まで）で絞れます。どちらも繰り返し指定でき、
+  両方を指定するとどちらかに当たるものが入ります
+- 外部 URL のリソースは ZIP に入りません。`datapackage.json` に URL が載ります
+- ファイルの合計が 500 MB を超えると `400`、入れられるファイルが無いと `404` を返します。同時に取れるのは
+  1 人（ログインしていなければ 1 つの IP アドレス）4 つまでで、
+  超えると `429` です（web のプロセスごとに数えます）
 
 ## リソース (resources)
 
