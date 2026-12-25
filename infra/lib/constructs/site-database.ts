@@ -18,7 +18,7 @@ import { Construct } from 'constructs'
 import { POSTGRES_TLS_ENVIRONMENT, type DbAccess } from './database.js'
 
 /** Bump when the handler's SQL changes and existing sites must converge to it. */
-const SITE_DB_HANDLER_REVISION = '4'
+const SITE_DB_HANDLER_REVISION = '5'
 
 /**
  * Changes with every synth, so every deploy sends the sites an Update and the

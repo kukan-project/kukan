@@ -34,6 +34,8 @@ const secrets = new SecretsManagerClient({})
 
 /** The extensions created in every site database, kept at the version PostgreSQL offers. */
 const EXTENSIONS = ['pg_trgm', 'vector'] as const
+/** Holds the extensions: the master's own, so the site role can use it but not write to it. */
+const EXTENSIONS_SCHEMA = 'extensions'
 
 /** An extension's installed version and the one this PostgreSQL offers. */
 async function extensionVersions(
@@ -47,6 +49,51 @@ async function extensionVersions(
     [name]
   )
   return rows[0] ?? {}
+}
+
+/**
+ * Put the extensions in a schema only the master writes to. An extension's
+ * update script runs with more rights than the site role has and with the
+ * extension's schema on its search path, so in `public`, which the site role
+ * writes to, that role could have the script call functions of its own.
+ *
+ * One transaction with the role's search_path, which the application relies on
+ * to name `vector` and the operators unqualified. The setting is the
+ * database's, not the application's, so any version of it works after the
+ * move, a rolled-back one too. A connection opened before the move does not
+ * find them until it is replaced.
+ */
+async function placeExtensions(client: pg.Client, dbName: string, roleName: string) {
+  await client.query('BEGIN')
+  try {
+    await client.query(`CREATE SCHEMA IF NOT EXISTS ${EXTENSIONS_SCHEMA}`)
+    // The site role owns the database, so it could have made the schema first
+    const { rows } = await client.query<{ owner: string; mine: boolean }>(
+      `SELECT pg_get_userbyid(nspowner) AS owner, pg_get_userbyid(nspowner) = current_user AS mine
+         FROM pg_namespace WHERE nspname = $1`,
+      [EXTENSIONS_SCHEMA]
+    )
+    if (!rows[0]?.mine) {
+      throw new Error(`schema ${EXTENSIONS_SCHEMA} belongs to ${rows[0]?.owner}, not the master`)
+    }
+    // For a schema already there, which may have been opened by hand
+    await client.query(`REVOKE CREATE ON SCHEMA ${EXTENSIONS_SCHEMA} FROM PUBLIC, ${roleName}`)
+    await client.query(`GRANT USAGE ON SCHEMA ${EXTENSIONS_SCHEMA} TO ${roleName}`)
+    for (const extension of EXTENSIONS) {
+      // A no-op where the extension exists, in whichever schema; the move is
+      // a no-op where it is already in place
+      await client.query(`CREATE EXTENSION IF NOT EXISTS ${extension} SCHEMA ${EXTENSIONS_SCHEMA}`)
+      await client.query(`ALTER EXTENSION ${extension} SET SCHEMA ${EXTENSIONS_SCHEMA}`)
+    }
+    await client.query(
+      `ALTER ROLE ${roleName} IN DATABASE ${dbName} ` +
+        `SET search_path = "$user", public, ${EXTENSIONS_SCHEMA}`
+    )
+    await client.query('COMMIT')
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  }
 }
 
 /**
@@ -184,15 +231,22 @@ export async function handler(event: CustomResourceEvent): Promise<{
   })
   await siteClient.connect()
   try {
-    for (const extension of EXTENSIONS) {
-      // The schema named, as `public` is not on this connection's search_path
-      await siteClient.query(`CREATE EXTENSION IF NOT EXISTS ${extension} SCHEMA public`)
+    try {
+      await placeExtensions(siteClient, dbName, roleName)
+    } catch (err) {
+      if (event.RequestType === 'Create') throw err
+      // An existing site works with its extensions where they are, and a failed
+      // Update would run this same code again on rollback. But no update there:
+      // its script would run on a schema the site role may write to
+      console.warn(
+        `[site-db] ${dbName} extensions not moved to ${EXTENSIONS_SCHEMA}, ` +
+          `so not updated either: ${String(err)}`
+      )
+      return { PhysicalResourceId: physicalId }
     }
     // A new PostgreSQL (an upgrade, or the automatic minor one) offers newer
     // extension versions, which a database takes only on ALTER EXTENSION ...
-    // UPDATE — and only the owner, the master, may run it. Only when behind:
-    // the update script runs as the master with the site's `public`, which the
-    // site role can write to, on its search path. Warn rather than throw: this
+    // UPDATE — and only the master may run it. Warn rather than throw: this
     // runs on every deploy and on rollback, and the old version still works
     for (const extension of EXTENSIONS) {
       const before = await extensionVersions(siteClient, extension)

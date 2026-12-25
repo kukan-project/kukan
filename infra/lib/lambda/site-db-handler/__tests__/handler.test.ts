@@ -44,6 +44,16 @@ function event(requestType: 'Create' | 'Update' | 'Delete', props = PROPS) {
   return { RequestType: requestType, ResourceProperties: props }
 }
 
+/** What the handler reads back after making the schema, unless a test says otherwise. */
+const SCHEMA_IS_MINE = { rowCount: 1, rows: [{ owner: 'postgres', mine: true }] }
+
+/** `queryMock` answering everything with `result`, and the schema as the master's. */
+function answer(result: { rowCount: number; rows: unknown[] }) {
+  queryMock.mockImplementation((sql: string) =>
+    sql.includes('FROM pg_namespace') ? SCHEMA_IS_MINE : result
+  )
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   clientConfigs.length = 0
@@ -63,7 +73,7 @@ function expectNoPassword(sql: string[]) {
 
 describe('site-db-handler', () => {
   it('creates role and database when neither exists', async () => {
-    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
+    answer({ rowCount: 0, rows: [] })
 
     const result = await handler(event('Create'))
 
@@ -81,7 +91,7 @@ describe('site-db-handler', () => {
   })
 
   it('grants the master SET on the site role before creating the database', async () => {
-    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
+    answer({ rowCount: 0, rows: [] })
 
     await handler(event('Create'))
 
@@ -91,20 +101,58 @@ describe('site-db-handler', () => {
     expect(grant).toBeLessThan(sql.indexOf('CREATE DATABASE kukan_citya OWNER kukan_citya'))
   })
 
-  it('creates required extensions in the site database as master', async () => {
-    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
+  it('puts the extensions in a schema of the master, with the search_path to find them', async () => {
+    for (const requestType of ['Create', 'Update'] as const) {
+      queryMock.mockReset()
+      clientConfigs.length = 0
+      answer({ rowCount: requestType === 'Create' ? 0 : 1, rows: [] })
 
-    await handler(event('Create'))
+      await handler(event(requestType))
+
+      const sql = queryMock.mock.calls.map((c: unknown[]) => c[0] as string)
+      // One transaction: moved without the search_path, the application finds none
+      expect(sql.slice(sql.indexOf('BEGIN'), sql.indexOf('COMMIT') + 1)).toEqual([
+        'BEGIN',
+        'CREATE SCHEMA IF NOT EXISTS extensions',
+        expect.stringContaining('FROM pg_namespace'),
+        'REVOKE CREATE ON SCHEMA extensions FROM PUBLIC, kukan_citya',
+        'GRANT USAGE ON SCHEMA extensions TO kukan_citya',
+        'CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA extensions',
+        'ALTER EXTENSION pg_trgm SET SCHEMA extensions',
+        'CREATE EXTENSION IF NOT EXISTS vector SCHEMA extensions',
+        'ALTER EXTENSION vector SET SCHEMA extensions',
+        'ALTER ROLE kukan_citya IN DATABASE kukan_citya SET search_path = "$user", public, extensions',
+        'COMMIT',
+      ])
+      // Bootstrap runs against the `postgres` db; extensions against the site db.
+      expect(clientConfigs.map((c) => c.database)).toEqual(['postgres', 'kukan_citya'])
+    }
+  })
+
+  it('leaves the extensions alone when the site role made the schema first', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    queryMock.mockImplementation((sql: string) =>
+      sql.includes('FROM pg_namespace')
+        ? { rowCount: 1, rows: [{ owner: 'kukan_citya', mine: false }] }
+        : { rowCount: 1, rows: [] }
+    )
+
+    await expect(handler(event('Update'))).resolves.toBeDefined()
 
     const sql = queryMock.mock.calls.map((c: unknown[]) => c[0] as string)
-    expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public')
-    expect(sql).toContain('CREATE EXTENSION IF NOT EXISTS vector SCHEMA public')
-    // Bootstrap runs against the `postgres` db; extensions against the site db.
-    expect(clientConfigs.map((c) => c.database)).toEqual(['postgres', 'kukan_citya'])
+    expect(sql).toContain('ROLLBACK')
+    // Neither moved there nor updated where the site role may write
+    expect(sql.some((s) => /EXTENSION/.test(s))).toBe(false)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('belongs to kukan_citya'))
+    expect(endMock).toHaveBeenCalledTimes(2)
+
+    // A new site would start without its extensions, so there it fails
+    await expect(handler(event('Create'))).rejects.toThrow(/belongs to kukan_citya/)
+    warn.mockRestore()
   })
 
   it("does not take the search_path of the site's database for the master's session", async () => {
-    queryMock.mockResolvedValue({ rowCount: 0, rows: [] })
+    answer({ rowCount: 0, rows: [] })
 
     await handler(event('Create'))
 
@@ -123,6 +171,7 @@ describe('site-db-handler', () => {
       let vectorUpdated = false
       queryMock.mockImplementation((sql: string, params?: unknown[]) => {
         if (sql === 'ALTER EXTENSION vector UPDATE') vectorUpdated = true
+        if (sql.includes('FROM pg_namespace')) return SCHEMA_IS_MINE
         if (sql.includes('FROM pg_extension')) {
           const rows =
             params?.[0] === 'vector'
@@ -136,9 +185,8 @@ describe('site-db-handler', () => {
       await handler(event(requestType))
 
       const sql = queryMock.mock.calls.map((c: unknown[]) => c[0] as string)
-      const created = sql.indexOf('CREATE EXTENSION IF NOT EXISTS vector SCHEMA public')
-      expect(sql.indexOf('ALTER EXTENSION vector UPDATE')).toBeGreaterThan(created)
-      // Only when behind: the script runs as the master on a schema the site role writes to
+      // After the move, off the schema the site role writes to
+      expect(sql.indexOf('ALTER EXTENSION vector UPDATE')).toBeGreaterThan(sql.indexOf('COMMIT'))
       expect(sql).not.toContain('ALTER EXTENSION pg_trgm UPDATE')
       // On the second connection: the site database, with the master's credentials
       expect(clientConfigs.map((c) => c.database)).toEqual(['postgres', 'kukan_citya'])
@@ -154,6 +202,7 @@ describe('site-db-handler', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     queryMock.mockImplementation((sql: string, params?: unknown[]) => {
       if (sql === 'ALTER EXTENSION vector UPDATE') throw new Error('no update path')
+      if (sql.includes('FROM pg_namespace')) return SCHEMA_IS_MINE
       if (sql.includes('FROM pg_extension')) {
         const rows =
           params?.[0] === 'vector'
@@ -199,7 +248,7 @@ describe('site-db-handler', () => {
   it('takes CONNECT on the default databases away from PUBLIC, on create and on update', async () => {
     for (const requestType of ['Create', 'Update'] as const) {
       queryMock.mockReset()
-      queryMock.mockResolvedValue({ rowCount: requestType === 'Create' ? 0 : 1, rows: [] })
+      answer({ rowCount: requestType === 'Create' ? 0 : 1, rows: [] })
 
       await handler(event(requestType))
 

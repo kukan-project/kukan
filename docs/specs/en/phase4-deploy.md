@@ -549,6 +549,13 @@ Aurora's 5,000 ceiling, so the sites need more than one shared cluster (environm
   role names stay visible (accepted to the same degree as ADR-069's `cluster_monitor`). A role
   meant to see every site gets CONNECT (and read access) on each site's DB, and on `postgres` if
   it needs it, granted explicitly by the same CR
+- The extensions (`vector`, `pg_trgm`) live in the schema `extensions`, which the master owns. The
+  site role can use them but not write there (an update runs with more rights than the site role
+  has, so it does not run on a schema that role can write to). The CR moves them out of `public`
+  where they are still there and adds `extensions` to the site role's search_path, in one
+  transaction. The search_path is a setting of the database, so an earlier version of the
+  application works too. A single site and Compose keep them in `public`: there the application
+  and the update run as the same role, and separating them would protect nothing
 - A change to the main code rolls out to every site in sequence. A brand-only change (ADR-042)
   touches only the affected site (thanks to content-hash management of the image)
 

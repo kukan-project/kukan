@@ -168,7 +168,20 @@ and switch over:
 1. Add a new environment entry that declares `sites` and deploy it (leave the
    old environment untouched)
 2. Migrate the database (`pg_dump` from the old environment → restore into the
-   new site database)
+   new site database). The new environment keeps the extensions in the schema
+   `extensions`, while a dump of the old one refers to them in `public`, and
+   restoring it as is fails with `type "public.vector" does not exist`. So:
+   1. Before restoring, connect to the new site database as the master user and
+      move the extensions back to `public`
+
+      ```sql
+      ALTER EXTENSION pg_trgm SET SCHEMA public;
+      ALTER EXTENSION vector SET SCHEMA public;
+      ```
+
+   2. Restore the dump
+   3. Deploy the site's stack again (it moves the extensions to `extensions`)
+
 3. Copy the stored files into the new site bucket (`aws s3 sync`)
 4. Rebuild the search index, content included, with **Reprocess all resources** on the
    new environment's admin **Resource Processing** page (while the index is empty, the
