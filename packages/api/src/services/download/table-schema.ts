@@ -74,6 +74,9 @@ function field(column: ResourceColumn, layout: ResourceSchema['layout']): Record
     ...fieldType(column, layout),
     // The commonest marks, all that is kept of them; '' is the default this replaces
     ...(column.noValueMarks && { missingValues: ['', ...column.noValueMarks.examples] }),
+    // Settled by a person, by the catalog's own name: `number` is two of its types.
+    // A date whose format was left undecided is still read as text, not on its type
+    ...(column.settled && !column.dateFormatUndecided && { 'kukan:settled': column.type }),
   }
 }
 

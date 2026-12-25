@@ -67,13 +67,19 @@ describe('tableDescriptor', () => {
         })
       )
     ).toEqual([
-      { name: 'a', type: 'number', groupChar: ',' },
+      { name: 'a', type: 'number', groupChar: ',', 'kukan:settled': 'decimal' },
       { name: 'b', type: 'number' },
       { name: 'c', type: 'date', format: 'any' },
-      { name: 'd', type: 'date', format: '%Y/%m/%d' },
-      { name: 'e', type: 'date' },
-      { name: 'f', type: 'datetime', format: 'any' },
-      { name: 'g', type: 'integer', groupChar: ',', missingValues: ['', '-', '…'] },
+      { name: 'd', type: 'date', format: '%Y/%m/%d', 'kukan:settled': 'date' },
+      { name: 'e', type: 'date', 'kukan:settled': 'date' },
+      { name: 'f', type: 'datetime', format: 'any', 'kukan:settled': 'timestamp' },
+      {
+        name: 'g',
+        type: 'integer',
+        groupChar: ',',
+        missingValues: ['', '-', '…'],
+        'kukan:settled': 'integer',
+      },
     ])
     expect(fields(column('h', { type: 'boolean' }))[0]).toMatchObject({
       type: 'boolean',
@@ -94,7 +100,13 @@ describe('tableDescriptor', () => {
     expect(describeTable('CSV', read).schema.fields).toEqual([
       { name: 'a', type: 'date', format: '%y/%m/%d' },
       { name: 'b', type: 'datetime', format: '%d/%m/%Y %H:%M' },
-      { name: 'c', type: 'date', format: '%Y/%m/%d' },
+      { name: 'c', type: 'date', format: '%Y/%m/%d', 'kukan:settled': 'date' },
+    ])
+  })
+
+  it('does not call a column settled whose dates were left undecided', () => {
+    expect(fields(column('a', { settled: true, dateFormatUndecided: true }))).toEqual([
+      { name: 'a', type: 'string' },
     ])
   })
 

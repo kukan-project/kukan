@@ -106,6 +106,10 @@ send gets a mark that says it was a ZIP.
   line, and its dates get `any`; where that is wrong,
   processing the resource again corrects it
 - Lines left out of the table as notes, such as its source, go in `commentRows` where their place is known
+- A column whose type a person settled has KUKAN's name for that type as `kukan:settled`. It tells the type
+  from an inferred one, and keeps `decimal` apart from `float`, which are both the standard's `number`. A
+  column read as text because the order of its dates was undecided does not have it. Whether a person named a date's format or
+  KUKAN found it from the values is not told apart
 - The primary key is the one a person set. An observation, such as every value being distinct, is not
   written as a constraint
 - A column that is not in the original, such as the location made from latitude and longitude, is left out
