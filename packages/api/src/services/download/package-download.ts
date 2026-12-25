@@ -11,6 +11,7 @@ import {
   NotFoundError,
   PACKAGE_DOWNLOAD_MAX_BYTES,
   ValidationError,
+  isCsvFormat,
   type Logger,
 } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
@@ -119,7 +120,10 @@ export async function planPackageDownload(
   const resources = selected.flatMap((row): PackagedResource[] => {
     const entry = packed.get(row.id)
     if (entry) {
-      const table = tableDescriptor(row.format, toQueryTarget(row.target))
+      // Asked first: the target's schema is validated as it is taken
+      const table = isCsvFormat(row.format)
+        ? tableDescriptor(row.format, toQueryTarget(row.target))
+        : null
       return [{ resource: row, path: entry.path, bytes: entry.size, table }]
     }
     // Kept elsewhere: named by its URL, which the standard allows beside packed files

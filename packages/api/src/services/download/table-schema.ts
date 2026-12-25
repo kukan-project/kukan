@@ -10,7 +10,13 @@
  * @see https://datapackage.org/standard/table-schema/
  * @see https://datapackage.org/standard/table-dialect/
  */
-import { ISO_8601_TIMESTAMP, type ResourceColumn, type ResourceSchema } from '@kukan/shared'
+import {
+  charOf,
+  ISO_8601_TIMESTAMP,
+  isCsvFormat,
+  type ResourceColumn,
+  type ResourceSchema,
+} from '@kukan/shared'
 import { ianaEncoding } from '@kukan/shared/encoding-node'
 import { isQueryable, shownPrimaryKey, type QueryTarget } from '../pipeline/pipeline-service'
 
@@ -28,13 +34,18 @@ const TRUE_VALUES = spellings(['true', 't', 'yes', 'y', '1'])
 const FALSE_VALUES = spellings(['false', 'f', 'no', 'n', '0'])
 
 /** The format of a date: the one it was read with, or `any` where that was not recorded. */
-function dateFormat({ dateFormat: format }: ResourceColumn): string | undefined {
+function dateFormat(format: string | undefined): string | undefined {
   // ISO 8601 as the catalog reads it allows a space for the `T`, which the default does not
   if (!format || format === ISO_8601_TIMESTAMP) return 'any'
   return format === '%Y-%m-%d' ? undefined : format
 }
 
-function fieldType(column: ResourceColumn): Record<string, unknown> {
+function fieldType(
+  column: ResourceColumn,
+  layout: ResourceSchema['layout']
+): Record<string, unknown> {
+  // A settled column has its own; the file's is what the inferred ones were read with
+  const inferred = column.settled ? undefined : layout
   // Only a settled number is read with its thousands separated
   const grouped = column.settled && { groupChar: ',' }
   switch (column.type) {
@@ -46,18 +57,21 @@ function fieldType(column: ResourceColumn): Record<string, unknown> {
     case 'boolean':
       return { type: 'boolean', trueValues: TRUE_VALUES, falseValues: FALSE_VALUES }
     case 'date':
-      return { type: 'date', format: dateFormat(column) }
+      return { type: 'date', format: dateFormat(column.dateFormat ?? inferred?.dateFormat) }
     case 'timestamp':
-      return { type: 'datetime', format: dateFormat(column) }
+      return {
+        type: 'datetime',
+        format: dateFormat(column.dateFormat ?? inferred?.timestampFormat),
+      }
     default:
       return { type: 'string' }
   }
 }
 
-function field(column: ResourceColumn): Record<string, unknown> {
+function field(column: ResourceColumn, layout: ResourceSchema['layout']): Record<string, unknown> {
   return {
     name: column.name,
-    ...fieldType(column),
+    ...fieldType(column, layout),
     // The commonest marks, all that is kept of them; '' is the default this replaces
     ...(column.noValueMarks && { missingValues: ['', ...column.noValueMarks.examples] }),
   }
@@ -65,23 +79,33 @@ function field(column: ResourceColumn): Record<string, unknown> {
 
 /** Undefined where the file reads under the standard's defaults. */
 function dialect(format: string, schema: ResourceSchema): Record<string, unknown> | undefined {
-  const { layout } = schema
-  const read = layout ?? schema.dialect
-  const delimiter = read?.delimiter ?? (format === 'tsv' ? '\t' : ',')
-  // Anything but a single character is the sniffer's word for none
-  const given = (char: string | null | undefined, standard: string) =>
-    char?.length === 1 && char !== standard
+  const { dialect: read, layout, droppedLines } = schema
+  const tsv = format === 'tsv'
+  const delimiter = charOf(read?.delimiter ?? (tsv ? '\t' : ','))
+  const quote = charOf(read?.quote)
+  const escape = charOf(read?.escape)
   const found = {
-    ...(given(delimiter, ',') && { delimiter }),
-    ...(given(read?.quote, '"') && { quoteChar: read!.quote }),
+    // Said of every TSV: a tool may take the tab from the format
+    ...(delimiter && (tsv || delimiter !== ',') && { delimiter }),
+    ...(quote && quote !== '"' && { quoteChar: quote }),
     // Escaped by doubling the quote is the default
-    ...(given(read?.escape, read?.quote ?? '"') && { escapeChar: read!.escape }),
+    ...(escape && escape !== (quote ?? '"') && { escapeChar: escape }),
     ...(layout?.headerRow === null && { header: false }),
     ...(layout?.headerRow && layout.headerRow > 1 && { headerRows: [layout.headerRow] }),
     // Notes the table was read without, as far as their lines were kept
-    ...(schema.droppedLines?.length && { commentRows: schema.droppedLines }),
+    ...(droppedLines?.length && { commentRows: droppedLines }),
   }
   return Object.keys(found).length > 0 ? found : undefined
+}
+
+/**
+ * The encoding under a name that reads all of the file. What a decoder calls
+ * Shift_JIS is Windows-31J (WHATWG), which has the `①` and `髙` that files saved
+ * from Excel hold; the stricter set of that name fails on them.
+ */
+function encodingName(encoding: string): string {
+  const name = ianaEncoding(encoding)
+  return name === 'shift_jis' ? 'windows-31j' : name
 }
 
 /** Null where the file is not a CSV or TSV the catalog has read as a table, as it is now. */
@@ -89,16 +113,16 @@ export function tableDescriptor(
   format: string | null,
   target: QueryTarget
 ): TableDescriptor | null {
-  const fmt = format?.toLowerCase()
-  if ((fmt !== 'csv' && fmt !== 'tsv') || !isQueryable(target)) return null
+  if (!format || !isCsvFormat(format) || !isQueryable(target)) return null
+  const { layout, columns } = target.schema
   return {
     type: 'table',
-    encoding: target.encoding ? ianaEncoding(target.encoding) : undefined,
-    dialect: dialect(fmt, target.schema),
+    encoding: target.encoding ? encodingName(target.encoding) : undefined,
+    dialect: dialect(format.toLowerCase(), target.schema),
     schema: {
       $schema: 'https://datapackage.org/profiles/2.0/tableschema.json',
       // A shape is made from the location columns, and is not in the file
-      fields: target.schema.columns.filter((c) => c.type !== 'geometry').map(field),
+      fields: columns.filter((c) => c.type !== 'geometry').map((c) => field(c, layout)),
       primaryKey: shownPrimaryKey(target) ?? undefined,
     },
   }

@@ -255,9 +255,10 @@ export const resourceSchemaSchema = z.object({
    */
   droppedLines: z.array(z.number().int().positive()).optional(),
   /**
-   * The dialect the reader sniffed, written beside {@link droppedLines}
-   * because it is what their numbers count under. What an absence means, and
-   * how a view numbers a file by it, is `csv-records.ts`.
+   * The dialect the reader sniffed, which the numbers of {@link droppedLines}
+   * count under; how a view numbers a file by it is `csv-records.ts`. Absent on
+   * schemas from before it was kept, and where a sniff did not agree with the
+   * table and no line was refused.
    */
   dialect: csvDialectSchema.optional(),
   /**
@@ -280,13 +281,20 @@ export const resourceSchemaSchema = z.object({
    */
   geometryTypes: z.array(z.string()).optional(),
   /**
-   * How the CSV is laid out, for a reader opening the file itself: its
-   * dialect, and the line the header is on (1-based; null where it has none
-   * and the names are the reader's). Absent where the sniff did not agree with
-   * the table, and on schemas from before it was kept. Apart from
-   * {@link dialect}, whose presence says lines were refused.
+   * How the CSV is laid out besides its {@link dialect}, for a reader opening
+   * the file itself: the line the header is on (1-based; null where it has none
+   * and the names are the reader's), and how its inferred dates are written
+   * (strptime; absent for a form the reader needed no format for). Absent where
+   * the sniff did not agree with the table, and on schemas from before it was
+   * kept.
    */
-  layout: csvDialectSchema.extend({ headerRow: z.number().int().positive().nullable() }).optional(),
+  layout: z
+    .object({
+      headerRow: z.number().int().positive().nullable(),
+      dateFormat: z.string().optional(),
+      timestampFormat: z.string().optional(),
+    })
+    .optional(),
   /** Settled columns this version's file does not have (Versioning ii-c §8.3). */
   missingSettled: z.array(z.string()).optional(),
 })

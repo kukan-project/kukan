@@ -498,7 +498,8 @@ packagesRouter.get(
       const { stream, size } = openPackageZip(storage, plan)
       stream.once('close', release)
       // The status is sent by now: the client sees a transfer shorter than announced
-      stream.on('error', (err) => logger.error({ err, packageId: pkg.id }, 'ZIP download failed'))
+      const packageId = pkg.id
+      stream.on('error', (err) => logger.error({ err, packageId }, 'ZIP download failed'))
       const headers = downloadHeaders(plan.filename, 'application/zip', size)
       // Hono answers HEAD through here and drops the body unread
       if (c.req.method === 'HEAD') {

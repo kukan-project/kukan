@@ -68,15 +68,23 @@ describe('interpretCsv — reading the file', () => {
     expect(names(schema.columns)).toEqual(['name', 'count'])
     expect(schema.columns[1].type).toBe('integer')
     expect(schema.rowCount).toBe(2)
-    expect(schema.layout).toMatchObject({ delimiter: ',', headerRow: 3 })
+    expect(schema).toMatchObject({ dialect: { delimiter: ',' }, layout: { headerRow: 3 } })
   })
 
   it('says how the file is laid out: its delimiter, and the header or none', async () => {
-    const layout = async (content: string) => (await interpret(content)).schema.layout
+    const layout = async (content: string) => {
+      const { schema } = await interpret(content)
+      return { ...schema.dialect, ...schema.layout }
+    }
     expect(await layout("a,b\n'x,y',2\n'z,w',3\n")).toMatchObject({ quote: "'", headerRow: 1 })
     expect(await layout('a;b\n1;2\n3;4\n')).toMatchObject({ delimiter: ';', headerRow: 1 })
     expect(await layout('1,2\n3,4\n5,6\n')).toMatchObject({ delimiter: ',', headerRow: null })
     expect(await layout('\n\na,b\nx,1\ny,2\n')).toMatchObject({ delimiter: ',', headerRow: 3 })
+    // Read as another date without the format: the year first, then the day first
+    expect(await layout('d,n\n26/1/5,1\n26/1/20,2\n')).toMatchObject({ dateFormat: '%y/%m/%d' })
+    expect(await layout('d,n\n01/02/2026,1\n25/12/2026,2\n')).toMatchObject({
+      dateFormat: '%d/%m/%Y',
+    })
   })
 
   it('reads integers past what a double holds as text, every digit kept', async () => {

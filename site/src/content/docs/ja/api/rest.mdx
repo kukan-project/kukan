@@ -202,7 +202,7 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
 データセットのファイルを 1 つの ZIP で返します。ZIP の直下の `datapackage.json` に、データセットと各ファイルの
 メタデータが [Data Package v2](https://datapackage.org/) の形で入ります。セクションはフォルダになります。
 
-- `section`（その下のセクションも含む）と `resource_id`（100 件まで）で絞れます。どちらも繰り返し指定でき、
+- `section`（その下のセクションも含む）と `resource_id`（40 件まで）で絞れます。どちらも繰り返し指定でき、
   両方を指定するとどちらかに当たるものが入ります
 - 外部 URL のリソースは ZIP に入りません。`datapackage.json` に URL が載ります
 - 表として読めている CSV・TSV には、列の型・主キー・文字コードなどが

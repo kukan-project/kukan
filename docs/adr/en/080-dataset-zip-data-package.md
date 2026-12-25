@@ -51,7 +51,8 @@ can see which file is missing and where it is. A resource whose upload never com
 ### 3. `GET /api/v1/packages/{nameOrId}/download`
 
 - `section` and `resource_id`, both repeatable, narrow it. Given both, whatever matches either is packed.
-  `section` covers the sections nested under it. At most 100 `resource_id`s (the length of a URL)
+  `section` covers the sections nested under it. At most 40 `resource_id`s, as AWS WAF's
+  common rules block a query string over 2,048 bytes
 - Who may see it is decided as for the dataset's details
 
 ### 4. Store without compression, and announce the length
@@ -94,12 +95,15 @@ send gets a mark that says it was a ZIP.
   read the original's values, how they are written goes in too: a date's format, the comma between
   thousands (`groupChar`), marks read as no value (`missingValues`), the spellings of a boolean, the
   `encoding`, and the delimiter, quote and header's row (`dialect`)
-- An inferred date column gets `any` as its `format`, since the format it was read with is not recorded.
-  The standard advises against `any`, but the default would say `yyyy-mm-dd` and fail values written
-  another way. Settling the column's type records the format
+- An `encoding` of Shift_JIS is written `windows-31j`, which is how KUKAN reads it: under Shift_JIS in the
+  strict sense, a file with `①` or `髙` cannot be read
+- An inferred date column gets the format found while reading as its `format`, so that `26/1/5` or a date
+  with the day first is not read as another date. Where none was recorded it gets `any`. The standard
+  advises against `any`, but the default would say `yyyy-mm-dd` and fail values written another way
 - `missingValues` holds only the marks that are recorded, the three commonest
-- The delimiter and the header's row are recorded for files read after this decision. One read before is
-  taken to be separated by commas (tabs for a TSV) with the header on its first line; where that is wrong,
+- The delimiter, the header's row and the format of inferred dates are recorded for files read after this
+  decision. One read before is taken to be separated by commas (tabs for a TSV) with the header on its first
+  line, and its dates get `any`; where that is wrong,
   processing the resource again corrects it
 - Lines left out of the table as notes, such as its source, go in `commentRows` where their place is known
 - The primary key is the one a person set. An observation, such as every value being distinct, is not

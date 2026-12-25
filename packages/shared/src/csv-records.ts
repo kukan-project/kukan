@@ -19,26 +19,21 @@ export type CsvDialect = z.infer<typeof csvDialectSchema>
 export const RFC4180_DIALECT: CsvDialect = { delimiter: ',', quote: '"', escape: '"' }
 
 /**
- * What to number a schema's raw text under. Owns the meaning of an absent
- * `dialect`, so no view re-derives it:
+ * What to number a schema's raw text under, so no view re-derives it:
  *
- * - Stored dialect: count under it.
- * - Dropped lines without one (schemas from before it was kept): RFC 4180,
- *   which is what those numbers were read as in practice.
- * - Neither: `null`, physical line numbers. There is no number to land on, and
- *   the dialect is genuinely unknown — DuckDB's `reject_scans` only exists
- *   when something was refused (measured), and re-sniffing every clean file
- *   costs as much as reading it (ADR-046).
+ * - No dropped lines: `null`, physical line numbers. There is no record number
+ *   to land on.
+ * - Dropped lines: the stored dialect, or RFC 4180 on schemas from before it
+ *   was kept, which is what those numbers were read as in practice.
  */
 export function dialectOf(
   schema: { dialect?: CsvDialect; droppedLines?: number[] } | null | undefined
 ): CsvDialect | null {
-  if (schema?.dialect) return schema.dialect
-  return schema?.droppedLines?.length ? RFC4180_DIALECT : null
+  return schema?.droppedLines?.length ? (schema.dialect ?? RFC4180_DIALECT) : null
 }
 
 /** A sniffed character, or null where the sniffer reported an absence. */
-function charOf(value: string | null | undefined): string | null {
+export function charOf(value: string | null | undefined): string | null {
   return value?.length === 1 ? value : null
 }
 

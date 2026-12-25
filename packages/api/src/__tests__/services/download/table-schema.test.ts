@@ -38,7 +38,8 @@ describe('tableDescriptor', () => {
     })
     expect(describeTable('CSV', read)).toEqual({
       type: 'table',
-      encoding: 'shift_jis',
+      // Not shift_jis, under which a file with ① or 髙 cannot be read
+      encoding: 'windows-31j',
       schema: {
         $schema: 'https://datapackage.org/profiles/2.0/tableschema.json',
         fields: [
@@ -81,23 +82,43 @@ describe('tableDescriptor', () => {
     })
   })
 
+  it('gives an inferred date the format the file was read with, a settled one its own', () => {
+    const read = target(
+      [
+        column('a', { type: 'date' }),
+        column('b', { type: 'timestamp' }),
+        column('c', { type: 'date', settled: true, dateFormat: '%Y/%m/%d' }),
+      ],
+      { layout: { headerRow: 1, dateFormat: '%y/%m/%d', timestampFormat: '%d/%m/%Y %H:%M' } }
+    )
+    expect(describeTable('CSV', read).schema.fields).toEqual([
+      { name: 'a', type: 'date', format: '%y/%m/%d' },
+      { name: 'b', type: 'datetime', format: '%d/%m/%Y %H:%M' },
+      { name: 'c', type: 'date', format: '%Y/%m/%d' },
+    ])
+  })
+
   it('gives the dialect where it is not the default', () => {
     const dialect = (format: string, schema: Partial<ResourceSchema> = {}) =>
       describeTable(format, target([column('a')], schema)).dialect
-    const plain = { quote: '"', escape: '"' }
+    const comma = { delimiter: ',', quote: '"', escape: '"' }
     expect(dialect('csv')).toBeUndefined()
     expect(dialect('tsv')).toEqual({ delimiter: '\t' })
-    expect(dialect('csv', { layout: { ...plain, delimiter: ',', headerRow: 1 } })).toBeUndefined()
-    expect(dialect('csv', { layout: { ...plain, delimiter: ';', headerRow: 3 } })).toEqual({
+    expect(dialect('csv', { dialect: comma, layout: { headerRow: 1 } })).toBeUndefined()
+    // A comma is the default, but not what a tool expects of a TSV
+    expect(dialect('tsv', { dialect: comma })).toEqual({ delimiter: ',' })
+    expect(
+      dialect('csv', { dialect: { ...comma, delimiter: ';' }, layout: { headerRow: 3 } })
+    ).toEqual({
       delimiter: ';',
       headerRows: [3],
     })
-    expect(dialect('csv', { layout: { ...plain, delimiter: ',', headerRow: null } })).toEqual({
+    expect(dialect('csv', { dialect: comma, layout: { headerRow: null } })).toEqual({
       header: false,
     })
     expect(dialect('csv', { droppedRows: 1, droppedLines: [4] })).toEqual({ commentRows: [4] })
     const quoted = (quote: string, escape: string) =>
-      dialect('csv', { layout: { delimiter: ',', quote, escape, headerRow: 1 } })
+      dialect('csv', { dialect: { delimiter: ',', quote, escape } })
     expect(quoted("'", "'")).toEqual({ quoteChar: "'" })
     expect(quoted('"', '\\')).toEqual({ escapeChar: '\\' })
     expect(quoted('(empty)', '(empty)')).toBeUndefined()

@@ -126,7 +126,7 @@ describe('ZIP downloads on the resource list', () => {
     choose()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
     fireEvent.click(screen.getByRole('checkbox', { name: /“f0\.csv/ }))
-    expect(screen.getByText(/up to 100 files/)).toBeInTheDocument()
+    expect(screen.getByText(/up to 40 files/)).toBeInTheDocument()
     expect(zipLinks()).toEqual([])
   })
 

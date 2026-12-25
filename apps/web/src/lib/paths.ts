@@ -82,7 +82,7 @@ export function resourceDownloadPath(
 /** A dataset's files as one ZIP (ADR-080): all, those under a heading, or those named */
 export function datasetZipPath(
   datasetNameOrId: string,
-  { section, resourceIds = [] }: { section?: string; resourceIds?: readonly string[] } = {}
+  { section, resourceIds = [] }: { section?: string; resourceIds?: readonly string[] }
 ): string {
   const query = new URLSearchParams(resourceIds.map((id) => ['resource_id', id]))
   if (section) query.append('section', section)

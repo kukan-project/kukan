@@ -192,7 +192,7 @@ describe('GET /api/v1/packages/:nameOrId/download', () => {
     }
     expect(await described()).toMatchObject({
       type: 'table',
-      encoding: 'shift_jis',
+      encoding: 'windows-31j',
       schema: {
         fields: [
           { name: 'code', type: 'integer' },

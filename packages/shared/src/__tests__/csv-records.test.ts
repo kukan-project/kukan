@@ -95,5 +95,6 @@ describe('dialectOf', () => {
   it('answers null when there is no number to land on', () => {
     expect(dialectOf({})).toBeNull()
     expect(dialectOf(null)).toBeNull()
+    expect(dialectOf({ dialect: RFC4180_DIALECT })).toBeNull()
   })
 })

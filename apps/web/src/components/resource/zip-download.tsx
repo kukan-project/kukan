@@ -21,6 +21,7 @@ import {
 } from '@kukan/shared'
 import { formatBytes } from '@/lib/format-utils'
 import { datasetZipPath } from '@/lib/paths'
+import { trackFileDownload } from '@/lib/track-download'
 import type { Resource } from './resource-explorer'
 
 const isUpload = (r: Resource) => r.urlType === 'upload'
@@ -68,8 +69,7 @@ export type ZipSelection = ReturnType<typeof useZipSelection>
 
 /** One event per ZIP, whatever number of files it holds (ADR-080 decision 7) */
 function trackZip(datasetName: string, href: string, count: number) {
-  if (typeof window.gtag !== 'function') return
-  window.gtag('event', 'file_download', {
+  trackFileDownload({
     file_name: `${datasetName}.zip`,
     link_url: href,
     dataset_name: datasetName,

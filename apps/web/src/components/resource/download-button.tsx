@@ -2,6 +2,7 @@ import { Download } from 'lucide-react'
 import { Button } from '@kukan/ui'
 import { formatBytes } from '@/lib/format-utils'
 import { extractFilename, resourceDownloadPath } from '@/lib/paths'
+import { trackFileDownload } from '@/lib/track-download'
 
 interface DownloadButtonProps {
   datasetNameOrId: string
@@ -23,17 +24,14 @@ export function DownloadButton({
   const displayFilename = extractFilename(filename)
   const href = resourceDownloadPath(datasetNameOrId, resourceId, filename)
 
-  const handleClick = () => {
-    if (typeof window.gtag === 'function') {
-      window.gtag('event', 'file_download', {
-        file_name: displayFilename,
-        link_url: href,
-        dataset_name: datasetNameOrId,
-        resource_id: resourceId,
-        format,
-      })
-    }
-  }
+  const handleClick = () =>
+    trackFileDownload({
+      file_name: displayFilename,
+      link_url: href,
+      dataset_name: datasetNameOrId,
+      resource_id: resourceId,
+      format,
+    })
 
   return (
     <Button asChild>

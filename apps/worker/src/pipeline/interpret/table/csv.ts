@@ -90,14 +90,7 @@ function readOptions(
   asText: readonly string[],
   lenient: boolean
 ): string {
-  const parts = [
-    sqlLiteral(path),
-    'sample_size = -1',
-    'ignore_errors = true',
-    'store_rejects = true',
-  ]
-  if (lenient) parts.push('strict_mode = false')
-  if (head.skip > 0) parts.push(`skip = ${head.skip}`)
+  const parts = [...sharedOptions(path, head, lenient), 'sample_size = -1', 'store_rejects = true']
   // A file this process wrote: its dialect is known, and a sniffer left to it
   // can take a `'` or a `;` in the values for the quote or the delimiter
   if (head.given) parts.push(`header = true, delim = ',', quote = '"', escape = '"'`)
@@ -105,6 +98,16 @@ function readOptions(
     parts.push(`types = {${asText.map((c) => `${sqlLiteral(c)}: 'VARCHAR'`).join(', ')}}`)
   }
   return parts.join(', ')
+}
+
+/** What a sniff has to be given too, to look at the file the way it was read. */
+function sharedOptions(path: string, head: Head, lenient: boolean): string[] {
+  return [
+    sqlLiteral(path),
+    'ignore_errors = true',
+    ...(lenient ? ['strict_mode = false'] : []),
+    ...(head.skip > 0 ? [`skip = ${head.skip}`] : []),
+  ]
 }
 
 /**
@@ -184,7 +187,7 @@ export async function interpretCsv(
     }
 
     // A given structure is of a file this process wrote, which no one else opens
-    const layout = given ? undefined : await fileLayout(conn, csvPath, head, lenient, columns)
+    const sniffed = given ? undefined : await sniffLayout(conn, csvPath, head, lenient, columns)
 
     // Settled columns are read as text, and cast once the table is settled
     // (§8.3); by the names the first read gave, as `types` wants them. Matched
@@ -268,7 +271,7 @@ export async function interpretCsv(
       schema: {
         columns: withSettledNotes(described, typed.notes),
         rowCount,
-        ...(layout && { layout }),
+        ...(sniffed && { dialect: sniffed.dialect, layout: sniffed.layout }),
         ...(typed.missing.length > 0 && { missingSettled: typed.missing }),
         ...(droppedRows > 0 && { droppedRows }),
         ...(dropped.lines.length > 0 && {
@@ -336,40 +339,40 @@ async function load(
  * this sniffs again, over DuckDB's default sample rather than every row (21ms on
  * a million rows, measured); the names it finds are what vouch for the answer.
  */
-async function fileLayout(
+async function sniffLayout(
   conn: DuckDBConnection,
   csvPath: string,
   head: Head,
   lenient: boolean,
   columns: Column[]
-): Promise<ResourceSchema['layout']> {
-  const options = [
-    sqlLiteral(csvPath),
-    'ignore_errors = true',
-    ...(lenient ? ['strict_mode = false'] : []),
-    ...(head.skip > 0 ? [`skip = ${head.skip}`] : []),
-  ]
+): Promise<Required<Pick<ResourceSchema, 'dialect' | 'layout'>> | undefined> {
   try {
     const [sniffed] = (
       await conn.runAndReadAll(
-        `SELECT Delimiter AS delimiter, Quote AS quote, Escape AS escape, SkipRows AS skipped, HasHeader AS header, Columns AS columns
-         FROM sniff_csv(${options.join(', ')})`
+        `SELECT Delimiter AS delimiter, Quote AS quote, Escape AS escape, SkipRows AS skipped, HasHeader AS header, Columns AS columns,
+                DateFormat AS date, TimestampFormat AS timestamp
+         FROM sniff_csv(${sharedOptions(csvPath, head, lenient).join(', ')})`
       )
     ).getRowObjectsJson() as unknown as (CsvDialect & {
       skipped: number | string
       header: boolean
       columns: { name: string }[]
+      date: string | null
+      timestamp: string | null
     })[]
     const agrees =
       sniffed?.columns.length === columns.length &&
       sniffed.columns.every((c, i) => withoutMark(c.name) === withoutMark(columns[i]!.name))
     if (!agrees) return undefined
-    // Lines skipped are counted from the start of the file, the caller's included
+    const { delimiter, quote, escape, date, timestamp } = sniffed
     return {
-      delimiter: sniffed.delimiter,
-      quote: sniffed.quote,
-      escape: sniffed.escape,
-      headerRow: sniffed.header ? Number(sniffed.skipped) + 1 : null,
+      dialect: { delimiter, quote, escape },
+      layout: {
+        // Lines skipped are counted from the start of the file, the caller's included
+        headerRow: sniffed.header ? Number(sniffed.skipped) + 1 : null,
+        ...(date && { dateFormat: date }),
+        ...(timestamp && { timestampFormat: timestamp }),
+      },
     }
   } catch (e) {
     // The table is read; not knowing this costs a reader of the file a hint

@@ -206,7 +206,7 @@ the listing.
 Returns the dataset's files as one ZIP. A `datapackage.json` at its root describes the dataset and each
 file, as a [Data Package v2](https://datapackage.org/). Sections become folders.
 
-- Narrow it with `section` (which covers the sections nested under it) and `resource_id` (up to 100). Both
+- Narrow it with `section` (which covers the sections nested under it) and `resource_id` (up to 40). Both
   are repeatable; given both, whatever matches either is included
 - Resources at external URLs are not in the ZIP. `datapackage.json` lists them with their URLs
 - A CSV or TSV that KUKAN has read as a table has its column types, primary key and encoding there, as a

@@ -12,8 +12,11 @@ export const PACKAGE_DOWNLOAD_MAX_MB = 500
  */
 export const PACKAGE_DOWNLOAD_MAX_BYTES = PACKAGE_DOWNLOAD_MAX_MB * 1024 * 1024
 
-/** Resources one request may name: more would not fit the 8 KB a CDN takes as a URL. */
-export const PACKAGE_DOWNLOAD_MAX_SELECTED = 100
+/**
+ * Resources one request may name: AWS WAF's common rules block a query string
+ * over 2,048 bytes, and each `resource_id=<uuid>` takes 49.
+ */
+export const PACKAGE_DOWNLOAD_MAX_SELECTED = 40
 
 /** What a ZIP's `file_download` event carries as its `resource_id`, a dimension GA4 already has (ADR-024). */
 export const BULK_DOWNLOAD_RESOURCE_ID = 'bulk'
