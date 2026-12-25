@@ -161,6 +161,8 @@ datasets as drafts, and make publication an explicit state transition.**
   `purging` as a transient in-transition value
 - A draft occupies its name slug until it is manually deleted (same behavior
   as CKAN; accepted — the placeholder name is random)
+  - Names are unique across the site, so choosing the name of a dataset one cannot see is refused as
+    taken. That tells only that the name exists, never its title, owner or state. Accepted
 
 ### Audit items (verify during implementation)
 

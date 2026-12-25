@@ -126,6 +126,11 @@ would differ between AWS and on-premises.
 - **Whoever can change the IdP configuration can in effect take over accounts**, by pointing it at their own
   IdP and matching into existing users. So changes are limited to sysadmins, saving asks for the password
   again, and changes are audited (7 below).
+  - Only the IdP configuration asks for it again: not creating users, changing a role or email, resetting a
+    password, or reserving a link. A sysadmin's session is treated as full control of the site; these
+    operations show in the audit log and the user list. A user made that way is deleted, a raised role is
+    lowered, and a changed email, password or link is set again. Asked
+    for everywhere, it would leave a sysadmin with no password (SSO only) unable to manage users.
 - **The client secret is stored in plain text in the database**, since the plugin has no hook for encrypting
   it. The database already holds session tokens in plain text, so a database leak is no worse. The guide
   notes that backups and dumps carry the client secret. The screen never shows a saved secret; it only
