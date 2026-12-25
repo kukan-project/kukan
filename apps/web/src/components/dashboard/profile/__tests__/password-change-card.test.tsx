@@ -58,6 +58,19 @@ describe('PasswordChangeCard', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('says API tokens remain, and links to them once the password is changed', async () => {
+    mockChangePassword.mockResolvedValue({ data: { token: 't' }, error: null } as never)
+    render(<PasswordChangeCard />)
+    expect(screen.getByText(/API tokens stay valid/)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    fill()
+
+    expect(await screen.findByRole('link', { name: 'Review API tokens' })).toHaveAttribute(
+      'href',
+      '/dashboard/api-tokens'
+    )
+  })
+
   it('reports a wrong current password as an alert', async () => {
     mockChangePassword.mockResolvedValue({
       data: null,

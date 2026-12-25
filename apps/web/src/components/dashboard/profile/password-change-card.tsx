@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -112,7 +113,16 @@ export function PasswordChangeCard() {
           )}
           {changed && (
             <Alert variant="success" role="status">
-              <AlertDescription>{t('passwordChanged')}</AlertDescription>
+              <AlertDescription>
+                <p>{t('passwordChanged')}</p>
+                {/* Not revoked with the sessions: integrations run on them */}
+                <p>
+                  {t('apiTokensRemain')}{' '}
+                  <Link href="/dashboard/api-tokens" className="underline underline-offset-4">
+                    {t('reviewApiTokens')}
+                  </Link>
+                </p>
+              </AlertDescription>
             </Alert>
           )}
           <PasswordField
