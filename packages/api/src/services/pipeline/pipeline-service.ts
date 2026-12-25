@@ -12,6 +12,7 @@ import {
   getTableColumns,
   inArray,
   isNotNull,
+  isNull,
   max,
   sql,
   type AnyColumn,
@@ -37,11 +38,12 @@ import {
 import type {
   ColumnRoleRow,
   ColumnSettings,
+  JobPriority,
   PipelineStatus,
   ResourceSchema,
   TableProfile,
 } from '@kukan/shared'
-import { readyJobsMatching, type EnqueueOptions, type JobQueue } from '@kukan/queue'
+import { countReadyJobs, readyJobsMatching, type EnqueueOptions, type JobQueue } from '@kukan/queue'
 
 /**
  * Validate `resource_pipeline.metadata.schema` (persisted by the Interpret step,
@@ -128,6 +130,9 @@ export const NO_ROW_GROUP_FIGURE = 0
 /** Runs per transaction in a bulk enqueue: few statements, row locks held briefly. */
 const ENQUEUE_BATCH_SIZE = 500
 
+/** Runs one person's unowned drafts may have on their way before the rest go in at low. */
+export const UNOWNED_DRAFT_RUNS_AT_NORMAL = 20
+
 /** The resources a reprocess of every resource reaches (`enqueueAll`). Made on use: tests mock `@kukan/db`. */
 const reachedByEnqueueAll = () =>
   and(eq(resource.state, 'active'), inArray(packageTable.state, ['active', 'draft']))
@@ -175,6 +180,53 @@ export class PipelineService {
   }
 
   /**
+   * The priority each of these resources' runs goes in at, given the one asked
+   * for. Anyone signed in can make a draft that belongs to no organization
+   * (ADR-039), so its runs never go in at high, and past a number of them the
+   * rest go in at low: one person must not hold up everyone else's
+   * (ADR-058 §6). Counted without a lock, so requests side by side may pass
+   * the number by a few.
+   */
+  private async prioritiesFor(
+    tx: Transaction,
+    resourceIds: string[],
+    asked: JobPriority | undefined
+  ): Promise<(resourceId: string) => JobPriority | undefined> {
+    // Unset, the queue decides: a handler's job keeps the place of what set it off
+    if (asked === undefined || asked === 'low') return () => asked
+    const unownedDraft = and(eq(packageTable.state, 'draft'), isNull(packageTable.ownerOrg))
+    const drafts = await tx
+      .select({ id: resource.id, creator: packageTable.creatorUserId })
+      .from(resource)
+      .innerJoin(packageTable, eq(resource.packageId, packageTable.id))
+      .where(and(inArray(resource.id, resourceIds), unownedDraft))
+    const creatorOf = new Map(drafts.map((d) => [d.id, d.creator]))
+    const runs = new Map<string | null, number>()
+    for (const creator of new Set(creatorOf.values())) {
+      const theirs = tx
+        .select({ id: sql`${resource.id}::text` })
+        .from(resource)
+        .innerJoin(packageTable, eq(resource.packageId, packageTable.id))
+        .where(
+          and(
+            creator === null
+              ? isNull(packageTable.creatorUserId)
+              : eq(packageTable.creatorUserId, creator),
+            unownedDraft
+          )
+        )
+      runs.set(creator, await countReadyJobs(tx, PIPELINE_JOB_TYPE, theirs))
+    }
+    return (resourceId) => {
+      const creator = creatorOf.get(resourceId)
+      if (creator === undefined) return asked
+      const ahead = runs.get(creator) ?? 0
+      runs.set(creator, ahead + 1)
+      return ahead < UNOWNED_DRAFT_RUNS_AT_NORMAL ? 'normal' : 'low'
+    }
+  }
+
+  /**
    * Create or reset a pipeline for a resource and enqueue processing.
    * Returns the queue job ID.
    *
@@ -195,13 +247,15 @@ export class PipelineService {
     const queue = this.requireQueue()
     const { tx: callerTx, priority, unlessWaiting, ...job } = opts
     const write = async (tx: Transaction) => {
-      if (!(await this.markQueued(tx, [resourceId])).has(resourceId)) {
-        throw new NotFoundError('Resource', resourceId)
-      }
+      // The id as the row spells it: a request may write it in capitals, and
+      // jobs are matched to their resource by the text of the id
+      const [id] = await this.markQueued(tx, [resourceId])
+      if (!id) throw new NotFoundError('Resource', resourceId)
+      const priorityOf = await this.prioritiesFor(tx, [id], priority)
       return queue.enqueue(
         PIPELINE_JOB_TYPE,
-        { resourceId, ...job },
-        { tx, priority, unlessWaiting: unlessWaiting && !callerTx }
+        { resourceId: id, ...job },
+        { tx, priority: priorityOf(id), unlessWaiting: unlessWaiting && !callerTx }
       )
     }
     return callerTx ? write(callerTx) : queue.transaction(this.db, write)
@@ -295,16 +349,26 @@ export class PipelineService {
             batch.map((item) => item.id)
           )
           const runs = batch.filter((item) => marked.has(item.id))
-          await queue.enqueueMany(
-            PIPELINE_JOB_TYPE,
-            runs.map((item) => ({
-              resourceId: item.id,
-              rebuildOnly: item.rebuildOnly,
-              indexOnly: item.indexOnly,
-              reprocessAll: item.reprocessAll,
-            })),
-            { tx, priority: opts.priority }
-          )
+          const priorityOf = await this.prioritiesFor(tx, [...marked], opts.priority)
+          const byPriority = new Map<JobPriority | undefined, typeof runs>()
+          for (const item of runs) {
+            const priority = priorityOf(item.id)
+            const same = byPriority.get(priority)
+            if (same) same.push(item)
+            else byPriority.set(priority, [item])
+          }
+          for (const [priority, items] of byPriority) {
+            await queue.enqueueMany(
+              PIPELINE_JOB_TYPE,
+              items.map((item) => ({
+                resourceId: item.id,
+                rebuildOnly: item.rebuildOnly,
+                indexOnly: item.indexOnly,
+                reprocessAll: item.reprocessAll,
+              })),
+              { tx, priority }
+            )
+          }
           return runs.length
         })
       } catch (reason) {

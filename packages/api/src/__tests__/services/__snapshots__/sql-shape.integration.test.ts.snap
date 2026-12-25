@@ -491,6 +491,7 @@ exports[`emitted SQL shape > ResourceVersionService.setColumnSettings > pins the
       ORDER BY id
       ON CONFLICT (resource_id) DO UPDATE SET status = excluded.status, error = NULL, updated = NOW()
       RETURNING resource_id AS "resourceId"",
+  "select "resource"."id", "package"."creator_user_id" from "resource" inner join "package" on "resource"."package_id" = "package"."id" where ("resource"."id" in ($1) and ("package"."state" = $2 and "package"."owner_org" is null))",
   "commit",
 ]
 `;

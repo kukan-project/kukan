@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
 import { job, resourcePipeline } from '@kukan/db'
-import { PipelineService, reprocessAllPending } from '../../../services/pipeline/pipeline-service'
+import {
+  PipelineService,
+  UNOWNED_DRAFT_RUNS_AT_NORMAL,
+  reprocessAllPending,
+} from '../../../services/pipeline/pipeline-service'
 import { PostgresJobQueue, type JobQueue } from '@kukan/queue'
 import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../../test-helpers/test-db'
 import { mockTransaction } from '../../test-helpers/test-app'
@@ -116,6 +120,78 @@ describe('PipelineService', () => {
         payload: { resourceId: testResId, rebuildOnly: true },
       })
       expect(wake).toHaveBeenCalledOnce()
+    })
+
+    describe('for a draft of no organization', () => {
+      const CREATOR = '00000000-0000-0000-0000-000000000001'
+      const OTHER = '00000000-0000-0000-0000-000000000002'
+
+      async function draftResources(n: number, { org = null as string | null, by = CREATOR } = {}) {
+        const pkg = await db.execute<{ id: string }>(sql`
+          INSERT INTO package (name, owner_org, creator_user_id, state)
+          VALUES (${`draft-${randomUUID()}`}, ${org}, ${by}, 'draft') RETURNING id`)
+        const rows = await db.execute<{ id: string }>(sql`
+          INSERT INTO resource (package_id, name, state)
+          SELECT ${pkg.rows[0].id}, 'r' || i, 'active' FROM generate_series(1, ${n}::int) i
+          RETURNING id`)
+        return rows.rows.map((r) => r.id)
+      }
+      const priorityOf = async (id: string) =>
+        (await db.select().from(job).where(eq(job.id, id)))[0].priority
+      const counts = async () => {
+        const rows = await db.select({ priority: job.priority }).from(job)
+        const of = (p: string) => rows.filter((r) => r.priority === p).length
+        return { high: of('high'), normal: of('normal'), low: of('low') }
+      }
+      function service() {
+        const queue = new PostgresJobQueue({ db })
+        vi.spyOn(queue, 'wake').mockImplementation(() => {})
+        return new PipelineService(db, queue)
+      }
+
+      it('queues a run asked for at high at normal, and past the number at low', async () => {
+        await db.execute(sql`
+          INSERT INTO "user" (id, email, name, role, state)
+          VALUES (${OTHER}, 'other@example.com', 'other', 'user', 'active')`)
+        const [one, ...rest] = await draftResources(UNOWNED_DRAFT_RUNS_AT_NORMAL + 5)
+        const s = service()
+        expect(await priorityOf(await s.enqueue(one, { priority: 'high' }))).toBe('normal')
+
+        await s.enqueueMany(
+          rest.map((id) => ({ id })),
+          { priority: 'normal' }
+        )
+        expect(await counts()).toEqual({ high: 0, normal: UNOWNED_DRAFT_RUNS_AT_NORMAL, low: 5 })
+
+        // Another draft of theirs is counted with it; someone else's is not
+        const [another] = await draftResources(1)
+        expect(await priorityOf(await s.enqueue(another, { priority: 'high' }))).toBe('low')
+        const [theirs] = await draftResources(1, { by: OTHER })
+        expect(await priorityOf(await s.enqueue(theirs, { priority: 'high' }))).toBe('normal')
+      })
+
+      it('counts every run of a resource saved again and again', async () => {
+        const [id] = await draftResources(1)
+        const s = service()
+        for (let i = 0; i <= UNOWNED_DRAFT_RUNS_AT_NORMAL; i++) {
+          await s.enqueueMany([{ id }], { priority: 'high' })
+        }
+        expect(await counts()).toEqual({ high: 0, normal: UNOWNED_DRAFT_RUNS_AT_NORMAL, low: 1 })
+      })
+
+      it('reads an id written in capitals as the same resource', async () => {
+        const [id] = await draftResources(1)
+        const queued = await service().enqueue(id.toUpperCase(), { priority: 'high' })
+        const [row] = await db.select().from(job).where(eq(job.id, queued))
+        expect(row).toMatchObject({ priority: 'normal', payload: { resourceId: id } })
+      })
+
+      it('leaves an organization’s draft and a published dataset at the priority asked', async () => {
+        const [owned] = await draftResources(1, { org: testOrgId })
+        const s = service()
+        expect(await priorityOf(await s.enqueue(owned, { priority: 'high' }))).toBe('high')
+        expect(await priorityOf(await s.enqueue(testResId, { priority: 'high' }))).toBe('high')
+      })
     })
 
     describe('unlessWaiting', () => {

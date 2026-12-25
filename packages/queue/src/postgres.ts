@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto'
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   gt,
@@ -26,6 +27,7 @@ import {
   or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from 'drizzle-orm'
 import { job as jobTable, type Database, type Transaction } from '@kukan/db'
 import { createLogger, type JobPriority, type JobStatus, type Logger } from '@kukan/shared'
@@ -179,6 +181,29 @@ export function readyJobsMatching(db: Database | Transaction, type: string, matc
     .select({})
     .from(jobTable)
     .where(and(eq(jobTable.type, type), ready(), sql`${jobTable.payload} @> ${match}`))
+}
+
+/**
+ * How many ready jobs of `type` name one of these resources, given as a
+ * subquery of their ids as text. The jobs, not the resources: one resource may
+ * have several.
+ */
+export async function countReadyJobs(
+  db: Database | Transaction,
+  type: string,
+  resourceIds: SQLWrapper
+): Promise<number> {
+  const [row] = await db
+    .select({ jobs: count() })
+    .from(jobTable)
+    .where(
+      and(
+        eq(jobTable.type, type),
+        ready(),
+        sql`${jobTable.payload} ->> 'resourceId' IN ${resourceIds}`
+      )
+    )
+  return row.jobs
 }
 
 /**

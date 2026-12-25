@@ -236,6 +236,12 @@ Deciding by type would raise the jobs a bulk action fans out too, and achieve no
 - **The default is normal.** High and low are set explicitly by whoever queues. A queueing site
   that forgets falls on the harmless side (making every API request high by default would flood
   the queue with bulk work at high when a catalog-wide button forgot to say low).
+- **The runs of a draft that belongs to no organization are never high.** Anyone signed in can
+  make a draft without a role in any organization (ADR-039); at high, one person who kept adding
+  resources would stop every other organization's normal runs. They are queued at normal, and once
+  the same creator has 20 runs unfinished, the ones beyond that at low
+  (`PipelineService.prioritiesFor`). Nothing is refused, so registering many resources does not fail
+  partway. A draft that belongs to an organization takes an editor to make, so the table applies.
 - **A job queued inside a handler inherits that job's priority.** Unless one is given, it is
   queued at the priority of the running job (`AsyncLocalStorage`). Requeues on a held claim or a
   fetch rate limit, lake ingests, the abstract chain and the rebuild after a version purge keep
