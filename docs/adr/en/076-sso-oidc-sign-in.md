@@ -130,6 +130,11 @@ would differ between AWS and on-premises.
   it. The database already holds session tokens in plain text, so a database leak is no worse. The guide
   notes that backups and dumps carry the client secret. The screen never shows a saved secret; it only
   accepts a replacement.
+  - It is not shown so that nobody sees or copies it by accident, not to keep it from sysadmins. A sysadmin
+    is who enters it, and there is little point in hiding it from someone with full control of the site. So
+    while the issuer and client ID stay the same, entering other endpoints does not ask for the secret again.
+    The change takes the password again and is in the audit log, and a leaked secret is replaced at the IdP,
+    as above.
 - **One provider ID per IdP app registration.** When the issuer or client ID changes, KUKAN writes a row
   under a new provider ID and deletes the old one. Client secret, scopes, label and the like update the same
   row.
