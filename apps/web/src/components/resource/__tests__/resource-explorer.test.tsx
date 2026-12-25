@@ -144,7 +144,8 @@ describe('ResourceExplorer sections', () => {
 
     // The list precedes the preview pane, whose title repeats the selected
     // name — so the first match is the card in the list
-    const card = (name: string) => screen.getAllByText(name)[0].closest('[data-slot="card"]')
+    const card = (name: string) =>
+      screen.getAllByText(name)[0].closest('[data-slot="card"]')?.parentElement
     expect(card('dictionary.pdf')).toHaveClass('ml-2')
     expect(card('addresses.csv')).not.toHaveClass('ml-2')
   })
@@ -189,7 +190,8 @@ describe('ResourceExplorer sections', () => {
       screen.getAllByRole('heading', { level: n }).map((h) => h.textContent)
     expect(level(3)).toEqual(expect.arrayContaining(['docs', 'other']))
     expect(level(4)).toEqual(['raw'])
-    const card = (name: string) => screen.getAllByText(name)[0].closest('[data-slot="card"]')
+    const card = (name: string) =>
+      screen.getAllByText(name)[0].closest('[data-slot="card"]')?.parentElement
     expect(card('b.csv')).toHaveClass('ml-4')
   })
 
@@ -203,7 +205,7 @@ describe('ResourceExplorer sections', () => {
 
     expect(screen.getByRole('heading', { level: 5, name: 'c/d' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 6 })).not.toBeInTheDocument()
-    const card = screen.getAllByText('a.csv')[0].closest('[data-slot="card"]')
+    const card = screen.getAllByText('a.csv')[0].closest('[data-slot="card"]')?.parentElement
     expect(card).toHaveClass('ml-6')
   })
 

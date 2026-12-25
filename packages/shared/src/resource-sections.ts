@@ -27,6 +27,11 @@ export function sectionPath(section: Label | undefined, { html = false } = {}): 
   return [...parts.slice(0, MAX_SECTION_DEPTH - 1), parts.slice(MAX_SECTION_DEPTH - 1).join('/')]
 }
 
+/** Whether a row labelled `section` sits under the heading `heading` (its whole path), or one nested in it. */
+export function isUnderHeading(section: Label | undefined, heading: string): boolean {
+  return section === heading || !!section?.startsWith(`${heading}/`)
+}
+
 /** The headings that open between two adjacent paths: every segment past the
  *  first that differs, outermost first — so a parent with no rows of its own is
  *  still named by its child's path. */

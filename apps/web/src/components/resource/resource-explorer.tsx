@@ -8,13 +8,19 @@ import { FormatBadge, TableBadge } from '@/components/format-badge'
 import { formatBytes } from '@/lib/format-utils'
 import { renderSimpleMarkdown } from '@/lib/render-markdown'
 import { DownloadButton } from './download-button'
+import { useZipSelection, ZipCheckbox, ZipMenu, ZipSelectionBar } from './zip-download'
 import { ResourcePipelinePreview } from './resource-pipeline-preview'
 import { KeyValueTable, extrasToRows } from '@/components/key-value-table'
 import { DateTime, useFormattedDateTime } from '@/components/date-time'
 import { VersionHistory } from './version-history'
 import { externalHttpUrl } from '@/lib/safe-url'
 import { LinkHealthWarning } from './link-health-warning'
-import { sectionLayout, type OfficePreviewViewer, type ResourceSummaryMeta } from '@kukan/shared'
+import {
+  sectionLayout,
+  sectionPath,
+  type OfficePreviewViewer,
+  type ResourceSummaryMeta,
+} from '@kukan/shared'
 import { ResourceAbstract } from './resource-abstract'
 import { indentClass, headingTag } from '@/lib/resource-sections'
 import { externalUrl, resourceEditPath } from '@/lib/paths'
@@ -95,6 +101,7 @@ export function ResourceExplorer({
   const selected = resources.find((r) => r.id === selectedId)
   // Headings and depths depend only on the list, so they are settled once per list
   const layout = useMemo(() => sectionLayout(resources), [resources])
+  const zip = useZipSelection(resources)
   const source = externalHttpUrl(externalUrl(selected))
   // Only the verdict is public — what went wrong is the sysadmin health
   // screen's to show, so this says the link may be gone and when that was last
@@ -147,7 +154,10 @@ export function ResourceExplorer({
     <div className="flex flex-col gap-6 lg:flex-row">
       {/* Resource list (left) */}
       <div className="flex flex-col lg:w-80 lg:shrink-0">
-        {sectionTitle && <h2 className="mb-4 text-xl font-semibold">{sectionTitle}</h2>}
+        <div className="mb-4 flex items-center justify-between gap-2 empty:hidden">
+          {sectionTitle && <h2 className="text-xl font-semibold">{sectionTitle}</h2>}
+          <ZipMenu packageName={packageName} selection={zip} />
+        </div>
         <div className="flex flex-col gap-1.5">
           {resources.map((r, i) => (
             <Fragment key={r.id}>
@@ -155,10 +165,11 @@ export function ResourceExplorer({
                 // One element per depth so the outline nests under the list's h2 (ADR-050)
                 const Heading = headingTag(depth)
                 return (
-                  <Heading
+                  // The menu stands beside the heading, not in it: the outline reads the label alone
+                  <div
                     key={`${r.id}:${depth}`}
                     className={cn(
-                      'truncate font-semibold',
+                      'flex items-center gap-1',
                       indentClass(depth - 1),
                       // Three tiers to match h3/h4/h5: rule, dark, muted — and the
                       // same breath below each as the top level has, so a sub
@@ -169,44 +180,56 @@ export function ResourceExplorer({
                           ? 'mt-3 mb-1 text-xs text-foreground'
                           : 'mt-3 mb-1 text-xs text-muted-foreground'
                     )}
-                    title={label}
                   >
-                    {label}
-                  </Heading>
+                    <Heading className="min-w-0 flex-1 truncate font-semibold" title={label}>
+                      {label}
+                    </Heading>
+                    <ZipMenu
+                      packageName={packageName}
+                      section={{
+                        heading: sectionPath(r.section).slice(0, depth).join('/'),
+                        label,
+                      }}
+                      selection={zip}
+                    />
+                  </div>
                 )
               })}
-              <Card
-                className={cn(
-                  'cursor-pointer py-0 transition-shadow',
-                  indentClass(layout[i].depth),
-                  r.id === selectedId && 'ring-2 ring-inset ring-primary'
-                )}
-                onClick={() => selectResource(r.id)}
-              >
-                <CardContent className="flex items-center gap-3 px-3 py-[3px]">
-                  <FormatBadge
-                    format={r.format || '?'}
-                    className="inline-flex min-w-[48px] items-center justify-center text-xs"
-                  />
-                  {/* Two lines' worth of height whatever the name needs — h-9 is
+              <div className={cn('flex items-center gap-2', indentClass(layout[i].depth))}>
+                <ZipCheckbox resource={r} selection={zip} />
+                <Card
+                  className={cn(
+                    'min-w-0 flex-1 cursor-pointer py-0 transition-shadow',
+                    r.id === selectedId && 'ring-2 ring-inset ring-primary'
+                  )}
+                  onClick={() => selectResource(r.id)}
+                >
+                  <CardContent className="flex items-center gap-3 px-3 py-[3px]">
+                    <FormatBadge
+                      format={r.format || '?'}
+                      className="inline-flex min-w-[48px] items-center justify-center text-xs"
+                    />
+                    {/* Two lines' worth of height whatever the name needs — h-9 is
                       two lines at leading-[1.125rem] — so every card is the same
                       height and a one-line name sits centred rather than high */}
-                  <div className="flex h-9 min-w-0 flex-1 items-center">
-                    {/* Long file names break so they reach the second line
+                    <div className="flex h-9 min-w-0 flex-1 items-center">
+                      {/* Long file names break so they reach the second line
                         rather than being clipped on the first */}
-                    <p
-                      className="line-clamp-2 text-sm leading-[1.125rem] font-medium break-words"
-                      title={r.name || undefined}
-                    >
-                      {r.name || t('unnamed')}
-                    </p>
-                  </div>
-                  {r.hasTable && <TableBadge className="shrink-0" />}
-                </CardContent>
-              </Card>
+                      <p
+                        className="line-clamp-2 text-sm leading-[1.125rem] font-medium break-words"
+                        title={r.name || undefined}
+                      >
+                        {r.name || t('unnamed')}
+                      </p>
+                    </div>
+                    {r.hasTable && <TableBadge className="shrink-0" />}
+                  </CardContent>
+                </Card>
+              </div>
             </Fragment>
           ))}
         </div>
+        <ZipSelectionBar packageName={packageName} selection={zip} />
       </div>
 
       {/* Selected resource preview (right) */}

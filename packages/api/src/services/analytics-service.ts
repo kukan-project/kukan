@@ -7,7 +7,7 @@ import { BetaAnalyticsDataClient, protos } from '@google-analytics/data'
 
 type IRunReportResponse = protos.google.analytics.data.v1beta.IRunReportResponse
 type IRunReportRequest = protos.google.analytics.data.v1beta.IRunReportRequest
-import { createCache } from '@kukan/shared'
+import { BULK_DOWNLOAD_RESOURCE_ID, createCache, datasetPath } from '@kukan/shared'
 
 const CACHE_TTL_MS = 60 * 60 * 1000 // 1 hour
 const CACHE_MAX = 500
@@ -118,6 +118,15 @@ export class AnalyticsService {
         const resourceId = row.dimensionValues?.[1]?.value ?? ''
         const format = row.dimensionValues?.[2]?.value ?? ''
         const value = Number(row.metricValues?.[0]?.value ?? 0)
+        // A whole dataset or a selection of it as one ZIP (ADR-080)
+        if (resourceId === BULK_DOWNLOAD_RESOURCE_ID) {
+          return {
+            label: `${datasetName} (ZIP)`,
+            value,
+            href: datasetPath(datasetName),
+            meta: { datasetName, resourceId, format },
+          }
+        }
         const formatSuffix = format ? ` (${format})` : ''
         return {
           label: `${datasetName} / ${resourceId}${formatSuffix}`,

@@ -79,6 +79,17 @@ export function resourceDownloadPath(
   return `${resourcePath(datasetNameOrId, resourceId)}/download/${encodeURIComponent(extractFilename(filename))}`
 }
 
+/** A dataset's files as one ZIP (ADR-080): all, those under a heading, or those named */
+export function datasetZipPath(
+  datasetNameOrId: string,
+  { section, resourceIds = [] }: { section?: string; resourceIds?: readonly string[] } = {}
+): string {
+  const query = new URLSearchParams(resourceIds.map((id) => ['resource_id', id]))
+  if (section) query.append('section', section)
+  const path = `/api/v1/packages/${encodeURIComponent(datasetNameOrId)}/download`
+  return query.size > 0 ? `${path}?${query}` : path
+}
+
 /**
  * A resource's URL when it points at another site — an upload's names our own.
  *

@@ -13,7 +13,8 @@ import {
   getTestDb,
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
-import { PACKAGE_DOWNLOAD_CALLER_MAX, PACKAGE_DOWNLOAD_MAX_BYTES } from '../../config'
+import { PACKAGE_DOWNLOAD_MAX_BYTES } from '@kukan/shared'
+import { PACKAGE_DOWNLOAD_CALLER_MAX } from '../../config'
 
 const db = getTestDb()
 const objects = new Map<string, Buffer>()

@@ -32,6 +32,9 @@ export * from './odata'
 // Resource sections (ADR-050): how a resource list reads as headings
 export * from './resource-sections'
 
+// A dataset's files as one ZIP (ADR-080)
+export * from './dataset-download'
+
 // Version identity (ADR-046 §3): the one definition of "the same version's content"
 export * from './version-identity'
 export * from './update-runs-pipeline'

@@ -21,6 +21,7 @@ import {
   createResourceBodySchema,
   reorderResourcesSchema,
   suggestMetadataRequestSchema,
+  PACKAGE_DOWNLOAD_MAX_SELECTED,
   publicOrigin,
   UnauthorizedError,
   ValidationError,
@@ -60,11 +61,7 @@ import { callerOf } from '../middleware/client-ip'
 import { CallerLimit } from '../services/concurrency/caller-limit'
 import { openPackageZip, planPackageDownload } from '../services/download/package-download'
 import { downloadHeaders } from './resources'
-import {
-  FORMAT_FILTERS_MAX,
-  PACKAGE_DOWNLOAD_CALLER_MAX,
-  PACKAGE_DOWNLOAD_MAX_SELECTED,
-} from '../config'
+import { FORMAT_FILTERS_MAX, PACKAGE_DOWNLOAD_CALLER_MAX } from '../config'
 import type { AppContext } from '../context'
 import type { PackageAuthorize } from '../services/package-service'
 

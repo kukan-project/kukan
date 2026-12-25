@@ -4,7 +4,7 @@
 
 ## Status
 
-**Accepted** — 2026-12-25. The API is implemented, the screens are not. Complements ADR-017 (downloading
+**Accepted** — 2026-12-25. The API and the screens are implemented. Complements ADR-017 (downloading
 one file at a time).
 
 ## Context

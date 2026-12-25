@@ -734,18 +734,8 @@ export const PASSAGE_PER_RESOURCE = 2
 
 // --- A dataset's files as one ZIP (ADR-080) ---
 
-/**
- * Most bytes of files one ZIP may hold. The route is open to anyone, and a
- * response may run 15 minutes at most on Lambda Web Functions: at this size,
- * a client on some 5 Mbps still finishes.
- */
-export const PACKAGE_DOWNLOAD_MAX_BYTES = 500 * 1024 * 1024
-
 /** ZIP downloads one caller may have running in this process. An office shares one address, so not 1. */
 export const PACKAGE_DOWNLOAD_CALLER_MAX = 4
 
 /** Storage lookups in flight while a ZIP is planned; a dataset has up to 1,000 resources. */
 export const PACKAGE_DOWNLOAD_HEAD_CONCURRENCY = 16
-
-/** Resources one request may name: more would not fit the 8 KB a CDN takes as a URL. */
-export const PACKAGE_DOWNLOAD_MAX_SELECTED = 100

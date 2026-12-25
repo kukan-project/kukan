@@ -98,6 +98,16 @@ describe('AnalyticsService', () => {
       expect(result.items[0]?.label).toBe('my-data / res-1 (CSV)')
       expect(result.items[0]?.value).toBe(10)
     })
+
+    it("links a ZIP of a dataset's files to the dataset, as it names no resource", async () => {
+      mockRunReport.mockResolvedValue(
+        makeResponse([{ dims: ['my-data', 'bulk', 'zip'], metrics: ['3'] }])
+      )
+
+      const result = await service.getDownloads('30daysAgo', 'today', 0, 20)
+
+      expect(result.items[0]).toMatchObject({ label: 'my-data (ZIP)', href: '/dataset/my-data' })
+    })
   })
 
   describe('getSearchTerms', () => {

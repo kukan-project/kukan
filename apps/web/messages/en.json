@@ -1486,7 +1486,18 @@
     "backToFields": "Back to the fields",
     "saveVersionTitle": "This save can create a version",
     "saveMakesVersion": "Changing the format creates one version.",
-    "saveMayMakeVersion": "Changing the source creates one version if the contents differ from the previous version. Whether one was created shows on the Version history tab once processing ends."
+    "saveMayMakeVersion": "Changing the source creates one version if the contents differ from the previous version. Whether one was created shows on the Version history tab once processing ends.",
+    "zipMenu": "Download files as a ZIP",
+    "zipAll": "Download all ({count})",
+    "zipMenuSection": "Download “{section}” as a ZIP",
+    "zipSelected": "Download selected ({count})",
+    "zipSelect": "Choose files",
+    "zipSelectEnd": "Stop choosing",
+    "zipSelectAll": "Select all",
+    "zipSelectOne": "Select “{name}”",
+    "zipTooLarge": "The files total more than {max} MB, too much for one download. Choose files and download them in parts.",
+    "zipTooMany": "You can choose up to {max} files at a time.",
+    "zipExternal": "Files on external sites ({count}) will not be in the ZIP."
   },
   "apiToken": {
     "title": "API Tokens",

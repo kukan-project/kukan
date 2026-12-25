@@ -6,9 +6,15 @@ import type { Readable } from 'node:stream'
 import { and, eq } from 'drizzle-orm'
 import { ZipFile } from 'yazl'
 import { resource, type Database } from '@kukan/db'
-import { NotFoundError, ValidationError, type Logger } from '@kukan/shared'
+import {
+  isUnderHeading,
+  NotFoundError,
+  PACKAGE_DOWNLOAD_MAX_BYTES,
+  ValidationError,
+  type Logger,
+} from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
-import { PACKAGE_DOWNLOAD_HEAD_CONCURRENCY, PACKAGE_DOWNLOAD_MAX_BYTES } from '../../config'
+import { PACKAGE_DOWNLOAD_HEAD_CONCURRENCY } from '../../config'
 import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
 import type { PackageService } from '../package-service'
 import { publicResourceColumns } from '../resource-service'
@@ -42,7 +48,7 @@ function isSelected(
   if (!sections && !resourceIds) return true
   return (
     !!resourceIds?.includes(row.id) ||
-    !!sections?.some((s) => row.section === s || row.section?.startsWith(`${s}/`))
+    !!sections?.some((heading) => isUnderHeading(row.section, heading))
   )
 }
 
