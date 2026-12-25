@@ -45,7 +45,9 @@ describe('SignUpPage', () => {
     mockRegistrationEnabled = false
     render(<SignUpPage />)
     expect(
-      screen.getByText('Registration is currently disabled. Please contact your administrator.')
+      screen.getByText(
+        'This site does not take new registrations. If you need an account, please contact its administrator.'
+      )
     ).toBeInTheDocument()
   })
 

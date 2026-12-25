@@ -18,10 +18,9 @@ describe('SignInSummary', () => {
     vi.clearAllMocks()
   })
 
-  it('says how people sign in and whether they may register', async () => {
+  it('says how people sign in', async () => {
     mockClientFetch.mockResolvedValue(
       respond({
-        registrationEnabled: false,
         ssoSignIn: { providerId: 'oidc-1', label: 'Corporate IdP' },
         passwordSignIn: 'sysadmins',
       })
@@ -31,17 +30,13 @@ describe('SignInSummary', () => {
     expect(
       await screen.findByText('Sign-in: Password (sysadmins only), SSO (Corporate IdP)')
     ).toBeInTheDocument()
-    expect(screen.getByText('Self-registration: off')).toBeInTheDocument()
   })
 
   it('names only the password without an IdP', async () => {
-    mockClientFetch.mockResolvedValue(
-      respond({ registrationEnabled: true, ssoSignIn: null, passwordSignIn: 'everyone' })
-    )
+    mockClientFetch.mockResolvedValue(respond({ ssoSignIn: null, passwordSignIn: 'everyone' }))
     render(<SignInSummary />)
 
     expect(await screen.findByText('Sign-in: Password')).toBeInTheDocument()
-    expect(screen.getByText('Self-registration: allowed')).toBeInTheDocument()
   })
 
   it('still leads to the settings when they cannot be read', async () => {
@@ -53,6 +48,6 @@ describe('SignInSummary', () => {
       '/dashboard/admin/users/sign-in'
     )
     await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByText(/Self-registration/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sign-in:/)).not.toBeInTheDocument()
   })
 })

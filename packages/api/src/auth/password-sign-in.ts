@@ -1,8 +1,7 @@
 /**
  * Password sign-in for sysadmins only (ADR-076 §8), while the site's SSO is on
  * and its sysadmin chose so. The sign-in screen hides the form as well; this
- * is what holds when a request comes in directly. Sign-up closes with it, in
- * isRegistrationAllowed.
+ * is what holds when a request comes in directly.
  */
 
 import { and, eq } from 'drizzle-orm'

@@ -289,8 +289,8 @@ would differ between AWS and on-premises.
     "assignment required"); KUKAN keeps no narrowing of its own. A user with no membership can do little
     more than read public data.
   - A user created at first sign-in has no password and can sign in only with SSO.
-  - The `registration-enabled` runtime setting (ADR-038) governs only self-registration with a password,
-    not SSO.
+  - Self-registration with a password is only for the first user (ADR-079); a first sign-in with SSO is not
+    bound by that.
 - `user.name` is KUKAN's unique user name (a `userNameSchema` slug). The IdP's `name` is a display name, so
   it is not stored there as is.
   - The before-user-create hook builds a conforming slug from `preferred_username` or the email's local

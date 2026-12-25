@@ -935,7 +935,6 @@ describe('Admin API Routes', () => {
         'vector-similarity-notches': 0,
         'semantic-search-enabled': true,
         'search-example-queries': [],
-        'registration-enabled': false,
         'ai-suggest-model': '',
         'ai-suggest-enabled': true,
         'ai-summary-locale': 'ja',
@@ -2399,20 +2398,6 @@ describe('Admin API Routes', () => {
 
       // The rest of /admin still answers a sysadmin token
       expect((await tokenApp.request('/api/v1/admin/settings')).status).toBe(200)
-    })
-
-    it('refuses opening registration with an API token, which would let it make accounts', async () => {
-      const tokenApp = createTestApp(db, { user: { ...defaultTestUser, authMethod: 'token' } })
-      const put = (key: string, value: unknown) =>
-        tokenApp.request(`/api/v1/admin/settings/${key}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value }),
-        })
-
-      expect((await put('registration-enabled', true)).status).toBe(403)
-      // Other settings still take a sysadmin token
-      expect((await put('semantic-search-enabled', false)).status).toBe(200)
     })
   })
 })

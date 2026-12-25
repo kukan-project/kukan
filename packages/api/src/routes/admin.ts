@@ -46,7 +46,6 @@ import {
   ServiceUnavailableError,
   KukanError,
   ValidationError,
-  ForbiddenError,
 } from '@kukan/shared'
 import type { JobKind } from '@kukan/queue'
 import { PipelineService, reprocessAllPending } from '../services/pipeline/pipeline-service'
@@ -73,7 +72,6 @@ import {
   AI_SUGGEST_MODEL_KEY,
   AI_SUGGEST_ENABLED_KEY,
   SETTING_KEYS,
-  REGISTRATION_ENABLED_KEY,
   VOCABULARY_PACKS_KEY,
   isSettingKey,
   parseSettingValue,
@@ -363,10 +361,6 @@ adminRouter.put(
     const key = c.req.param('key')
     if (!isSettingKey(key)) {
       throw new KukanError(`Unknown setting: ${key}`, 'NOT_FOUND', 404)
-    }
-    // Opening registration would let a leaked token make accounts that outlive it
-    if (key === REGISTRATION_ENABLED_KEY && c.get('user')?.authMethod === 'token') {
-      throw new ForbiddenError('This operation is available only from a signed-in session')
     }
 
     const parsed = parseSettingValue(key, c.req.valid('json').value)

@@ -1,15 +1,14 @@
 /**
  * First-Run Bootstrap (ADR-038)
- * While the user table is empty, self-registration is forced on and the
- * first sign-up is promoted to sysadmin.
+ * While the user table is empty, sign-up is open and the first one is promoted
+ * to sysadmin. It closes there for good (ADR-079): every later user is created
+ * by a sysadmin or at their first SSO sign-in.
  */
 
 import { and, count, eq, lt } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
 import { systemSetting, user } from '@kukan/db'
 import { BOOTSTRAP_CLAIM_STALE_MS } from '../config'
-import { REGISTRATION_ENABLED_KEY, type SystemSettingService } from './system-setting'
-import type { SsoProviderService } from './sso-provider-service'
 
 /** Sentinel row key marking the sysadmin promotion as consumed (not a registry setting) */
 const BOOTSTRAP_CLAIM_KEY = 'bootstrap-completed'
@@ -64,18 +63,6 @@ export async function claimBootstrapPromotion(db: Database): Promise<BootstrapCl
     )
     .returning({ id: systemSetting.id })
   return stolen.length > 0 ? 'claimed' : 'in-progress'
-}
-
-/** Effective registration flag: forced on while bootstrapping, otherwise the runtime setting. */
-export async function isRegistrationAllowed(
-  db: Database,
-  settings: SystemSettingService,
-  ssoProviders?: Pick<SsoProviderService, 'passwordSysadminOnly'>
-): Promise<boolean> {
-  if (await isBootstrapActive(db)) return true
-  // Closed while password sign-in is for sysadmins (ADR-076 §8)
-  if (await ssoProviders?.passwordSysadminOnly()) return false
-  return settings.getSetting(REGISTRATION_ENABLED_KEY)
 }
 
 /** Drop the cached state (tests). */

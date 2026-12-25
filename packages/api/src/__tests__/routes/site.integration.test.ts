@@ -9,6 +9,7 @@ import {
 } from '../test-helpers/test-db'
 import { resetBootstrapCache } from '../../services/bootstrap'
 import type { AIAdapter } from '@kukan/ai-adapter'
+import { systemSetting } from '@kukan/db'
 
 const db = getTestDb()
 
@@ -129,24 +130,14 @@ describe('GET /api/v1/site/settings', () => {
     expect((await res.json()).metadataSuggestEnabled).toBe(false)
   })
 
-  it('should reflect the registration-enabled runtime setting', async () => {
-    const app = createTestApp(db)
+  it('should close registration once a user exists, whatever an older setting says', async () => {
+    await db.insert(systemSetting).values({ key: 'registration-enabled', value: true })
 
-    let res = await app.request('/api/v1/site/settings')
+    const res = await createTestApp(db).request('/api/v1/site/settings')
     expect((await res.json()).registrationEnabled).toBe(false)
-
-    const put = await app.request('/api/v1/admin/settings/registration-enabled', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ value: true }),
-    })
-    expect(put.status).toBe(200)
-
-    res = await app.request('/api/v1/site/settings')
-    expect((await res.json()).registrationEnabled).toBe(true)
   })
 
-  it('should force registration on while no users exist (bootstrap, ADR-038)', async () => {
+  it('should open registration while no users exist (bootstrap, ADR-038)', async () => {
     // The harness's own clear, not a TRUNCATE of our own: a truncate has to
     // hold the pool to be safe between tests, and this one is the last table
     // `cleanDatabase` above leaves standing.

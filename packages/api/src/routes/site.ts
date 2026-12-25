@@ -7,7 +7,7 @@ import { Hono } from 'hono'
 import { isLocalAIProvider } from '@kukan/shared/ai'
 import { passwordMinScore, toSiteMetadataValues } from '@kukan/shared'
 import { publicCache } from '../middleware/cache-control'
-import { isRegistrationAllowed } from '../services/bootstrap'
+import { isBootstrapActive } from '../services/bootstrap'
 import {
   SEMANTIC_SEARCH_ENABLED_KEY,
   SEARCH_EXAMPLE_QUERIES_KEY,
@@ -30,8 +30,8 @@ siteRouter.get('/settings', publicCache(), async (c) => {
     ssoSignIn,
     passwordSysadminOnly,
   ] = await Promise.all([
-    // Effective value: forced on while the user table is empty (ADR-038)
-    isRegistrationAllowed(c.get('db'), settings, c.get('ssoProviders')),
+    // Only for the first user (ADR-038, ADR-079)
+    isBootstrapActive(c.get('db')),
     settings.getSetting(SEMANTIC_SEARCH_ENABLED_KEY),
     settings.getSetting(SEARCH_EXAMPLE_QUERIES_KEY),
     getSuggestAvailability(c.get('ai'), settings),

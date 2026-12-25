@@ -22,7 +22,6 @@ import { writeAudit, type AuditActor } from './audit'
 export const VECTOR_SIMILARITY_NOTCHES_KEY = 'vector-similarity-notches'
 export const SEMANTIC_SEARCH_ENABLED_KEY = 'semantic-search-enabled'
 export const SEARCH_EXAMPLE_QUERIES_KEY = 'search-example-queries'
-export const REGISTRATION_ENABLED_KEY = 'registration-enabled'
 export const AI_SUGGEST_MODEL_KEY = 'ai-suggest-model'
 export const AI_SUGGEST_ENABLED_KEY = 'ai-suggest-enabled'
 export const AI_SUMMARY_LOCALE_KEY = 'ai-summary-locale'
@@ -46,11 +45,6 @@ const SETTING_DEFINITIONS = {
   [SEARCH_EXAMPLE_QUERIES_KEY]: {
     schema: searchExampleQueriesSchema,
     default: [] as string[],
-  },
-  // Self-registration; overridden to allowed while the user table is empty (ADR-038)
-  [REGISTRATION_ENABLED_KEY]: {
-    schema: z.boolean(),
-    default: false,
   },
   // Generation model for AI metadata suggestions; '' = provider default (ADR-040).
   // Runtime-switchable because suggestions are never persisted, unlike the

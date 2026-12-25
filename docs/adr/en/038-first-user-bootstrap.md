@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted**
+**Accepted** — decision 2 (registration as a runtime setting) is superseded by ADR-079: only the first user registers themselves.
 
 ## Context
 

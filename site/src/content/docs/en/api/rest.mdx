@@ -912,7 +912,7 @@ Issuing, listing and revoking tokens works only from a signed-in session; called
 
 All sysadmin only.
 
-The following return `403` with a sysadmin's API token and work only from a signed-in session ([System Admin Guide](/en/system-admin-guide/#what-an-api-token-cannot-do)): creating, updating, deleting, restoring and purging users, `DELETE /admin/data`, `PUT /admin/settings/registration-enabled`, `PUT` / `DELETE /admin/sso`, `PUT` / `DELETE /admin/sso/reservations/{userId}`, and `DELETE /admin/sso/links/{userId}`.
+The following return `403` with a sysadmin's API token and work only from a signed-in session ([System Admin Guide](/en/system-admin-guide/#what-an-api-token-cannot-do)): creating, updating, deleting, restoring and purging users, `DELETE /admin/data`, `PUT` / `DELETE /admin/sso`, `PUT` / `DELETE /admin/sso/reservations/{userId}`, and `DELETE /admin/sso/links/{userId}`.
 
 | Method | Path                                | Description                                                                                                                                                                                                                                                                                                                       |
 | ------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -967,7 +967,7 @@ The following return `403` with a sysadmin's API token and work only from a sign
 
 ## Other
 
-| Method | Path                    | Description                                      | Auth   |
-| ------ | ----------------------- | ------------------------------------------------ | ------ |
-| GET    | `/api/health`           | Health check                                     | Public |
-| GET    | `/api/v1/site/settings` | Site settings (registration, site metadata etc.) | Public |
+| Method | Path                    | Description                        | Auth   |
+| ------ | ----------------------- | ---------------------------------- | ------ |
+| GET    | `/api/health`           | Health check                       | Public |
+| GET    | `/api/v1/site/settings` | Site settings (site metadata etc.) | Public |

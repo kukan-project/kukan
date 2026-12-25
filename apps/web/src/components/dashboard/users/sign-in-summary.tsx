@@ -11,7 +11,7 @@ import { useSiteSettings } from '@/hooks/use-site-settings'
  */
 export function SignInSummary() {
   const t = useTranslations('dashboard.adminUsers')
-  const { registrationEnabled, ssoSignIn, passwordSignIn, loading, error } = useSiteSettings()
+  const { ssoSignIn, passwordSignIn, loading, error } = useSiteSettings()
   const known = !loading && !error
 
   const methods = [
@@ -22,12 +22,7 @@ export function SignInSummary() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
       {known && (
-        <>
-          <span>{t('summaryMethods', { methods: methods.join(t('summarySeparator')) })}</span>
-          <span>
-            {registrationEnabled ? t('summaryRegistrationOn') : t('summaryRegistrationOff')}
-          </span>
-        </>
+        <span>{t('summaryMethods', { methods: methods.join(t('summarySeparator')) })}</span>
       )}
       <Link
         href="/dashboard/admin/users/sign-in"

@@ -1,12 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { createMockDb } from '../test-helpers/mock-db'
 import {
   claimBootstrapPromotion,
   isBootstrapActive,
-  isRegistrationAllowed,
   resetBootstrapCache,
 } from '../../services/bootstrap'
-import { REGISTRATION_ENABLED_KEY, type SystemSettingService } from '../../services/system-setting'
 
 describe('isBootstrapActive', () => {
   beforeEach(() => {
@@ -66,34 +64,5 @@ describe('claimBootstrapPromotion', () => {
     addResult([]) // insert conflicts
     addResult([]) // update matches nothing — claim is fresh
     expect(await claimBootstrapPromotion(db)).toBe('in-progress')
-  })
-})
-
-describe('isRegistrationAllowed', () => {
-  beforeEach(() => {
-    resetBootstrapCache()
-  })
-
-  it('is true while bootstrapping without consulting the setting', async () => {
-    const { db, addResult } = createMockDb()
-    addResult([{ value: 0 }])
-    const settings = { getSetting: vi.fn() } as unknown as SystemSettingService
-
-    expect(await isRegistrationAllowed(db, settings)).toBe(true)
-    expect(settings.getSetting).not.toHaveBeenCalled()
-  })
-
-  it('follows the runtime setting once users exist', async () => {
-    for (const enabled of [true, false]) {
-      const { db, addResult } = createMockDb()
-      addResult([{ value: 2 }])
-      const settings = {
-        getSetting: vi.fn().mockResolvedValue(enabled),
-      } as unknown as SystemSettingService
-
-      expect(await isRegistrationAllowed(db, settings)).toBe(enabled)
-      expect(settings.getSetting).toHaveBeenCalledWith(REGISTRATION_ENABLED_KEY)
-      resetBootstrapCache()
-    }
   })
 })

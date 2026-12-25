@@ -30,8 +30,7 @@ import { createAuth, type Auth } from '../../auth/auth'
 import { authAwareDb } from '../../auth/auth-transaction'
 import { SsoProviderService, type SsoProviderInput } from '../../services/sso-provider-service'
 import { SsoLinkService } from '../../services/sso-link-service'
-import { isRegistrationAllowed, resetBootstrapCache } from '../../services/bootstrap'
-import { REGISTRATION_ENABLED_KEY, SystemSettingService } from '../../services/system-setting'
+import { resetBootstrapCache } from '../../services/bootstrap'
 
 const db = getTestDb()
 const idp = new OAuth2Server()
@@ -386,13 +385,6 @@ describe('password sign-in for sysadmins only', () => {
 
     expect(answers.map((res) => res.status)).toEqual([status, status])
     expect(await answers[1].json()).toEqual(await answers[0].json())
-  })
-
-  it('closes self-registration', async () => {
-    const settings = new SystemSettingService(db)
-    await settings.setSetting(REGISTRATION_ENABLED_KEY, true, ADMIN)
-
-    expect(await isRegistrationAllowed(db, settings, providers)).toBe(false)
   })
 
   it('lets everyone back in once SSO is turned off', async () => {

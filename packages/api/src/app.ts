@@ -21,7 +21,7 @@ import { AnalyticsService } from './services/analytics-service'
 import { createAuth } from './auth/auth'
 import { authAwareDb } from './auth/auth-transaction'
 import { SsoProviderService } from './services/sso-provider-service'
-import { isRegistrationAllowed } from './services/bootstrap'
+import { isBootstrapActive } from './services/bootstrap'
 import { SystemSettingService } from './services/system-setting'
 import { optionalAuth } from './middleware/auth'
 import { authSurface } from './middleware/auth-surface'
@@ -131,10 +131,9 @@ export async function createApp(): Promise<{
   // Must be registered BEFORE optionalAuth to avoid body stream consumption
   app.use('/api/auth/*', authSurface)
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
-    // Block self-registration when disabled — forced on while the user table
-    // is empty so the first sign-up can bootstrap the instance (ADR-038)
+    // Sign-up is only for the first user, who becomes the sysadmin (ADR-038, ADR-079)
     if (c.req.path.endsWith('/sign-up/email')) {
-      if (!(await isRegistrationAllowed(db, settings, ssoProviders))) {
+      if (!(await isBootstrapActive(db))) {
         return c.json(
           {
             type: 'about:blank',

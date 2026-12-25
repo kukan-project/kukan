@@ -1,6 +1,7 @@
 import { useFetch } from './use-fetch'
 
 interface SiteSettings {
+  /** Only while the site has no user: the first becomes its sysadmin (ADR-038, ADR-079) */
   registrationEnabled: boolean
   semanticSearchEnabled: boolean
   /** Example-query chips managed in the admin UI; empty = hidden */

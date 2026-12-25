@@ -351,7 +351,7 @@ For details and design rationale, see `docs/specs/en/phase4-deploy.md` and ADR-0
 
 ## Initial setup
 
-While no users exist yet, self-registration is forced on and **the first
+While no users exist yet, anyone can register, and **the first
 registered user automatically becomes a sysadmin**. After deploying, open
 the sign-up page in a browser and register the first user.
 
@@ -419,13 +419,13 @@ The key icon in the list resets another user's password (other sysadmins include
 - Audit logs and activity history are preserved
 - A deleted user can be **Restored**. **Purge** is also offered, and cannot be undone (related activity and audit logs are anonymized)
 
-### Self-registration control
+### User registration
 
-Toggle new user self-registration from the admin dashboard (User
-Management → Sign-in methods; default: disabled). While disabled,
-system administrators create users from the admin dashboard. While no
-users exist, self-registration is enabled regardless of the setting so the
-instance can be bootstrapped.
+Only the first user, at the [initial setup](#initial-setup), can register themselves. Every later user is created
+by a system administrator from the admin dashboard, or at their first sign-in with [SSO](/en/system-admin-guide/sso/).
+
+A site that had self-registration turned on in v0.61 or earlier takes no new registrations either. Users who
+have already registered sign in as before.
 
 ### What an API token cannot do
 
@@ -433,7 +433,6 @@ Even a sysadmin's API token cannot do the following (403). This keeps a leaked t
 
 - Create, change, delete, restore or purge users, or reset their passwords
 - Data reset (deleting all data)
-- Turn user self-registration on or off
 - Save or delete the SSO IdP settings, or reserve, withdraw or undo a link
 - Issue, list or revoke API tokens
 
@@ -460,7 +459,6 @@ Some settings can be **changed from the admin dashboard without redeploying** (S
 | --------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Site Management | Example search queries                      | Example queries shown under the search box                                                                                                                                                                                                                                                     |
 | Site Management | Site metadata                               | Values that brand components read by key, such as a population and its as-of date (number, text, text per language, date). Every value is readable through the public API. See "[Brand customization](/en/system-admin-guide/brand-customization/#reading-site-metadata)" for how to read them |
-| Site Management | User self-registration                      | See "[Self-registration control](#self-registration-control)" above                                                                                                                                                                                                                            |
 | Site Management | Column vocabulary                           | The code lists (vocabulary packs) table columns are checked against. See "[Column vocabulary (experimental)](#column-vocabulary-experimental)" below                                                                                                                                           |
 | AI Management   | Generate AI descriptions in bulk → Language | The language AI descriptions are written in (Japanese / English, Japanese by default). See "[AI-written descriptions](#ai-written-descriptions)" below                                                                                                                                         |
 | AI Management   | AI metadata suggestions                     | Feature toggle (kill switch), generation model ID (blank = provider default), and a connection test                                                                                                                                                                                            |
