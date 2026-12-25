@@ -279,6 +279,14 @@ export const resourceSchemaSchema = z.object({
    * neither search nor a column has a use for. Absent on every other table.
    */
   geometryTypes: z.array(z.string()).optional(),
+  /**
+   * How the CSV is laid out, for a reader opening the file itself: its
+   * dialect, and the line the header is on (1-based; null where it has none
+   * and the names are the reader's). Absent where the sniff did not agree with
+   * the table, and on schemas from before it was kept. Apart from
+   * {@link dialect}, whose presence says lines were refused.
+   */
+  layout: csvDialectSchema.extend({ headerRow: z.number().int().positive().nullable() }).optional(),
   /** Settled columns this version's file does not have (Versioning ii-c §8.3). */
   missingSettled: z.array(z.string()).optional(),
 })

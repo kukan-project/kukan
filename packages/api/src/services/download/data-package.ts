@@ -7,6 +7,7 @@
  */
 import { datasetPath, findLicense, organizationPath } from '@kukan/shared'
 import type { PackageService } from '../package-service'
+import type { TableDescriptor } from './table-schema'
 
 type PackageDetail = Awaited<ReturnType<PackageService['getDetailByNameOrId']>>
 
@@ -28,6 +29,8 @@ export interface PackagedResource {
   path: string
   /** Set for a file in the ZIP; a URL's content is not this catalog's to measure. */
   bytes?: number
+  /** How the file reads as a table, where the catalog has read it as one. */
+  table?: TableDescriptor | null
 }
 
 /** Undefined, which JSON leaves out, for a value that says nothing. */
@@ -80,7 +83,7 @@ export function dataPackage(
     'kukan:created': pkg.created,
     'kukan:updated': pkg.updated,
     'kukan:extras': present(pkg.extras),
-    resources: resources.map(({ resource: r, path, bytes }) => ({
+    resources: resources.map(({ resource: r, path, bytes, table }) => ({
       // The standard's `name` is an identifier, unique in the package; the name people read is `title`
       name: r.id,
       title: present(r.name),
@@ -92,6 +95,7 @@ export function dataPackage(
         bytes,
         hash: present(r.hash),
       }),
+      ...table,
       'kukan:section': present(r.section),
       'kukan:extras': present(r.extras),
     })),

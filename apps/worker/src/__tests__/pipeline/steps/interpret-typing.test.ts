@@ -426,6 +426,7 @@ describe('executeInterpret — column typing', () => {
     expect(result?.previewKey).toBeTruthy()
     expect(result?.schema).toEqual({
       rowCount: 3,
+      layout: expect.objectContaining({ delimiter: ',', headerRow: 1 }),
       columns: [
         {
           name: 'id',

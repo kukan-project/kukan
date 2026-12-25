@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Readable } from 'node:stream'
 import { eq } from 'drizzle-orm'
 import yauzl from 'yauzl'
-import { packageTable, resource as resourceTable } from '@kukan/db'
+import { packageTable, resourcePipeline, resource as resourceTable } from '@kukan/db'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { createTestApp, mockStorage } from '../test-helpers/test-app'
 import {
@@ -157,6 +157,56 @@ describe('GET /api/v1/packages/:nameOrId/download', () => {
     expect(descriptor.resources[2]).not.toHaveProperty('bytes')
     // Nothing that names an object in the bucket
     expect(files.get('datapackage.json')).not.toContain('resources/')
+  })
+
+  it("describes a CSV's columns from the reading of the file it holds now", async () => {
+    const pkg = await createPackage()
+    const id = await addUpload(pkg.id, 'a.csv', 'code,n\n1,2\n')
+    await db
+      .update(resourceTable)
+      .set({ hash: 'live', columnSettings: { primaryKey: ['code'] } })
+      .where(eq(resourceTable.id, id))
+    const read = (sourceHash: string) => ({
+      previewKey: 'previews/a.parquet',
+      metadata: {
+        sourceHash,
+        encoding: 'Shift_JIS',
+        schema: {
+          rowCount: 1,
+          columns: ['code', 'n'].map((name) => ({
+            name,
+            type: 'integer',
+            nullable: false,
+            nullCount: 0,
+          })),
+        },
+      },
+    })
+    await db
+      .insert(resourcePipeline)
+      .values({ resourceId: id, ...read('live') })
+      .onConflictDoUpdate({ target: resourcePipeline.resourceId, set: read('live') })
+    const described = async () => {
+      const files = await unzip(await anonymous.request('/api/v1/packages/monthly/download'))
+      return JSON.parse(files.get('datapackage.json')!).resources[0]
+    }
+    expect(await described()).toMatchObject({
+      type: 'table',
+      encoding: 'shift_jis',
+      schema: {
+        fields: [
+          { name: 'code', type: 'integer' },
+          { name: 'n', type: 'integer' },
+        ],
+        primaryKey: ['code'],
+      },
+    })
+
+    await db
+      .update(resourcePipeline)
+      .set(read('replaced'))
+      .where(eq(resourcePipeline.resourceId, id))
+    expect(await described()).not.toHaveProperty('schema')
   })
 
   it('narrows to sections, those nested under them, and named resources', async () => {

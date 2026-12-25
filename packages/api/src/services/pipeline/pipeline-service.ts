@@ -465,7 +465,7 @@ export class PipelineService {
 
   async getQueryTarget(resourceId: string): Promise<QueryTarget | null> {
     const [row] = await this.db
-      .select(this.targetFields())
+      .select(queryTargetFields(this.db))
       .from(resourcePipeline)
       .innerJoin(resource, eq(resource.id, resourcePipeline.resourceId))
       .where(eq(resourcePipeline.resourceId, resourceId))
@@ -486,7 +486,7 @@ export class PipelineService {
     resourceId: string
   ): Promise<{ target: QueryTarget; profile: TableProfile | null } | null> {
     const [row] = await this.db
-      .select({ ...this.targetFields(), profile: resourcePipeline.profile })
+      .select({ ...queryTargetFields(this.db), profile: resourcePipeline.profile })
       .from(resourcePipeline)
       .innerJoin(resource, eq(resource.id, resourcePipeline.resourceId))
       .where(eq(resourcePipeline.resourceId, resourceId))
@@ -497,18 +497,19 @@ export class PipelineService {
     const aligned = profile?.columns.length === target.schema?.columns.length
     return { target, profile: aligned ? profile : null }
   }
+}
 
-  private targetFields() {
-    return {
-      previewKey: resourcePipeline.previewKey,
-      metadata: resourcePipeline.metadata,
-      describesLiveContent: schemaDescribesLiveContent(this.db),
-      columnSettings: resource.columnSettings,
-    }
+/** What {@link toQueryTarget} reads, off a select that joins the pipeline row to its resource. */
+export function queryTargetFields(db: Database) {
+  return {
+    previewKey: resourcePipeline.previewKey,
+    metadata: resourcePipeline.metadata,
+    describesLiveContent: schemaDescribesLiveContent(db),
+    columnSettings: resource.columnSettings,
   }
 }
 
-function toQueryTarget(row: {
+export function toQueryTarget(row: {
   previewKey: string | null
   metadata: unknown
   describesLiveContent: boolean

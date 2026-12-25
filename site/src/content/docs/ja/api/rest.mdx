@@ -205,6 +205,8 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
 - `section`（その下のセクションも含む）と `resource_id`（100 件まで）で絞れます。どちらも繰り返し指定でき、
   両方を指定するとどちらかに当たるものが入ります
 - 外部 URL のリソースは ZIP に入りません。`datapackage.json` に URL が載ります
+- 表として読めている CSV・TSV には、列の型・主キー・文字コードなどが
+  [Table Schema](https://datapackage.org/standard/table-schema/) の形で載ります
 - ファイルの合計が 500 MB を超えると `400`、入れられるファイルが無いと `404` を返します。同時に取れるのは
   1 人（ログインしていなければ 1 つの IP アドレス）4 つまでで、
   超えると `429` です（web のプロセスごとに数えます）

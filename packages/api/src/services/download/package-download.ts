@@ -5,7 +5,7 @@
 import type { Readable } from 'node:stream'
 import { and, eq } from 'drizzle-orm'
 import { ZipFile } from 'yazl'
-import { resource, type Database } from '@kukan/db'
+import { resource, resourcePipeline, type Database } from '@kukan/db'
 import {
   isUnderHeading,
   NotFoundError,
@@ -17,8 +17,10 @@ import type { StorageAdapter } from '@kukan/storage-adapter'
 import { PACKAGE_DOWNLOAD_HEAD_CONCURRENCY } from '../../config'
 import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
 import type { PackageService } from '../package-service'
+import { queryTargetFields, toQueryTarget } from '../pipeline/pipeline-service'
 import { publicResourceColumns } from '../resource-service'
 import { dataPackage, type PackagedResource } from './data-package'
+import { tableDescriptor } from './table-schema'
 import { DATAPACKAGE_FILENAME, safeSegment, zipPaths } from './zip-paths'
 
 /** Which of the dataset's resources to pack: those either list names, or all when both are absent. */
@@ -68,10 +70,15 @@ export async function planPackageDownload(
   origin: string
 ): Promise<PackageDownload> {
   // Read here rather than taken from `pkg`: the pointer must be the one the
-  // name and hash beside it describe
+  // name, hash and columns beside it describe
   const rows = await db
-    .select({ ...publicResourceColumns, storageKey: resource.storageKey })
+    .select({
+      ...publicResourceColumns,
+      storageKey: resource.storageKey,
+      target: queryTargetFields(db),
+    })
     .from(resource)
+    .leftJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
     .where(and(eq(resource.packageId, pkg.id), eq(resource.state, 'active')))
     .orderBy(resource.position)
   const selected = rows.filter((row) => isSelected(row, selection))
@@ -111,7 +118,10 @@ export async function planPackageDownload(
   const packed = new Map(files.map(({ row }, i) => [row.id, entries[i]!]))
   const resources = selected.flatMap((row): PackagedResource[] => {
     const entry = packed.get(row.id)
-    if (entry) return [{ resource: row, path: entry.path, bytes: entry.size }]
+    if (entry) {
+      const table = tableDescriptor(row.format, toQueryTarget(row.target))
+      return [{ resource: row, path: entry.path, bytes: entry.size, table }]
+    }
     // Kept elsewhere: named by its URL, which the standard allows beside packed files
     const linked = row.urlType !== 'upload' && row.url && /^https?:\/\//i.test(row.url)
     return linked ? [{ resource: row, path: row.url! }] : []

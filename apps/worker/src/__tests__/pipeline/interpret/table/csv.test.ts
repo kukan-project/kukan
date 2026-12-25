@@ -68,6 +68,15 @@ describe('interpretCsv — reading the file', () => {
     expect(names(schema.columns)).toEqual(['name', 'count'])
     expect(schema.columns[1].type).toBe('integer')
     expect(schema.rowCount).toBe(2)
+    expect(schema.layout).toMatchObject({ delimiter: ',', headerRow: 3 })
+  })
+
+  it('says how the file is laid out: its delimiter, and the header or none', async () => {
+    const layout = async (content: string) => (await interpret(content)).schema.layout
+    expect(await layout("a,b\n'x,y',2\n'z,w',3\n")).toMatchObject({ quote: "'", headerRow: 1 })
+    expect(await layout('a;b\n1;2\n3;4\n')).toMatchObject({ delimiter: ';', headerRow: 1 })
+    expect(await layout('1,2\n3,4\n5,6\n')).toMatchObject({ delimiter: ',', headerRow: null })
+    expect(await layout('\n\na,b\nx,1\ny,2\n')).toMatchObject({ delimiter: ',', headerRow: 3 })
   })
 
   it('reads integers past what a double holds as text, every digit kept', async () => {

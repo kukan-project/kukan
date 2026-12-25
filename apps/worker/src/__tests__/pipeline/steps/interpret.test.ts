@@ -114,6 +114,7 @@ describe('executeInterpret', () => {
       vocabularyPacks: [],
       schema: {
         rowCount: 2,
+        layout: expect.objectContaining({ delimiter: ',', headerRow: 1 }),
         columns: [
           {
             name: 'name',

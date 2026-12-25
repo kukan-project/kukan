@@ -135,14 +135,18 @@ const LEGACY_ENCODING_MAP: Record<string, string> = {
   unknown: 'utf-8',
 }
 
+/** A detected encoding under its IANA name, whichever spelling it was stored in. */
+export function ianaEncoding(encoding: string): string {
+  return LEGACY_ENCODING_MAP[encoding.toLowerCase()] ?? encoding.toLowerCase()
+}
+
 /** Convert buffer to UTF-8 string using detected encoding.
  *  Uses Node.js TextDecoder which supports IANA encoding names
  *  (Shift_JIS, EUC-JP, EUC-KR, Big5, GB18030, ISO-8859-*, Windows-125*, etc.).
  *  Also accepts legacy encoding-japanese names (SJIS, EUCJP, JIS) for
  *  backward compatibility with existing pipeline data. */
 export function bufferToUtf8(buf: Buffer, encoding: string): string {
-  const lower = encoding.toLowerCase()
-  const iana = LEGACY_ENCODING_MAP[lower] ?? lower
+  const iana = ianaEncoding(encoding)
   if (iana === 'utf-8' || iana === 'ascii') {
     return buf.toString('utf-8')
   }

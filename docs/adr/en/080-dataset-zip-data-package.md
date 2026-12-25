@@ -41,7 +41,7 @@ of 182 MB and a maximum of 396 MB (resources at external URLs included).
 - Only facts the catalog holds are written. A property with no value is left out
 - When only some resources are selected, only those are described
 
-Column types and primary keys (Table Schema) are left to a later change.
+For a CSV's column types and primary key, see §8.
 
 ### 2. A resource at an external URL is not packed; its `path` is the URL
 
@@ -85,6 +85,26 @@ can see which file is missing and where it is. A resource whose upload never com
 
 Counted per file, it could not be told from files chosen one by one. The `file_download` event the screens
 send gets a mark that says it was a ZIP.
+
+### 8. A CSV or TSV has its column types and primary key, as a Table Schema
+
+- For a CSV or TSV that KUKAN has read as a table, as the file is now. Not for Excel or JSON: the types are
+  those of the table KUKAN took out, which need not match how the original's cells are written
+- What is written is what it takes to read the original the way KUKAN does. Where a type alone would not
+  read the original's values, how they are written goes in too: a date's format, the comma between
+  thousands (`groupChar`), marks read as no value (`missingValues`), the spellings of a boolean, the
+  `encoding`, and the delimiter, quote and header's row (`dialect`)
+- An inferred date column gets `any` as its `format`, since the format it was read with is not recorded.
+  The standard advises against `any`, but the default would say `yyyy-mm-dd` and fail values written
+  another way. Settling the column's type records the format
+- `missingValues` holds only the marks that are recorded, the three commonest
+- The delimiter and the header's row are recorded for files read after this decision. One read before is
+  taken to be separated by commas (tabs for a TSV) with the header on its first line; where that is wrong,
+  processing the resource again corrects it
+- Lines left out of the table as notes, such as its source, go in `commentRows` where their place is known
+- The primary key is the one a person set. An observation, such as every value being distinct, is not
+  written as a constraint
+- A column that is not in the original, such as the location made from latitude and longitude, is left out
 
 ### Alternatives not taken
 

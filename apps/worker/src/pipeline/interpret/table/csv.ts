@@ -12,6 +12,7 @@
  */
 
 import type { DuckDBConnection } from '@duckdb/node-api'
+import type { ResourceSchema } from '@kukan/shared'
 import { openDuckdb, sqlIdentifier, sqlLiteral } from '@kukan/lake'
 import {
   CSV_FOOTER_SCAN_ROWS,
@@ -182,6 +183,9 @@ export async function interpretCsv(
       return { schema: { rowCount: 0, columns: [] }, reason: 'column-names-too-long' }
     }
 
+    // A given structure is of a file this process wrote, which no one else opens
+    const layout = given ? undefined : await fileLayout(conn, csvPath, head, lenient, columns)
+
     // Settled columns are read as text, and cast once the table is settled
     // (§8.3); by the names the first read gave, as `types` wants them. Matched
     // without the byte order mark, which is not part of the column's name.
@@ -264,6 +268,7 @@ export async function interpretCsv(
       schema: {
         columns: withSettledNotes(described, typed.notes),
         rowCount,
+        ...(layout && { layout }),
         ...(typed.missing.length > 0 && { missingSettled: typed.missing }),
         ...(droppedRows > 0 && { droppedRows }),
         ...(dropped.lines.length > 0 && {
@@ -323,6 +328,54 @@ async function load(
     `CREATE TABLE t AS SELECT * FROM read_csv(${readOptions(csvPath, head, asText, true)})`
   )
   return true
+}
+
+/**
+ * How the file is laid out, or undefined where it cannot be said to be how the
+ * table was read. `read_csv` tells its dialect only where it refused a line, so
+ * this sniffs again, over DuckDB's default sample rather than every row (21ms on
+ * a million rows, measured); the names it finds are what vouch for the answer.
+ */
+async function fileLayout(
+  conn: DuckDBConnection,
+  csvPath: string,
+  head: Head,
+  lenient: boolean,
+  columns: Column[]
+): Promise<ResourceSchema['layout']> {
+  const options = [
+    sqlLiteral(csvPath),
+    'ignore_errors = true',
+    ...(lenient ? ['strict_mode = false'] : []),
+    ...(head.skip > 0 ? [`skip = ${head.skip}`] : []),
+  ]
+  try {
+    const [sniffed] = (
+      await conn.runAndReadAll(
+        `SELECT Delimiter AS delimiter, Quote AS quote, Escape AS escape, SkipRows AS skipped, HasHeader AS header, Columns AS columns
+         FROM sniff_csv(${options.join(', ')})`
+      )
+    ).getRowObjectsJson() as unknown as (CsvDialect & {
+      skipped: number | string
+      header: boolean
+      columns: { name: string }[]
+    })[]
+    const agrees =
+      sniffed?.columns.length === columns.length &&
+      sniffed.columns.every((c, i) => withoutMark(c.name) === withoutMark(columns[i]!.name))
+    if (!agrees) return undefined
+    // Lines skipped are counted from the start of the file, the caller's included
+    return {
+      delimiter: sniffed.delimiter,
+      quote: sniffed.quote,
+      escape: sniffed.escape,
+      headerRow: sniffed.header ? Number(sniffed.skipped) + 1 : null,
+    }
+  } catch (e) {
+    // The table is read; not knowing this costs a reader of the file a hint
+    if (e instanceof Error && SNIFF_FAILED.test(e.message)) return undefined
+    throw e
+  }
 }
 
 const asciiLower = (s: string) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase())
