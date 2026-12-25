@@ -407,6 +407,7 @@ The key icon in the list resets another user's password (other sysadmins include
 
 - The new password is held to the [password strength policy](#password-strength-policy)
 - Resetting it revokes all of that user's sessions and API tokens
+- After resetting a sysadmin's password because the account may be compromised, wait a little and check the user list and the [audit log](#audit-log) again for users or changes you do not recognize (an operation already under way can finish after the sessions are revoked)
 - The user is not notified: tell them the new password some other way
 - Your own password you change yourself, with your current one
 
