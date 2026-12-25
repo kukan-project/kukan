@@ -4,7 +4,7 @@
 
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { primaryKeyOf, feedServiceRoot, ODATA_ENTITY_SET, publicVocabulary } from '@kukan/shared'
+import { feedServiceRoot, ODATA_ENTITY_SET, publicVocabulary } from '@kukan/shared'
 import type {
   ColumnProfile,
   Env,
@@ -16,7 +16,11 @@ import type {
 import type { Database } from '@kukan/db'
 import type { AIAdapter } from '@kukan/ai-adapter'
 import { ResourceService, resourceDownloadPath } from '../../services/resource-service'
-import { PipelineService, isQueryable } from '../../services/pipeline/pipeline-service'
+import {
+  PipelineService,
+  isQueryable,
+  shownPrimaryKey,
+} from '../../services/pipeline/pipeline-service'
 import {
   describeFeed,
   FEED_REFUSAL_REASON,
@@ -245,7 +249,7 @@ export function registerResourceTools(server: McpServer, ctx: ResourceToolsConte
 
       // The same fact GET /:id/schema serves (the spec treats the two as one
       // surface) — and a keyed query is exactly what an agent wants it for.
-      const primaryKey = primaryKeyOf(res.columnSettings)
+      const primaryKey = shownPrimaryKey(target)
 
       // Whether the rows are also readable over OData (ADR-055) — the same
       // answer the resource page shows, composed once so the two cannot drift.

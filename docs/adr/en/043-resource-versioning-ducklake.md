@@ -486,6 +486,11 @@ Makes a named version **unobtainable**. A mechanism for taking past content out 
      version is the latest). The text head is named by a pointer inside `metadata`, so the
      orphan sweep never collects it — a purge that does not destroy it leaves an extract of
      the content in the bucket, readable through the suggestion path
+   - The table settings (`resource.column_settings`: key, types, roles): **kept, and never in a
+     public answer.** They stay so that a corrected file is read the same way, but the columns
+     they name can be the purged file's. No resource answer carries them, and the key is shown
+     only when the table served now has every one of its columns. Anything more shown publicly
+     about columns goes into `GET /resources/:id/schema`, not the settings as they are
 4. **Physical destruction timeline** (AWS): On purge, the content becomes immediately
    invisible to the app layer (all roles). S3 noncurrent versions expire via lifecycle
    (30 days, ADR-037), and AWS Backup recovery points disappear when their retention

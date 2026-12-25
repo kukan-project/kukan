@@ -393,7 +393,7 @@ can edit its dataset only**: why the version served did not read as a table — 
 condition it missed (for example `["header-blank", "title-or-footer"]`), for other formats one (for example
 `["too-large"]`). It is absent for a table, and from every answer to a user who cannot edit. `primaryKey` lists the column names of the
 resource's settled primary key (composite keys in their chosen order), or is
-`null` when none is set. `type` is one of `integer` / `float` / `boolean` / `string` /
+`null` when none is set or when it names a column the current table does not have. `type` is one of `integer` / `float` / `boolean` / `string` /
 `date` / `timestamp` / `decimal` / `geometry` (`geometry` is a GeoJSON feature's shape, in a column named `geometry`, or `geometry_2` where the properties already have that name); `stats` is present only for numeric columns, and integer min/max are
 always decimal strings, whatever their size, while float min/max are numbers (the type follows the
 column's `type` alone, so a range past 2^53 keeps its digits; rows from `/query` differ, with integers

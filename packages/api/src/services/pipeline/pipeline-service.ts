@@ -520,6 +520,16 @@ export interface QueryTarget {
 }
 
 /**
+ * The key to show for the table served now, or null where the setting names a
+ * column that table does not have: the setting outlives the file it was made
+ * for, and must not name a purged file's columns (ADR-043 §5).
+ */
+export function shownPrimaryKey(target: QueryTarget | null): string[] | null {
+  const names = new Set(target?.schema?.columns.map((column) => column.name))
+  return target?.primaryKey?.every((name) => names.has(name)) ? target.primaryKey : null
+}
+
+/**
  * Whether `metadata.schema` (and the preview beside it) was built from the
  * bytes the resource holds now.
  *

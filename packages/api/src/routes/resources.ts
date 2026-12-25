@@ -20,6 +20,7 @@ import {
   PipelineService,
   isQueryable,
   profiledColumns,
+  shownPrimaryKey,
 } from '../services/pipeline/pipeline-service'
 import {
   isGone,
@@ -62,7 +63,6 @@ import {
   isPdfFormat,
   isJsonFormat,
   MAX_UPLOAD_SIZE,
-  primaryKeyOf,
   SysadminRequiredError,
   JSON_PREVIEW_LIMIT,
   TEXT_PREVIEW_LIMIT,
@@ -752,9 +752,9 @@ resourcesRouter.get('/:id/schema', async (c) => {
         editor ? new ResourceVersionService(db).noTableReasonsOfServed(id) : null
       ),
   ])
-  // The setting, not what the standing version was read under: the public pages
-  // mark the key the way the picker's own sample does, and the per-version
-  // reading is the versions endpoint's story.
+  // `primaryKey` is the setting, not what the standing version was read under:
+  // the public pages mark the key the way the picker's own sample does, and the
+  // per-version reading is the versions endpoint's story.
   return c.json({
     id,
     queryable: isQueryable(target),
@@ -763,7 +763,7 @@ resourcesRouter.get('/:id/schema', async (c) => {
     odataKey: feed.key,
     // The headings a BI tool sees under another name (ADR-055 決定 7)
     odataRenamed: feed.renamed,
-    primaryKey: primaryKeyOf(res.columnSettings),
+    primaryKey: shownPrimaryKey(target),
     schema: target?.schema ?? null,
     // Why the version served is not a table, where it was read and is not one:
     // a workbook says every condition it missed (ADR-057). Its editors only

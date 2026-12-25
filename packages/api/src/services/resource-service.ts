@@ -79,6 +79,11 @@ const {
   pendingStorageKey: _pendingStorageKey,
   pendingMetadata: _pendingMetadata,
   healthCheckState: _healthCheckState,
+  // An editor's instructions, and they outlive the file they were given for:
+  // its column names would stay readable after its last version is purged. What
+  // became of them for the table served now is `GET /:id/schema`'s to say, and
+  // anything more about columns for the public goes there (ADR-043 §5)
+  columnSettings: _columnSettings,
   summary: _summary,
   summaryMeta: _summaryMeta,
   // Whether the search index has caught up is this deployment's business, not

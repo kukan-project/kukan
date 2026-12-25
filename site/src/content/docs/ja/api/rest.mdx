@@ -375,7 +375,7 @@ PDF・Word・PowerPoint・Excel・一太郎・Markdown のリソースは、パ�
 今の版が表にならなかった理由の一覧で、Excel は素直な表の条件に当たった理由のすべて（例:
 `["header-blank", "title-or-footer"]`）、ほかの形式は 1 つ（例: `["too-large"]`）です。表になったリソースや、
 編集できない利用者への応答には、この項目自体がありません。
-`primaryKey` はリソースに確定された主キーの列名リスト（複合キーは指定順)で、未設定なら `null` です。
+`primaryKey` はリソースに確定された主キーの列名リスト（複合キーは指定順)で、未設定のときと、今の表にない列を含むときは `null` です。
 `type` は `integer` / `float` / `boolean` / `string` / `date` / `timestamp` / `decimal` / `geometry`。`geometry` は GeoJSON の Feature の図形の列です（列名は `geometry`。properties に同じ名前があれば `geometry_2`）。`stats` は数値列のみで、
 整数の min/max は値の大きさによらず常に十進文字列、小数の min/max は数値です（範囲が 2^53 を超えても桁を
 失わないように、型を列の `type` だけで決めています。`/query` の行の値は、2^53 未満の整数が数値になる点が違います）。

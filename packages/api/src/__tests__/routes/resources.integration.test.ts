@@ -2716,6 +2716,32 @@ describe('Resources API Routes', () => {
       })
     })
 
+    it('names no column of the settings the table served now does not have', async () => {
+      const pkg = await createPackage('schema-gone-key-pkg')
+      const resource = await createResource(pkg.id, { name: 'purged.csv' })
+      await db
+        .update(resourceTable)
+        .set({ columnSettings: { primaryKey: ['id', '消えた列'], roles: { 消えた列: 'name' } } })
+        .where(eq(resourceTable.id, resource.id))
+
+      const read = async (path: string) => {
+        const res = await unauthApp.request(path)
+        expect(res.status).toBe(200)
+        const text = await res.text()
+        expect(text).not.toContain('消えた列')
+        expect(text).not.toContain('columnSettings')
+        return JSON.parse(text)
+      }
+      const schemaPath = `/api/v1/resources/${resource.id}/schema`
+      // No table at all, as after the last version is purged, then another one
+      expect((await read(schemaPath)).primaryKey).toBeNull()
+      await storeSchema(resource.id)
+      expect((await read(schemaPath)).primaryKey).toBeNull()
+      await read(`/api/v1/resources/${resource.id}`)
+      await read(`/api/v1/packages/${pkg.id}`)
+      await read(`/api/v1/packages/${pkg.id}/resources`)
+    })
+
     it('denies access to a private resource for unauthenticated users', async () => {
       const pkg = await createPackage('schema-private-pkg', { private: true })
       const resource = await createResource(pkg.id, { name: 'secret.csv' })
