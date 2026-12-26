@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
-import { History, Settings } from 'lucide-react'
+import { History, KeyRound } from 'lucide-react'
 import { useSiteSettings } from '@/hooks/use-site-settings'
 import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
 
@@ -30,7 +30,7 @@ export function SignInSummary() {
         href="/dashboard/admin/users/sign-in"
         className="inline-flex items-center gap-1 text-foreground hover:underline"
       >
-        <Settings className="h-3.5 w-3.5" />
+        <KeyRound className="h-3.5 w-3.5" />
         {t('signInSettingsLink')}
       </Link>
       <Link

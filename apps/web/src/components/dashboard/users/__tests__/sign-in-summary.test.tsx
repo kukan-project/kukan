@@ -43,7 +43,7 @@ describe('SignInSummary', () => {
     mockClientFetch.mockResolvedValue(respond({}, 500))
     render(<SignInSummary />)
 
-    expect(screen.getByRole('link', { name: 'Change sign-in methods' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Sign-in methods' })).toHaveAttribute(
       'href',
       '/dashboard/admin/users/sign-in'
     )

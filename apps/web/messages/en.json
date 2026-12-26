@@ -807,7 +807,7 @@
       "summarySeparator": ", ",
       "summaryPasswordSysadmins": "Password (sysadmins only)",
       "summarySso": "SSO ({label})",
-      "signInSettingsLink": "Change sign-in methods",
+      "signInSettingsLink": "Sign-in methods",
       "signInLogLink": "Sign-in log",
       "organizationFilter": "All organizations",
       "organizationSearch": "Search organizations...",

@@ -807,7 +807,7 @@
       "summarySeparator": "・",
       "summaryPasswordSysadmins": "パスワード（システム管理者のみ）",
       "summarySso": "SSO（{label}）",
-      "signInSettingsLink": "ログイン方法を変更",
+      "signInSettingsLink": "ログイン方法",
       "signInLogLink": "ログインの記録",
       "organizationFilter": "すべての組織",
       "organizationSearch": "組織名で検索...",
