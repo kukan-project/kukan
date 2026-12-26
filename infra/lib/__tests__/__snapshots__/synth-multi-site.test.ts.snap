@@ -1721,7 +1721,7 @@ exports[`multi-site (medium / aurora / OpenSearch / 2 sites) > matches the golde
         "EncryptionAtRestOptions": {
           "Enabled": true,
         },
-        "EngineVersion": "OpenSearch_3.7",
+        "EngineVersion": "OpenSearch_3.9",
         "LogPublishingOptions": {},
         "NodeToNodeEncryptionOptions": {
           "Enabled": true,
@@ -12498,7 +12498,7 @@ exports[`web on Lambda Web Functions (ADR-068) > matches the golden templates 1`
         "EncryptionAtRestOptions": {
           "Enabled": true,
         },
-        "EngineVersion": "OpenSearch_3.7",
+        "EngineVersion": "OpenSearch_3.9",
         "LogPublishingOptions": {},
         "NodeToNodeEncryptionOptions": {
           "Enabled": true,
