@@ -98,8 +98,9 @@ pnpm format        # Prettier フォーマット
 - カタログの実体の表は `id` (UUID), `created` (TIMESTAMPTZ), `updated` (TIMESTAMPTZ) を持つ。`updated` は自動更新しない（書く側が更新する）。
   例外: Better Auth の表（`createdAt` / `updatedAt`。id は `verification` だけ UUID で他は text）、自然キーの表（`fetch_rate_limit`、`orphaned_object`）、
   追記だけの記録（`audit_log`、`activity`）、時刻列を持たない `vocabulary`・`tag` と結合表。一覧は `docs/design-v4.md` §6
-- 論理削除は使わない（`state` カラムで管理: package は `draft` / `active` / `deleted`、organization / group は `active` / `deleted`。
-  package と organization は purge 遷移中に一時値 `purging` を取る — ADR-028 / ADR-039）
+- 論理削除は使わない（`state` カラムで管理: package は `draft` / `active` / `deleted`、organization / group / resource は `active` / `deleted`。
+  package・organization・resource は purge 遷移中に一時値 `purging` を取る — ADR-028 / ADR-039 / ADR-082。
+  `package`・`resource` の `deleted_at` はゴミ箱に入れた時刻で、状態の判定には使わない）
 - マイグレーションは Drizzle Kit で管理。書き方（生成物、手で足す SQL、古いコードとの共存、戻さない）は `CONTRIBUTING.md` の Database Migrations
 - **投影内の相関サブクエリを生 SQL で書かない。** `exists()` / `db.$count()` を使い、
   相関は WHERE 側に置く。FROM が単一テーブルのとき、Drizzle は投影に置かれた裸のカラム

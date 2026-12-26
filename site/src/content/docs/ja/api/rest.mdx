@@ -43,24 +43,25 @@ PUT エンドポイントは全フィールド置換です。リクエストに�
 
 ## データセット (packages)
 
-| Method | Path                                    | 説明                                                                                                                                                                              | 認証        |
-| ------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| GET    | `/packages`                             | データセット一覧（検索・絞り込み対応）                                                                                                                                            | 公開        |
-| POST   | `/packages`                             | データセット作成（`resources` 配列でリソース同時作成可。各項目は `POST /packages/{id}/resources` と同じ検証で、1 件でも拒否されれば何も作られない）                               | 組織 editor |
-| POST   | `/packages/drafts`                      | 下書き作成（全フィールド任意）                                                                                                                                                    | 認証        |
-| POST   | `/packages/highlights`                  | 本文ハイライトの遅延取得（`{ q, chunks }`、閲覧可能な範囲のみ）                                                                                                                   | 公開        |
-| GET    | `/packages/{nameOrId}`                  | データセット詳細                                                                                                                                                                  | 公開        |
-| PUT    | `/packages/{nameOrId}`                  | データセット更新（active は全置換 / draft は部分更新、`resources` は対象外）                                                                                                      | 組織 editor |
-| DELETE | `/packages/{nameOrId}`                  | データセット削除（active は論理削除 / draft は即時完全削除）                                                                                                                      | 組織 editor |
-| GET    | `/packages/{nameOrId}/download`         | 全ファイルを ZIP でダウンロード（`section`・`resource_id` で絞り込み。下の「ZIP でダウンロード」）                                                                                | 公開        |
-| GET    | `/packages/{nameOrId}/earlier-files`    | 今と違うファイルの版が残っているリソース（公開する前の確認用）                                                                                                                    | 組織 editor |
-| POST   | `/packages/{nameOrId}/publish`          | 下書きを公開（`draft` → `active`）                                                                                                                                                | 組織 editor |
-| POST   | `/packages/{nameOrId}/suggest-metadata` | AI によるメタデータ提案（保存はしない。使えない場合は 503。同時に生成できるのは 1 人 2 件まで、1 時間に 60 回まで。超えると 429 で、同時実行の上限のときは `Retry-After` が付く） | 組織 editor |
-| POST   | `/packages/{nameOrId}/restore`          | 論理削除済みを復元（本文 `{ private: true }` で非公開のまま復元）                                                                                                                 | 組織 admin  |
-| POST   | `/packages/{nameOrId}/purge`            | 論理削除済みを完全削除                                                                                                                                                            | 組織 admin  |
-| GET    | `/packages/{id}/resources`              | リソース一覧                                                                                                                                                                      | 公開        |
-| POST   | `/packages/{id}/resources`              | リソース追加                                                                                                                                                                      | 組織 editor |
-| PUT    | `/packages/{id}/resources/reorder`      | リソース順序変更                                                                                                                                                                  | 組織 editor |
+| Method | Path                                     | 説明                                                                                                                                                                              | 認証        |
+| ------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| GET    | `/packages`                              | データセット一覧（検索・絞り込み対応）                                                                                                                                            | 公開        |
+| POST   | `/packages`                              | データセット作成（`resources` 配列でリソース同時作成可。各項目は `POST /packages/{id}/resources` と同じ検証で、1 件でも拒否されれば何も作られない）                               | 組織 editor |
+| POST   | `/packages/drafts`                       | 下書き作成（全フィールド任意）                                                                                                                                                    | 認証        |
+| POST   | `/packages/highlights`                   | 本文ハイライトの遅延取得（`{ q, chunks }`、閲覧可能な範囲のみ）                                                                                                                   | 公開        |
+| GET    | `/packages/{nameOrId}`                   | データセット詳細                                                                                                                                                                  | 公開        |
+| PUT    | `/packages/{nameOrId}`                   | データセット更新（active は全置換 / draft は部分更新、`resources` は対象外）                                                                                                      | 組織 editor |
+| DELETE | `/packages/{nameOrId}`                   | データセット削除（active は論理削除 / draft は即時完全削除）                                                                                                                      | 組織 editor |
+| GET    | `/packages/{nameOrId}/download`          | 全ファイルを ZIP でダウンロード（`section`・`resource_id` で絞り込み。下の「ZIP でダウンロード」）                                                                                | 公開        |
+| GET    | `/packages/{nameOrId}/earlier-files`     | 今と違うファイルの版が残っているリソース（公開する前の確認用）                                                                                                                    | 組織 editor |
+| POST   | `/packages/{nameOrId}/publish`           | 下書きを公開（`draft` → `active`）                                                                                                                                                | 組織 editor |
+| POST   | `/packages/{nameOrId}/suggest-metadata`  | AI によるメタデータ提案（保存はしない。使えない場合は 503。同時に生成できるのは 1 人 2 件まで、1 時間に 60 回まで。超えると 429 で、同時実行の上限のときは `Retry-After` が付く） | 組織 editor |
+| POST   | `/packages/{nameOrId}/restore`           | 論理削除済みを復元（本文 `{ private: true }` で非公開のまま復元）                                                                                                                 | 組織 editor |
+| GET    | `/packages/{nameOrId}/deleted-resources` | 削除済みのリソースの一覧（完全削除できるかを `canPurge` で返す）                                                                                                                  | 組織 editor |
+| POST   | `/packages/{nameOrId}/purge`             | 論理削除済みを完全削除                                                                                                                                                            | 組織 admin  |
+| GET    | `/packages/{id}/resources`               | リソース一覧                                                                                                                                                                      | 公開        |
+| POST   | `/packages/{id}/resources`               | リソース追加                                                                                                                                                                      | 組織 editor |
+| PUT    | `/packages/{id}/resources/reorder`       | リソース順序変更                                                                                                                                                                  | 組織 editor |
 
 ### 主なクエリパラメータ（GET /packages）
 
@@ -239,7 +240,9 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
 | GET    | `/resources/{id}/column-roles`          | 列の役割と、規則がそう判定した根拠                                                                                                                  | 組織 editor |
 | PUT    | `/resources/{id}/summary`               | AI による説明を非表示にする / 戻す（`{ hidden }`）                                                                                                  | 組織 editor |
 | PUT    | `/resources/{id}`                       | リソース更新（全フィールド置換。`section` だけは省略で保持）                                                                                        | 組織 editor |
-| DELETE | `/resources/{id}`                       | リソース削除                                                                                                                                        | 組織 editor |
+| DELETE | `/resources/{id}`                       | リソース削除（論理削除。ファイルと過去の版は残る）                                                                                                  | 組織 editor |
+| POST   | `/resources/{id}/restore`               | 論理削除済みを復元（データセットのリソースの最後に戻る）                                                                                            | 組織 editor |
+| POST   | `/resources/{id}/purge`                 | 論理削除済みを、ファイルと過去の版も含めて完全削除（ジョブキュー経由、非同期。`202` を返す）                                                        | 組織 admin  |
 
 ### セクション (section)
 

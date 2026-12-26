@@ -171,7 +171,7 @@ describe('dataset writes', () => {
   it('a regenerate marks the live resources of live datasets only', async () => {
     const live = await seed()
     const draft = await seed('draft')
-    await new ResourceService(db).delete(live.resourceIds[1])
+    await db.update(resource).set({ state: 'deleted' }).where(eq(resource.id, live.resourceIds[1]))
 
     await markAllResourceEmbeddings(db)
 

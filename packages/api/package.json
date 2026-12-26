@@ -29,6 +29,7 @@
     "./services/concurrency/advisory-lock": "./dist/services/concurrency/advisory-lock.js",
     "./services/pipeline/storage-pointer": "./dist/services/pipeline/storage-pointer.js",
     "./services/organization-service": "./dist/services/organization-service.js",
+    "./services/resource-purge": "./dist/services/resource-purge.js",
     "./services/resource-version-service": "./dist/services/resource-version-service.js",
     "./services/search/content-index-record": "./dist/services/search/content-index-record.js",
     "./services/search/content-reindex": "./dist/services/search/content-reindex.js",

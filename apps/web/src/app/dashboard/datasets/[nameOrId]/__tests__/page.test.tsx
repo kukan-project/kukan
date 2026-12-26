@@ -66,6 +66,11 @@ vi.mock('@/components/dashboard/dataset/dataset-form', () => ({
   ),
 }))
 
+// Reads the trash by itself; its own test covers it
+vi.mock('@/components/dashboard/dataset/resource-trash-card', () => ({
+  ResourceTrashCard: () => null,
+}))
+
 // Every `resources` array the list is handed, in order, so a test can ask
 // whether the page kept handing down the same one
 vi.mock('@/components/dashboard/delete-confirm-dialog', () => ({
@@ -341,6 +346,24 @@ describe('EditDatasetPage', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: 'Restore Dataset' })).toBeInTheDocument()
       })
+    })
+
+    it('should offer the purge to an admin and not to an editor, who may still restore', async () => {
+      mockDeletedFetch()
+      const { unmount } = render(<EditDatasetPage />, { wrapper: EditorHarness })
+      expect(await screen.findByRole('button', { name: 'Restore Dataset' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Purge Dataset' })).not.toBeInTheDocument()
+      unmount()
+
+      mockClientFetch.mockImplementation(async (path: string) =>
+        jsonResponse(
+          path.includes('/users/me/organizations')
+            ? { items: [{ ...sampleOrgs.items[0], role: 'admin' }] }
+            : { ...samplePackage, state: 'deleted' }
+        )
+      )
+      render(<EditDatasetPage />, { wrapper: EditorHarness })
+      expect(await screen.findByRole('button', { name: 'Purge Dataset' })).toBeInTheDocument()
     })
 
     it('should restore with the visibility it was deleted with by default', async () => {

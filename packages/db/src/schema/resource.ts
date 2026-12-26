@@ -185,6 +185,9 @@ export const resource = pgTable(
     // stands (CONTENT_INDEX_SWEEP_MAX_RUNS). Back to 0 when the mark is raised.
     contentIndexSweeps: integer('content_index_sweeps').notNull().default(0),
 
+    // When it went to its dataset's trash; the package's `deletedAt` contract
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+
     created: timestamp('created', { withTimezone: true }).defaultNow().notNull(),
     updated: timestamp('updated', { withTimezone: true }).defaultNow().notNull(),
     lastModified: timestamp('last_modified', { withTimezone: true }),

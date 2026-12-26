@@ -27,7 +27,11 @@ import {
   detectFormat,
   getStorageKey,
   isUuid,
+  PURGE_RESOURCE_JOB_TYPE,
 } from '@kukan/shared'
+import type { JobQueue } from '@kukan/queue'
+import { writeAudit, type AuditActor } from './audit'
+import { PURGE_RESOURCE_DELAY_S } from './resource-purge'
 import type {
   CreateResourceInput,
   UpdateResourceInput,
@@ -91,6 +95,8 @@ const {
   docSyncDueAt: _docSyncDueAt,
   contentIndexDueAt: _contentIndexDueAt,
   contentIndexSweeps: _contentIndexSweeps,
+  // Said by the trash listing alone
+  deletedAt: _deletedAt,
   ...projectedResourceColumns
 } = getTableColumns(resource)
 
@@ -304,8 +310,14 @@ export class ResourceService {
    * As {@link getByIdWithAccessCheck}, but also returns the parent's ownership,
    * which the visibility check has already read, and its name and title. Kept off the plain getter so
    * the fields stay out of the responses that serialize a resource directly.
+   *
+   * `states` is for the trash's own operations: everything else sees only a live one.
    */
-  async getByIdWithOwnership(id: string, viewer?: AuthUser) {
+  async getByIdWithOwnership(
+    id: string,
+    viewer?: AuthUser,
+    states: ('active' | 'deleted')[] = ['active']
+  ) {
     if (!isUuid(id)) throw new NotFoundError('Resource', id)
     const versionAgg = latestLiveVersionAgg(this.db)
     const [row] = await this.db
@@ -335,7 +347,7 @@ export class ResourceService {
       .where(
         and(
           eq(resource.id, id),
-          eq(resource.state, 'active'),
+          inArray(resource.state, states),
           inArray(packageTable.state, RESOURCE_PARENT_STATES)
         )
       )
@@ -443,6 +455,26 @@ export class ResourceService {
       .orderBy(resource.position)
   }
 
+  /** The end of the package's list, refused where it is full. Exact: under the position lock. */
+  private async nextPosition(tx: Pick<Database, 'select'>, packageId: string): Promise<number> {
+    const [held] = await tx
+      .select({
+        maxPosition: sql<number>`COALESCE(MAX(${resource.position}), -1)`,
+        active: sql`COUNT(*) FILTER (WHERE ${resource.state} = 'active')`.mapWith(Number),
+      })
+      .from(resource)
+      .where(eq(resource.packageId, packageId))
+
+    if ((held?.active ?? 0) >= MAX_ACTIVE_RESOURCES) {
+      throw new ValidationError(
+        `A dataset can hold at most ${MAX_ACTIVE_RESOURCES} resources`,
+        { max: MAX_ACTIVE_RESOURCES },
+        'too-many-resources'
+      )
+    }
+    return (held?.maxPosition ?? -1) + 1
+  }
+
   /**
    * Create a new resource
    * Automatically assigns position as max(position) + 1 within the package
@@ -467,24 +499,7 @@ export class ResourceService {
         throw new NotFoundError('Package', input.packageId)
       }
 
-      // Max position for this package, and how many it holds (exact: under the lock)
-      const [maxPos] = await tx
-        .select({
-          maxPosition: sql<number>`COALESCE(MAX(${resource.position}), -1)`,
-          active: sql`COUNT(*) FILTER (WHERE ${resource.state} = 'active')`.mapWith(Number),
-        })
-        .from(resource)
-        .where(eq(resource.packageId, input.packageId))
-
-      if ((maxPos?.active ?? 0) >= MAX_ACTIVE_RESOURCES) {
-        throw new ValidationError(
-          `A dataset can hold at most ${MAX_ACTIVE_RESOURCES} resources`,
-          { max: MAX_ACTIVE_RESOURCES },
-          'too-many-resources'
-        )
-      }
-
-      const nextPosition = (maxPos?.maxPosition ?? -1) + 1
+      const nextPosition = await this.nextPosition(tx, input.packageId)
       if (input.section) {
         const rows = await this.activeSections(tx, input.packageId)
         this.assertUnsplit([...rows.map((r) => r.section), input.section])
@@ -707,29 +722,141 @@ export class ResourceService {
   }
 
   /**
-   * Delete resource (soft delete)
+   * Put a resource in its dataset's trash: off the list and the site, with its
+   * content kept for {@link restore} until {@link purge} erases it. The log
+   * takes ids only — a name could repeat what a purge is meant to erase.
    */
-  async delete(id: string) {
+  async delete(id: string, actor: AuditActor) {
     const existing = await this.getById(id)
 
-    const [deleted] = await this.db
-      .update(resource)
-      .set({
-        state: 'deleted',
-        updated: sql`NOW()`,
-        // The route removes the document, but a sync that read the row while it
-        // was active can write it back; marked, the next sync removes it again
-        docSyncDueAt: sql`NOW()`,
-        // And the content chunks, which the route removes too and nothing would
-        // remove again if it failed: the content sweep does
-        contentIndexDueAt: sql`NOW()`,
-        // Raised afresh, as `CONTENT_INDEX_RAISED` does
-        contentIndexSweeps: 0,
-      })
-      .where(eq(resource.id, existing.id))
-      .returning(publicResourceColumns)
+    return this.db.transaction(async (tx) => {
+      const [deleted] = await tx
+        .update(resource)
+        .set({
+          state: 'deleted',
+          deletedAt: sql`NOW()`,
+          updated: sql`NOW()`,
+          // The route removes the document, but a sync that read the row while it
+          // was active can write it back; marked, the next sync removes it again
+          docSyncDueAt: sql`NOW()`,
+          // And the content chunks, which the route removes too and nothing would
+          // remove again if it failed: the content sweep does
+          contentIndexDueAt: sql`NOW()`,
+          // Raised afresh, as `CONTENT_INDEX_RAISED` does
+          contentIndexSweeps: 0,
+        })
+        .where(and(eq(resource.id, existing.id), eq(resource.state, 'active')))
+        .returning(publicResourceColumns)
+      if (!deleted) throw new NotFoundError('Resource', id)
+      await this.audit(tx, actor, 'delete', deleted)
+      return deleted
+    })
+  }
 
-    return deleted
+  private audit(
+    tx: Transaction,
+    actor: AuditActor,
+    action: 'delete' | 'restore' | 'purge',
+    { id, packageId }: { id: string; packageId: string }
+  ) {
+    return writeAudit(tx, actor, {
+      entityType: 'resource',
+      entityId: id,
+      action,
+      changes: { packageId },
+    })
+  }
+
+  /** What a dataset's trash holds, the latest deleted first */
+  async listDeleted(packageId: string) {
+    return this.db
+      .select({
+        id: resource.id,
+        name: resource.name,
+        url: resource.url,
+        format: resource.format,
+        deletedAt: resource.deletedAt,
+      })
+      .from(resource)
+      .where(and(eq(resource.packageId, packageId), eq(resource.state, 'deleted')))
+      .orderBy(sql`${resource.deletedAt} DESC NULLS LAST`, resource.id)
+  }
+
+  /**
+   * Take a resource out of the trash, to the end of its dataset's list: the
+   * list may have been rearranged since. Its section goes with it unless that
+   * would head a second run of the name (ADR-050).
+   *
+   * Idempotent, as the package's restore is and for the same reason: the
+   * caller's rebuild runs after the commit, and the same request retries it.
+   */
+  async restore(id: string, actor: AuditActor) {
+    return this.db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({ packageId: resource.packageId })
+        .from(resource)
+        .where(eq(resource.id, id))
+        .limit(1)
+      if (!found) throw new NotFoundError('Resource', id)
+      const { packageId } = found
+      await this.lockResourcePositions(tx, packageId)
+      const [row] = await tx
+        .select({ state: resource.state, section: resource.section })
+        .from(resource)
+        .where(and(eq(resource.id, id), inArray(resource.state, ['deleted', 'active'])))
+        .for('update')
+      if (!row) throw new NotFoundError('Resource', id)
+
+      const marks = { docSyncDueAt: sql`NOW()`, embeddingDueAt: sql`NOW()` }
+      if (row.state === 'active') {
+        const [marked] = await tx
+          .update(resource)
+          .set(marks)
+          .where(eq(resource.id, id))
+          .returning(publicResourceColumns)
+        return marked!
+      }
+
+      const position = await this.nextPosition(tx, packageId)
+      const labels = (await this.activeSections(tx, packageId)).map((r) => r.section)
+      const [restored] = await tx
+        .update(resource)
+        .set({
+          ...marks,
+          state: 'active',
+          deletedAt: null,
+          position,
+          ...(splitSection([...labels, row.section]) && { section: null }),
+          updated: sql`NOW()`,
+        })
+        .where(eq(resource.id, id))
+        .returning(publicResourceColumns)
+      await this.audit(tx, actor, 'restore', restored!)
+      return restored!
+    })
+  }
+
+  /**
+   * Erase a resource in the trash for good: out of the trash at once, and
+   * erased by the job queued with it (`purgeDeletedResource`).
+   */
+  async purge(id: string, { actor, queue }: { actor: AuditActor; queue: JobQueue }) {
+    return queue.transaction(this.db, async (tx) => {
+      const [purging] = await tx
+        .update(resource)
+        .set({ state: 'purging', updated: sql`NOW()` })
+        .where(and(eq(resource.id, id), eq(resource.state, 'deleted')))
+        .returning({ id: resource.id, packageId: resource.packageId, state: resource.state })
+      if (!purging) throw new NotFoundError('Resource', id)
+      await this.audit(tx, actor, 'purge', purging)
+      await queue.enqueue(
+        PURGE_RESOURCE_JOB_TYPE,
+        // As the database spells it: the keys and documents are matched by it
+        { resourceId: purging.id },
+        { tx, priority: 'high', delaySeconds: PURGE_RESOURCE_DELAY_S }
+      )
+      return purging
+    })
   }
 
   /**
@@ -760,7 +887,7 @@ export class ResourceService {
       (input.format ? normalizeFormat(input.format) : undefined) ||
       detectFormat(input.filename) ||
       existing.format
-    const pendingKey = getStorageKey(existing.packageId, id, randomUUID())
+    const pendingKey = getStorageKey(existing.packageId, existing.id, randomUUID())
     const pendingMetadata: PendingResourceMetadata = {
       url: input.filename,
       urlType: 'upload',
@@ -953,7 +1080,7 @@ export class ResourceService {
       throw new PayloadTooLargeError(UPLOAD_TOO_LARGE)
     }
 
-    const key = getStorageKey(existing.packageId, id, randomUUID())
+    const key = getStorageKey(existing.packageId, existing.id, randomUUID())
     try {
       await copyObject(this.db, storage, pendingKey, key)
     } catch (err) {

@@ -11,6 +11,7 @@ import {
   resourcePipeline,
   resourcePipelineStep,
   resourceVersion,
+  userOrgMembership,
 } from '@kukan/db'
 import {
   detectContentType,
@@ -1430,7 +1431,7 @@ describe('Resources API Routes', () => {
   })
 
   describe('DELETE /api/v1/resources/:id', () => {
-    it('should soft delete resource and clean up search indices', async () => {
+    it('should put the resource in the trash and clean up search indices', async () => {
       const pkg = await createPackage('delete-res-pkg')
       const resource = await createResource(pkg.id)
 
@@ -1487,6 +1488,107 @@ describe('Resources API Routes', () => {
         .where(eq(resourceTable.id, resource.id))
       expect(row.state).toBe('deleted')
       expect(row.dueAt).not.toBeNull()
+    })
+  })
+
+  describe('the trash of a dataset', () => {
+    /** The outsider, given `role` in the test organization */
+    async function appAs(role: 'admin' | 'editor' | 'member') {
+      const orgId = await ensureTestOrg()
+      await db
+        .insert(userOrgMembership)
+        .values({ userId: OUTSIDER_USER_ID, organizationId: orgId, role })
+      return outsiderApp
+    }
+    const post = (as: typeof app, id: string, action: 'restore' | 'purge') =>
+      as.request(`/api/v1/resources/${id}/${action}`, { method: 'POST' })
+    const trash = (as: typeof app, packageId: string) =>
+      as.request(`/api/v1/packages/${packageId}/deleted-resources`)
+
+    async function trashed(name: string, options?: { private?: boolean }) {
+      const pkg = await createPackage(name, options)
+      const resource = await createResource(pkg.id)
+      await app.request(`/api/v1/resources/${resource.id}`, { method: 'DELETE' })
+      vi.mocked(mockQueue.enqueue).mockClear()
+      vi.mocked(mockQueue.enqueueMany).mockClear()
+      return { pkg, resource }
+    }
+
+    it('lets an editor list and restore, and rebuilds from the stored file', async () => {
+      const editor = await appAs('editor')
+      const { pkg, resource } = await trashed('trash-restore')
+
+      const listed = await trash(editor, pkg.id)
+      expect(await listed.json()).toEqual({
+        items: [expect.objectContaining({ id: resource.id, deletedAt: expect.any(String) })],
+        canPurge: false,
+      })
+
+      const res = await post(editor, resource.id, 'restore')
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ id: resource.id, state: 'active' })
+      expect(mockQueue.enqueueMany).toHaveBeenCalledWith(
+        PIPELINE_JOB_TYPE,
+        [expect.objectContaining({ resourceId: resource.id, rebuildOnly: true })],
+        expect.anything()
+      )
+      expect((await app.request(`/api/v1/resources/${resource.id}`)).status).toBe(200)
+    })
+
+    it('fetches nothing for a link resource that was emptied', async () => {
+      const pkg = await createPackage('trash-emptied')
+      const resource = await createResource(pkg.id, { url: 'https://example.com/gone.csv' })
+      await db
+        .update(resourceTable)
+        .set({ storageKey: null })
+        .where(eq(resourceTable.id, resource.id))
+      await app.request(`/api/v1/resources/${resource.id}`, { method: 'DELETE' })
+      vi.mocked(mockQueue.enqueueMany).mockClear()
+
+      expect((await post(app, resource.id, 'restore')).status).toBe(200)
+      expect(mockQueue.enqueueMany).not.toHaveBeenCalled()
+    })
+
+    it('keeps the purge to an admin', async () => {
+      const { pkg, resource } = await trashed('trash-purge')
+      const editor = await appAs('editor')
+      expect((await post(editor, resource.id, 'purge')).status).toBe(403)
+
+      await db.update(userOrgMembership).set({ role: 'admin' })
+      expect((await (await trash(outsiderApp, pkg.id)).json()).canPurge).toBe(true)
+      const res = await post(outsiderApp, resource.id, 'purge')
+      expect(res.status).toBe(202)
+      expect(await res.json()).toEqual({ id: resource.id, packageId: pkg.id, state: 'purging' })
+      expect(mockQueue.enqueue).toHaveBeenCalledWith(
+        'purge-resource',
+        { resourceId: resource.id },
+        expect.objectContaining({ priority: 'high' })
+      )
+      // Past restoring
+      expect((await post(app, resource.id, 'restore')).status).toBe(404)
+      expect((await (await trash(app, pkg.id)).json()).items).toEqual([])
+    })
+
+    it('says nothing of the trash to those who may not write', async () => {
+      const { pkg, resource } = await trashed('trash-denied')
+      const hidden = await trashed('trash-hidden', { private: true })
+      for (const action of ['restore', 'purge'] as const) {
+        expect((await post(unauthApp, resource.id, action)).status).toBe(401)
+        expect((await post(outsiderApp, resource.id, action)).status).toBe(403)
+        expect((await post(outsiderApp, hidden.resource.id, action)).status).toBe(404)
+      }
+      expect((await trash(unauthApp, pkg.id)).status).toBe(401)
+      expect((await trash(outsiderApp, pkg.id)).status).toBe(403)
+      const member = await appAs('member')
+      expect((await trash(member, pkg.id)).status).toBe(403)
+      expect((await post(member, resource.id, 'restore')).status).toBe(403)
+    })
+
+    it('does not purge a resource that is not in the trash', async () => {
+      const pkg = await createPackage('trash-live')
+      const resource = await createResource(pkg.id)
+      expect((await post(app, resource.id, 'purge')).status).toBe(404)
+      expect((await post(app, 'not-an-id', 'purge')).status).toBe(404)
     })
   })
 

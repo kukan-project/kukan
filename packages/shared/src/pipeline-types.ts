@@ -1101,6 +1101,9 @@ export const PURGE_ORG_JOB_TYPE = 'purge-organization' as const
  */
 export const EMBED_JOB_TYPE = 'embed-resources' as const
 
+/** Erase a deleted resource: its content everywhere, then its row (ADR-082). */
+export const PURGE_RESOURCE_JOB_TYPE = 'purge-resource' as const
+
 /** Make one resource version unobtainable; layer 2 may keep its rows (ADR-043 §5). */
 export const PURGE_VERSION_JOB_TYPE = 'purge-resource-version' as const
 
@@ -1245,6 +1248,7 @@ export const reanalyseIndexJobSchema = z.object({})
 export const purgeOrgJobSchema = z.object({ organizationId: z.uuid() })
 export const embedJobSchema = z.object({})
 export const syncSearchDocsJobSchema = z.object({})
+export const purgeResourceJobSchema = z.object({ resourceId: z.uuid() })
 export const purgeVersionJobSchema = z.object({
   resourceId: z.uuid(),
   version: z.number().int().positive(),

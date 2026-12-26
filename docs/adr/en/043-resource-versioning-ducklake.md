@@ -252,7 +252,8 @@ restored content.
 **That invariant holds only for as long as the resource does.** Deleting a resource, or purging
 its package or organization, takes the records with it via `ON DELETE CASCADE` on
 `resource_version.resource_id`. A headstone answers "why did this version of this resource go",
-not anything that outlives the resource itself.
+not anything that outlives the resource itself. Deleting a resource puts it in the trash with its
+content kept; the purge takes the version records with it (ADR-082).
 
 A version record only ever comes into being through §1-2, and three things do it: the pipeline,
 when a replacement or a fetch differs from the previous version; the one-time migration backfill,

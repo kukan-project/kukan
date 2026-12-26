@@ -22,9 +22,7 @@ describe('ResourceDeleteCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete This Resource' }))
     expect(mockClientFetch).not.toHaveBeenCalled()
-    expect(
-      screen.getByText('Are you sure you want to delete the resource "data.csv"?')
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Delete the resource "data\.csv"\?.*restore it/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())

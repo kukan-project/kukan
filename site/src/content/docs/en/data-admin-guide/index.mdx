@@ -87,6 +87,10 @@ Resources are files or URLs associated with a dataset.
 
 Adding, editing, replacing or deleting a resource is saved right away. Only a new order needs "Save order".
 
+A deleted resource goes to **Deleted Resources** on the dataset's edit page. Its file and earlier versions are kept, and an editor or above can bring it back with **Restore** (to the end of the list, and without its section where that section would then appear in two places).
+
+**Purge** erases it with its file and earlier versions, and **cannot be undone**. Only an organization admin can do it. The files are erased shortly afterwards; where storage versioning is enabled, the superseded objects expire after their retention window (30 days by default).
+
 Saving an external-URL resource fetches the file from its URL again only when you change the source or the format. A save that changes only the name or the description does not. To take in an update at the source, use [Reprocess](#reprocessing) with "Fetch the file from its URL again".
 
 ### Reprocessing
@@ -469,13 +473,13 @@ stays after you have checked. It goes away when the user is linked through SSO w
 Users from before v0.57.0 carry no mark, even if they registered themselves: on a site that had self-registration open,
 check anyone you do not recognize in the same way. The same goes for category members.
 
-| Role   | View datasets | Edit datasets | Delete | Restore / Purge | Manage members |
-| ------ | :-----------: | :-----------: | :----: | :-------------: | :------------: |
-| Member |      Yes      |       -       |   -    |        -        |       -        |
-| Editor |      Yes      |      Yes      |  Yes   |        -        |       -        |
-| Admin  |      Yes      |      Yes      |  Yes   |       Yes       |      Yes       |
+| Role   | View datasets | Edit datasets | Delete / Restore | Purge | Manage members |
+| ------ | :-----------: | :-----------: | :--------------: | :---: | :------------: |
+| Member |      Yes      |       -       |        -         |   -   |       -        |
+| Editor |      Yes      |      Yes      |       Yes        |   -   |       -        |
+| Admin  |      Yes      |      Yes      |       Yes        |  Yes  |      Yes       |
 
-Deleted datasets are visible to organization members in the dashboard "Deleted" tab. Only admins can restore or permanently purge them.
+Deleted datasets are visible to organization members in the dashboard "Deleted" tab. Editors and admins can restore them; only admins can permanently purge them.
 
 ### Deleting, restoring, and purging an organization
 

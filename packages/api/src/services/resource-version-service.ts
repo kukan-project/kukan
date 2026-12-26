@@ -82,7 +82,7 @@ import type { Logger, ResourceColumn, ResourceSchema } from '@kukan/shared'
 import { createLogger } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { SearchAdapter } from '@kukan/search-adapter'
-import { readyJobsFor, readyJobsMatching, type JobQueue } from '@kukan/queue'
+import { readyJobsFor, readyJobsMatching, requeueStranded, type JobQueue } from '@kukan/queue'
 import {
   lakeLoadable,
   rebuildResourceLake,
@@ -1879,12 +1879,13 @@ export class ResourceVersionService {
           )
         )
         .for('update', { skipLocked: true })
-      const revived = await queue.reviveDead(PURGE_VERSION_JOB_TYPE, stranded, { tx })
-      const queued = stranded.filter(
-        (s) => !revived.some((r) => r.resourceId === s.resourceId && r.version === s.version)
+      return requeueStranded(
+        queue,
+        tx,
+        PURGE_VERSION_JOB_TYPE,
+        stranded,
+        (s) => `${s.resourceId}:${s.version}`
       )
-      await queue.enqueueMany(PURGE_VERSION_JOB_TYPE, queued, { tx })
-      return { queued: queued.length, revived: stranded.length - queued.length }
     })
   }
 

@@ -497,6 +497,7 @@ Changes to who can do what are recorded in the audit log (the `audit_log` table)
 - Data reset
 - Changing a runtime setting
 - Deleting a version (with its reason)
+- Deleting, restoring and purging a resource (the ids of the resource and its dataset only, not its name)
 
 Token values and passwords are never recorded. A data reset leaves the audit log in place. There is no screen for the audit log yet; read it from the database.
 
@@ -811,7 +812,7 @@ The table at the top counts jobs by type and status.
 
 The page refreshes every 5 seconds while the tab is visible, and the refresh button reloads it at once.
 
-**A job that fails three times is Dead, and is kept for 30 days** (the hourly pass removes it after that). A dead job can be **Retried** (its attempts reset to zero) or **Deleted** from the list. Deleting it means its work is not done, except that a version deletion or an organization purge already under way is queued again within the hour. If you delete the removal of a purged dataset's change-tracking data, the reconciliation tool under "[Reclaiming storage](#reclaiming-storage)" reclaims it.
+**A job that fails three times is Dead, and is kept for 30 days** (the hourly pass removes it after that). A dead job can be **Retried** (its attempts reset to zero) or **Deleted** from the list. Deleting it means its work is not done, except that a version deletion, or a purge of a resource or organization, already under way is queued again within the hour. If you delete the removal of a purged dataset's change-tracking data, the reconciliation tool under "[Reclaiming storage](#reclaiming-storage)" reclaims it.
 
 Without `WORKER_WAKE_URL`, a job the web queues waits for the worker's next start or the hourly pass (see "[Environment variables](#environment-variables)" below).
 

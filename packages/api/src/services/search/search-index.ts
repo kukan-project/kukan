@@ -130,6 +130,32 @@ export async function rebuildPackageSearch(
 }
 
 /**
+ * {@link rebuildPackageSearch} for one resource taken out of the trash: from the
+ * object it holds, not what its URL serves now. One that holds none gets no run:
+ * emptied by a revert or a purge, it must not fetch back what was withdrawn.
+ */
+export async function rebuildRestoredResource(
+  db: Database,
+  deps: PackageSyncDeps,
+  id: string
+): Promise<void> {
+  const stored = await db
+    .select({ id: resource.id })
+    .from(resource)
+    .where(and(eq(resource.id, id), eq(resource.state, 'active'), isNotNull(resource.storageKey)))
+  const runs = stored.map((r) => ({ ...r, rebuildOnly: true }))
+  await Promise.all([
+    writeMarkedResourceDocs(db, deps, { resourceIds: [id] }),
+    enqueueResourceEmbedsIfDue(db, deps, { resourceIds: [id] }),
+    new PipelineService(db, deps.queue)
+      .enqueueMany(runs, { priority: 'high' })
+      .then(({ failed }) => {
+        if (failed.length > 0) throw failed[0].reason
+      }),
+  ])
+}
+
+/**
  * Ask for the resources marked due to have their search documents rewritten
  * (ADR-053 §9.3).
  *

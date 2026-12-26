@@ -20,6 +20,7 @@ import { useSiteSettings } from '@/hooks/use-site-settings'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { DatasetForm, type PublishedFields } from '@/components/dashboard/dataset/dataset-form'
 import { PublishSyncBanner } from '@/components/dashboard/dataset/publish-sync-banner'
+import { ResourceTrashCard } from '@/components/dashboard/dataset/resource-trash-card'
 import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
 import { Button } from '@kukan/ui'
@@ -343,7 +344,7 @@ export default function EditDatasetPage() {
   // Reached by URL as well as from the list (the public page's status view
   // links here), so a reader without write access would otherwise get a form
   // whose every save the API refuses. Not for a deleted dataset: that view has
-  // no form, only restore and purge, which the API gates on admin itself — and
+  // no form, only restore and purge, which the API gates itself — and
   // its organization may be deleted too, which the active-only membership list
   // leaves out, so this check would turn that organization's admin away.
   const ownerOrgRole = memberships?.find((o) => o.id === pkg.ownerOrg)?.role
@@ -359,6 +360,10 @@ export default function EditDatasetPage() {
   // A draft is unpublished and carries a placeholder name, and a deleted dataset
   // is gone from the site — neither has a public page to link to
   const publicName = isDraft || isDeleted ? undefined : pkg.name
+
+  // Known to be short of admin; an organization not listed (deleted too) is left to the API
+  const showDeleteCard =
+    !isDeleted || user.sysadmin || !ownerOrgRole || hasRole(ownerOrgRole, 'admin')
 
   // Delete section wording/styling (deleted > draft > active precedence)
   const deleteConfirmText = isDraft ? t('deleteDraftConfirm') : t('deleteDatasetConfirm')
@@ -521,6 +526,7 @@ export default function EditDatasetPage() {
               />
             </CardContent>
           </Card>
+          <ResourceTrashCard packageId={pkg.id} onRestored={fetchData} />
         </>
       )}
 
@@ -547,19 +553,21 @@ export default function EditDatasetPage() {
         </Card>
       )}
 
-      <Card className={deleteUi.cardClass}>
-        <CardHeader>
-          <CardTitle className={deleteUi.titleClass}>{deleteUi.title}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {deleteUi.description && (
-            <p className="mb-3 text-sm text-muted-foreground">{deleteUi.description}</p>
-          )}
-          <Button variant={deleteUi.buttonVariant} onClick={() => setShowDelete(true)}>
-            {deleteUi.buttonLabel}
-          </Button>
-        </CardContent>
-      </Card>
+      {showDeleteCard && (
+        <Card className={deleteUi.cardClass}>
+          <CardHeader>
+            <CardTitle className={deleteUi.titleClass}>{deleteUi.title}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {deleteUi.description && (
+              <p className="mb-3 text-sm text-muted-foreground">{deleteUi.description}</p>
+            )}
+            <Button variant={deleteUi.buttonVariant} onClick={() => setShowDelete(true)}>
+              {deleteUi.buttonLabel}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <DeleteConfirmDialog
         open={showDelete}

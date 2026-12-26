@@ -25,6 +25,7 @@
 | `lake-ingest-version`         | 版               | 層 2 への取り込みをやり直す                | Lake の失敗、毎時 37 分の定期再投入、移行                          | 取る（`job`）              |
 | `rebuild-lake-catalog`        | リソース         | 層 2 を作り直す・残骸を片付ける            | 取り込み・差分の読み取り・片付けの失敗                             | 取る（`job`）              |
 | `purge-resource-version`      | 版               | 版をパージする                             | API（版の削除）、毎時 17 分の回収                                  | 取る（`job`）              |
+| `purge-resource`              | リソース         | ゴミ箱のリソースを完全に消す               | API（リソースの完全削除）、毎時 17 分の回収                        | 取る（`job`）              |
 | `sync-search-docs`            | 未反映フラグ     | 検索文書をまとめて書き直す                 | API がその場で書けなかったとき、実行の終わり、毎時 47 分           | 取らない                   |
 | `embed-resources`             | 未反映フラグ     | 埋め込みをまとめて作る                     | 埋め込みの材料が変わった編集、毎時 52 分                           | 取らない                   |
 | `summarize-package`           | データセット     | 1 リソースずつ抄録を書く                   | `summarize-all`、自分自身（次のリソース）                          | 取る（1 リソースずつ）     |
@@ -53,6 +54,7 @@
   抄録の非表示 ─────────────────────────────────→ embed-resources（＋ 文書はロックの下で書く）
   データセットの削除 ───────────────────────────→ （配下の文書をロックの下で消す）
   版の削除 / 組織の完全削除 ─────────────────────→ purge-resource-version / purge-organization
+  リソースの完全削除 ───────────────────────────→ purge-resource（印を付けるのと同じトランザクション）
   データセット・下書きの完全削除 ─────────────────→ drop-lake-tables（全リソース、行の削除と同じトランザクション）
   設定 vocabulary-packs の変更 ──────────────────→ refresh-vocabulary-profiles（同じものが待っていれば積まない）
   版の差分の取得が失敗 ─────────────────────────→ rebuild-lake-catalog（同じものが待っていれば積まない）
@@ -97,7 +99,7 @@ purge-resource-version
 
 [cron / タイマー]
   5 分ごと（HEALTH_CHECK_CRON）──→ resource-pipeline（変化を検知したもの、定期の全取得）
-  毎時 17 分 ──→ 取り残された purge-*（ジョブを失った purging の版・組織。dead になったジョブは
+  毎時 17 分 ──→ 取り残された purge-*（ジョブを失った purging の版・リソース・組織。dead になったジョブは
                  積み直さずに戻す — state を ready に、試行回数を 0 に）
             （同じ回にジョブではない掃除も行う: 30 日を過ぎた dead のジョブ、期限切れの session /
              verification、1 時間を過ぎた rate_limit の行を削除）
@@ -447,6 +449,16 @@ advisory lock は文書の書き手どうしの排他で、未反映フラグを
 `reconcile-orphans` が、リソースの行が無い接頭辞を回収予約に入れ、毎時の回収が消す。旧カタログの
 テーブルはこのジョブでは消さない（旧カタログを削除するまで残る）。
 
+**`purge-resource`** `{ resourceId }` — ゴミ箱のリソースを完全に消す（ADR-082）。完全削除の API が `deleted` から
+`purging` にするのと同じトランザクションで、60 秒の遅延を付けて積む（削除で止めたばかりの実行が書いた本文チャンクも
+消すため）。dead になっても、リソースが `purging` のままなら毎時 17 分の回収が同じジョブを戻す。
+
+1. claim を取る。取れなければ Conflict で失敗し、キューが再試行する。
+2. リソースが `purging` でなければ何もしない。
+3. 検索文書（同期のロックの下で）と本文チャンク、ファイル・版ファイル・プレビュー（接頭辞ごと）、層 2 を消す。
+4. 最後にリソースの行を消す（CASCADE で版と `resource_pipeline` も）。途中で失敗すると行が残り、再試行が
+   最初からやり直す。アップロード用の URL は行が消えた後も有効なことがあるので、その書き込み先を回収予約に入れる。
+
 **`purge-organization`** `{ organizationId }` — 削除済みの組織を完全に消す（ADR-028）。
 dead になっても、組織が `purging` のままなら毎時 17 分の回収が同じジョブを戻す。
 
@@ -631,6 +643,7 @@ dead になっても、組織が `purging` のままなら毎時 17 分の回収
 | `lake-ingest-version`                                       | 取る（`job`）                            | 版の `lake_ingest_queued_at` のリース                                                                                                              |
 | `rebuild-lake-catalog`                                      | 取る（`job`）                            | ポインタ `lake_catalog_key` の CAS                                                                                                                 |
 | `backfill-resource-versions` / `convert-set-aside-versions` | 取る（取れなければそのリソースを飛ばす） | 冪等。再実行で拾う                                                                                                                                 |
+| `purge-resource`                                            | 取る（取れなければ Conflict）            | リソースの状態 `purging`                                                                                                                           |
 | `purge-resource-version`                                    | 取る（取れなければ Conflict）            | 版の状態 `purging`                                                                                                                                 |
 | `purge-organization`                                        | 取る（配下の全リソース）                 | 組織の状態 `purging`（ADR-028）                                                                                                                    |
 | `drop-lake-tables`                                          | 取らない                                 | リソースの行はもう無い。層 2 の書き手は claim の下で行を読んでから書くので、接頭辞に書き足す書き手がいない                                         |

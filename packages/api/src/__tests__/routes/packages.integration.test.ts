@@ -1418,7 +1418,7 @@ describe('Packages API Routes', () => {
       expect(res.status).toBe(401)
     })
 
-    it('should reject restore by org editor (requires admin+)', async () => {
+    it('should let an org editor restore, and not a member', async () => {
       await createPackage({ name: 'editor-restore-pkg' })
       await app.request('/api/v1/packages/editor-restore-pkg', { method: 'DELETE' })
 
@@ -1431,7 +1431,7 @@ describe('Packages API Routes', () => {
       )
       await db.execute(
         sql`INSERT INTO user_org_membership (user_id, organization_id, role)
-            VALUES (${editorId}, ${testOrgId}, 'editor')
+            VALUES (${editorId}, ${testOrgId}, 'member')
             ON CONFLICT DO NOTHING`
       )
 
@@ -1445,10 +1445,18 @@ describe('Packages API Routes', () => {
         search,
       })
 
-      const res = await editorApp.request('/api/v1/packages/editor-restore-pkg/restore', {
-        method: 'POST',
-      })
-      expect(res.status).toBe(403)
+      const restore = () =>
+        editorApp.request('/api/v1/packages/editor-restore-pkg/restore', { method: 'POST' })
+      expect((await restore()).status).toBe(403)
+
+      await db.execute(
+        sql`UPDATE user_org_membership SET role = 'editor' WHERE user_id = ${editorId}`
+      )
+      const listed = await editorApp.request('/api/v1/packages?my_org=true&state=deleted')
+      expect((await listed.json()).items).toEqual([
+        expect.objectContaining({ name: 'editor-restore-pkg', deletedAt: expect.any(String) }),
+      ])
+      expect((await restore()).status).toBe(200)
     })
 
     it('should restore a soft-deleted package', async () => {

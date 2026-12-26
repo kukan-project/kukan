@@ -20,6 +20,7 @@ import { packageTable, resource, resourcePipeline, resourceVersion } from '@kuka
 import { createTestApp, defaultTestUser, mockTransaction } from '../test-helpers/test-app'
 import { PostgresSearchAdapter } from '@kukan/search-adapter'
 import { PackageService } from '../../services/package-service'
+import { queueStrandedResourcePurges } from '../../services/resource-purge'
 import { OrganizationService } from '../../services/organization-service'
 import { sweepContentIndexMarks } from '../../services/search/content-index-sweep'
 import {
@@ -356,6 +357,14 @@ describe('emitted SQL shape', () => {
         `"job"."payload" @> jsonb_build_object('resourceId', "resource_version"."resource_id"::text, 'version', "resource_version"."version")`
       )
       expect(scan).toContain(`"job"."state" = $`)
+    })
+
+    it('correlates the resource purge to the resource being read', async () => {
+      await queueStrandedResourcePurges(recorder, queue)
+      const scan = recorded().find((q) => q.includes('from "resource"'))
+      expect(scan).toContain(
+        `"job"."payload" @> jsonb_build_object('resourceId', "resource"."id"::text)`
+      )
     })
 
     it('correlates the organization purge to the organization being read', async () => {

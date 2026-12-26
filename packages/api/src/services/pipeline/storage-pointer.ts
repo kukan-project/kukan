@@ -274,7 +274,7 @@ export async function markUploadsThatNeverArrived(
     WHERE r.url_type = 'upload'
       AND r.storage_key IS NULL
       AND r.pending_storage_key IS NULL
-      AND r.state <> 'deleted'
+      AND r.state = 'active'
       AND r.created < NOW() - ${`${Math.trunc(olderThanMs)} milliseconds`}::interval
       -- Tombstones included (see above).
       AND NOT EXISTS (SELECT 1 FROM resource_version v WHERE v.resource_id = r.id)

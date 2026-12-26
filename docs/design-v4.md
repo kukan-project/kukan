@@ -392,9 +392,12 @@ sysadmin だけに許す操作（組織・グループの作成・復活・完�
 | 他人の下書きの閲覧・編集・公開   |     -      |            -             |   -    |   ○    |   ○   |    ○     |
 | データセット作成・編集・公開     |     -      |            -             |   -    |   ○    |   ○   |    ○     |
 | データセット削除（ゴミ箱へ）     |     -      |            -             |   -    |   ○    |   ○   |    ○     |
-| データセット復活・完全削除       |     -      |            -             |   -    |   -    |   ○   |    ○     |
+| データセット復活                 |     -      |            -             |   -    |   ○    |   ○   |    ○     |
+| データセット完全削除             |     -      |            -             |   -    |   -    |   ○   |    ○     |
+| リソースの削除・復活             |     -      |            -             |   -    |   ○    |   ○   |    ○     |
+| リソースの完全削除               |     -      |            -             |   -    |   -    |   ○   |    ○     |
 
-- 下書き（ADR-039）は作成者・sysadmin・所属組織の editor が扱える。パージの途中で止まった下書き（`purging`）も同じ
+- 下書き（ADR-039）は作成者・sysadmin・所属組織の editor が扱える（中のリソースの完全削除も）。パージの途中で止まった下書き（`purging`）も同じ
 - 組織の付いた下書きを公開するときは、作成者であっても公開の時点で所属組織の editor であることを確かめ直す。組織を抜けた作成者は、下書きの閲覧・編集・削除はできるが公開はできない
 - 組織の無いデータセットは sysadmin だけが変更できる。ただし下書きは除く（組織の無い下書きは作成者と sysadmin が扱える）
 - ダッシュボードの削除済み一覧は editor 以上
@@ -898,7 +901,7 @@ bucket/
 - `package_extra` / `group_extra` を廃止 → JSONB `extras` カラムに統合
 - `member` テーブルの多態性を解消 → 用途別テーブルに分離
 - DataStore関連テーブルを全廃
-- 論理削除フラグ（`deleted_at`）は使わず、`state` 列で状態を持つ（§6.3）
+- 論理削除フラグは使わず、`state` 列で状態を持つ（§6.3）。`package` と `resource` の `deleted_at` は、ゴミ箱に入れた時刻の記録（ADR-082）
 
 **列の正本は `packages/db/src/schema/` の Drizzle 定義**であり、本節は表の役割と規約だけを書く。
 マイグレーションは `packages/db/drizzle/` に Drizzle Kit で生成する（worker が起動時に適用。§4 / `docs/specs/jp/phase4-deploy.md`）。
@@ -958,12 +961,12 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `package`          | `draft` / `active` / `deleted`  | `purging`（パージの途中。ADR-039）                                                                      |
 | `organization`     | `active` / `deleted`            | `purging`（ADR-028）                                                                                    |
 | `group`            | `active` / `deleted`            | なし（パージは 1 トランザクション）                                                                     |
-| `resource`         | `active` / `deleted`            | なし                                                                                                    |
+| `resource`         | `active` / `deleted`            | `purging`（パージの途中。ADR-082）                                                                      |
 | `resource_version` | `active` / `purging` / `purged` | 旧方式の巻き戻しが残した行だけ `superseded`（新しくは書かない。`packages/shared/src/version-views.ts`） |
 | `user`             | `active` / `deleted`            | なし                                                                                                    |
 | `job`              | `ready` / `dead`                | なし（終わったジョブは行ごと消す。ADR-058）                                                             |
 
-`deleted` は期限なく残る「ゴミ箱」で、パージ（完全削除）で行が消える。`purging` は外部の掃除を始める前に立てる印で、
+`deleted` は「ゴミ箱」で、パージ（完全削除）で行が消える。`purging` は外部の掃除を始める前に立てる印で、
 立っている間は復元も配下の新規作成もできない。途中で落ちても `purging` のまま残り、再実行が拾う（ADR-028）。
 同時に走るパージどうしの排他は、この印ではなくリソースの実行 claim が担う（ADR-044）。
 
@@ -989,6 +992,7 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `api_token`        | `create` / `revoke`                              | トークンの id | `userId`（持ち主）、`name`（`create` は `expiresAt` も）                                |
 | `catalog`          | `delete_all`（`DELETE /admin/data`）             | 乱数          | 消した件数（`packages`、`organizations`、`groups`、`tags`）。`audit_log` 自体は消さない |
 | `system_setting`   | `update`                                         | 設定の id     | `key`、`value`、`previous`                                                              |
+| `resource`         | `delete` / `restore` / `purge`                   | リソースの id | `packageId`（名前は書かない）                                                           |
 | `resource_version` | `purge_request` / `purge`                        | リソースの id | `version`、`reason`（`purge` は `rolledBack` も）                                       |
 | `resource_version` | `type_review`                                    | リソースの id | `version`、`choices`（列ごとの選択、Versioning ii-c §8.4）                              |
 

@@ -167,3 +167,21 @@ export interface JobQueue {
    */
   stop(): Promise<void>
 }
+
+/**
+ * Set going again work whose job gave up or is gone: a dead job is put back,
+ * and what has none is queued anew. For a sweep, in the transaction that locked
+ * what it found.
+ */
+export async function requeueStranded<T>(
+  queue: JobQueue,
+  tx: NonNullable<EnqueueOptions['tx']>,
+  type: string,
+  stranded: T[],
+  keyOf: (payload: T) => string
+): Promise<{ queued: number; revived: number }> {
+  const revived = new Set((await queue.reviveDead(type, stranded, { tx })).map(keyOf))
+  const queued = stranded.filter((s) => !revived.has(keyOf(s)))
+  await queue.enqueueMany(type, queued, { tx })
+  return { queued: queued.length, revived: stranded.length - queued.length }
+}

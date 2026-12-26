@@ -149,15 +149,4 @@ describe('ResourceService', () => {
       )
     })
   })
-
-  describe('delete', () => {
-    it('should soft delete the resource', async () => {
-      const res = createResourceFixture()
-      mock.addResult([res]) // getById
-      mock.addResult([{ ...res, state: 'deleted' }]) // update returning
-
-      const result = await service.delete(res.id as string)
-      expect(result.state).toBe('deleted')
-    })
-  })
 })

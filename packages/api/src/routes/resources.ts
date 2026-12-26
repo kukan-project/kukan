@@ -87,7 +87,11 @@ import {
   MANAGE_ROLE,
   type AuthUser,
 } from '../auth/permissions'
-import { settleResourceWrites, writeMarkedResourceDocs } from '../services/search/search-index'
+import {
+  rebuildRestoredResource,
+  settleResourceWrites,
+  writeMarkedResourceDocs,
+} from '../services/search/search-index'
 import { pipeline, Readable } from 'stream'
 import type { Database } from '@kukan/db'
 import type { SearchFilters } from '@kukan/search-adapter'
@@ -252,19 +256,31 @@ async function resolvePreviewTarget(
   return { storageKey: status.previewKey, contentType: detectContentType(status.previewKey) }
 }
 
-/** Verify resource ownership and check org editor role (or draft access, ADR-039) */
+/** Check the caller's role in the organization of the resource (or draft access, ADR-039) */
+async function authorizeResource(
+  db: Database,
+  user: AuthUser,
+  resourceService: ResourceService,
+  resourceId: string,
+  role: 'editor' | 'admin',
+  states?: Parameters<ResourceService['getByIdWithOwnership']>[2]
+): Promise<void> {
+  // The parent by its id alone, joined to the resource: a dataset's name may be
+  // another dataset's id, and a lookup by name or id answers with that one
+  // wherever the id's own row is out of the states asked for (in the trash).
+  // A resource the caller cannot see is not there, as the reads say
+  const { pkg } = await resourceService.getByIdWithOwnership(resourceId, user, states)
+  await checkPackageWrite(db, user, pkg, role)
+}
+
+/** The live resource, for a caller who may edit it */
 async function checkResourcePermission(
   db: Database,
   user: AuthUser,
   resourceService: ResourceService,
   resourceId: string
 ) {
-  // The parent by its id alone, joined to the resource: a dataset's name may be
-  // another dataset's id, and a lookup by name or id answers with that one
-  // wherever the id's own row is out of the states asked for (in the trash).
-  // A resource the caller cannot see is not there, as the reads say
-  const { pkg } = await resourceService.getByIdWithOwnership(resourceId, user)
-  await checkPackageWrite(db, user, pkg, 'editor')
+  await authorizeResource(db, user, resourceService, resourceId, 'editor')
   return resourceService.getById(resourceId)
 }
 
@@ -1315,7 +1331,7 @@ resourcesRouter.put('/:id', zValidator('json', updateResourceSchema), async (c) 
   return c.json(res)
 })
 
-// DELETE /api/v1/resources/:id - Delete resource (org editor+)
+// DELETE /api/v1/resources/:id - Put the resource in its dataset's trash (org editor+)
 resourcesRouter.delete('/:id', async (c) => {
   const user = c.get('user')
   if (!user) throw new UnauthorizedError()
@@ -1326,20 +1342,49 @@ resourcesRouter.delete('/:id', async (c) => {
   const resourceService = new ResourceService(db)
   await checkResourcePermission(db, user, resourceService, id)
 
-  const res = await resourceService.delete(id)
+  const res = await resourceService.delete(id, user)
   await Promise.all([
     enqueueResourceEmbedsIfDue(db, c.var, { packageId: res.packageId }),
     // The delete marked the row: the document is removed under the sync's
     // lock, so a sync that read the row while it was live cannot restore it
-    writeMarkedResourceDocs(db, c.var, { resourceIds: [id] }),
+    writeMarkedResourceDocs(db, c.var, { resourceIds: [res.id] }),
     // The resource is deleted whatever the index says: the delete marked the
     // row, and the content sweep removes the chunks this could not
-    search.deleteContent(id).catch((err: unknown) => {
+    search.deleteContent(res.id).catch((err: unknown) => {
       c.get('logger').warn(
-        { err, resourceId: id },
+        { err, resourceId: res.id },
         'Content of a deleted resource not removed from the search index; the sweep will retry'
       )
     }),
   ])
   return c.json(res)
+})
+
+// POST /api/v1/resources/:id/restore - Take the resource out of the trash (org editor+)
+resourcesRouter.post('/:id/restore', async (c) => {
+  const user = c.get('user')
+  if (!user) throw new UnauthorizedError()
+
+  const db = c.get('db')
+  const id = c.req.param('id')
+  const resourceService = new ResourceService(db)
+  await authorizeResource(db, user, resourceService, id, 'editor', ['deleted', 'active'])
+
+  const res = await resourceService.restore(id, user)
+  await rebuildRestoredResource(db, c.var, res.id)
+  return c.json(res)
+})
+
+// POST /api/v1/resources/:id/purge - Erase a resource in the trash for good (org admin+)
+// A job erases it: the answer says only that it is under way
+resourcesRouter.post('/:id/purge', async (c) => {
+  const user = c.get('user')
+  if (!user) throw new UnauthorizedError()
+
+  const db = c.get('db')
+  const id = c.req.param('id')
+  const resourceService = new ResourceService(db)
+  await authorizeResource(db, user, resourceService, id, 'admin', ['deleted'])
+
+  return c.json(await resourceService.purge(id, { actor: user, queue: c.get('queue') }), 202)
 })

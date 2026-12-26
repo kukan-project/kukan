@@ -34,7 +34,7 @@ import type {
   CreateOrganizationInput,
   UpdateOrganizationInput,
 } from '@kukan/shared'
-import { readyJobsMatching, type JobQueue } from '@kukan/queue'
+import { readyJobsMatching, requeueStranded, type JobQueue } from '@kukan/queue'
 import type { SearchAdapter } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import {
@@ -320,12 +320,7 @@ export class OrganizationService {
           )
         )
         .for('update', { skipLocked: true })
-      const revived = new Set(
-        (await queue.reviveDead(PURGE_ORG_JOB_TYPE, stranded, { tx })).map((r) => r.organizationId)
-      )
-      const queued = stranded.filter((s) => !revived.has(s.organizationId))
-      await queue.enqueueMany(PURGE_ORG_JOB_TYPE, queued, { tx })
-      return { queued: queued.length, revived: stranded.length - queued.length }
+      return requeueStranded(queue, tx, PURGE_ORG_JOB_TYPE, stranded, (s) => s.organizationId)
     })
   }
 

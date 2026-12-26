@@ -126,7 +126,12 @@ function pickDefined<T extends object, K extends keyof T>(obj: T, keys: readonly
 
 // Whether the search index has caught up is this deployment's business, not a
 // reader's — and a column added to the table is public the moment it is added
-const { docSyncDueAt: _docSyncDueAt, ...packageColumns } = getTableColumns(packageTable)
+const {
+  docSyncDueAt: _docSyncDueAt,
+  // Said by the trash listing alone
+  deletedAt: _deletedAt,
+  ...packageColumns
+} = getTableColumns(packageTable)
 
 /** Rows grouped by the package they belong to, each group in the rows' order */
 function byPackage<T extends { packageId: string }>(rows: T[]): Map<string, T[]> {
@@ -139,7 +144,7 @@ function byPackage<T extends { packageId: string }>(rows: T[]): Map<string, T[]>
   return out
 }
 
-type PackageRow = Omit<typeof packageTable.$inferSelect, 'docSyncDueAt'>
+type PackageRow = Omit<typeof packageTable.$inferSelect, 'docSyncDueAt' | 'deletedAt'>
 /** `db` is what to query through: the transaction, where the caller runs inside one */
 export type PackageAuthorize = (pkg: PackageRow, db: Pick<Database, 'select'>) => Promise<void>
 
@@ -274,6 +279,7 @@ export class PackageService {
 
     const selectFields = {
       ...packageColumns,
+      ...(states.includes('deleted') && { deletedAt: packageTable.deletedAt }),
       total: sql`${count()} over ()`.mapWith(Number).as('total'),
       formats: sql<string>`${this.db
         .select({
@@ -881,6 +887,7 @@ export class PackageService {
         .update(packageTable)
         .set({
           state: 'deleted',
+          deletedAt: sql`NOW()`,
           updated: sql`NOW()`,
           docSyncDueAt: sql`NOW()`,
         })
@@ -1068,7 +1075,13 @@ export class PackageService {
 
       const [restored] = await tx
         .update(packageTable)
-        .set({ state: 'active', ...input, updated: sql`NOW()`, docSyncDueAt: sql`NOW()` })
+        .set({
+          state: 'active',
+          deletedAt: null,
+          ...input,
+          updated: sql`NOW()`,
+          docSyncDueAt: sql`NOW()`,
+        })
         .where(eq(packageTable.id, existing.id))
         .returning(packageColumns)
       // In the same transaction: committed without it, a crash before the

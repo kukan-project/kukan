@@ -43,6 +43,10 @@ export const packageTable = pgTable(
     // that made them disagree, and the token the sync clears against.
     docSyncDueAt: timestamp('doc_sync_due_at', { withTimezone: true }),
 
+    // When it went to the trash, null while it is not there; `state` is what says
+    // it is there. `updated` cannot stand in: a write to a trashed row moves it
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+
     created: timestamp('created', { withTimezone: true }).defaultNow().notNull(),
     updated: timestamp('updated', { withTimezone: true }).defaultNow().notNull(),
   },

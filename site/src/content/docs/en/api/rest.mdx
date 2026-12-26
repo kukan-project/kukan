@@ -43,24 +43,25 @@ As an exception, **PUT on a dataset in draft state is a partial update** (see "D
 
 ## Datasets (packages)
 
-| Method | Path                                    | Description                                                                                                                                                                | Auth       |
-| ------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| GET    | `/packages`                             | List datasets (with search and filters)                                                                                                                                    | Public     |
-| POST   | `/packages`                             | Create dataset (a `resources` array creates them with it; each item is validated as `POST /packages/{id}/resources` is, and one refusal creates nothing)                   | Org editor |
-| POST   | `/packages/drafts`                      | Create draft dataset (every field optional)                                                                                                                                | Auth       |
-| POST   | `/packages/highlights`                  | Lazy-load content highlights (`{ q, chunks }`; visible datasets only)                                                                                                      | Public     |
-| GET    | `/packages/{nameOrId}`                  | Get dataset details                                                                                                                                                        | Public     |
-| PUT    | `/packages/{nameOrId}`                  | Update dataset (active: full replacement / draft: partial update; `resources` not included)                                                                                | Org editor |
-| DELETE | `/packages/{nameOrId}`                  | Delete dataset (active: soft delete / draft: immediate permanent delete)                                                                                                   | Org editor |
-| GET    | `/packages/{nameOrId}/download`         | Download every file as a ZIP (narrowed by `section` and `resource_id`; see Download as a ZIP below)                                                                        | Public     |
-| GET    | `/packages/{nameOrId}/earlier-files`    | Resources that keep versions with a file different from the current one (to check before publishing)                                                                       | Org editor |
-| POST   | `/packages/{nameOrId}/publish`          | Publish a draft (`draft` → `active`)                                                                                                                                       | Org editor |
-| POST   | `/packages/{nameOrId}/suggest-metadata` | AI metadata suggestions (nothing is saved; 503 when unavailable. Up to 2 at once and 60 an hour per user; past that 429, with `Retry-After` when it is the number at once) | Org editor |
-| POST   | `/packages/{nameOrId}/restore`          | Restore soft-deleted dataset (body `{ private: true }` restores it as private)                                                                                             | Org admin  |
-| POST   | `/packages/{nameOrId}/purge`            | Permanently delete soft-deleted dataset                                                                                                                                    | Org admin  |
-| GET    | `/packages/{id}/resources`              | List resources                                                                                                                                                             | Public     |
-| POST   | `/packages/{id}/resources`              | Add resource                                                                                                                                                               | Org editor |
-| PUT    | `/packages/{id}/resources/reorder`      | Reorder resources                                                                                                                                                          | Org editor |
+| Method | Path                                     | Description                                                                                                                                                                | Auth       |
+| ------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| GET    | `/packages`                              | List datasets (with search and filters)                                                                                                                                    | Public     |
+| POST   | `/packages`                              | Create dataset (a `resources` array creates them with it; each item is validated as `POST /packages/{id}/resources` is, and one refusal creates nothing)                   | Org editor |
+| POST   | `/packages/drafts`                       | Create draft dataset (every field optional)                                                                                                                                | Auth       |
+| POST   | `/packages/highlights`                   | Lazy-load content highlights (`{ q, chunks }`; visible datasets only)                                                                                                      | Public     |
+| GET    | `/packages/{nameOrId}`                   | Get dataset details                                                                                                                                                        | Public     |
+| PUT    | `/packages/{nameOrId}`                   | Update dataset (active: full replacement / draft: partial update; `resources` not included)                                                                                | Org editor |
+| DELETE | `/packages/{nameOrId}`                   | Delete dataset (active: soft delete / draft: immediate permanent delete)                                                                                                   | Org editor |
+| GET    | `/packages/{nameOrId}/download`          | Download every file as a ZIP (narrowed by `section` and `resource_id`; see Download as a ZIP below)                                                                        | Public     |
+| GET    | `/packages/{nameOrId}/earlier-files`     | Resources that keep versions with a file different from the current one (to check before publishing)                                                                       | Org editor |
+| POST   | `/packages/{nameOrId}/publish`           | Publish a draft (`draft` → `active`)                                                                                                                                       | Org editor |
+| POST   | `/packages/{nameOrId}/suggest-metadata`  | AI metadata suggestions (nothing is saved; 503 when unavailable. Up to 2 at once and 60 an hour per user; past that 429, with `Retry-After` when it is the number at once) | Org editor |
+| POST   | `/packages/{nameOrId}/restore`           | Restore soft-deleted dataset (body `{ private: true }` restores it as private)                                                                                             | Org editor |
+| GET    | `/packages/{nameOrId}/deleted-resources` | List deleted resources (`canPurge` says whether you may purge them)                                                                                                        | Org editor |
+| POST   | `/packages/{nameOrId}/purge`             | Permanently delete soft-deleted dataset                                                                                                                                    | Org admin  |
+| GET    | `/packages/{id}/resources`               | List resources                                                                                                                                                             | Public     |
+| POST   | `/packages/{id}/resources`               | Add resource                                                                                                                                                               | Org editor |
+| PUT    | `/packages/{id}/resources/reorder`       | Reorder resources                                                                                                                                                          | Org editor |
 
 ### Key query parameters (GET /packages)
 
@@ -242,7 +243,9 @@ file, as a [Data Package v2](https://datapackage.org/). Sections become folders.
 | GET    | `/resources/{id}/column-roles`          | The columns' roles, and why the rules decided them                                                                                                | Org editor |
 | PUT    | `/resources/{id}/summary`               | Hide or unhide the AI-written description (`{ hidden }`)                                                                                          | Org editor |
 | PUT    | `/resources/{id}`                       | Update resource (full replacement; only `section` is kept when omitted)                                                                           | Org editor |
-| DELETE | `/resources/{id}`                       | Delete resource                                                                                                                                   | Org editor |
+| DELETE | `/resources/{id}`                       | Delete resource (soft delete: its file and versions are kept)                                                                                     | Org editor |
+| POST   | `/resources/{id}/restore`               | Restore soft-deleted resource (to the end of the dataset's resources)                                                                             | Org editor |
+| POST   | `/resources/{id}/purge`                 | Permanently delete soft-deleted resource, its file and its versions (async, through the job queue; answers `202`)                                 | Org admin  |
 
 ### Sections (section)
 

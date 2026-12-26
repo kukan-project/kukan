@@ -12,6 +12,8 @@ import {
   PIPELINE_JOB_TYPE,
   REINDEX_JOB_TYPE,
   PURGE_ORG_JOB_TYPE,
+  PURGE_RESOURCE_JOB_TYPE,
+  purgeResourceJobSchema,
   PURGE_VERSION_JOB_TYPE,
   BACKFILL_VERSIONS_JOB_TYPE,
   RECORD_ROW_GROUPS_JOB_TYPE,
@@ -60,6 +62,10 @@ import { PipelineService } from '@kukan/api/services/pipeline/pipeline-service'
 import { pruneExpiredAuthRows } from '@kukan/api/services/auth-cleanup'
 import { recordMissingRowGroups } from '@kukan/api/services/odata/row-group-backfill'
 import { OrganizationService } from '@kukan/api/services/organization-service'
+import {
+  purgeDeletedResource,
+  queueStrandedResourcePurges,
+} from '@kukan/api/services/resource-purge'
 import { deleteResourceLakes } from '@kukan/api/services/lake/lake-catalog'
 import {
   LAKE_INGEST_SWEEP_LIMIT,
@@ -298,9 +304,10 @@ const orphanCleanupJob = startCronJob({
     // After the prune, which is one way a purge loses its job
     const versions = await new ResourceVersionService(db).queueStrandedPurges(queue)
     const orgs = await new OrganizationService(db).queueStrandedPurges(queue)
-    if (versions.queued + versions.revived + orgs.queued + orgs.revived > 0) {
+    const resources = await queueStrandedResourcePurges(db, queue)
+    if ([versions, orgs, resources].some((r) => r.queued + r.revived > 0)) {
       orphanSweepLog.info(
-        { versions, organizations: orgs },
+        { versions, organizations: orgs, resources },
         'Queued purges left with no job, and put back the ones whose job gave up'
       )
     }
@@ -659,6 +666,19 @@ await queue.process({
     log.info(
       { jobId: job.id, type: job.type, organizationId, purged, packageCount, elapsed },
       purged ? 'Purge organization job completed' : 'Purge organization job skipped (not deleted)'
+    )
+  },
+  // Erase a deleted resource: its content, then its row (ADR-082)
+  [PURGE_RESOURCE_JOB_TYPE]: async (job: Job) => {
+    const data = parseJobPayload(job, purgeResourceJobSchema)
+    if (!data) return
+    const { resourceId } = data
+    const start = performance.now()
+    const { purged } = await purgeDeletedResource(db, resourceId, { search, storage })
+    const elapsed = Math.round(performance.now() - start)
+    log.info(
+      { jobId: job.id, type: job.type, resourceId, purged, elapsed },
+      purged ? 'Purge resource job completed' : 'Purge resource job skipped (not purging)'
     )
   },
   // Make one resource version unobtainable (ADR-043 §5, ADR-067 §4): its file

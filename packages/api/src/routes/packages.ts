@@ -33,6 +33,7 @@ import {
 import type { MatchedResource, MatchedResourcesCount, SearchFilters } from '@kukan/search-adapter'
 import {
   checkOrgRole,
+  canWritePackage,
   checkPackageWrite,
   makePackageAuthorize,
   resolveUserOrgIds,
@@ -608,6 +609,25 @@ packagesRouter.get('/:nameOrId/earlier-files', async (c) => {
   return c.json({ items: await new ResourceVersionService(db).listEarlierFiles(pkg.id) })
 })
 
+// GET /api/v1/packages/:nameOrId/deleted-resources - The dataset's trash (org editor+)
+packagesRouter.get('/:nameOrId/deleted-resources', async (c) => {
+  const user = c.get('user')
+  if (!user) throw new UnauthorizedError()
+
+  const db = c.get('db')
+  const pkg = await new PackageService(db).getByNameOrIdWithAccessCheck(
+    c.req.param('nameOrId'),
+    user,
+    ['active', 'draft']
+  )
+  await checkPackageWrite(db, user, pkg, 'editor')
+  const [items, canPurge] = await Promise.all([
+    new ResourceService(db).listDeleted(pkg.id),
+    canWritePackage(db, user, pkg, 'admin'),
+  ])
+  return c.json({ items, canPurge })
+})
+
 // POST /api/v1/packages/:nameOrId/publish - Publish a draft (draft editors, ADR-039)
 // Idempotent: re-publishing an active package re-runs the sync below, so a
 // failed publish-time search sync can be retried with the same request
@@ -696,7 +716,8 @@ packagesRouter.post('/:nameOrId/purge', async (c) => {
   return c.json(pkg)
 })
 
-// POST /api/v1/packages/:nameOrId/restore - Restore a soft-deleted package (org admin+)
+// POST /api/v1/packages/:nameOrId/restore - Restore a soft-deleted package (org editor+)
+// Whoever may delete one may take it back; only the purge is an admin's.
 // The body is optional: `{ private: true }` brings it back off the site
 packagesRouter.post('/:nameOrId/restore', zValidator('json', restorePackageSchema), async (c) => {
   const user = c.get('user')
@@ -710,7 +731,7 @@ packagesRouter.post('/:nameOrId/restore', zValidator('json', restorePackageSchem
   const pkg = await service.restore(
     nameOrId,
     c.req.valid('json'),
-    makePackageAuthorize(user, 'admin')
+    makePackageAuthorize(user, 'editor')
   )
 
   await rebuildPackageSearch(db, c.var, pkg.id, { fromStoredContent: true })
