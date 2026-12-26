@@ -488,6 +488,7 @@ Even a sysadmin's API token cannot do the following (403). This keeps a leaked t
 - Data reset (deleting all data)
 - Save or delete the SSO IdP settings, or reserve, withdraw or undo a link
 - Issue, list or revoke API tokens
+- Read the sign-in log, which lists everyone's IP addresses
 
 Listing users and their statistics, rebuilding the index, the other settings, job operations and the rest still take a token as before.
 
@@ -507,7 +508,9 @@ Token values and passwords are never recorded. A data reset leaves the audit log
 
 ### Sign-in log
 
-Sign-ins, failed sign-ins and sign-outs are recorded in a table of their own, `sign_in_log`, with the time, user, method (password or SSO), IP address and browser. There is no screen for it yet; read it from the database.
+Sign-ins, failed sign-ins and sign-outs are recorded with the time, user, method (password or SSO), IP address and browser. **User Management → Sign-in log** (`/dashboard/admin/users/sign-in-log`) lists them newest first, and can be narrowed by user, event and period. A link in a user's edit dialog in User Management opens that user's entries alone. Only sysadmins can see it, and nothing there edits or deletes a record.
+
+For counts and the like, query the `sign_in_log` table in the database, which is separate from the audit log.
 
 ```sql
 -- Failures of the last 7 days, by user, reason and IP address

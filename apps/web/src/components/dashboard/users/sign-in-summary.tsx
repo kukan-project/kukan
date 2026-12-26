@@ -2,12 +2,14 @@
 
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
-import { Settings } from 'lucide-react'
+import { History, Settings } from 'lucide-react'
 import { useSiteSettings } from '@/hooks/use-site-settings'
+import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
 
 /**
  * How people sign in to the site, in a line above the users, leading to the
- * page that changes it. Nothing is said of them until they are known.
+ * page that changes it and to the record of sign-ins. Nothing is said of the
+ * methods until they are known.
  */
 export function SignInSummary() {
   const t = useTranslations('dashboard.adminUsers')
@@ -30,6 +32,13 @@ export function SignInSummary() {
       >
         <Settings className="h-3.5 w-3.5" />
         {t('signInSettingsLink')}
+      </Link>
+      <Link
+        href={SIGN_IN_LOG_PATH}
+        className="inline-flex items-center gap-1 text-foreground hover:underline"
+      >
+        <History className="h-3.5 w-3.5" />
+        {t('signInLogLink')}
       </Link>
     </div>
   )

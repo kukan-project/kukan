@@ -16,6 +16,12 @@ import {
   boolean,
 } from 'drizzle-orm/pg-core'
 import { user } from './user'
+import type {
+  SignInEvent,
+  SignInFailureReason,
+  SignInMethod,
+  SsoRefusalReason,
+} from '@kukan/shared'
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),
@@ -145,14 +151,6 @@ export const ssoLinkRefusal = pgTable('sso_link_refusal', {
   refused: timestamp('refused', { withTimezone: true }).defaultNow().notNull(),
 })
 
-/** Why a sign-in failed: kept in the record, never told to whoever tried (ADR-084 §3) */
-export type SignInFailureReason =
-  'unknown-user' | 'wrong-password' | 'password-not-allowed' | SsoRefusalReason
-
-/** Why an SSO sign-in was not taken for a local user (ADR-076 §7) */
-export type SsoRefusalReason =
-  'idp-unverified' | 'domain-not-listed' | 'local-unverified' | 'linked-to-another' | 'inactive'
-
 /**
  * Sign-ins, failed sign-ins and sign-outs (ADR-084). Append-only, and apart from
  * audit_log: anyone can fail to sign in any number of times, so these expire
@@ -162,11 +160,9 @@ export const signInLog = pgTable(
   'sign_in_log',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
-    event: varchar('event', { length: 20 })
-      .$type<'sign-in' | 'sign-in-failed' | 'sign-out'>()
-      .notNull(),
+    event: varchar('event', { length: 20 }).$type<SignInEvent>().notNull(),
     // Null for a sign-out
-    method: varchar('method', { length: 20 }).$type<'password' | 'sso'>(),
+    method: varchar('method', { length: 20 }).$type<SignInMethod>(),
     // Failures only
     reason: varchar('reason', { length: 30 }).$type<SignInFailureReason>(),
     // Null for an address that is nobody's, and once the user is purged

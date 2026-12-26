@@ -135,6 +135,10 @@ describe('AdminUsersPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('saburo'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+    // And from there to what the log has of them alone
+    expect(
+      within(screen.getByRole('dialog')).getByRole('link', { name: /sign-in log/ })
+    ).toHaveAttribute('href', expect.stringMatching(/\/sign-in-log\?user=.+/))
   })
 
   it('marks a user whose email is unverified, in the list and where the role is changed', () => {

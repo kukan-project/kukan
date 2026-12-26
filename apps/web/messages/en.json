@@ -359,6 +359,7 @@
       "adminAi": "AI Management",
       "adminUsers": "Users",
       "adminSignIn": "Sign-in methods",
+      "adminSignInLog": "Sign-in log",
       "adminAnalytics": "Access Analytics",
       "adminSite": "Site Management",
       "adminAnnouncements": "Announcements"
@@ -723,6 +724,7 @@
       "colActions": "Actions",
       "editUserTitle": "Edit User",
       "editUserDescription": "Update user information.",
+      "userSignInLogLink": "This user’s sign-in log",
       "fieldDisplayName": "Display Name",
       "fieldDisplayNamePlaceholder": "John Doe",
       "editError": "Failed to update user",
@@ -806,9 +808,49 @@
       "summaryPasswordSysadmins": "Password (sysadmins only)",
       "summarySso": "SSO ({label})",
       "signInSettingsLink": "Change sign-in methods",
+      "signInLogLink": "Sign-in log",
       "organizationFilter": "All organizations",
       "organizationSearch": "Search organizations...",
       "organizationNotFound": "No matching organization"
+    },
+    "signInLog": {
+      "title": "Sign-in log",
+      "description": "Sign-ins, failed sign-ins and sign-outs. Entries are deleted automatically once past the retention period.",
+      "searchPlaceholder": "Search by username or email...",
+      "filteredUser": "User: {name}",
+      "clearUser": "Clear the user filter",
+      "showUser": "Show only the entries of {name}",
+      "eventLabel": "Event",
+      "eventAny": "All events",
+      "event": {
+        "sign-in": "Sign-in",
+        "sign-in-failed": "Failed sign-in",
+        "sign-out": "Sign-out"
+      },
+      "method": {
+        "password": "Password",
+        "sso": "SSO"
+      },
+      "from": "From",
+      "to": "To",
+      "colTime": "Time",
+      "colUser": "User",
+      "colEvent": "Event and method",
+      "colIp": "IP address",
+      "colUserAgent": "Browser",
+      "unknownUser": "No such user",
+      "purgedUser": "Purged user",
+      "empty": "No entries",
+      "reason": {
+        "unknown-user": "No user has this email address",
+        "wrong-password": "Wrong password, or none is set",
+        "password-not-allowed": "Password sign-in is limited to sysadmins",
+        "idp-unverified": "The IdP has not verified the email address",
+        "domain-not-listed": "The email domain is not listed for automatic linking",
+        "local-unverified": "The email address is not verified in KUKAN",
+        "linked-to-another": "Linked to another account at the IdP",
+        "inactive": "The user is not active"
+      }
     },
     "adminHealth": {
       "title": "Health Check",

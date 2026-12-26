@@ -16,10 +16,9 @@ import {
   ssoLinkReservation,
   user,
   type Database,
-  type SsoRefusalReason,
   type Transaction,
 } from '@kukan/db'
-import { ConflictError, NotFoundError, ValidationError } from '@kukan/shared'
+import { ConflictError, NotFoundError, ValidationError, type SsoRefusalReason } from '@kukan/shared'
 import { noteIdpVerifiedEmail } from '../auth/auth-transaction'
 import { USER_INACTIVE } from '../auth/inactive-user'
 import { noteRefusal } from '../auth/sign-in-refusal'

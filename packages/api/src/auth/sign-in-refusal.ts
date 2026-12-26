@@ -5,7 +5,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { SignInFailureReason } from '@kukan/db'
+import type { SignInFailureReason } from '@kukan/shared'
 
 export interface Refusal {
   /** None when the address belongs to nobody */

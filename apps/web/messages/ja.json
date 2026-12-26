@@ -359,6 +359,7 @@
       "adminAi": "生成AI管理",
       "adminUsers": "ユーザー管理",
       "adminSignIn": "ログイン方法",
+      "adminSignInLog": "ログインの記録",
       "adminAnalytics": "アクセス統計",
       "adminSite": "サイト管理",
       "adminAnnouncements": "お知らせ管理"
@@ -723,6 +724,7 @@
       "colActions": "操作",
       "editUserTitle": "ユーザー編集",
       "editUserDescription": "ユーザー情報を変更します。",
+      "userSignInLogLink": "この利用者のログインの記録",
       "fieldDisplayName": "表示名",
       "fieldDisplayNamePlaceholder": "山田 太郎",
       "editError": "ユーザーの更新に失敗しました",
@@ -806,9 +808,49 @@
       "summaryPasswordSysadmins": "パスワード（システム管理者のみ）",
       "summarySso": "SSO（{label}）",
       "signInSettingsLink": "ログイン方法を変更",
+      "signInLogLink": "ログインの記録",
       "organizationFilter": "すべての組織",
       "organizationSearch": "組織名で検索...",
       "organizationNotFound": "該当する組織がありません"
+    },
+    "signInLog": {
+      "title": "ログインの記録",
+      "description": "ログインの成功・失敗とログアウトの記録です。保存期間を過ぎたものは自動で消えます。",
+      "searchPlaceholder": "ユーザー名またはメールで検索...",
+      "filteredUser": "利用者：{name}",
+      "clearUser": "利用者の絞り込みを外す",
+      "showUser": "{name} の記録だけを表示",
+      "eventLabel": "種類",
+      "eventAny": "すべての種類",
+      "event": {
+        "sign-in": "ログイン",
+        "sign-in-failed": "ログイン失敗",
+        "sign-out": "ログアウト"
+      },
+      "method": {
+        "password": "パスワード",
+        "sso": "SSO"
+      },
+      "from": "開始日",
+      "to": "終了日",
+      "colTime": "日時",
+      "colUser": "利用者",
+      "colEvent": "種類・方法",
+      "colIp": "IP アドレス",
+      "colUserAgent": "ブラウザ",
+      "unknownUser": "該当する利用者なし",
+      "purgedUser": "完全に削除された利用者",
+      "empty": "記録がありません",
+      "reason": {
+        "unknown-user": "このメールアドレスの利用者がいません",
+        "wrong-password": "パスワードが違うか、設定されていません",
+        "password-not-allowed": "パスワードでのログインは、システム管理者だけに限られています",
+        "idp-unverified": "IdP がメールアドレスを確かめていません",
+        "domain-not-listed": "メールアドレスのドメインが、名寄せの対象に入っていません",
+        "local-unverified": "メールアドレスが KUKAN で確認済みになっていません",
+        "linked-to-another": "IdP の別のアカウントと紐づいています",
+        "inactive": "利用者が有効ではありません"
+      }
     },
     "adminHealth": {
       "title": "ヘルスチェック",

@@ -115,6 +115,21 @@ describe('Sidebar', () => {
     nav.pathname = '/'
   })
 
+  it('does not mark a page whose address only begins the same', () => {
+    mockUseUser.mockReturnValue({ sysadmin: true })
+    nav.pathname = '/dashboard/admin/users/sign-in-log'
+    render(<Sidebar />)
+
+    expect(screen.getByRole('link', { name: 'Sign-in log' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(screen.getByRole('link', { name: 'Sign-in methods' })).not.toHaveAttribute(
+      'aria-current'
+    )
+    nav.pathname = '/'
+  })
+
   it('lists the pages under one only while it is open', () => {
     mockUseUser.mockReturnValue({ sysadmin: true })
     nav.pathname = '/dashboard/admin/health'

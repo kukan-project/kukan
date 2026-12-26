@@ -176,6 +176,17 @@ describe('emitted SQL shape', () => {
     })
   })
 
+  describe('GET /api/v1/admin/sign-in-log', () => {
+    it('pins the filtered shape', async () => {
+      expect(
+        await sqlFor(
+          sysadminApp,
+          '/api/v1/admin/sign-in-log?q=a&user=a&event=sign-in&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z'
+        )
+      ).toMatchSnapshot()
+    })
+  })
+
   describe('GET /api/v1/users/me/organizations', () => {
     it('pins the sysadmin shape', async () => {
       expect(await sqlFor(sysadminApp, '/api/v1/users/me/organizations')).toMatchSnapshot()

@@ -9,6 +9,7 @@ import {
   ChartColumn,
   Database,
   HeartPulse,
+  History,
   KeyRound,
   LayoutDashboard,
   ListTodo,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react'
 import { cn, Separator } from '@kukan/ui'
 import { useUser } from '@/components/dashboard/user-provider'
+import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
 
 /**
  * A dataset open in the editor (not the creation page beside it). The editor
@@ -61,6 +63,7 @@ export function Sidebar() {
       icon: Users,
       children: [
         { href: '/dashboard/admin/users/sign-in', label: t('adminSignIn'), icon: KeyRound },
+        { href: SIGN_IN_LOG_PATH, label: t('adminSignInLog'), icon: History },
       ],
     },
     { href: '/dashboard/admin/announcements', label: t('adminAnnouncements'), icon: Megaphone },
@@ -75,7 +78,7 @@ export function Sidebar() {
 
   const isActive = (href: string, exact?: boolean) => {
     if (exact) return pathname === href
-    return pathname.startsWith(href)
+    return pathname === href || pathname.startsWith(`${href}/`)
   }
 
   // A page with pages under it is the current one only when none of those is

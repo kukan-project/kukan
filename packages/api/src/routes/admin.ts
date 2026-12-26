@@ -40,6 +40,7 @@ import {
   RECORD_ROW_GROUPS_JOB_TYPE,
   REFRESH_VOCABULARY_JOB_TYPE,
   JOB_STATUSES,
+  SIGN_IN_EVENTS,
   SysadminRequiredError,
   NotFoundError,
   ServiceUnavailableError,
@@ -59,6 +60,7 @@ import { markContentUnindexed } from '../services/search/content-index-record'
 import { LAKE_DATA_PREFIX, LAKE_METADATA_SCHEMA } from '@kukan/lake'
 import { ResourceVersionService } from '../services/resource-version-service'
 import { refuseTaken, UserService } from '../services/user-service'
+import { SignInLogService } from '../services/sign-in-log-service'
 import { deleteAllCatalogData } from '../services/catalog-wipe'
 import {
   VECTOR_SIMILARITY_NOTCHES_KEY,
@@ -965,6 +967,31 @@ adminRouter.get(
     const rules = await c.get('ssoProviders').signInRules()
     return c.json(await service.list(c.req.valid('query'), rules))
   }
+)
+
+const instantParam = z.iso
+  .datetime({ offset: true })
+  .transform((v) => new Date(v))
+  .optional()
+
+// GET /api/v1/admin/sign-in-log — The record of sign-ins, newest first (ADR-084).
+// Not for API tokens: it lists everyone's IP addresses.
+adminRouter.get(
+  '/sign-in-log',
+  sessionOnly,
+  zValidator(
+    'query',
+    z.object({
+      q: z.string().optional(),
+      user: z.string().optional(),
+      event: z.enum(SIGN_IN_EVENTS).optional(),
+      from: instantParam,
+      to: instantParam,
+      offset: offsetParam.default(0),
+      limit: limitParam(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT),
+    })
+  ),
+  async (c) => c.json(await new SignInLogService(c.get('db')).list(c.req.valid('query')))
 )
 
 // GET /api/v1/admin/users/:userId/memberships — The organizations and groups a user is in

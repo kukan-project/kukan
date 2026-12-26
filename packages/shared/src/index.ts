@@ -74,6 +74,9 @@ export * from './licenses'
 // Logger factory
 export * from './logger'
 
+// Record of sign-ins (ADR-084)
+export * from './sign-in-log'
+
 // Password strength policy
 export * from './password-strength'
 
