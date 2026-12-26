@@ -414,3 +414,45 @@ describe('trustedOrigins', () => {
     expect(trustedOrigins('')).toEqual([])
   })
 })
+
+describe('mail settings', () => {
+  const parse = (vars: Record<string, string>) =>
+    envSchema.safeParse({ BETTER_AUTH_SECRET: 'x'.repeat(32), ...vars })
+  const refused = (vars: Record<string, string>) =>
+    parse(vars).error?.issues.map((issue) => issue.path.join('.')) ?? []
+  const SMTP = { MAIL_TRANSPORT: 'smtp', MAIL_FROM: 'noreply@example.jp', SMTP_HOST: 'relay' }
+
+  it('sends nothing by default, empty values included', () => {
+    expect(parse({}).data?.MAIL_TRANSPORT).toBe('none')
+    expect(
+      parse({ MAIL_TRANSPORT: '', MAIL_FROM: '', SMTP_PORT: '', SMTP_TLS: '' }).data
+    ).toMatchObject({ MAIL_TRANSPORT: 'none', SMTP_PORT: 587, SMTP_TLS: 'starttls' })
+  })
+
+  it('reads a sender with or without a name', () => {
+    const from = (MAIL_FROM: string) => parse({ ...SMTP, MAIL_FROM }).data?.MAIL_FROM
+    expect(from('noreply@example.jp')).toEqual({ name: '', address: 'noreply@example.jp' })
+    expect(from('Data, City <noreply@example.jp>')).toEqual({
+      name: 'Data, City',
+      address: 'noreply@example.jp',
+    })
+    expect(from('"公開データ" <noreply@example.jp>')?.name).toBe('公開データ')
+    expect(refused({ ...SMTP, MAIL_FROM: 'City <not-an-address>' })).toEqual(['MAIL_FROM'])
+    expect(refused({ ...SMTP, MAIL_FROM: 'a@example.jp, b@example.jp' })).toEqual(['MAIL_FROM'])
+  })
+
+  it('refuses a transport that lacks what it needs', () => {
+    expect(refused({ MAIL_TRANSPORT: 'smtp' })).toEqual(['MAIL_FROM', 'SMTP_HOST'])
+    expect(refused({ MAIL_TRANSPORT: 'ses' })).toEqual(['MAIL_FROM'])
+    expect(refused({ MAIL_TRANSPORT: 'ses', MAIL_FROM: 'noreply@example.jp' })).toEqual([])
+    expect(refused({ ...SMTP, SMTP_USER: 'u' })).toEqual(['SMTP_PASSWORD'])
+    expect(refused({ ...SMTP, SMTP_PASSWORD: 'p' })).toEqual(['SMTP_USER'])
+  })
+
+  it('refuses to send credentials in the clear', () => {
+    const auth = { SMTP_USER: 'u', SMTP_PASSWORD: 'p' }
+    expect(refused({ ...SMTP, ...auth })).toEqual([])
+    expect(refused({ ...SMTP, ...auth, SMTP_TLS: 'none' })).toEqual(['SMTP_TLS'])
+    expect(refused({ ...SMTP, SMTP_TLS: 'none' })).toEqual([])
+  })
+})

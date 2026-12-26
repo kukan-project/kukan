@@ -53,6 +53,16 @@ x-app-environment: &app-environment
   FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}
   # Other hosts to refuse; the services above are refused either way
   FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-}
+  # How the site sends mail: none, smtp or ses (ADR-083)
+  MAIL_TRANSPORT: ${MAIL_TRANSPORT:-none}
+  MAIL_FROM: ${MAIL_FROM:-}
+  MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_TLS: ${SMTP_TLS:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SES_REGION: ${SES_REGION:-}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost}
   # Other names the site is reached under: signed in, and named in the CSP (ADR-065)
   TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}

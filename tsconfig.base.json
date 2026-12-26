@@ -25,6 +25,7 @@
       "@kukan/queue": ["../packages/queue/src"],
       "@kukan/vocabulary": ["../packages/vocabulary/src"],
       "@kukan/ai-adapter": ["../packages/adapters/ai/src"],
+      "@kukan/mail-adapter": ["../packages/adapters/mail/src"],
       "@kukan/ui": ["../packages/ui/src"]
     }
   },

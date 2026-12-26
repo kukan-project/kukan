@@ -108,6 +108,23 @@ const postgresSchema = z.object({
   POSTGRES_SSLROOTCERT: z.preprocess(emptyAsUndefined, z.string().optional()),
 })
 
+/**
+ * `a@example.jp` or `Name <a@example.jp>`, read into its parts here: left to a
+ * mail library, a comma in the name would make two senders of it.
+ */
+const mailboxSchema = z.string().transform((value, ctx) => {
+  const named = value.match(/^([^<>\r\n]*)<([^<>]*)>\s*$/)
+  const address = z.email().safeParse((named?.[2] ?? value).trim())
+  if (!address.success) {
+    ctx.addIssue({ code: 'custom', message: 'must be `address` or `Name <address>`' })
+    return z.NEVER
+  }
+  const name = (named?.[1] ?? '').trim().replace(/^"(.*)"$/, '$1')
+  return { name, address: address.data }
+})
+
+const optionalMailbox = z.preprocess(emptyAsUndefined, mailboxSchema.optional())
+
 /** True for a name Intl resolves, e.g. `Asia/Tokyo` or `UTC`. */
 export function isTimeZone(value: string): boolean {
   try {
@@ -243,6 +260,18 @@ const envObject = z.object({
   // with a natively installed Ollama). Native install: set to :11434.
   OLLAMA_URL: z.string().default('http://localhost:11435'),
 
+  // Mail (ADR-083). `none` sends nothing, and the features that need it stay off
+  MAIL_TRANSPORT: z.preprocess(emptyAsUndefined, z.enum(['none', 'smtp', 'ses']).default('none')),
+  MAIL_FROM: optionalMailbox,
+  MAIL_REPLY_TO: optionalMailbox,
+  SMTP_HOST: z.preprocess(emptyAsUndefined, z.string().optional()),
+  SMTP_PORT: z.preprocess(emptyAsUndefined, z.coerce.number().int().min(1).max(65535).default(587)),
+  // STARTTLS required, TLS from the start, or no encryption
+  SMTP_TLS: z.preprocess(emptyAsUndefined, z.enum(['starttls', 'tls', 'none']).default('starttls')),
+  SMTP_USER: z.preprocess(emptyAsUndefined, z.string().optional()),
+  SMTP_PASSWORD: z.preprocess(emptyAsUndefined, z.string().optional()),
+  SES_REGION: z.preprocess(emptyAsUndefined, z.string().default('ap-northeast-1')),
+
   // Auth
   BETTER_AUTH_SECRET: z.string().min(32),
   PASSWORD_MIN_SCORE: passwordMinScoreSchema,
@@ -302,8 +331,24 @@ function isLocalHost(host: string | undefined): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'
 }
 
-// Production only: development and the tests keep using the examples
+/** Refuse at startup what would otherwise fail one message at a time. */
+function checkMail(env: z.infer<typeof envObject>, ctx: z.RefinementCtx): void {
+  const refuse = (name: string, message: string) =>
+    ctx.addIssue({ code: 'custom', path: [name], message: `${name} ${message}` })
+  if (env.MAIL_TRANSPORT === 'none') return
+  if (!env.MAIL_FROM) refuse('MAIL_FROM', `is required when MAIL_TRANSPORT=${env.MAIL_TRANSPORT}`)
+  if (env.MAIL_TRANSPORT !== 'smtp') return
+  if (!env.SMTP_HOST) refuse('SMTP_HOST', 'is required when MAIL_TRANSPORT=smtp')
+  if (env.SMTP_USER && !env.SMTP_PASSWORD) refuse('SMTP_PASSWORD', 'is required with SMTP_USER')
+  if (env.SMTP_PASSWORD && !env.SMTP_USER) refuse('SMTP_USER', 'is required with SMTP_PASSWORD')
+  if (env.SMTP_TLS === 'none' && env.SMTP_PASSWORD) {
+    refuse('SMTP_TLS', 'must not be none with SMTP_PASSWORD, which would be sent in the clear')
+  }
+}
+
 export const envSchema = envObject.superRefine((env, ctx) => {
+  checkMail(env, ctx)
+  // Production only: development and the tests keep using the examples
   if (env.NODE_ENV === 'production' && PLACEHOLDER_AUTH_SECRETS.has(env.BETTER_AUTH_SECRET)) {
     ctx.addIssue({
       code: 'custom',

@@ -60,6 +60,7 @@ COPY packages/vocabulary/package.json packages/vocabulary/
 COPY packages/adapters/search/package.json packages/adapters/search/
 COPY packages/adapters/storage/package.json packages/adapters/storage/
 COPY packages/adapters/ai/package.json packages/adapters/ai/
+COPY packages/adapters/mail/package.json packages/adapters/mail/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 # Native packages for both architectures: the build tools need this machine's

@@ -703,7 +703,7 @@ Redis不要のため、Docker Composeのコンテナ数が減り運用がさら�
 
 ### 5.1 アダプターインターフェース
 
-環境によって実装が変わるものだけを抽象化する。アダプターは Storage / Search / AI の3つ。
+環境によって実装が変わるものだけを抽象化する。アダプターは Storage / Search / AI / Mail の4つ。
 キューは当初4つ目のアダプター（SQS / ElasticMQ）だったが、PostgreSQL の `job` 表に移して環境差がなくなったため、
 アダプターから外した（ADR-058、ADR-005 補足）。
 
@@ -755,6 +755,14 @@ interface AIAdapter {
   detectPII(text: string): Promise<PIIDetection[]>
   inferSchema(headers: string[], sampleRows: any[][]): Promise<SchemaInference>
   summarize(text: string): Promise<string>
+}
+
+// ============================================================
+// メール（SES / SMTP / 送らない。ADR-083）
+// ============================================================
+interface MailAdapter {
+  readonly enabled: boolean
+  send(message: MailMessage): Promise<{ messageId?: string }>
 }
 ```
 

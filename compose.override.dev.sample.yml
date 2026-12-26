@@ -1,6 +1,6 @@
 # Development override sample: publishes the infrastructure on this machine, for
-# `pnpm dev` and the tests, and adds OpenSearch Dashboards. Copy it to
-# compose.override.yml, which `docker compose` auto-merges:
+# `pnpm dev` and the tests, and adds OpenSearch Dashboards and Mailpit. Copy
+# it to compose.override.yml, which `docker compose` auto-merges:
 #
 #   cp compose.override.dev.sample.yml compose.override.yml
 #   docker compose up -d
@@ -33,11 +33,20 @@ services:
       opensearch:
         condition: service_healthy
 
-  # Only under --profile prod: Dashboards has no authentication, so a resource
-  # URL must not reach it
+  # Takes the mail KUKAN sends and shows it at http://localhost:8025; nothing
+  # leaves this machine (ADR-083). See MAIL_TRANSPORT in .env.example.
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    container_name: kukan-mailpit
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
+  # Only under --profile prod: neither Dashboards nor Mailpit has
+  # authentication, so a resource URL must not reach them
   worker:
     environment:
-      FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-opensearch-dashboards}
+      FETCH_DENY_HOSTS: opensearch-dashboards,mailpit${FETCH_DENY_HOSTS:+,${FETCH_DENY_HOSTS}}
 
   ollama:
     # Host port defaults to 11435 (not 11434) so a natively installed Ollama

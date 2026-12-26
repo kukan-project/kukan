@@ -136,6 +136,14 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'adapter-mail',
+          root: './packages/adapters/mail',
+          include: ['src/__tests__/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
+        test: {
           name: 'adapter-storage',
           root: './packages/adapters/storage',
           include: ['src/__tests__/**/*.test.ts'],

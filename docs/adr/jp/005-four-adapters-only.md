@@ -97,3 +97,8 @@ AWS でもオンプレでも実装は 1 つになり、上の分析表の「環�
 - インターフェース `JobQueue` はテストで差し替える継ぎ目として残す（実装の切り替え先ではない）
 
 アダプターは Storage / Search / AI の 3 つになった。ファイル名と表題の「4つ」は当時の決定の記録として残す。
+
+## 補足: Mail が加わった（2026-12-26）
+
+ADR-083 でメールの送信を `packages/adapters/mail`（`@kukan/mail-adapter`）に置いた。AWS は SES、ほかは SMTP で、
+送らない環境もあり、環境で実装が変わる。アダプターは Storage / Search / AI / Mail の 4 つになった。

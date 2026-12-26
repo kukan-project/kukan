@@ -99,3 +99,9 @@ Following this ADR's principle (abstract only what differs between environments)
 - The `JobQueue` interface stays as a seam for tests to substitute (not as a point to switch implementations)
 
 The adapters are now three: Storage / Search / AI. The "four" in the file name and title is kept as the record of the original decision.
+
+## Addendum: Mail Joined the Adapters (2026-12-26)
+
+ADR-083 put mail delivery in `packages/adapters/mail` (`@kukan/mail-adapter`). AWS uses SES, others use SMTP, and
+some environments send nothing, so the implementation varies by environment. The adapters are now four:
+Storage / Search / AI / Mail.

@@ -117,6 +117,7 @@ docker compose up -d
 | `minio`               | 9000 / 9001 (Console) | S3-compatible storage (`pgsty/silo`, a MinIO fork) |
 | OpenSearch 3          | 9200                  | Full-text search engine                            |
 | OpenSearch Dashboards | 5601                  | Search management UI                               |
+| Mailpit               | 1025 / 8025 (Web UI)  | Catches the mail sent in development               |
 | Ollama                | 11435                 | Local LLM (embeddings + AI suggestions)            |
 
 The PostgreSQL version follows `POSTGRES_VERSION` in `.env`, which is required: `16` for a

@@ -160,6 +160,7 @@ pnpm format        # Prettier フォーマット
 | StorageAdapter | S3         | MinIO (S3互換)         |
 | SearchAdapter  | OpenSearch | PostgreSQL全文検索     |
 | AIAdapter      | Bedrock    | Ollama / OpenAI / NoOp |
+| MailAdapter    | SES        | SMTP / 送らない        |
 
 キャッシュは lru-cache ユーティリティ（全環境共通、アダプター不要）。
 ジョブキューも環境差が無くなったのでアダプターではない — `@kukan/queue`（ADR-058、ADR-005 補足）。

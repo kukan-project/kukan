@@ -1,0 +1,32 @@
+{
+  "name": "@kukan/mail-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "KUKAN mail adapter (SES/SMTP/none)",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/__tests__",
+    "lint": "oxlint src",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1197.0",
+    "@kukan/shared": "workspace:*",
+    "nodemailer": "^11.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}
