@@ -68,6 +68,14 @@ describe('audio', () => {
   })
 })
 
+describe('video', () => {
+  it('plays a video format in the browser player', () => {
+    stubObservers()
+    const { container } = render(<ResourcePreview resourceId="r1" format="MP4" />)
+    expect(container.querySelector('video')).not.toBeNull()
+  })
+})
+
 describe('dropped rows note', () => {
   it('says how many lines the table does not hold, and where they are', async () => {
     // The reader refuses lines that do not split into these columns, which is

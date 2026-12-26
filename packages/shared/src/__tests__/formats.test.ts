@@ -16,6 +16,7 @@ import {
   isZipFormat,
   isImageFormat,
   isAudioFormat,
+  isVideoFormat,
   toCharset,
   getStorageKey,
   getPreviewKey,
@@ -536,6 +537,29 @@ describe('isAudioFormat', () => {
     expect(getMimeType('MP3')).toBe('audio/mpeg')
     expect(getMimeType('M4A')).toBe('audio/mp4')
     expect(getMimeType('OPUS')).toBe('audio/ogg')
+  })
+})
+
+describe('isVideoFormat', () => {
+  it('should return true for the formats browsers play, in any case', () => {
+    for (const f of ['mp4', 'm4v', 'mov', 'webm', 'MP4', 'WebM']) {
+      expect(isVideoFormat(f)).toBe(true)
+    }
+  })
+
+  it('should leave out what browsers cannot play', () => {
+    for (const f of ['avi', 'wmv', 'mpg', 'flv', 'ogv', 'm4a', null]) {
+      expect(isVideoFormat(f)).toBe(false)
+    }
+  })
+
+  it('should have a format name and a video MIME type for each', () => {
+    expect(detectFormat('clip.mp4')).toBe('MP4')
+    expect(detectFormat('clip.webm')).toBe('WebM')
+    expect(getMimeType('MP4')).toBe('video/mp4')
+    expect(getMimeType('M4V')).toBe('video/mp4')
+    expect(getMimeType('MOV')).toBe('video/quicktime')
+    expect(getMimeType('WebM')).toBe('video/webm')
   })
 })
 

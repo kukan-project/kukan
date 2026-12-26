@@ -64,6 +64,12 @@ describe('getFormatColorClass', () => {
     }
   })
 
+  it('should return correct color for video formats', () => {
+    for (const f of ['mp4', 'm4v', 'mov', 'webm', 'MP4']) {
+      expect(getFormatColorClass(f)).toBe('bg-pink-700 text-white')
+    }
+  })
+
   it('should return correct color for archive formats', () => {
     expect(getFormatColorClass('zip')).toBe('bg-gray-600 text-white')
   })
@@ -77,6 +83,6 @@ describe('getFormatColorClass', () => {
 
   it('should return default gray for unknown formats', () => {
     expect(getFormatColorClass('unknown')).toBe('bg-gray-500 text-white')
-    expect(getFormatColorClass('mp4')).toBe('bg-gray-500 text-white')
+    expect(getFormatColorClass('avi')).toBe('bg-gray-500 text-white')
   })
 })

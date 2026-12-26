@@ -50,6 +50,10 @@ const FORMAT_MAP: Record<string, string> = {
   ogg: 'OGG',
   oga: 'OGG',
   opus: 'OPUS',
+  mp4: 'MP4',
+  m4v: 'M4V',
+  mov: 'MOV',
+  webm: 'WebM',
 }
 
 /** Extension (lowercase) → MIME type */
@@ -98,6 +102,11 @@ const MIME_MAP: Record<string, string> = {
   oga: 'audio/ogg',
   // An Opus file is Ogg-encapsulated (RFC 7845); `audio/opus` names the bare RTP stream
   opus: 'audio/ogg',
+  mp4: 'video/mp4',
+  // An MP4 under Apple's extension
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
 }
 
 function getExtension(filename: string): string | undefined {
@@ -539,6 +548,20 @@ const AUDIO_FORMATS = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga',
 export function isAudioFormat(format: string | null): boolean {
   if (!format) return false
   return AUDIO_FORMATS.has(format.toLowerCase())
+}
+
+/**
+ * Formats current browsers play in `<video>`. What is inside decides too: an
+ * iPhone's HEVC, or a MOV of ProRes, plays in some browsers only, and the others
+ * show the preview's error. AVI, WMV, MPEG and FLV play in none, and Theora
+ * (`ogv`) has been dropped by most, so they are left to the download.
+ */
+const VIDEO_FORMATS = new Set(['mp4', 'm4v', 'mov', 'webm'])
+
+/** Check if a format is video the browser plays */
+export function isVideoFormat(format: string | null): boolean {
+  if (!format) return false
+  return VIDEO_FORMATS.has(format.toLowerCase())
 }
 
 /** Check if a format is a ZIP archive */

@@ -67,6 +67,12 @@ const FORMAT_COLORS: Record<string, string> = {
   oga: 'bg-amber-700 text-white',
   opus: 'bg-amber-700 text-white',
 
+  // Video — pink, beside the images' fuchsia
+  mp4: 'bg-pink-700 text-white',
+  m4v: 'bg-pink-700 text-white',
+  mov: 'bg-pink-700 text-white',
+  webm: 'bg-pink-700 text-white',
+
   // Archive — gray
   zip: 'bg-gray-600 text-white',
 }

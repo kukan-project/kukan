@@ -20,6 +20,7 @@ import {
   isGeoJsonFormat,
   isImageFormat,
   isAudioFormat,
+  isVideoFormat,
   isMarkdownFormat,
   OFFICE_PREVIEW_LIMIT,
   OFFICE_PREVIEW_LIMIT_MB,
@@ -33,7 +34,7 @@ import { TableMap, locationColumn } from './table-map'
 import { JsonPreview } from './json-preview'
 import { ZipPreview } from './zip-preview'
 import { ImagePreview } from './image-preview'
-import { AudioPreview } from './audio-preview'
+import { MediaPreview } from './media-preview'
 import { DocumentTextPreview } from './document-text-preview'
 import { IbisOfficePreview } from './ibis-office-preview'
 import { crashedBefore } from '@/lib/original-draw-marks'
@@ -199,7 +200,8 @@ function PreviewOf({
   const table = { resourceId, schema, primaryKey, view, onViewChange }
 
   if (isImageFormat(f)) return <ImagePreview resourceId={resourceId} />
-  if (isAudioFormat(f)) return <AudioPreview resourceId={resourceId} />
+  if (isAudioFormat(f)) return <MediaPreview resourceId={resourceId} kind="audio" />
+  if (isVideoFormat(f)) return <MediaPreview resourceId={resourceId} kind="video" />
   if (isPdfFormat(f))
     return (
       <DocumentPreview

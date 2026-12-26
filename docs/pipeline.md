@@ -604,6 +604,7 @@ Interpret だけがフォーマットで処理を分ける（流れは §1）。
 | ZIP                            |      No      | JSONマニフェスト生成（yauzl）                |                      -                       |            ファイル一覧             |
 | PNG/JPEG/GIF/WebP/SVG/BMP/TIFF |      No      | スキップ                                     |                      -                       |             img（本体）             |
 | MP3/M4A/AAC/WAV/FLAC/OGG/OPUS  |      No      | スキップ                                     |                      -                       |            audio（本体）            |
+| MP4/M4V/MOV/WebM               |      No      | スキップ                                     |                      -                       |            video（本体）            |
 
 **緯度と経度の列の組を持つ表**（CSV・TSV・JSON・Excel）は、プレビュー Parquet に型 `geometry` の点の列を足し、
 プレビューに地図のタブが出る（ADR-073 §10、`docs/specs/jp/phase-vocabulary-location.md`）。束の有無によらず
@@ -689,7 +690,7 @@ ZIP マニフェストはどちらかの上限に達したところで一覧を�
 
 **関連ファイル:**
 
-- フォーマット判定: `packages/shared/src/formats.ts`（`isTextFormat`, `isCsvFormat`, `isZipFormat`, `isOfficeFormat`, `isImageFormat`, `isAudioFormat`）
+- フォーマット判定: `packages/shared/src/formats.ts`（`isTextFormat`, `isCsvFormat`, `isZipFormat`, `isOfficeFormat`, `isImageFormat`, `isAudioFormat`, `isVideoFormat`）
 - エンコーディング検出: `packages/shared/src/encoding-node.ts`（`detectEncoding`）
 - Interpret ステップ: `apps/worker/src/pipeline/steps/interpret.ts`
 - Excel の表: `apps/worker/src/pipeline/interpret/table/workbook.ts`（判定は `plain-table.ts`、格子は `xlsx-grid.ts`・`xls-grid.ts`）
@@ -697,5 +698,5 @@ ZIP マニフェストはどちらかの上限に達したところで一覧を�
 - GeoJSON 地図プレビュー: `apps/web/src/components/preview/geojson-preview.tsx`, `geojson-map.tsx`（Leaflet + OSM/国土地理院切替）
 - 表の地図（位置の点の列）: `apps/web/src/components/preview/table-map.tsx`、組の判定は `packages/vocabulary/src/location.ts`
 - 画像プレビュー: `apps/web/src/components/preview/image-preview.tsx`
-- 音声プレビュー: `apps/web/src/components/preview/audio-preview.tsx`
+- 音声・動画プレビュー: `apps/web/src/components/preview/media-preview.tsx`
 - Office の原本（ibisOffice）: `apps/web/src/components/preview/ibis-office-preview.tsx`、起動ページは `apps/web/vendor/ibis-office/boot/`、CSP は `apps/web/src/proxy.ts`
