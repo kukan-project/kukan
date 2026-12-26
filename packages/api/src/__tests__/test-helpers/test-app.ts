@@ -22,7 +22,7 @@ import { errorHandler } from '../../middleware/error-handler'
 import { releaseUnreadBody } from '../../middleware/unread-body'
 import { retireConnection } from '../../middleware/retire-connection'
 import { limitBody } from '../../middleware/body-limit'
-import { createLogger, type Env } from '@kukan/shared'
+import { createLogger, type Env, type Logger } from '@kukan/shared'
 import type { Auth } from '../../auth/auth'
 
 import { packagesRouter } from '../../routes/packages'
@@ -217,6 +217,8 @@ interface TestAppOverrides {
   env?: Partial<Env>
   /** Override the queue (e.g. a real one, where the job table has to answer). */
   queue?: JobQueue
+  /** Override the silent logger, to watch what is logged. */
+  logger?: Logger
 }
 
 /**
@@ -244,7 +246,7 @@ export function createTestApp(db: Database, overrides?: TestAppOverrides) {
 
   const testUser = overrides?.user === null ? undefined : (overrides?.user ?? defaultTestUser)
 
-  const testLogger = createLogger({ name: 'test', level: 'silent' })
+  const testLogger = overrides?.logger ?? createLogger({ name: 'test', level: 'silent' })
 
   // Fresh instance per app so the read cache never leaks across test files
   const settings = new SystemSettingService(db)

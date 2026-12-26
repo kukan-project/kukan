@@ -13,7 +13,7 @@ import {
   getTestDb,
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
-import { PACKAGE_DOWNLOAD_MAX_BYTES } from '@kukan/shared'
+import { createLogger, PACKAGE_DOWNLOAD_MAX_BYTES } from '@kukan/shared'
 import { PACKAGE_DOWNLOAD_CALLER_MAX } from '../../config'
 
 const db = getTestDb()
@@ -82,6 +82,13 @@ async function addUpload(
     .set({ url: filename, urlType: 'upload', mimetype: 'text/csv', storageKey })
     .where(eq(resourceTable.id, id))
   return id
+}
+
+function watchedLogger() {
+  const logger = createLogger({ name: 'test', level: 'silent' })
+  vi.spyOn(logger, 'info')
+  vi.spyOn(logger, 'error')
+  return logger
 }
 
 /** Every entry by path, read as an extractor does: from the central directory, checking CRCs' sizes. */
@@ -319,10 +326,36 @@ describe('GET /api/v1/packages/:nameOrId/download', () => {
   ])('breaks the transfer when a file %s', async (_, download) => {
     const pkg = await createPackage()
     await addUpload(pkg.id, 'a.csv', 'abc')
-    const failing = createTestApp(db, { storage: { ...storage, download } })
+    const logger = watchedLogger()
+    const failing = createTestApp(db, { storage: { ...storage, download }, logger })
     const res = await failing.request('/api/v1/packages/monthly/download')
     expect(res.status).toBe(200)
     await expect(res.arrayBuffer()).rejects.toThrow()
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error), packageId: pkg.id },
+      'ZIP download failed'
+    )
+  })
+
+  it('does not log a download the client gave up as a failure', async () => {
+    const pkg = await createPackage()
+    await addUpload(pkg.id, 'a.csv', 'a')
+    const logger = watchedLogger()
+    const stalled = createTestApp(db, {
+      storage: { ...storage, download: async () => new Readable({ read() {} }) },
+      logger,
+    })
+    const client = new AbortController()
+    const res = await stalled.request('/api/v1/packages/monthly/download', {
+      signal: client.signal,
+    })
+    // As Next does when the connection closes: the signal, then the body
+    client.abort()
+    await res.body!.cancel(new Error('ResponseAborted'))
+    await vi.waitFor(() =>
+      expect(logger.info).toHaveBeenCalledWith({ packageId: pkg.id }, 'ZIP download cut short')
+    )
+    expect(logger.error).not.toHaveBeenCalled()
   })
 
   it('counts a caller until each ZIP is taken or given up, closing the file it was reading', async () => {

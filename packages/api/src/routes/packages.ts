@@ -499,7 +499,12 @@ packagesRouter.get(
       stream.once('close', release)
       // The status is sent by now: the client sees a transfer shorter than announced
       const packageId = pkg.id
-      stream.on('error', (err) => logger.error({ err, packageId }, 'ZIP download failed'))
+      const { signal } = c.req.raw
+      stream.on('error', (err) => {
+        // A client that hung up is ordinary traffic
+        if (signal.aborted) logger.info({ packageId }, 'ZIP download cut short')
+        else logger.error({ err, packageId }, 'ZIP download failed')
+      })
       const headers = downloadHeaders(plan.filename, 'application/zip', size)
       // Hono answers HEAD through here and drops the body unread
       if (c.req.method === 'HEAD') {
