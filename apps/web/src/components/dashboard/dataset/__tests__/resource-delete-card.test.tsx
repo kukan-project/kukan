@@ -8,6 +8,10 @@ vi.mock('@/lib/client-api', async (importOriginal) => ({
   clientFetch: vi.fn(),
 }))
 
+vi.mock('@/hooks/use-site-settings', () => ({
+  useSiteSettings: () => ({ trashRetentionDays: 30 }),
+}))
+
 const mockClientFetch = vi.mocked(clientFetch)
 
 describe('ResourceDeleteCard', () => {
@@ -23,6 +27,7 @@ describe('ResourceDeleteCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete This Resource' }))
     expect(mockClientFetch).not.toHaveBeenCalled()
     expect(screen.getByText(/Delete the resource "data\.csv"\?.*restore it/)).toBeInTheDocument()
+    expect(screen.getByText(/permanently deleted automatically/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())

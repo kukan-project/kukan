@@ -710,7 +710,7 @@ packagesRouter.post('/:nameOrId/purge', async (c) => {
   // go in the worker, queued with the rows' deletion.
   const pkg = await service.purge(
     existing.id,
-    { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue') },
+    { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue'), actor: user },
     makePackageAuthorize(user, 'admin')
   )
   return c.json(pkg)

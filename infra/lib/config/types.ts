@@ -286,6 +286,11 @@ export interface EnvironmentConfig {
   /** IANA zone the web prerenders times in (env `TIME_ZONE`). Omit → Asia/Tokyo. */
   timeZone?: string
   /**
+   * Days a deleted dataset or resource stays in the trash before it is purged
+   * (TRASH_RETENTION_DAYS, ADR-082). Omit → 30; 0 keeps it for good.
+   */
+  trashRetentionDays?: number
+  /**
    * Pre-created us-east-1 ACM certificate ARN for CloudFront (ADR-030).
    * Supply this in pipeline mode to avoid cross-region references (which are
    * incompatible with CDK Pipelines). Create it once via a standalone
@@ -454,6 +459,8 @@ export interface SiteConfig {
   hostedZoneId?: string
   hostedZoneName?: string
   timeZone?: string
+  /** Days in the trash before the purge (TRASH_RETENTION_DAYS, ADR-082). Omit → 30; 0 = never. */
+  trashRetentionDays?: number
   /**
    * Pre-created us-east-1 ACM certificate ARN. Omit in standalone mode to have
    * the environment's KukanGlobalStack create one per site domain; pipeline
@@ -590,6 +597,8 @@ export interface KukanConfig extends ScaleComputed {
   hostedZoneId?: string
   hostedZoneName?: string
   timeZone?: string
+  /** Days in the trash before the purge; 0 = never. */
+  trashRetentionDays: number
   /** undefined → CDK auto-naming (globally unique). */
   bucketName?: string
   enableGa4DataApi: boolean

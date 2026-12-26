@@ -73,6 +73,15 @@ const parseJsonOr = (v: string): unknown => {
   }
 }
 
+/** What an unset TRASH_RETENTION_DAYS means */
+export const DEFAULT_TRASH_RETENTION_DAYS = 30
+
+/** Shared with infra, which refuses a bad value at synth. Bounded so a date can hold it. */
+export const trashRetentionDaysSchema = z.preprocess(
+  emptyAsUndefined,
+  z.coerce.number().int().min(0).max(36_500).default(DEFAULT_TRASH_RETENTION_DAYS)
+)
+
 /** A number with a default, where '' (compose `${VAR:-}`) means unset rather than 0 */
 const numberOr = (fallback: number) =>
   z.preprocess(emptyAsUndefined, z.coerce.number().default(fallback))
@@ -247,6 +256,11 @@ const envObject = z.object({
   ),
 
   TIME_ZONE: timeZoneSchema,
+
+  // Days a deleted dataset or resource stays in the trash before it is purged;
+  // 0 keeps it for good (ADR-082). The worker purges and the web says when, so
+  // both take it
+  TRASH_RETENTION_DAYS: trashRetentionDaysSchema,
 
   /**
    * The site the worker names in its User-Agent, so the operator of a server it

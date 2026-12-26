@@ -560,6 +560,9 @@ export const RATE_LIMIT_RETENTION_MS = 60 * 60 * 1000
 /** How often orphaned objects are swept (ADR-043); matches the retention. */
 export const ORPHAN_CLEANUP_CRON = '17 * * * *'
 
+/** How often what has been in the trash past its days is purged (ADR-082) */
+export const TRASH_EXPIRY_CRON = '27 * * * *'
+
 /**
  * How long a local catalog copy is left alone before the worker's start
  * removes it as one a killed process left (ADR-067 §2). A copy in use is

@@ -352,7 +352,7 @@ describe('EditDatasetPage', () => {
       mockDeletedFetch()
       const { unmount } = render(<EditDatasetPage />, { wrapper: EditorHarness })
       expect(await screen.findByRole('button', { name: 'Restore Dataset' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Purge Dataset' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Purge Now' })).not.toBeInTheDocument()
       unmount()
 
       mockClientFetch.mockImplementation(async (path: string) =>
@@ -363,7 +363,7 @@ describe('EditDatasetPage', () => {
         )
       )
       render(<EditDatasetPage />, { wrapper: EditorHarness })
-      expect(await screen.findByRole('button', { name: 'Purge Dataset' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Purge Now' })).toBeInTheDocument()
     })
 
     it('should restore with the visibility it was deleted with by default', async () => {

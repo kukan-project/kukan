@@ -19,6 +19,7 @@ import {
   cleanDatabase,
   closeTestDb,
   ensureTestUser,
+  TEST_USER_ID,
   waitForBlocked,
 } from '../test-helpers/test-db'
 import { mockQueue, mockStorage } from '../test-helpers/test-app'
@@ -47,6 +48,8 @@ function packageInput(name: string, tags: string[]) {
 function createInput(name: string, tags: string[]) {
   return { ...packageInput(name, tags), resources: [] }
 }
+
+const actor = { id: TEST_USER_ID, authMethod: 'session' as const }
 
 beforeEach(async () => {
   await cleanDatabase()
@@ -113,7 +116,7 @@ describe('orphan free-tag GC', () => {
       const pkg = await service.create(createInput('pkg-b', ['shared', 'solo']))
 
       await service.delete(pkg.id)
-      await service.purge(pkg.id, { storage: mockStorage, queue: mockQueue })
+      await service.purge(pkg.id, { actor, storage: mockStorage, queue: mockQueue })
 
       expect(await tagNames()).toEqual(['shared'])
     })

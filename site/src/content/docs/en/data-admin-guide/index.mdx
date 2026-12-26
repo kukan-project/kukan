@@ -89,7 +89,9 @@ Adding, editing, replacing or deleting a resource is saved right away. Only a ne
 
 A deleted resource goes to **Deleted Resources** on the dataset's edit page. Its file and earlier versions are kept, and an editor or above can bring it back with **Restore** (to the end of the list, and without its section where that section would then appear in two places).
 
-**Purge** erases it with its file and earlier versions, and **cannot be undone**. Only an organization admin can do it. The files are erased shortly afterwards; where storage versioning is enabled, the superseded objects expire after their retention window (30 days by default).
+**Purge Now** erases it with its file and earlier versions, and **cannot be undone**. Only an organization admin can do it. The files are erased shortly afterwards; where storage versioning is enabled, the superseded objects expire after their retention window (30 days by default).
+
+With nobody acting, a deleted resource is **purged automatically after 30 days** (a site setting can change this). The list shows the date.
 
 Saving an external-URL resource fetches the file from its URL again only when you change the source or the format. A save that changes only the name or the description does not. To take in an update at the source, use [Reprocess](#reprocessing) with "Fetch the file from its URL again".
 
@@ -479,7 +481,7 @@ check anyone you do not recognize in the same way. The same goes for category me
 | Editor |      Yes      |      Yes      |       Yes        |   -   |       -        |
 | Admin  |      Yes      |      Yes      |       Yes        |  Yes  |      Yes       |
 
-Deleted datasets are visible to organization members in the dashboard "Deleted" tab. Editors and admins can restore them; only admins can permanently purge them.
+Deleted datasets are visible to organization members in the dashboard "Deleted" tab. Editors and admins can restore them; only admins can permanently purge them. Like resources, they are purged automatically after 30 days (a site setting can change this).
 
 ### Deleting, restoring, and purging an organization
 

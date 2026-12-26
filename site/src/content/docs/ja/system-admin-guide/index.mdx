@@ -483,7 +483,7 @@ sysadmin の API トークンでも、次の操作はできません（403）。
 - データリセット
 - ランタイム設定の変更
 - 版の削除（理由も含む）
-- リソースの削除・復活・完全削除（リソースとデータセットの ID だけで、名前は残しません）
+- リソースの削除・復活・完全削除と、データセットの完全削除（ID だけで、名前は残しません。[期限が来て自動で消えたもの](#ゴミ箱の自動削除)は、操作した人が空になります）
 
 トークンの値やパスワードは記録しません。データリセットでも監査ログは消えません。監査ログを画面で見る手段は今のところ無く、データベースから読みます。
 
@@ -773,6 +773,14 @@ OData 配信（[利用者ガイド](/ja/user-guide/#bi-ツールで開く)）よ
 
 間隔は `HEALTH_CHECK_CRON` / `HEALTH_CHECK_STALENESS_HOURS` / `HEALTH_CHECK_FULL_FETCH_INTERVAL_HOURS` で変えられます（下記「環境変数」）。
 
+## ゴミ箱の自動削除
+
+削除したデータセットとリソースは、ゴミ箱に入れてから **30 日たつと自動的に完全削除されます**。ファイルと過去の版も消え、取り消せません。worker が毎時確かめます。組織とカテゴリーは対象外です。
+
+- **日数を変える**: 環境変数 `TRASH_RETENTION_DAYS` を、web と worker の両方に設定します（AWS ではサイトの `trashRetentionDays`）。文書の保存期間が決まっている組織は、`0` にすると自動では消えません
+- **この機能の無い版から上げたとき**: すでにゴミ箱にあるものは、更新した後に worker が最初に見つけた時から数えます。残したいものは、期限までに復活させるか、`0` を設定してください。以前に削除したリソースも対象です
+- **`0` から日数ありに変えるとき**: その日数をすでに過ぎているものは、次の回で消えます
+
 ## ストレージの回収
 
 差し替えなどで参照されなくなったオブジェクトは台帳に記録され、**毎時のスイープが保持期間の経過後に
@@ -885,6 +893,7 @@ Excel・Word・PowerPoint の原本は、既定では [ibisOffice](https://githu
 | `HEALTH_CHECK_FULL_FETCH_INTERVAL_HOURS` | 変更を判定できない外部 URL を取り込み直す間隔（時間）                                                                                                                                                                                                                                                                                                            | `168`                                                                                             |
 | `LOG_LEVEL`                              | ログレベル（`trace`〜`fatal`）                                                                                                                                                                                                                                                                                                                                   | `info`                                                                                            |
 | `TIME_ZONE`                              | 日時を事前描画するタイムゾーン（IANA 名）。ブラウザ側で閲覧者のゾーンに置き換わる                                                                                                                                                                                                                                                                                | `Asia/Tokyo`                                                                                      |
+| `TRASH_RETENTION_DAYS`                   | 削除したデータセットとリソースをゴミ箱に置く日数（既定 30）。過ぎると自動で完全に削除する。`0` は自動で削除しない（[ゴミ箱の自動削除](#ゴミ箱の自動削除)）                                                                                                                                                                                                       |
 | `USER_AGENT_URL`                         | 外部へ名乗る連絡先。公開サイトのみ（AWS はサイトの `nameSiteInUserAgent`）                                                                                                                                                                                                                                                                                       | -                                                                                                 |
 | `GENERATOR_META_ENABLED`                 | ページに `<meta name="generator" content="KUKAN">` を出すか。バージョンは出さない（AWS はサイトの `generatorMeta`）                                                                                                                                                                                                                                              | `true`                                                                                            |
 | `OFFICE_PREVIEW_VIEWER`                  | Office 文書の原本を描くもの（`ibis-office` / `office-online`）。[Office 文書の原本](#office-文書の原本)（AWS はサイトの `officePreviewViewer`）                                                                                                                                                                                                                  | `ibis-office`                                                                                     |

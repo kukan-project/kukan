@@ -1,5 +1,8 @@
 {
   "common": {
+    "purgeDate": "Automatic Purge",
+    "purgeSoon": "Soon",
+    "trashNotice": "After {days, plural, one {# day} other {# days}} it is permanently deleted automatically.",
     "search": "Search",
     "login": "Sign in",
     "logout": "Sign out",
@@ -143,6 +146,7 @@
     "deleteThisDataset": "Delete This Dataset",
     "deleteDatasetConfirm": "This dataset and all its resources will be deleted. You can restore it from the Deleted tab.",
     "purgeDataset": "Purge Dataset",
+    "purgeDatasetNow": "Purge Now",
     "purgeDatasetConfirm": "This dataset and all its resources will be permanently removed from the database. This action cannot be undone.",
     "restoreDataset": "Restore Dataset",
     "restoreDatasetConfirm": "This dataset will be restored and made visible again.",
@@ -902,7 +906,7 @@
     "trashDescription": "A restored resource goes to the end of the list.",
     "trashDeletedAt": "Deleted",
     "restoreAction": "Restore",
-    "purgeAction": "Purge",
+    "purgeAction": "Purge Now",
     "purgeTitle": "Purge Resource",
     "purgeConfirm": "This resource, its file and its earlier versions will be permanently erased. This action cannot be undone.",
     "unnamed": "Unnamed Resource",

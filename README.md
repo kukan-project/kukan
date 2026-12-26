@@ -69,31 +69,32 @@ Only `BETTER_AUTH_SECRET` has to be set, and Docker Compose refuses to start unt
 
 #### Environment variable reference / 環境変数一覧
 
-| Variable                          | Default                 | Description                                                                           |
-| --------------------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
-| `POSTGRES_HOST`                   | `localhost`             | PostgreSQL hostname                                                                   |
-| `POSTGRES_PORT`                   | `5432`                  | PostgreSQL port                                                                       |
-| `POSTGRES_DB`                     | `kukan`                 | PostgreSQL database name                                                              |
-| `POSTGRES_USER`                   | `kukan`                 | PostgreSQL user                                                                       |
-| `POSTGRES_PASSWORD`               | `kukan`                 | PostgreSQL password                                                                   |
-| `POSTGRES_SSLMODE`                | `disable`               | `verify-full` for RDS/Aurora, `require` (no CA check), `disable`                      |
-| `POSTGRES_SSLROOTCERT`            | _(none)_                | CA bundle for `verify-full` (CDK: the images' RDS bundle); unset → Node's trust store |
-| `BETTER_AUTH_SECRET`              | _(must set)_            | Auth session secret (min 32 chars)                                                    |
-| `BETTER_AUTH_URL`                 | `http://localhost:3000` | Auth callback base URL                                                                |
-| `S3_ENDPOINT`                     | _(omit for AWS)_        | S3-compatible endpoint (Compose `minio`: `http://localhost:9000`)                     |
-| `S3_BUCKET`                       | `kukan-dev`             | S3 bucket name                                                                        |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | _(omit for IAM role)_   | S3 credentials (Compose `minio`: `minioadmin`)                                        |
-| `SEARCH_TYPE`                     | `opensearch`            | `opensearch` or `postgres` (fallback)                                                 |
-| `OPENSEARCH_URL`                  | `http://localhost:9200` | OpenSearch endpoint                                                                   |
-| `WORKER_WAKE_URL`                 | _(dev: localhost:8080)_ | Where the web tells the worker a job is waiting (worker's `/wake`)                    |
-| `AI_TYPE`                         | `none`                  | `none` / `bedrock` / `openai` / `ollama`                                              |
-| `AI_COMPLETION_MODELS`            | _(provider default)_    | Allow-list of generation models (comma-separated); first is default                   |
-| `AI_SUMMARY_MODEL`                | _(off)_                 | Model writing AI resource descriptions; unset = off, and not billed                   |
-| `WEB_DB_POOL_MAX`                 | `5`                     | DB connection pool size (web)                                                         |
-| `WORKER_DB_POOL_MAX`              | `5`                     | DB connection pool size (worker)                                                      |
-| `WORKER_CONCURRENCY`              | _(pool − 2, at most 4)_ | Jobs one worker runs at once                                                          |
-| `LOG_LEVEL`                       | `info`                  | Pino log level (`trace`/`debug`/`info`/`warn`/`error`/`fatal`)                        |
-| `TIME_ZONE`                       | `Asia/Tokyo`            | IANA zone times are prerendered in (browser then shows the viewer's)                  |
+| Variable                          | Default                 | Description                                                                             |
+| --------------------------------- | ----------------------- | --------------------------------------------------------------------------------------- |
+| `POSTGRES_HOST`                   | `localhost`             | PostgreSQL hostname                                                                     |
+| `POSTGRES_PORT`                   | `5432`                  | PostgreSQL port                                                                         |
+| `POSTGRES_DB`                     | `kukan`                 | PostgreSQL database name                                                                |
+| `POSTGRES_USER`                   | `kukan`                 | PostgreSQL user                                                                         |
+| `POSTGRES_PASSWORD`               | `kukan`                 | PostgreSQL password                                                                     |
+| `POSTGRES_SSLMODE`                | `disable`               | `verify-full` for RDS/Aurora, `require` (no CA check), `disable`                        |
+| `POSTGRES_SSLROOTCERT`            | _(none)_                | CA bundle for `verify-full` (CDK: the images' RDS bundle); unset → Node's trust store   |
+| `BETTER_AUTH_SECRET`              | _(must set)_            | Auth session secret (min 32 chars)                                                      |
+| `BETTER_AUTH_URL`                 | `http://localhost:3000` | Auth callback base URL                                                                  |
+| `S3_ENDPOINT`                     | _(omit for AWS)_        | S3-compatible endpoint (Compose `minio`: `http://localhost:9000`)                       |
+| `S3_BUCKET`                       | `kukan-dev`             | S3 bucket name                                                                          |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | _(omit for IAM role)_   | S3 credentials (Compose `minio`: `minioadmin`)                                          |
+| `SEARCH_TYPE`                     | `opensearch`            | `opensearch` or `postgres` (fallback)                                                   |
+| `OPENSEARCH_URL`                  | `http://localhost:9200` | OpenSearch endpoint                                                                     |
+| `WORKER_WAKE_URL`                 | _(dev: localhost:8080)_ | Where the web tells the worker a job is waiting (worker's `/wake`)                      |
+| `AI_TYPE`                         | `none`                  | `none` / `bedrock` / `openai` / `ollama`                                                |
+| `AI_COMPLETION_MODELS`            | _(provider default)_    | Allow-list of generation models (comma-separated); first is default                     |
+| `AI_SUMMARY_MODEL`                | _(off)_                 | Model writing AI resource descriptions; unset = off, and not billed                     |
+| `WEB_DB_POOL_MAX`                 | `5`                     | DB connection pool size (web)                                                           |
+| `WORKER_DB_POOL_MAX`              | `5`                     | DB connection pool size (worker)                                                        |
+| `WORKER_CONCURRENCY`              | _(pool − 2, at most 4)_ | Jobs one worker runs at once                                                            |
+| `LOG_LEVEL`                       | `info`                  | Pino log level (`trace`/`debug`/`info`/`warn`/`error`/`fatal`)                          |
+| `TIME_ZONE`                       | `Asia/Tokyo`            | IANA zone times are prerendered in (browser then shows the viewer's)                    |
+| `TRASH_RETENTION_DAYS`            | `30`                    | Days a deleted dataset or resource stays in the trash before it is purged (`0` = never) |
 
 See [.env.example](.env.example) for all options including pool tuning.
 プールチューニング等の全オプションは上記ファイルを参照。
@@ -267,6 +268,7 @@ Environments (dev / prd, etc.) are defined in `infra/config/environments.ts` (co
 | `cspMode`                  | `report-only` \| `enforce`       | `enforce`              | How the pages' Content-Security-Policy goes out, also per site: reports violations in the browser console, or blocks them                                                                                                   |
 | `hstsIncludeSubDomains`    | boolean                          | `false`                | Add `includeSubDomains` to the HSTS header CloudFront sends, also per site; it binds every host under the domain to HTTPS                                                                                                   |
 | `timeZone`                 | string                           | `Asia/Tokyo`           | IANA zone the environment prerenders times in                                                                                                                                                                               |
+| `trashRetentionDays`       | number                           | `30`                   | Days a deleted dataset or resource stays in the trash before it is purged; `0` = never                                                                                                                                      |
 | `deployConcurrency`        | number                           | `2`                    | Sites deployed per wave (`1` = serial); multi-site only. Parallel under the pipeline; standalone `cdk deploy` needs `--concurrency <n>`                                                                                     |
 | `ecrImageRetention`        | number                           | `100`                  | Container images kept per repository                                                                                                                                                                                        |
 | `cdnLogRetentionDays`      | number                           | `90`                   | Days CloudFront access logs are kept (every site of the environment)                                                                                                                                                        |

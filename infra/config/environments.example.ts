@@ -43,7 +43,8 @@
  *       name, brand, domainName, hostedZoneId, hostedZoneName, certificateArn,
  *       webAclArn, enableWaf, allowedIpRanges, basicAuth, enableIpv6Dns,
  *       bucketName, enableGa4DataApi, nameSiteInUserAgent, generatorMeta,
- *       officePreviewViewer, cspMode, hstsIncludeSubDomains, timeZone
+ *       officePreviewViewer, cspMode, hstsIncludeSubDomains, timeZone,
+ *       trashRetentionDays
  *       (the type still accepts these on the environment entry, but ONLY as
  *       the legacy single-site shape without `sites`. Mixing the shapes —
  *       `sites` plus env-level site fields — is invalid and rejected at synth)
@@ -239,6 +240,7 @@ export const environments = {
         // Set on the environment entry instead to make it every site's default:
         // enableExecuteCommand: true,
         // timeZone: 'Asia/Tokyo', // IANA zone times are prerendered in (env TIME_ZONE); omit → Asia/Tokyo
+        // trashRetentionDays: 30, // days a deleted dataset or resource stays in the trash before it is purged; 0 = for good (TRASH_RETENTION_DAYS, ADR-082)
         // overrides: { web: { maxSize: 2 }, dbPool: { webMax: 5 } }, // site-owned sections only
         // Per-site AI over the environment's `bedrock` above: an object deep-merges
         // (arrays replace, so completionModels is given whole), `false` turns AI off

@@ -11,6 +11,7 @@ import { DEFAULT_BEDROCK_COMPLETION_MODEL } from '@kukan/shared/ai'
 import {
   CSP_MODES,
   DEFAULT_CSP_MODE,
+  trashRetentionDaysSchema,
   OFFICE_PREVIEW_VIEWERS,
   isTimeZone,
   type CspMode,
@@ -638,6 +639,13 @@ export function loadConfig(
     throw new Error(`timeZone "${timeZone}" is not an IANA time zone name (e.g. Asia/Tokyo, UTC)`)
   }
 
+  const trash = trashRetentionDaysSchema.safeParse(
+    ctx<number>('trashRetentionDays') ?? env.trashRetentionDays
+  )
+  if (!trash.success) {
+    throw new Error('trashRetentionDays must be a whole number of days, 0 or more')
+  }
+
   return {
     scale,
     dbEngine: db.engine,
@@ -662,6 +670,7 @@ export function loadConfig(
     domainName,
     additionalDomainNames,
     timeZone,
+    trashRetentionDays: trash.data,
     hostedZoneId,
     hostedZoneName,
     bucketName,

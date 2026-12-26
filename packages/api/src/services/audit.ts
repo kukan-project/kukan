@@ -17,6 +17,9 @@ export type AuditActor = {
   authMethod: NonNullable<AppContext['user']>['authMethod'] | 'sso'
 }
 
+/** What the site does with nobody asking: an expired trash's purge (ADR-082) */
+export const SYSTEM_ACTOR = { id: null, authMethod: 'system' } as const
+
 export interface AuditEntry {
   entityType: string
   /** Omitted for entities without a uuid id (users): their id goes in `changes` */
@@ -28,7 +31,7 @@ export interface AuditEntry {
 /** Never put a secret in `changes`: the log is read by every sysadmin and kept. */
 export async function writeAudit(
   db: Database | Transaction,
-  actor: AuditActor,
+  actor: AuditActor | typeof SYSTEM_ACTOR,
   entry: AuditEntry
 ): Promise<void> {
   await db.insert(auditLog).values({

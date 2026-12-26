@@ -497,7 +497,7 @@ Changes to who can do what are recorded in the audit log (the `audit_log` table)
 - Data reset
 - Changing a runtime setting
 - Deleting a version (with its reason)
-- Deleting, restoring and purging a resource (the ids of the resource and its dataset only, not its name)
+- Deleting, restoring and purging a resource, and purging a dataset (ids only, not names; one [purged automatically](#automatic-purge-of-the-trash) has no user)
 
 Token values and passwords are never recorded. A data reset leaves the audit log in place. There is no screen for the audit log yet; read it from the database.
 
@@ -883,6 +883,14 @@ KUKAN automatically monitors the health of external URL resources.
 
 The intervals are set by `HEALTH_CHECK_CRON` / `HEALTH_CHECK_STALENESS_HOURS` / `HEALTH_CHECK_FULL_FETCH_INTERVAL_HOURS` (see "Environment variables" below).
 
+## Automatic purge of the trash
+
+A deleted dataset or resource is **purged automatically 30 days after it went to the trash**, with its files and earlier versions, and cannot be brought back. The worker checks every hour. Organizations and categories are not purged this way.
+
+- **To change the days**, set `TRASH_RETENTION_DAYS` on both the web and the worker (on AWS, the site's `trashRetentionDays`). An organization with retention rules can set `0`: nothing is purged automatically
+- **After upgrading from a version without this**, what is already in the trash has its days counted from when the upgraded worker first finds it. Restore what you want to keep before they run out, or set `0`. Resources deleted earlier are included
+- **Going from `0` to a number of days** purges, on the next pass, whatever is already past them
+
 ## Reclaiming storage
 
 Objects that nothing points at any more — a file that was replaced, for instance — are recorded
@@ -1002,6 +1010,7 @@ Key environment variables are listed below. See `.env.example` for the full list
 | `HEALTH_CHECK_FULL_FETCH_INTERVAL_HOURS` | Hours between re-fetches of an external URL whose changes cannot be told                                                                                                                                                                                                                                                                                                                             | `168`                                                                                                  |
 | `LOG_LEVEL`                              | Log level (`trace`–`fatal`)                                                                                                                                                                                                                                                                                                                                                                          | `info`                                                                                                 |
 | `TIME_ZONE`                              | IANA zone times are prerendered in; the browser then shows the viewer's                                                                                                                                                                                                                                                                                                                              | `Asia/Tokyo`                                                                                           |
+| `TRASH_RETENTION_DAYS`                   | Days a deleted dataset or resource stays in the trash (default 30) before it is purged automatically. `0` never purges ([Automatic purge of the trash](#automatic-purge-of-the-trash))                                                                                                                                                                                                               |
 | `USER_AGENT_URL`                         | Contact the worker names to servers; public sites only (AWS: site's `nameSiteInUserAgent`)                                                                                                                                                                                                                                                                                                           | -                                                                                                      |
 | `GENERATOR_META_ENABLED`                 | Whether pages carry `<meta name="generator" content="KUKAN">`; never the version (AWS: site's `generatorMeta`)                                                                                                                                                                                                                                                                                       | `true`                                                                                                 |
 | `OFFICE_PREVIEW_VIEWER`                  | What draws Office originals (`ibis-office` / `office-online`). See [Office originals](#office-originals) (AWS: site's `officePreviewViewer`)                                                                                                                                                                                                                                                         | `ibis-office`                                                                                          |

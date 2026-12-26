@@ -8260,6 +8260,10 @@ function expandV6(addr) {
                 "Name": "CSP_MODE",
                 "Value": "report-only",
               },
+              {
+                "Name": "TRASH_RETENTION_DAYS",
+                "Value": "0",
+              },
             ],
             "Essential": true,
             "HealthCheck": {
@@ -9243,6 +9247,10 @@ function expandV6(addr) {
                     ],
                   ],
                 },
+              },
+              {
+                "Name": "TRASH_RETENTION_DAYS",
+                "Value": "0",
               },
               {
                 "Name": "USER_AGENT_URL",

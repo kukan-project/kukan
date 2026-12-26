@@ -20,8 +20,9 @@ import {
 import { clientFetch, readProblem } from '@/lib/client-api'
 import { useFetch } from '@/hooks/use-fetch'
 import { useProblemMessage } from '@/hooks/use-problem-message'
-import { DateTime } from '@/components/date-time'
+import { StackedDateTime } from '@/components/date-time'
 import { FormatBadge } from '@/components/format-badge'
+import { PurgeDate } from '@/components/dashboard/purge-date'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
 
 interface DeletedResource {
@@ -36,9 +37,12 @@ interface DeletedResource {
 /** The dataset's deleted resources, to restore or erase. Nothing while there are none. */
 export function ResourceTrashCard({
   packageId,
+  retentionDays,
   onRestored,
 }: {
   packageId: string
+  /** The site's days in the trash; null until known */
+  retentionDays: number | null
   onRestored: () => void
 }) {
   const t = useTranslations('resource')
@@ -91,6 +95,9 @@ export function ResourceTrashCard({
               <TableHead>{tc('name')}</TableHead>
               <TableHead className="whitespace-nowrap">{tc('format')}</TableHead>
               <TableHead className="whitespace-nowrap">{t('trashDeletedAt')}</TableHead>
+              {!!retentionDays && (
+                <TableHead className="whitespace-nowrap">{tc('purgeDate')}</TableHead>
+              )}
               <TableHead className="text-right">{tc('actions')}</TableHead>
             </TableRow>
           </TableHeader>
@@ -101,14 +108,20 @@ export function ResourceTrashCard({
                   <div className="font-medium">{r.name || t('unnamed')}</div>
                   {/* Names repeat, and a purge is for good */}
                   <div className="text-xs text-muted-foreground">
-                    {r.url && <div>{r.url}</div>}
+                    {/* An upload's is its file name, often the resource's own */}
+                    {r.url && r.url !== r.name && <div>{r.url}</div>}
                     <div>ID: {r.id}</div>
                   </div>
                 </TableCell>
                 <TableCell>{r.format && <FormatBadge format={r.format} />}</TableCell>
                 <TableCell className="whitespace-nowrap">
-                  {r.deletedAt ? <DateTime value={r.deletedAt} /> : '-'}
+                  {r.deletedAt ? <StackedDateTime value={r.deletedAt} /> : '-'}
                 </TableCell>
+                {!!retentionDays && (
+                  <TableCell className="whitespace-nowrap">
+                    <PurgeDate deletedAt={r.deletedAt} retentionDays={retentionDays} />
+                  </TableCell>
+                )}
                 <TableCell className="whitespace-nowrap text-right">
                   <Button
                     variant="ghost"

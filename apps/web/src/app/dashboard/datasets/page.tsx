@@ -32,11 +32,12 @@ import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
 import { StatCard } from '@/components/dashboard/stat-card'
 import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
-import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
+import { PurgeDate } from '@/components/dashboard/purge-date'
 import { DraftsTable } from '@/components/dashboard/dataset/drafts-table'
 import { FormatBadges } from '@/components/format-badges'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useSiteSettings } from '@/hooks/use-site-settings'
 import { hasRole, useMyRoles } from '@/hooks/use-my-roles'
 import { datasetEditPath, rememberDatasetList } from '@/lib/paths'
 
@@ -47,6 +48,8 @@ interface PkgItem {
   private: boolean
   state?: PackageDbState
   updated?: string
+  /** In the deleted view only; null until the worker has dated an old one */
+  deletedAt?: string | null
   formats?: string
   ownerOrg?: string | null
   orgName?: string | null
@@ -175,9 +178,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
   // Filter options
   const [groups, setGroups] = useState<OptionItem[]>([])
 
-  // The memberships answer both what to offer as an org filter and who may
-  // purge (admin in the owning org — the API enforces the same)
-  const { can: canInOrg, items: memberships } = useMyRoles('organizations')
+  const { items: memberships } = useMyRoles('organizations')
   // The listing is scoped with my_org, so an organization the viewer cannot
   // write in could only ever come back empty
   const organizations = useMemo(
@@ -288,28 +289,8 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
     return (value: string) => setter(value === ALL ? '' : value)
   }
 
+  const { trashRetentionDays } = useSiteSettings()
   const isDeletedView = activeCategory === 'deleted'
-
-  // The same POST the editor's danger zone sends, so a soft-deleted dataset
-  // can be erased without opening it
-  const [purgeTarget, setPurgeTarget] = useState<PkgItem | null>(null)
-  const [purging, setPurging] = useState(false)
-
-  async function handlePurge() {
-    if (!purgeTarget) return
-    setPurging(true)
-    try {
-      const res = await clientFetch(`/api/v1/packages/${purgeTarget.id}/purge`, {
-        method: 'POST',
-      })
-      if (res.ok) {
-        setPurgeTarget(null)
-        pagination.fetchPage(0)
-      }
-    } finally {
-      setPurging(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -442,7 +423,14 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
                 <TableHead colSpan={2}>{tc('title')}</TableHead>
                 <TableHead className="whitespace-nowrap">{t('visibility')}</TableHead>
                 <TableHead className="whitespace-nowrap">{tc('format')}</TableHead>
-                <TableHead className="w-[120px] text-right">{tc('actions')}</TableHead>
+                {/* A deleted dataset is restored or purged on its own page */}
+                {!isDeletedView ? (
+                  <TableHead className="w-[120px] text-right">{tc('actions')}</TableHead>
+                ) : (
+                  !!trashRetentionDays && (
+                    <TableHead className="whitespace-nowrap">{tc('purgeDate')}</TableHead>
+                  )
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -452,7 +440,6 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
                 const editHref = isDeletedView
                   ? `${datasetEditPath(pkg.id)}?state=deleted`
                   : datasetEditPath(pkg.id)
-                const canPurge = isDeletedView && !!pkg.ownerOrg && canInOrg(pkg.ownerOrg, 'admin')
                 return (
                   <TableRow key={pkg.id} {...rowActivateProps(() => router.push(editHref))}>
                     <TableCell className="font-mono text-sm">{pkg.name}</TableCell>
@@ -491,21 +478,17 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
                     <TableCell>
                       <FormatBadges formats={pkg.formats} />
                     </TableCell>
-                    {/* A deleted dataset has no public page to open — it gets
-                        the purge its editor's danger zone offers instead */}
-                    <TableCell className="text-right">
-                      {!isDeletedView && <ViewPublicLink href={`/dataset/${pkg.name}`} />}
-                      {canPurge && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setPurgeTarget(pkg)}
-                        >
-                          {t('purgeAction')}
-                        </Button>
-                      )}
-                    </TableCell>
+                    {!isDeletedView ? (
+                      <TableCell className="text-right">
+                        <ViewPublicLink href={`/dataset/${pkg.name}`} />
+                      </TableCell>
+                    ) : (
+                      !!trashRetentionDays && (
+                        <TableCell className="whitespace-nowrap">
+                          <PurgeDate deletedAt={pkg.deletedAt} retentionDays={trashRetentionDays} />
+                        </TableCell>
+                      )
+                    )}
                   </TableRow>
                 )
               })}
@@ -514,19 +497,6 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
           <PaginationControls {...pagination} onPageChange={pagination.fetchPage} />
         </>
       )}
-
-      <DeleteConfirmDialog
-        open={purgeTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setPurgeTarget(null)
-        }}
-        title={t('purgeDataset')}
-        description={t('purgeDatasetConfirm')}
-        target={purgeTarget ? purgeTarget.title || purgeTarget.name : undefined}
-        onConfirm={handlePurge}
-        isDeleting={purging}
-        confirmLabel={t('purgeDataset')}
-      />
     </div>
   )
 }

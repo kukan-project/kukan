@@ -4,6 +4,8 @@ import { act, type ReactElement } from 'react'
 import { hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import {
+  StackedDateTime,
+  formatTime,
   formatDate,
   formatDateTime,
   formatDateTimeCompact,
@@ -140,5 +142,25 @@ describe('hydration', () => {
     spy.mockRestore()
     expect(errors).toHaveLength(1)
     expect(String(errors[0])).toMatch(/hydrat/i)
+  })
+})
+
+describe('StackedDateTime', () => {
+  it('puts the clock under the date', () => {
+    const iso = '2026-12-26T09:50:12Z'
+    const { container } = render(<StackedDateTime value={iso} />)
+    const lines = [...container.querySelectorAll('time > span')].map((e) => e.textContent)
+    expect(lines).toEqual([formatDate(iso, 'en'), formatTime(iso, 'en')])
+  })
+
+  it.each([
+    ['Asia/Tokyo', 'JST'],
+    ['America/New_York', 'EST'],
+    ['UTC', 'UTC'],
+    ['Asia/Kolkata', 'GMT+5:30'],
+  ])('names the zone %s alike in either language', (timeZone, name) => {
+    for (const locale of ['ja', 'en']) {
+      expect(formatTime('2026-12-26T09:50:12Z', locale, timeZone).endsWith(` ${name}`)).toBe(true)
+    }
   })
 })

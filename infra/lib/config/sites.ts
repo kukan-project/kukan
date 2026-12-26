@@ -83,6 +83,7 @@ const SITE_SCOPED_FIELDS = Object.keys({
   cspMode: true,
   hstsIncludeSubDomains: true,
   timeZone: true,
+  trashRetentionDays: true,
 } satisfies Record<SiteScopedKey, true>) as SiteScopedKey[]
 
 /** Sites deployed at once after the canary when `deployConcurrency` is omitted.

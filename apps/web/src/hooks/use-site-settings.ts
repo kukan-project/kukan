@@ -18,6 +18,8 @@ interface SiteSettings {
   ssoSignIn: { providerId: string; label: string } | null
   /** Who may sign in with a password (ADR-076 §8) */
   passwordSignIn: 'everyone' | 'sysadmins'
+  /** Days in the trash before what is there is purged; 0 = never (ADR-082) */
+  trashRetentionDays: number
 }
 
 export function useSiteSettings() {
@@ -41,6 +43,8 @@ export function useSiteSettings() {
     ssoSignIn: data?.ssoSignIn ?? null,
     // 'everyone' until known: the server refuses whoever it must either way
     passwordSignIn: data?.passwordSignIn ?? 'everyone',
+    // null until known: a deadline is shown only when it is the site's
+    trashRetentionDays: data?.trashRetentionDays ?? null,
     loading,
     // For a caller that shows the settings as they are: the values above fall
     // back on an error, and are then no report of them

@@ -4,7 +4,7 @@
 
 ## Status
 
-**Accepted** — 2026-12-26. Decisions 1–4 are implemented; 5–7 are not yet.
+**Accepted** — 2026-12-26. Decisions 1–7 are all implemented.
 
 ## Context
 
@@ -37,7 +37,10 @@ before an admin noticed.
    retention rules)
 6. The days are counted from `deleted_at`, the time it went to the trash. `updated` will not do: writes
    other than the delete move it. `state` still says whether it is in the trash. A row without `deleted_at`
-   (deleted before this version) is given the time the worker first finds it, and has 30 days from there
+   (deleted before this version) is given the time the worker first finds it, and has 30 days from there.
+   A dataset is marked `purging` first and its row deleted last, as a draft's purge does, so that the next
+   pass can finish one that failed partway. It is no draft, so its creator does not see it meanwhile, and
+   only the worker goes on with it
 7. Organizations and categories are not purged automatically. There are few, and once their datasets are
    gone they take no space
 
@@ -46,6 +49,9 @@ before an admin noticed.
 - **Erase a resource as it is deleted**: one editor's click would be past undoing, which also does not fit
   with purging a dataset being an admin's
 - **Leave deleting resources to admins**: editors could not do the everyday tidying and replacing
+- **Let the admin screen change the days**: whoever administers a site may not be who runs its servers and
+  storage. An administrator turning the purge off could fill the storage without the operator knowing, so
+  the operator sets the days
 - **Count what is already in the trash from the day it was deleted**: old things would go all at once right
   after the upgrade, with no time to pick what to keep
 
@@ -54,5 +60,7 @@ before an admin noticed.
 - Resources deleted earlier, which no screen showed, appear in the trash on their dataset's edit page
 - With nobody acting, what is in the trash is gone for good when its time comes. A site that wants to keep
   it sets `TRASH_RETENTION_DAYS` before upgrading
-- Deleting, restoring and purging a resource are in the audit log, without its name, which could repeat
-  what was meant to be erased
+- Going from `0` to a number of days purges, on the next pass, what is already past them: the time is
+  recorded under `0` too
+- Deleting, restoring and purging a resource, and purging a dataset, are in the audit log, without the
+  name, which could repeat what was meant to be erased. An automatic purge has no user

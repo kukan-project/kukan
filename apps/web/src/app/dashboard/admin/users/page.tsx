@@ -64,7 +64,7 @@ import { clientFetch, readProblem } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import { useFetch } from '@/hooks/use-fetch'
 import { useSiteSettings } from '@/hooks/use-site-settings'
-import { formatDate, formatTime } from '@/components/date-time'
+import { StackedDateTime } from '@/components/date-time'
 import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
 
@@ -566,17 +566,17 @@ export default function AdminUsersPage() {
         <p className="py-12 text-center text-muted-foreground">{t('noUsers')}</p>
       ) : (
         <>
-          {/* The fixed columns take 640px; below this the user column, the only
+          {/* The fixed columns take 670px; below this the user column, the only
               one left to give, would lose the email. The table scrolls instead.
               Keep it under the dashboard's widest content (895px), or it always scrolls. */}
-          <Table className="min-w-[870px] table-fixed">
+          <Table className="min-w-[890px] table-fixed">
             <TableHeader>
               <TableRow>
                 {sortableHead('name', t('colUser'))}
                 <TableHead className="w-[140px]">{t('colRoleState')}</TableHead>
                 <TableHead className="w-[150px]">{t('colMemberships')}</TableHead>
                 <TableHead className="w-[120px]">{t('colSignIn')}</TableHead>
-                {sortableHead('created', t('colCreated'), 'w-[110px]')}
+                {sortableHead('created', t('colCreated'), 'w-[140px]')}
                 {/* Three 32px icon buttons, 4px apart, inside 8px padding */}
                 <TableHead className="w-[120px]">{t('colActions')}</TableHead>
               </TableRow>
@@ -645,8 +645,7 @@ export default function AdminUsersPage() {
                     </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                    <div>{formatDate(u.createdAt, locale)}</div>
-                    <div>{formatTime(u.createdAt, locale)}</div>
+                    <StackedDateTime value={u.createdAt} />
                   </TableCell>
                   <TableCell>
                     {/* Row click opens the edit dialog; these buttons act on their own. */}

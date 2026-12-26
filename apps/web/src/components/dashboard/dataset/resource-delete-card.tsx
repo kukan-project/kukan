@@ -12,7 +12,9 @@ import {
   CardTitle,
 } from '@kukan/ui'
 import { clientFetch, readProblem } from '@/lib/client-api'
+import { useSiteSettings } from '@/hooks/use-site-settings'
 import { useProblemMessage } from '@/hooks/use-problem-message'
+import { useWithTrashNotice } from '@/components/dashboard/purge-date'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
 
 /**
@@ -30,6 +32,7 @@ export function ResourceDeleteCard({
   onDeleted: () => void
 }) {
   const t = useTranslations('resource')
+  const withTrashNotice = useWithTrashNotice(useSiteSettings().trashRetentionDays)
   const describeProblem = useProblemMessage()
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -74,7 +77,9 @@ export function ResourceDeleteCard({
         open={confirming}
         onOpenChange={setConfirming}
         title={t('deleteResource')}
-        description={t('deleteResourceConfirm', { name: resource.name || t('unnamed') })}
+        description={withTrashNotice(
+          t('deleteResourceConfirm', { name: resource.name || t('unnamed') })
+        )}
         onConfirm={handleDelete}
         isDeleting={deleting}
       />

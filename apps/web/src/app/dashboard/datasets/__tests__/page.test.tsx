@@ -4,6 +4,10 @@ import { render, screen, waitFor, fireEvent, act, within } from '@testing-librar
 import { clientFetch } from '@/lib/client-api'
 import DatasetsManagePage from '../page'
 
+vi.mock('@/hooks/use-site-settings', () => ({
+  useSiteSettings: () => ({ trashRetentionDays: 30 }),
+}))
+
 vi.mock('@/lib/client-api', () => ({
   clientFetch: vi.fn(),
 }))
@@ -345,37 +349,9 @@ describe('DatasetsManagePage', () => {
 
     await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
     expect(screen.queryByRole('link', { name: 'View' })).not.toBeInTheDocument()
-  })
-
-  it('purges a deleted dataset from the list after confirmation', async () => {
-    setupDefaultMocks()
-    render(<DatasetsManagePage />)
-
-    await waitFor(() => expect(screen.getByText('Deleted')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Deleted'))
-
-    await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
-    // Only the dataset whose org the viewer administers is purgeable — the
-    // Osaka one is member-only and offers nothing
-    const purgeButtons = screen.getAllByRole('button', { name: 'Purge' })
-    expect(purgeButtons).toHaveLength(1)
-    expect(screen.getByText('budget-report').closest('tr')).not.toContainElement(purgeButtons[0])
-    fireEvent.click(purgeButtons[0])
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          'This dataset and all its resources will be permanently removed from the database. This action cannot be undone.'
-        )
-      ).toBeInTheDocument()
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Purge Dataset' }))
-
-    await waitFor(() => {
-      expect(vi.mocked(clientFetch)).toHaveBeenCalledWith('/api/v1/packages/1/purge', {
-        method: 'POST',
-      })
-    })
+    // Purged on its own page, or by the date shown here
+    expect(screen.queryByRole('button', { name: /^Purge/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Automatic Purge')).toBeInTheDocument()
   })
 
   it('should offer only the organizations the viewer may write in as filters', async () => {

@@ -1,5 +1,8 @@
 {
   "common": {
+    "purgeDate": "自動削除予定日時",
+    "purgeSoon": "まもなく",
+    "trashNotice": "{days} 日たつと、自動的に完全に削除されます。",
     "search": "検索",
     "login": "ログイン",
     "logout": "ログアウト",
@@ -143,6 +146,7 @@
     "deleteThisDataset": "このデータセットを削除",
     "deleteDatasetConfirm": "このデータセットとそのすべてのリソースが削除されます。削除済タブから復元できます。",
     "purgeDataset": "完全削除",
+    "purgeDatasetNow": "今すぐ完全削除",
     "purgeDatasetConfirm": "このデータセットとそのすべてのリソースがデータベースから完全に削除されます。この操作は取り消せません。",
     "restoreDataset": "復活",
     "restoreDatasetConfirm": "このデータセットを復活して、再び公開します。",
@@ -902,7 +906,7 @@
     "trashDescription": "復活したリソースは、一覧の最後に戻ります。",
     "trashDeletedAt": "削除日時",
     "restoreAction": "復活",
-    "purgeAction": "完全削除",
+    "purgeAction": "今すぐ完全削除",
     "purgeTitle": "リソースを完全削除",
     "purgeConfirm": "このリソースを、ファイルと過去の版も含めて完全に削除します。この操作は取り消せません。",
     "unnamed": "無名リソース",

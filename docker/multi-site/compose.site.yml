@@ -55,6 +55,8 @@ x-app-environment: &app-environment
   OFFICE_PREVIEW_VIEWER: ${OFFICE_PREVIEW_VIEWER:-ibis-office}
   # enforce = the pages' Content-Security-Policy blocks instead of reporting (ADR-071)
   CSP_MODE: ${CSP_MODE:-enforce}
+  # Days in the trash before the purge; 0 = never (ADR-082)
+  TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
   OLLAMA_URL: http://kukan-shared-ollama:11434
   # true = resource URLs on private networks are refused too (see .env.example)
   FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}

@@ -64,6 +64,7 @@ const MULTI_SITE: Omit<EnvironmentConfig, 'account'> = {
       nameSiteInUserAgent: true,
       generatorMeta: false,
       cspMode: 'report-only',
+      trashRetentionDays: 0,
     },
   ],
 }
@@ -105,6 +106,13 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
     expect(containerEnvs(siteA).Web).not.toHaveProperty('CSP_MODE')
     expect(containerEnvs(siteB).Web.CSP_MODE).toBe('report-only')
     expect(containerEnvs(siteB).Worker).not.toHaveProperty('CSP_MODE')
+  })
+
+  it('tells the web and the worker of the site that asks how long the trash is kept (ADR-082)', () => {
+    for (const container of ['Web', 'Worker'] as const) {
+      expect(containerEnvs(siteA)[container]).not.toHaveProperty('TRASH_RETENTION_DAYS')
+      expect(containerEnvs(siteB)[container].TRASH_RETENTION_DAYS).toBe('0')
+    }
   })
 
   it('binds the subdomains to HTTPS only on the site that asks (ADR-071)', () => {
@@ -1507,6 +1515,16 @@ describe('validateSites', () => {
       { name: 'citya', enableWaf: false, timeZone: 'Asia/Tokyo' }
     )
     expect(ok.timeZone).toBe('Asia/Tokyo')
+  })
+
+  it('rejects a negative number of days in the trash, at synth', () => {
+    expect(() =>
+      resolveSiteConfig(
+        new cdk.App(),
+        { postgresVersion: '16', ...base },
+        { name: 'citya', enableWaf: false, trashRetentionDays: -1 }
+      )
+    ).toThrow(/trashRetentionDays/)
   })
 
   it('ignores site-scoped CLI context when resolving a site (no cross-site stamping)', () => {

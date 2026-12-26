@@ -49,12 +49,32 @@ export function formatDate(
   return d.toLocaleDateString(locale, { ...options, timeZone })
 }
 
-/** The clock alone, to the second, for a list that puts it under the date */
-export function formatTime(isoString: string, locale: string): string {
+/**
+ * The zone's short name, the same in either language: ICU has "JST" in Japanese
+ * only and "EST" in English only, each "GMT+9" and the like in the other.
+ */
+function zoneAbbreviation(d: Date, timeZone?: string): string {
+  const [ja, en] = ['ja', 'en-US'].map(
+    (locale) =>
+      new Intl.DateTimeFormat(locale, { timeZoneName: 'short', timeZone })
+        .formatToParts(d)
+        .find((p) => p.type === 'timeZoneName')?.value ?? ''
+  )
+  return ja.startsWith('GMT') ? en : ja
+}
+
+/** The clock alone, to the second and with its zone, for a list that puts it under the date */
+export function formatTime(isoString: string, locale: string, timeZone?: string): string {
   const d = new Date(isoString)
   if (isNaN(d.getTime())) return ''
 
-  return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const clock = d.toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone,
+  })
+  return `${clock} ${zoneAbbreviation(d, timeZone)}`
 }
 
 export function formatDateTimeCompact(isoString: string, locale: string): string {
@@ -108,4 +128,19 @@ export function CompactDate({ value }: { value: string }) {
   if (!formatted) return null
 
   return <time dateTime={value}>{formatted}</time>
+}
+
+/** The date over the clock, for a list's narrow column */
+export function StackedDateTime({ value }: { value: string }) {
+  const locale = useLocale()
+  const timeZone = useRenderTimeZone()
+  const date = formatDate(value, locale, timeZone)
+  if (!date) return null
+
+  return (
+    <time dateTime={value} className="block whitespace-nowrap">
+      <span className="block">{date}</span>
+      <span className="block">{formatTime(value, locale, timeZone)}</span>
+    </time>
+  )
 }

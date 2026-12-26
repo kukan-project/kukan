@@ -92,6 +92,8 @@ function createInput(name: string, state?: 'draft') {
   }
 }
 
+const actor = { id: TEST_USER_ID, authMethod: 'session' as const }
+
 beforeEach(async () => {
   await cleanDatabase()
   await ensureTestUser()
@@ -113,7 +115,9 @@ describe('PackageService.purge', () => {
     await service.delete(pkg.id)
     const { storage } = watchingStorage()
 
-    await expect(service.purge(pkg.id, { storage, queue })).rejects.toThrow(/being processed/)
+    await expect(service.purge(pkg.id, { actor, storage, queue })).rejects.toThrow(
+      /being processed/
+    )
     expect(storage.deleteByPrefix).not.toHaveBeenCalled()
 
     // Still there for the retry — a half-done purge is the failure mode.
@@ -130,7 +134,7 @@ describe('PackageService.purge', () => {
     await service.delete(pkg.id)
     const { storage, duringSweep } = watchingStorage()
 
-    const purged = await service.purge(pkg.id, { storage, queue })
+    const purged = await service.purge(pkg.id, { actor, storage, queue })
 
     expect(purged.id).toBe(pkg.id)
     expect(duringSweep).not.toHaveLength(0)
@@ -146,7 +150,7 @@ describe('PackageService.purge', () => {
     const b = await addResource(pkg.id)
     await service.delete(pkg.id)
 
-    await service.purge(pkg.id, { storage: watchingStorage().storage, queue })
+    await service.purge(pkg.id, { actor, storage: watchingStorage().storage, queue })
 
     const [drop] = (await queuedLakeDrops()) as { resourceIds: string[] }[]
     expect([...drop.resourceIds].sort()).toEqual([a, b].sort())
@@ -160,7 +164,7 @@ describe('PackageService.purge', () => {
     await service.delete(held.id)
 
     await expect(
-      service.purge(held.id, { storage: watchingStorage().storage, queue })
+      service.purge(held.id, { actor, storage: watchingStorage().storage, queue })
     ).rejects.toThrow(/being processed/)
 
     expect(await queuedLakeDrops()).toEqual([])
@@ -181,7 +185,7 @@ describe('PackageService.purge', () => {
       }),
     } as unknown as SearchAdapter
 
-    await service.purge(pkg.id, { search, storage: watchingStorage().storage, queue })
+    await service.purge(pkg.id, { actor, search, storage: watchingStorage().storage, queue })
 
     expect(search.deletePackage).toHaveBeenCalledWith(pkg.id)
     expect(rowsAtRemoval).toBe(1)
@@ -199,7 +203,7 @@ describe('PackageService.purge', () => {
       }),
     } as unknown as SearchAdapter
 
-    await expect(service.purge(pkg.id, { search, storage, queue })).rejects.toThrow(
+    await expect(service.purge(pkg.id, { actor, search, storage, queue })).rejects.toThrow(
       'search unavailable'
     )
 
@@ -215,7 +219,7 @@ describe('PackageService.purge', () => {
     expect(pipelines.every((p) => p.claimOwner === null)).toBe(true)
 
     vi.mocked(search.deletePackage).mockResolvedValue(undefined)
-    await expect(service.purge(pkg.id, { search, storage, queue })).resolves.toMatchObject({
+    await expect(service.purge(pkg.id, { actor, search, storage, queue })).resolves.toMatchObject({
       id: pkg.id,
     })
   })
@@ -367,7 +371,7 @@ describe('a resource with no pipeline row', () => {
     await service.delete(pkg.id)
 
     await expect(
-      service.purge(pkg.id, { storage: watchingStorage().storage, queue })
+      service.purge(pkg.id, { actor, storage: watchingStorage().storage, queue })
     ).resolves.toBeTruthy()
   })
 })

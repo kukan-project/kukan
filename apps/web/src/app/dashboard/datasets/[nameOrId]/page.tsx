@@ -22,6 +22,7 @@ import { DatasetForm, type PublishedFields } from '@/components/dashboard/datase
 import { PublishSyncBanner } from '@/components/dashboard/dataset/publish-sync-banner'
 import { ResourceTrashCard } from '@/components/dashboard/dataset/resource-trash-card'
 import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
+import { useWithTrashNotice } from '@/components/dashboard/purge-date'
 import { DeleteConfirmDialog } from '@/components/dashboard/delete-confirm-dialog'
 import { Button } from '@kukan/ui'
 
@@ -132,7 +133,8 @@ export default function EditDatasetPage() {
 
   // AI metadata suggestions (ADR-040): capability flag, pipeline-complete
   // nudge, and a counter that opens the dialog inside DatasetForm
-  const { metadataSuggestEnabled, metadataSuggestLocalModel } = useSiteSettings()
+  const { metadataSuggestEnabled, metadataSuggestLocalModel, trashRetentionDays } =
+    useSiteSettings()
   const [suggestNudge, setSuggestNudge] = useState(false)
   const [suggestOpenSignal, setSuggestOpenSignal] = useState(0)
   // The left list holds the uploads now; it reports them through the editor
@@ -300,6 +302,7 @@ export default function EditDatasetPage() {
     }
   }
 
+  const withTrashNotice = useWithTrashNotice(trashRetentionDays)
   const [restoring, setRestoring] = useState(false)
   const [restorePrivate, setRestorePrivate] = useState(false)
 
@@ -366,7 +369,9 @@ export default function EditDatasetPage() {
     !isDeleted || user.sysadmin || !ownerOrgRole || hasRole(ownerOrgRole, 'admin')
 
   // Delete section wording/styling (deleted > draft > active precedence)
-  const deleteConfirmText = isDraft ? t('deleteDraftConfirm') : t('deleteDatasetConfirm')
+  const deleteConfirmText = isDraft
+    ? t('deleteDraftConfirm')
+    : withTrashNotice(t('deleteDatasetConfirm'))
   const deleteUi = isDeleted
     ? {
         cardClass: 'border-destructive/30',
@@ -374,10 +379,10 @@ export default function EditDatasetPage() {
         title: t('dangerZone'),
         description: null,
         buttonVariant: 'destructive' as const,
-        buttonLabel: t('purgeDataset'),
+        buttonLabel: t('purgeDatasetNow'),
         dialogTitle: t('purgeDataset'),
         dialogDescription: t('purgeDatasetConfirm'),
-        confirmLabel: t('purgeDataset'),
+        confirmLabel: t('purgeDatasetNow'),
       }
     : {
         cardClass: 'border-warning/40',
@@ -526,7 +531,11 @@ export default function EditDatasetPage() {
               />
             </CardContent>
           </Card>
-          <ResourceTrashCard packageId={pkg.id} onRestored={fetchData} />
+          <ResourceTrashCard
+            packageId={pkg.id}
+            retentionDays={trashRetentionDays}
+            onRestored={fetchData}
+          />
         </>
       )}
 

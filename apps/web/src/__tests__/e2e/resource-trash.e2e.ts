@@ -69,10 +69,10 @@ test('delete, restore and purge a resource from the dashboard', async ({ page })
   expect(await file.text()).toBe(CONTENT)
 
   await remove()
-  await page.getByRole('button', { name: /^(完全削除|Purge)$/ }).click()
+  await page.getByRole('button', { name: /^(今すぐ完全削除|Purge Now)$/ }).click()
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: /^(完全削除|Purge)$/ })
+    .getByRole('button', { name: /^(今すぐ完全削除|Purge Now)$/ })
     .click()
   await expect(page.getByText(/^(削除済のリソース|Deleted Resources)$/)).toBeHidden()
   const restored = await adminRequest.post(`/api/v1/resources/${resourceId}/restore`)

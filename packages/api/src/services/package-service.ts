@@ -16,6 +16,7 @@ import {
   desc,
   ilike,
   isNull,
+  ne,
 } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { Database, Transaction } from '@kukan/db'
@@ -66,6 +67,7 @@ import {
   publicPackageSql,
   type AuthUser,
 } from '../auth/permissions'
+import { writeAudit, type AuditActor } from './audit'
 import { deleteOrphanFreeTags } from './tag-service'
 import {
   latestLiveVersionAgg,
@@ -194,9 +196,19 @@ async function markForSyncRetry(tx: Transaction, packageId: string): Promise<voi
 export class PackageService {
   constructor(private db: Database) {}
 
-  /** eq/inArray WHERE condition for one or more package states */
+  /**
+   * WHERE condition for one or more package states. 'purging' is a draft's purge
+   * to finish: an expired dataset's is the worker's alone (ADR-082), and draft
+   * access would show it to a creator who has left the organization.
+   */
   private stateCondition(state: PackageDbState | PackageDbState[]): SQL {
     const states = Array.isArray(state) ? state : [state]
+    if (states.includes('purging')) {
+      return and(
+        inArray(packageTable.state, states),
+        or(ne(packageTable.state, 'purging'), isNull(packageTable.deletedAt))
+      )!
+    }
     return states.length === 1
       ? eq(packageTable.state, states[0])
       : inArray(packageTable.state, states)
@@ -924,7 +936,12 @@ export class PackageService {
    */
   async purge(
     nameOrId: string,
-    deps: { search?: SearchAdapter; storage: StorageAdapter; queue: JobQueue },
+    deps: {
+      search?: SearchAdapter
+      storage: StorageAdapter
+      queue: JobQueue
+      actor: AuditActor
+    },
     authorize?: PackageAuthorize
   ) {
     const target = await this.getByNameOrId(nameOrId, 'deleted')
@@ -955,6 +972,12 @@ export class PackageService {
             undefined,
             'package-state-changed'
           )
+        await writeAudit(tx, deps.actor, {
+          entityType: 'package',
+          entityId: deleted.id,
+          action: 'purge',
+          changes: { ownerOrg: deleted.ownerOrg },
+        })
         await deleteOrphanFreeTags(tx)
         await queueResourceLakesDeletion(deps.queue, tx, resourceIds)
         return deleted
@@ -1222,13 +1245,21 @@ export class PackageService {
     authorize?: PackageAuthorize
   ) {
     const claimed = await this.claimDraftForPurge(nameOrId, authorize)
+    return this.finishPurge(claimed.id, deps)
+  }
+
+  /** Erase a package already marked 'purging', its row last; see {@link purgeDraft} */
+  async finishPurge(
+    id: string,
+    deps: { search?: SearchAdapter; storage: StorageAdapter; queue: JobQueue }
+  ) {
     // Read while the rows still exist — the finalize below takes them with it.
-    const { resourceIds } = await listPurgeTargets(this.db, [claimed.id])
+    const { resourceIds } = await listPurgeTargets(this.db, [id])
     // Held across the whole erasure (ADR-044). A refusal leaves the row
     // 'purging', which is exactly the state a re-run recovers from.
     return withResourceClaimsOrConflict(this.db, resourceIds, async () => {
-      await purgePackageExternals(this.db, claimed.id, deps)
-      return this.finalizeDraftPurge(claimed.id, deps.queue, resourceIds)
+      await purgePackageExternals(this.db, id, deps)
+      return this.finalizeDraftPurge(id, deps.queue, resourceIds)
     })
   }
 }

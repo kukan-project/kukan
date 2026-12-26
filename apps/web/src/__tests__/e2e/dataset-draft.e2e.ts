@@ -107,7 +107,7 @@ test.describe('Dataset draft lifecycle', () => {
     await expect(publishButton).toBeEnabled()
     await publishButton.click()
 
-    await expect(page.locator('main')).toContainText(/公開しました|published/i)
+    await expect(page.locator('main')).toContainText(/データセットを公開しました|Dataset published/)
 
     const res = await request.get(`/api/v1/packages/${datasetName}`)
     expect(res.ok()).toBe(true)

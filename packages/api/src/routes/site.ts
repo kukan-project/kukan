@@ -66,6 +66,8 @@ siteRouter.get('/settings', publicCache(), async (c) => {
     // The strength meter judges by the number this deployment enforces, so it
     // cannot pass a password the sign-up endpoint is about to refuse
     passwordMinScore: passwordMinScore(),
+    // Days in the trash before what is there is purged; 0 = it stays (ADR-082)
+    trashRetentionDays: c.get('env').TRASH_RETENTION_DAYS,
     // Values by key without their types (ADR-064 §3); dates as ISO strings
     metadata: toSiteMetadataValues(siteMetadata),
     // The sign-in screen's SSO button (ADR-076); null when the site has no IdP

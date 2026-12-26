@@ -66,6 +66,7 @@ import {
   purgeDeletedResource,
   queueStrandedResourcePurges,
 } from '@kukan/api/services/resource-purge'
+import { purgeExpiredTrash } from '@kukan/api/services/trash-expiry'
 import { deleteResourceLakes } from '@kukan/api/services/lake/lake-catalog'
 import {
   LAKE_INGEST_SWEEP_LIMIT,
@@ -114,6 +115,7 @@ import {
   LAKE_MEMORY_LIMIT_MB,
   LAKE_THREADS,
   ORPHAN_CLEANUP_CRON,
+  TRASH_EXPIRY_CRON,
   PENDING_UPLOAD_TTL_MS,
   RESOURCE_DOC_SWEEP_CRON,
   RESOURCE_EMBED_SWEEP_CRON,
@@ -375,6 +377,26 @@ const resourceDocSweepJob = startCronJob({
   log: resourceDocSweepLog,
   run: async () => {
     await sweepSearchDocs(db, queue, resourceDocSweepLog)
+  },
+})
+
+// --- Expired trash (ADR-082) ---
+const trashExpiryLog = log.child({ component: 'trash-expiry' })
+const trashExpiryJob = startCronJob({
+  name: 'Expired trash',
+  cronExpression: TRASH_EXPIRY_CRON,
+  log: trashExpiryLog,
+  meta: { retentionDays: env.TRASH_RETENTION_DAYS },
+  run: async () => {
+    const purged = await purgeExpiredTrash(
+      db,
+      { search, storage, queue },
+      env.TRASH_RETENTION_DAYS,
+      trashExpiryLog
+    )
+    if (purged.packages + purged.resources > 0) {
+      trashExpiryLog.info(purged, 'Purged what was in the trash past its days')
+    }
   },
 })
 
@@ -835,6 +857,7 @@ const shutdown = async () => {
   log.info('Shutting down...')
   healthCheckJob?.stop()
   orphanCleanupJob.stop()
+  trashExpiryJob.stop()
   lakeIngestSweepJob.stop()
   resourceDocSweepJob.stop()
   resourceEmbedSweepJob.stop()
