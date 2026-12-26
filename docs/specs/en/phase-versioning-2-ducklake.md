@@ -1970,6 +1970,9 @@ times over four rounds and nothing failed, because no test looked at which sente
 
 In every case, "rows may remain in layer 2" is stated.
 
+> **Revised by ADR-067 (implemented):** a purge rebuilds layer 2 without the version, so no rows
+> remain. The dialog says that the data used to compare versions is rebuilt without it.
+
 **If the intent is simply to roll the current content back, use a rollback (ADR-044) rather than a
 purge.** The content survives and editor rights are enough (§9.4).
 

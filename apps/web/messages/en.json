@@ -1247,7 +1247,7 @@
       "purgeCaseLiveLast": "This version is what the resource is serving now, and there is no version left to fall back to: the resource is left with no file, and nothing is rebuilt.",
       "purgeCaseNotLive": "This version is not what the resource is serving. What is being served, its preview and its search index are unchanged.",
       "purgeCaseMayMove": "That describes the resource as it is right now. Serving can move before you confirm — another run publishing, or a revert — in which case the deletion follows whatever is live then.",
-      "purgeWarningTail": "If you need this version’s content, download it first. Whichever case this is, rows may remain in versioning’s internal storage, where deletion is not guaranteed (history retained for other resources can reference the same files). Where storage versioning is enabled, the superseded object expires after its retention window (30 days by default). This cannot be undone.",
+      "purgeWarningTail": "If you need this version’s content, download it first. The data used to compare versions is rebuilt without this version, too. Where storage versioning is enabled, the superseded object expires after its retention window (30 days by default). This cannot be undone.",
       "reasonPlaceholder": "Reason for the deletion (recorded in the audit log)",
       "purgeConfirm": "Delete",
       "cancel": "Cancel",

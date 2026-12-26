@@ -921,7 +921,7 @@ resourcesRouter.get('/:id/versions/:v/download', async (c) => {
 // POST /api/v1/resources/:id/versions/:v/purge - make one version unobtainable.
 // Sysadmin only; a reason is required and recorded. Claims the version (async),
 // then a worker job destroys the content (rolling back the live version if needed).
-// Layer 2 keeps rows a purge cannot free — ADR-043 §5.
+// Layer 2 is rebuilt without the version — ADR-067.
 resourcesRouter.post(
   '/:id/versions/:v/purge',
   zValidator('json', z.object({ reason: z.string().trim().min(1) })),

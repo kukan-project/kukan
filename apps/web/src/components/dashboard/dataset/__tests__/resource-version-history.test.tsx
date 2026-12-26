@@ -221,7 +221,7 @@ describe('ResourceVersionHistory', () => {
 
       expect(dialog).toHaveTextContent('Serving can move before you confirm')
       expect(dialog).toHaveTextContent('download it first')
-      expect(dialog).toHaveTextContent('rows may remain')
+      expect(dialog).toHaveTextContent('rebuilt without this version')
     })
   })
 
