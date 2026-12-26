@@ -68,6 +68,11 @@ export default defineConfig({
           items: [{ autogenerate: { directory: 'system-admin-guide' } }],
         },
         {
+          label: 'セキュリティ',
+          translations: { en: 'Security' },
+          items: [{ autogenerate: { directory: 'security' } }],
+        },
+        {
           label: 'API リファレンス',
           translations: { en: 'API Reference' },
           items: [{ autogenerate: { directory: 'api' } }],

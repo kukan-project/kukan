@@ -500,7 +500,9 @@ Makes a named version **unobtainable**. A mechanism for taking past content out 
 
    > **This timeline describes layers 1 and 3 only.** It is about when the noncurrent versions
    > of a deleted **object** expire, and layer 2 was never deleted, so it is not at the door.
-   > Rows left in layer 2's Parquet have no deadline.
+   > Rows left in layer 2's Parquet have no deadline (revised by ADR-067: layer 2 is
+   > rebuilt without the purged version and the old objects are deleted, so this timeline covers
+   > their noncurrent versions too).
    > During the residual window, no code path in the app reaches noncurrent versions, and the
    > task roles carry an explicit IAM Deny as well (open item 8). Only infrastructure
    > operators holding AWS IAM can reach them.

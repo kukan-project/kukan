@@ -1,0 +1,103 @@
+---
+import { CHECKLISTS, REVIEW, STATUSES } from '../data/security-checklist-ja'
+
+interface Props {
+  list: string
+}
+
+const list = CHECKLISTS.find((c) => c.key === Astro.props.list)
+if (!list) throw new Error(`Unknown checklist: ${Astro.props.list}`)
+
+const source = (path: string) =>
+  `https://github.com/kukan-project/kukan/blob/v${REVIEW.version}/${encodeURI(path)}`
+const counts = Object.entries(STATUSES)
+  .map(([key, label]) => ({ label, count: list.items.filter((i) => i.status === key).length }))
+  .filter(({ count }) => count > 0)
+---
+
+<p>
+  出典: {list.publisher}
+  <a href={list.url}>{list.title}</a>（{list.edition}）
+</p>
+<p>{list.note}</p>
+<p>
+  全 {list.items.length} 行: {counts.map(({ label, count }) => `${label} ${count}`).join('、')}
+</p>
+<div class="checklist">
+  <table>
+    <thead>
+      <tr>
+        <th>項番</th>
+        <th>項目</th>
+        <th>状態</th>
+        <th>KUKAN の状況と、残る作業</th>
+      </tr>
+    </thead>
+    <tbody>
+      {list.items.map((item) => (
+        <tr>
+          <td class="nowrap">{item.id}</td>
+          <td>
+            <small>{item.group}</small>
+            <br />
+            {item.requirement}
+          </td>
+          <td class="nowrap">{STATUSES[item.status]}</td>
+          <td>
+            {item.answer}
+            {item.remaining && (
+              <>
+                <br />
+                <strong>残る作業:</strong> {item.remaining}
+              </>
+            )}
+            {item.evidence && (
+              <>
+                <br />
+                <small>
+                  根拠:{' '}
+                  {item.evidence.map((path, i) => (
+                    <>
+                      {i > 0 && '、'}
+                      <a href={source(path)}>{path}</a>
+                    </>
+                  ))}
+                </small>
+              </>
+            )}
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .checklist table {
+    display: table;
+    width: 100%;
+    font-size: var(--sl-text-sm);
+  }
+  .checklist {
+    overflow-x: auto;
+  }
+  .checklist td {
+    vertical-align: top;
+  }
+  .checklist :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+  .checklist tr {
+    break-inside: avoid;
+  }
+  .checklist td:nth-child(2) {
+    min-width: 8rem;
+  }
+  .checklist td:nth-child(4) {
+    min-width: 16rem;
+    overflow-wrap: anywhere;
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+</style>

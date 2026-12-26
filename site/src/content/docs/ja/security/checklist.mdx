@@ -1,0 +1,40 @@
+---
+title: セキュリティチェックシート
+description: IPA「安全なウェブサイトの作り方」、NCO の SBD マニュアル、サイバーインフラ事業者向けガイドラインに沿った、KUKAN の記入済みチェックシート
+sidebar:
+  label: チェックシート
+  order: 2
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+import SecurityChecklist from '../../../../components/SecurityChecklist.astro'
+import { REVIEW } from '../../../../data/security-checklist-ja'
+
+KUKAN v{REVIEW.version} を {REVIEW.date} に確かめた、自己点検の結果です（{REVIEW.edition}）。
+第三者による認証や監査の結果ではありません。範囲と前提は[ホワイトペーパー](/ja/security/)を見てください。
+
+**[Excel 版をダウンロード](/downloads/kukan-security-checklist-ja.xlsx)**（内容はこのページと同じです）
+
+## 状態の見方
+
+| 状態         | 意味                                                       |
+| ------------ | ---------------------------------------------------------- |
+| 対応         | 標準で備えています。設定は要りません                       |
+| 一部対応     | 備えていますが、満たさない部分があります                   |
+| 設定で対応   | 機能はあります。環境に合わせた設定や準備が要ります         |
+| 運用者の責任 | ソフトウェアの範囲の外で、構築・運用・利用する側が行います |
+| 未対応       | 機能や公開している情報がありません                         |
+| 対象外       | 当てはまる機能や機器がありません                           |
+
+## IPA「安全なウェブサイトの作り方」
+
+<SecurityChecklist list="ipa" />
+
+## NCO「セキュリティ要件策定マニュアル」（SBD マニュアル）
+
+<SecurityChecklist list="sbd" />
+
+## サイバーインフラ事業者向けガイドライン
+
+<SecurityChecklist list="cyber-infra" />
