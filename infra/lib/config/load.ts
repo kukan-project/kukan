@@ -11,6 +11,7 @@ import { DEFAULT_BEDROCK_COMPLETION_MODEL } from '@kukan/shared/ai'
 import {
   CSP_MODES,
   DEFAULT_CSP_MODE,
+  signInLogRetentionDaysSchema,
   trashRetentionDaysSchema,
   OFFICE_PREVIEW_VIEWERS,
   isTimeZone,
@@ -645,6 +646,12 @@ export function loadConfig(
   if (!trash.success) {
     throw new Error('trashRetentionDays must be a whole number of days, 0 or more')
   }
+  const signInLog = signInLogRetentionDaysSchema.safeParse(
+    ctx<number>('signInLogRetentionDays') ?? env.signInLogRetentionDays
+  )
+  if (!signInLog.success) {
+    throw new Error('signInLogRetentionDays must be a whole number of days, 0 or more')
+  }
 
   return {
     scale,
@@ -671,6 +678,7 @@ export function loadConfig(
     additionalDomainNames,
     timeZone,
     trashRetentionDays: trash.data,
+    signInLogRetentionDays: signInLog.data,
     hostedZoneId,
     hostedZoneName,
     bucketName,

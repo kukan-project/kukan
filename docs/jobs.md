@@ -102,7 +102,7 @@ purge-resource-version
   毎時 17 分 ──→ 取り残された purge-*（ジョブを失った purging の版・リソース・組織。dead になったジョブは
                  積み直さずに戻す — state を ready に、試行回数を 0 に）
             （同じ回にジョブではない掃除も行う: 30 日を過ぎた dead のジョブ、期限切れの session /
-             verification、1 時間を過ぎた rate_limit、パージ済みの版に残った
+             verification、1 時間を過ぎた rate_limit、期限を過ぎたログインの記録、パージ済みの版に残った
              埋め込みメタデータの行を削除）
   毎時 27 分 ──→ purge-resource（ゴミ箱に入れて TRASH_RETENTION_DAYS 日を過ぎたリソース、上限 500 件）
             （同じ回に、期限の過ぎたデータセットをジョブにせずその場で消す。上限 100 件。ADR-082）

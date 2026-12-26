@@ -44,7 +44,7 @@
  *       webAclArn, enableWaf, allowedIpRanges, basicAuth, enableIpv6Dns,
  *       bucketName, enableGa4DataApi, nameSiteInUserAgent, generatorMeta,
  *       officePreviewViewer, cspMode, hstsIncludeSubDomains, timeZone,
- *       trashRetentionDays
+ *       trashRetentionDays, signInLogRetentionDays
  *       (the type still accepts these on the environment entry, but ONLY as
  *       the legacy single-site shape without `sites`. Mixing the shapes —
  *       `sites` plus env-level site fields — is invalid and rejected at synth)
@@ -241,6 +241,7 @@ export const environments = {
         // enableExecuteCommand: true,
         // timeZone: 'Asia/Tokyo', // IANA zone times are prerendered in (env TIME_ZONE); omit → Asia/Tokyo
         // trashRetentionDays: 30, // days a deleted dataset or resource stays in the trash before it is purged; 0 = for good (TRASH_RETENTION_DAYS, ADR-082)
+        // signInLogRetentionDays: 365, // days the record of sign-ins is kept; 0 = for good (SIGN_IN_LOG_RETENTION_DAYS, ADR-084)
         // overrides: { web: { maxSize: 2 }, dbPool: { webMax: 5 } }, // site-owned sections only
         // Per-site AI over the environment's `bedrock` above: an object deep-merges
         // (arrays replace, so completionModels is given whole), `false` turns AI off

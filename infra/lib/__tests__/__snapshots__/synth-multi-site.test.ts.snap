@@ -9253,6 +9253,10 @@ function expandV6(addr) {
                 "Value": "0",
               },
               {
+                "Name": "SIGN_IN_LOG_RETENTION_DAYS",
+                "Value": "90",
+              },
+              {
                 "Name": "USER_AGENT_URL",
                 "Value": {
                   "Fn::Join": [

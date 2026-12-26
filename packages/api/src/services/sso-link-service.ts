@@ -16,11 +16,13 @@ import {
   ssoLinkReservation,
   user,
   type Database,
+  type SsoRefusalReason,
   type Transaction,
 } from '@kukan/db'
 import { ConflictError, NotFoundError, ValidationError } from '@kukan/shared'
 import { noteIdpVerifiedEmail } from '../auth/auth-transaction'
 import { USER_INACTIVE } from '../auth/inactive-user'
+import { noteRefusal } from '../auth/sign-in-refusal'
 import { writeAudit, type AuditActor } from './audit'
 import type { SsoLinking, SsoProviderService } from './sso-provider-service'
 import { revokeAccess } from './user-service'
@@ -80,10 +82,6 @@ function isTrue(value: unknown): boolean {
   return value === true || value === 'true' || value === 1 || value === '1'
 }
 
-/** Why a sign-in was not linked to a local user, for the sysadmin to see (ADR-076 §7) */
-type SsoRefusalReason =
-  'idp-unverified' | 'domain-not-listed' | 'local-unverified' | 'linked-to-another' | 'inactive'
-
 export class SsoLinkService {
   /**
    * @param db Inside a sign-in, its transaction (auth-transaction.ts)
@@ -101,7 +99,7 @@ export class SsoLinkService {
     if (input.protocol !== 'oidc' || !linking) return { action: 'continue' }
 
     const [known] = await this.db
-      .select({ state: user.state })
+      .select({ id: user.id, state: user.state })
       .from(account)
       .innerJoin(user, eq(user.id, account.userId))
       .where(
@@ -112,7 +110,9 @@ export class SsoLinkService {
       )
       .limit(1)
     if (known) {
-      return known.state === 'active' ? { action: 'continue' } : inactive
+      if (known.state === 'active') return { action: 'continue' }
+      noteRefusal(known.id, 'inactive')
+      return inactive
     }
 
     const email = input.providerUser.email.toLowerCase()
@@ -171,6 +171,7 @@ export class SsoLinkService {
    * holding up the sign-in's own. A lost write costs only the hint.
    */
   private refuse(userId: string, reason: SsoRefusalReason): SSOUserResolution {
+    noteRefusal(userId, reason)
     const values = { userId, reason, refused: new Date() }
     void this.refusals
       .insert(ssoLinkRefusal)
@@ -258,9 +259,7 @@ export class SsoLinkService {
     if (!target) throw new NotFoundError('User', userId)
     return {
       autoLinkRefusal: emailLinkRefusal(linking, target),
-      lastRefusal: target.refused
-        ? { at: target.refused, reason: target.reason as SsoRefusalReason }
-        : null,
+      lastRefusal: target.refused ? { at: target.refused, reason: target.reason! } : null,
     }
   }
 

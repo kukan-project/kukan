@@ -293,12 +293,12 @@ const orphanCleanupJob = startCronJob({
     const pruned = await queue.pruneDead(DEAD_JOB_RETENTION_MS)
     if (pruned > 0) orphanSweepLog.info({ pruned }, 'Deleted dead jobs past their retention')
     // Caught here: nothing after it in this pass depends on it
-    await pruneExpiredAuthRows(db, RATE_LIMIT_RETENTION_MS).then(
+    await pruneExpiredAuthRows(db, RATE_LIMIT_RETENTION_MS, env.SIGN_IN_LOG_RETENTION_DAYS).then(
       (authRows) => {
         if (Object.values(authRows).some((n) => n > 0)) {
           orphanSweepLog.info(
             authRows,
-            'Deleted expired sessions, verifications and sign-in rate limits'
+            'Deleted expired sessions, verifications, sign-in rate limits and records'
           )
         }
       },

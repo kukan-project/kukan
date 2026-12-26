@@ -7,6 +7,9 @@
 import { eq } from 'drizzle-orm'
 import { user, type Database } from '@kukan/db'
 import type { SsoProviderService } from '../services/sso-provider-service'
+import { noteRefusal } from './sign-in-refusal'
+
+export const PASSWORD_SIGN_IN_PATH = '/sign-in/email'
 
 /**
  * What a before hook returns to have Better Auth refuse the sign-in itself, or
@@ -24,12 +27,13 @@ export async function refusePasswordForNonSysadmins(
   const email = (body as { email?: unknown } | undefined)?.email
   if (typeof email !== 'string') return // Better Auth's own validation answers
   const [found] = await db
-    .select({ role: user.role })
+    .select({ id: user.id, role: user.role })
     .from(user)
     // Stored lowercased, by userEmailSchema and Better Auth alike
     .where(eq(user.email, email.toLowerCase()))
     .limit(1)
   if (found?.role === 'sysadmin') return
+  noteRefusal(found?.id ?? null, found ? 'password-not-allowed' : 'unknown-user')
   // Better Auth merges this over the request's body
   return { context: { body: { email: `${crypto.randomUUID()}@kukan.invalid` } } }
 }

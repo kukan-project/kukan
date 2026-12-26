@@ -14,6 +14,13 @@ export async function createPasswordUser(
   return user
 }
 
+/** What a browser given these response headers sends back */
+export const cookieOf = (headers: Headers) =>
+  headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
+
 /** {@link createPasswordUser}, signed in; `cookie` is what their browser sends */
 export async function signedInUser(
   auth: Auth,
@@ -22,9 +29,5 @@ export async function signedInUser(
   const user = await createPasswordUser(auth, credentials)
   const { email, password } = credentials
   const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true })
-  const cookie = headers
-    .getSetCookie()
-    .map((c) => c.split(';')[0])
-    .join('; ')
-  return { user, cookie }
+  return { user, cookie: cookieOf(headers) }
 }

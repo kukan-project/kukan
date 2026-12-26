@@ -498,6 +498,13 @@
       "when": 1798281185617,
       "tag": "0070_glossy_shocker",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798284806552,
+      "tag": "0071_sign_in_log",
+      "breakpoints": true
     }
   ]
 }

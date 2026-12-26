@@ -16,7 +16,9 @@ import { SsoProviderService } from '../services/sso-provider-service'
 import { SsoLinkService } from '../services/sso-link-service'
 import { adapterDatabase, authAwareDb, idpVerifiedInTransaction } from './auth-transaction'
 import { writeAudit } from '../services/audit'
-import { refusePasswordForNonSysadmins } from './password-sign-in'
+import { PASSWORD_SIGN_IN_PATH, refusePasswordForNonSysadmins } from './password-sign-in'
+import { recordFailedSignIn, recordSignIn, recordSignOut } from './sign-in-log'
+import { withRefusalNotes } from './sign-in-refusal'
 import {
   refuseSsoDuringBootstrap,
   refuseSsoWhileOff,
@@ -52,7 +54,7 @@ export function createAuth(
   ]
   // For the hooks that run inside the adapter's transactions
   const txDb = authAwareDb(db)
-  return betterAuth({
+  const auth = betterAuth({
     database: drizzleAdapter(adapterDatabase(db), {
       provider: 'pg',
       // The SSO plugin's resolveUser runs only inside a real transaction (ADR-076 §3)
@@ -71,11 +73,12 @@ export function createAuth(
         if (ctx.path === SIGN_UP_PATH) await checkSignUp(db, ctx.body)
         await checkPasswordPolicy(ctx)
         if (SSO_PATHS.includes(ctx.path)) await refuseSsoWhileOff(ssoProviders)
-        if (ctx.path === '/sign-in/email') {
+        if (ctx.path === PASSWORD_SIGN_IN_PATH) {
           return refusePasswordForNonSysadmins(db, ssoProviders, ctx.body)
         }
         return undefined
       }),
+      after: createAuthMiddleware((ctx) => recordFailedSignIn(db, ctx)),
     },
     user: {
       additionalFields: {
@@ -139,6 +142,11 @@ export function createAuth(
           },
         },
       },
+      // After the commit, as above; a refused sign-in rolls back and is no session
+      session: {
+        create: { after: (created, ctx) => recordSignIn(db, created, ctx) },
+        delete: { after: (deleted, ctx) => recordSignOut(db, deleted, ctx) },
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
@@ -183,6 +191,10 @@ export function createAuth(
       ssoPlugin(new SsoLinkService(txDb, ssoProviders, db)),
     ],
   })
+  // Assigned, not spread into a new object, whose type tsc could not name
+  const { handler } = auth
+  auth.handler = (request) => withRefusalNotes(() => handler(request))
+  return auth
 }
 
 export type Auth = ReturnType<typeof createAuth>

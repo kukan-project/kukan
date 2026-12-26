@@ -65,6 +65,7 @@ const MULTI_SITE: Omit<EnvironmentConfig, 'account'> = {
       generatorMeta: false,
       cspMode: 'report-only',
       trashRetentionDays: 0,
+      signInLogRetentionDays: 90,
     },
   ],
 }
@@ -113,6 +114,12 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
       expect(containerEnvs(siteA)[container]).not.toHaveProperty('TRASH_RETENTION_DAYS')
       expect(containerEnvs(siteB)[container].TRASH_RETENTION_DAYS).toBe('0')
     }
+  })
+
+  it('tells the worker of the site that asks how long sign-ins are kept (ADR-084)', () => {
+    expect(containerEnvs(siteA).Worker).not.toHaveProperty('SIGN_IN_LOG_RETENTION_DAYS')
+    expect(containerEnvs(siteB).Worker.SIGN_IN_LOG_RETENTION_DAYS).toBe('90')
+    expect(containerEnvs(siteB).Web).not.toHaveProperty('SIGN_IN_LOG_RETENTION_DAYS')
   })
 
   it('binds the subdomains to HTTPS only on the site that asks (ADR-071)', () => {
@@ -1517,15 +1524,18 @@ describe('validateSites', () => {
     expect(ok.timeZone).toBe('Asia/Tokyo')
   })
 
-  it('rejects a negative number of days in the trash, at synth', () => {
-    expect(() =>
-      resolveSiteConfig(
-        new cdk.App(),
-        { postgresVersion: '16', ...base },
-        { name: 'citya', enableWaf: false, trashRetentionDays: -1 }
-      )
-    ).toThrow(/trashRetentionDays/)
-  })
+  it.each(['trashRetentionDays', 'signInLogRetentionDays'])(
+    'rejects a negative %s, at synth',
+    (key) => {
+      expect(() =>
+        resolveSiteConfig(
+          new cdk.App(),
+          { postgresVersion: '16', ...base },
+          { name: 'citya', enableWaf: false, [key]: -1 }
+        )
+      ).toThrow(new RegExp(key))
+    }
+  )
 
   it('ignores site-scoped CLI context when resolving a site (no cross-site stamping)', () => {
     const app = new cdk.App({

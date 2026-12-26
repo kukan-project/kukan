@@ -367,7 +367,7 @@ ckan-modern/
 | トークンでできないこと | API トークンの発行・一覧・失効（`/api-tokens`）、ユーザーの作成・編集・パスワードの再設定・削除・復活・完全削除（`/admin/users` の書き込み）、全データ削除（`DELETE /admin/data`）は 403。漏れたトークンで、その期限や失効の後も残る sysadmin のアカウントやアカウントそのものを作れないようにする。ほかの `/admin` は sysadmin のトークンで使える。組織・グループのメンバーの変更はトークンで行えるので、すでにあるアカウントに組織の admin を付けることはできる（監査ログに `authMethod: token` で残る） |
 | 初回ユーザー           | 最初の登録者を sysadmin にする。以後は自己登録できず、sysadmin か SSO の初回ログインが作る（ADR-038、ADR-079）                                                                                                                                                                                                                                                                                                                                                                                             |
 | 回数制限               | Better Auth の回数制限を DB（`rate_limit`）に持ち、タスクが複数でも効く。クライアント IP は CDN が付けるヘッダーから読める                                                                                                                                                                                                                                                                                                                                                                                 |
-| 掃除                   | 期限切れのセッション・検証トークン・回数制限の行は worker が毎時消す                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 掃除                   | 期限切れのセッション・検証トークン・回数制限の行と、`SIGN_IN_LOG_RETENTION_DAYS`（既定 365）日を過ぎたログインの記録は worker が毎時消す                                                                                                                                                                                                                                                                                                                                                                   |
 | 秘密鍵                 | `BETTER_AUTH_SECRET` が例示の値のままなら、本番（`NODE_ENV=production`）では起動しない                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 **外部 IdP 連携（OIDC / SAML）は今後の予定**で、まだ入っていない。入れるときは Better Auth のプラグインで
@@ -925,6 +925,7 @@ bucket/
 |                     | `orphaned_object`                                               | `orphaned-object.ts`                | ストレージオブジェクトの回収予約（ADR-045）                                           |
 |                     | `fetch_rate_limit`                                              | `fetch-rate-limit.ts`               | 外部 URL 取得のホストごとの間隔                                                       |
 | 記録                | `audit_log`                                                     | `audit.ts`                          | 監査ログ（`*_revision` の代替）                                                       |
+|                     | `sign_in_log`                                                   | `auth.ts`                           | ログインの成功・失敗とログアウト（ADR-084）                                           |
 |                     | `activity`                                                      | `activity.ts`                       | アクティビティストリーム                                                              |
 |                     | `ai_usage`                                                      | `ai-usage.ts`                       | AI の呼び出しと利用量                                                                 |
 | 設定                | `system_setting`                                                | `system-setting.ts`                 | ランタイム設定（ADR-036）。サイトのメタデータ（ADR-064）もここのキー                  |
@@ -953,6 +954,7 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `resource_version_file_metadata`                    | 版の id（`version_id`）が主キー            | 版ごとに 1 行                     |
 | `sso_link_refusal`                                  | `user_id` が主キー、`refused` のみ         | 利用者ごとに最後の 1 件だけ       |
 | `audit_log`                                         | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録                    |
+| `sign_in_log`                                       | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録。期限で消す        |
 | `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ              | 更新しない                        |
 | `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                 | 更新しない                        |
 
@@ -976,6 +978,9 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 **未反映フラグ**: `package.doc_sync_due_at`、`resource.doc_sync_due_at` / `embedding_due_at` / `content_index_due_at` は、
 検索索引・埋め込みへの反映を待っていることを示す（立っていれば NULL でない）。書き込みと同じ文で立て、
 反映したジョブが下ろす（`docs/jobs.md`）。
+
+**ログインの記録（`sign_in_log`、ADR-084）**: ログインの成功・失敗とログアウトを、Better Auth のフックから 1 行ずつ書く
+（`packages/api/src/auth/sign-in-log.ts`）。書けなくてもログインは通す。該当者のいないアドレスは残さない。
 
 **監査ログ（`audit_log`）に書く操作**: 権限と全消去にかかわる操作を、その変更と同じトランザクションで 1 行書く
 （例外は管理 API からのユーザー作成で、Better Auth がユーザーを作り終えたあとに書く）。`user_id` は操作した人、

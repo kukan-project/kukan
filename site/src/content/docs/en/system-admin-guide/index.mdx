@@ -505,6 +505,31 @@ Changes to who can do what are recorded in the audit log (the `audit_log` table)
 
 Token values and passwords are never recorded. A data reset leaves the audit log in place. There is no screen for the audit log yet; read it from the database.
 
+### Sign-in log
+
+Sign-ins, failed sign-ins and sign-outs are recorded in a table of their own, `sign_in_log`, with the time, user, method (password or SSO), IP address and browser. There is no screen for it yet; read it from the database.
+
+```sql
+-- Failures of the last 7 days, by user, reason and IP address
+SELECT u.email, l.method, l.reason, l.ip_address, count(*) AS n, max(l.created_at) AS last
+FROM sign_in_log l LEFT JOIN "user" u ON u.id = l.user_id
+WHERE l.event = 'sign-in-failed' AND l.created_at > now() - interval '7 days'
+GROUP BY 1, 2, 3, 4 ORDER BY n DESC;
+```
+
+| `reason`                    | Meaning                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `unknown-user`              | No such user. The address entered is not kept                                                |
+| `wrong-password`            | Wrong password, or an SSO-only user who has none                                             |
+| `password-not-allowed`      | Password sign-in is for system administrators only                                           |
+| `inactive`                  | The user is not active                                                                       |
+| `idp-unverified` and others | An SSO sign-in was refused its link to an existing user ([SSO](/en/system-admin-guide/sso/)) |
+
+- Records are kept for 365 days, then deleted automatically. To change the days, set `SIGN_IN_LOG_RETENTION_DAYS` on the worker (on AWS, the site's `signInLogRetentionDays`). They hold personal data, so follow your organization's rules
+- An IPv6 address is kept as its /64, the second half zeroed. Compare the first half when matching it against the CDN's access log
+- Requests stopped by the rate limit or the WAF, failures on the IdP's side, sessions that expire and the use of API tokens are not recorded
+- A sign-in goes through even when its record cannot be written; the web log says so
+
 ## Runtime settings
 
 Some settings can be **changed from the admin dashboard without redeploying** (Site Management `/dashboard/admin/site` and AI Management `/dashboard/admin/ai`, system administrators only). Changes are stored in the database, recorded in the audit log, and take 30 seconds to a minute to take effect.
@@ -1015,6 +1040,7 @@ Key environment variables are listed below. See `.env.example` for the full list
 | `LOG_LEVEL`                              | Log level (`trace`–`fatal`)                                                                                                                                                                                                                                                                                                                                                                          | `info`                                                                                                 |
 | `TIME_ZONE`                              | IANA zone times are prerendered in; the browser then shows the viewer's                                                                                                                                                                                                                                                                                                                              | `Asia/Tokyo`                                                                                           |
 | `TRASH_RETENTION_DAYS`                   | Days a deleted dataset or resource stays in the trash (default 30) before it is purged automatically. `0` never purges ([Automatic purge of the trash](#automatic-purge-of-the-trash))                                                                                                                                                                                                               |
+| `SIGN_IN_LOG_RETENTION_DAYS`             | Days the record of sign-ins, failed ones and sign-outs is kept (default 365) before it is deleted automatically. `0` never deletes ([Sign-in log](#sign-in-log))                                                                                                                                                                                                                                     |
 | `USER_AGENT_URL`                         | Contact the worker names to servers; public sites only (AWS: site's `nameSiteInUserAgent`)                                                                                                                                                                                                                                                                                                           | -                                                                                                      |
 | `GENERATOR_META_ENABLED`                 | Whether pages carry `<meta name="generator" content="KUKAN">`; never the version (AWS: site's `generatorMeta`)                                                                                                                                                                                                                                                                                       | `true`                                                                                                 |
 | `OFFICE_PREVIEW_VIEWER`                  | What draws Office originals (`ibis-office` / `office-online`). See [Office originals](#office-originals) (AWS: site's `officePreviewViewer`)                                                                                                                                                                                                                                                         | `ibis-office`                                                                                          |

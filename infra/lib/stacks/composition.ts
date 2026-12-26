@@ -23,7 +23,11 @@ import * as s3 from 'aws-cdk-lib/aws-s3'
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager'
 import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery'
 import type { Construct } from 'constructs'
-import { DEFAULT_CSP_MODE, DEFAULT_TRASH_RETENTION_DAYS } from '@kukan/shared/env'
+import {
+  DEFAULT_CSP_MODE,
+  DEFAULT_SIGN_IN_LOG_RETENTION_DAYS,
+  DEFAULT_TRASH_RETENTION_DAYS,
+} from '@kukan/shared/env'
 import { ibisOfficeBootPolicy } from '@kukan/shared/ibis-office'
 import { httpsOrigin, isInZone, siteDomainNames, type KukanConfig } from '../config.js'
 import { athenaWorkGroupName, envPrefix } from '../naming.js'
@@ -321,6 +325,12 @@ export function composeSite(
     for (const service of [web, workerService]) {
       service.addEnvironment('TRASH_RETENTION_DAYS', String(config.trashRetentionDays))
     }
+  }
+  if (config.signInLogRetentionDays !== DEFAULT_SIGN_IN_LOG_RETENTION_DAYS) {
+    workerService.addEnvironment(
+      'SIGN_IN_LOG_RETENTION_DAYS',
+      String(config.signInLogRetentionDays)
+    )
   }
 
   if (config.nameSiteInUserAgent) {

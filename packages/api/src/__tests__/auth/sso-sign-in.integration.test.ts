@@ -13,6 +13,7 @@ import {
   apiToken,
   auditLog,
   session,
+  signInLog,
   ssoLinkReservation,
   ssoProvider,
   user,
@@ -116,6 +117,18 @@ async function signInWithSso(): Promise<{ location: string; cookies: string[] }>
   return { location: res.headers.get('location')!, cookies: res.headers.getSetCookie() }
 }
 
+/** What the record of sign-ins says (ADR-084) */
+const signIns = () =>
+  db
+    .select({
+      event: signInLog.event,
+      method: signInLog.method,
+      reason: signInLog.reason,
+      userId: signInLog.userId,
+    })
+    .from(signInLog)
+    .orderBy(signInLog.id)
+
 async function userByEmail(email: string) {
   const [row] = await db.select().from(user).where(eq(user.email, email))
   return row
@@ -146,6 +159,18 @@ describe('the first SSO sign-in', () => {
     await signInWithSso()
 
     expect((await userByEmail('taro.yamada@example.org')).name).toBe('taro.yamada-2')
+  })
+
+  it('is recorded, and so is the refusal once the user is no longer active', async () => {
+    await signInWithSso()
+    const { id: userId } = (await userByEmail('taro.yamada@example.org'))!
+    await db.update(user).set({ state: 'deleted' }).where(eq(user.id, userId))
+    await signInWithSso()
+
+    expect(await signIns()).toEqual([
+      { event: 'sign-in', method: 'sso', reason: null, userId },
+      { event: 'sign-in-failed', method: 'sso', reason: 'inactive', userId },
+    ])
   })
 
   it('signs the same subject in as the same user the next time', async () => {
@@ -608,6 +633,10 @@ describe('linking an SSO sign-in to a local user', () => {
         expect((await links.status(localId)).lastRefusal).toMatchObject({ reason })
       )
       expect((await links.status(localId)).autoLinkRefusal).toBe(c.auto)
+      // After the password sign-in the local user was made with
+      expect((await signIns()).slice(1)).toEqual([
+        { event: 'sign-in-failed', method: 'sso', reason, userId: localId },
+      ])
     })
 
     it('does not take a verified flag that belongs to another claim', async () => {

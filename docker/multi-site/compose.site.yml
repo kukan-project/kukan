@@ -57,6 +57,8 @@ x-app-environment: &app-environment
   CSP_MODE: ${CSP_MODE:-enforce}
   # Days in the trash before the purge; 0 = never (ADR-082)
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+  # Days the record of sign-ins is kept; 0 = for good (ADR-084)
+  SIGN_IN_LOG_RETENTION_DAYS: ${SIGN_IN_LOG_RETENTION_DAYS:-365}
   OLLAMA_URL: http://kukan-shared-ollama:11434
   # true = resource URLs on private networks are refused too (see .env.example)
   FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}

@@ -5,8 +5,10 @@
 
 import {
   pgTable,
+  bigserial,
   uuid,
   text,
+  varchar,
   timestamp,
   index,
   integer,
@@ -139,6 +141,42 @@ export const ssoLinkRefusal = pgTable('sso_link_refusal', {
   userId: text('user_id')
     .primaryKey()
     .references(() => user.id, { onDelete: 'cascade' }),
-  reason: text('reason').notNull(),
+  reason: text('reason').$type<SsoRefusalReason>().notNull(),
   refused: timestamp('refused', { withTimezone: true }).defaultNow().notNull(),
 })
+
+/** Why a sign-in failed: kept in the record, never told to whoever tried (ADR-084 §3) */
+export type SignInFailureReason =
+  'unknown-user' | 'wrong-password' | 'password-not-allowed' | SsoRefusalReason
+
+/** Why an SSO sign-in was not taken for a local user (ADR-076 §7) */
+export type SsoRefusalReason =
+  'idp-unverified' | 'domain-not-listed' | 'local-unverified' | 'linked-to-another' | 'inactive'
+
+/**
+ * Sign-ins, failed sign-ins and sign-outs (ADR-084). Append-only, and apart from
+ * audit_log: anyone can fail to sign in any number of times, so these expire
+ * (SIGN_IN_LOG_RETENTION_DAYS) and do not bury the record of changes.
+ */
+export const signInLog = pgTable(
+  'sign_in_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    event: varchar('event', { length: 20 })
+      .$type<'sign-in' | 'sign-in-failed' | 'sign-out'>()
+      .notNull(),
+    // Null for a sign-out
+    method: varchar('method', { length: 20 }).$type<'password' | 'sso'>(),
+    // Failures only
+    reason: varchar('reason', { length: 30 }).$type<SignInFailureReason>(),
+    // Null for an address that is nobody's, and once the user is purged
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_sign_in_log_created').on(table.createdAt),
+    index('idx_sign_in_log_user').on(table.userId, table.createdAt),
+  ]
+)

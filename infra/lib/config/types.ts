@@ -291,6 +291,11 @@ export interface EnvironmentConfig {
    */
   trashRetentionDays?: number
   /**
+   * Days the record of sign-ins is kept (SIGN_IN_LOG_RETENTION_DAYS, ADR-084).
+   * Omit → 365; 0 keeps it for good.
+   */
+  signInLogRetentionDays?: number
+  /**
    * Pre-created us-east-1 ACM certificate ARN for CloudFront (ADR-030).
    * Supply this in pipeline mode to avoid cross-region references (which are
    * incompatible with CDK Pipelines). Create it once via a standalone
@@ -461,6 +466,8 @@ export interface SiteConfig {
   timeZone?: string
   /** Days in the trash before the purge (TRASH_RETENTION_DAYS, ADR-082). Omit → 30; 0 = never. */
   trashRetentionDays?: number
+  /** Days the record of sign-ins is kept (SIGN_IN_LOG_RETENTION_DAYS, ADR-084). Omit → 365; 0 = for good. */
+  signInLogRetentionDays?: number
   /**
    * Pre-created us-east-1 ACM certificate ARN. Omit in standalone mode to have
    * the environment's KukanGlobalStack create one per site domain; pipeline
@@ -599,6 +606,8 @@ export interface KukanConfig extends ScaleComputed {
   timeZone?: string
   /** Days in the trash before the purge; 0 = never. */
   trashRetentionDays: number
+  /** Days the record of sign-ins is kept; 0 = for good. */
+  signInLogRetentionDays: number
   /** undefined → CDK auto-naming (globally unique). */
   bucketName?: string
   enableGa4DataApi: boolean

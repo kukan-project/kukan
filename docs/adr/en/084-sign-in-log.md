@@ -4,7 +4,7 @@
 
 ## Status
 
-**Accepted** — 2026-12-26. Not implemented yet.
+**Accepted** — 2026-12-26. Decisions 1–5 are implemented; decision 6 (the API and the screen) is not yet.
 
 ## Context
 

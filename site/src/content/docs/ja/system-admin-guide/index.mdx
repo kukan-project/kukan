@@ -490,6 +490,31 @@ sysadmin の API トークンでも、次の操作はできません（403）。
 
 トークンの値やパスワードは記録しません。データリセットでも監査ログは消えません。監査ログを画面で見る手段は今のところ無く、データベースから読みます。
 
+### ログインの記録
+
+ログインの成功・失敗とログアウトは、日時・利用者・方法（パスワードか SSO）・IP アドレス・ブラウザの種類とともに、監査ログとは別の `sign_in_log` 表に残ります。画面で見る手段は今のところ無く、データベースから読みます。
+
+```sql
+-- 直近 7 日の失敗を、利用者・理由・IP アドレスごとに数える
+SELECT u.email, l.method, l.reason, l.ip_address, count(*) AS n, max(l.created_at) AS last
+FROM sign_in_log l LEFT JOIN "user" u ON u.id = l.user_id
+WHERE l.event = 'sign-in-failed' AND l.created_at > now() - interval '7 days'
+GROUP BY 1, 2, 3, 4 ORDER BY n DESC;
+```
+
+| `reason`               | 意味                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `unknown-user`         | 該当する利用者がいない。入力されたアドレスは残しません                       |
+| `wrong-password`       | パスワードが違う。パスワードを持たない SSO だけの利用者の場合も含みます      |
+| `password-not-allowed` | パスワードでのログインをシステム管理者だけにしている                         |
+| `inactive`             | 無効な利用者                                                                 |
+| `idp-unverified` など  | SSO で、既存の利用者への紐づけを断った（[SSO](/ja/system-admin-guide/sso/)） |
+
+- 記録は 365 日残り、過ぎたものから自動で消えます。日数は環境変数 `SIGN_IN_LOG_RETENTION_DAYS` を worker に設定して変えます（AWS ではサイトの `signInLogRetentionDays`）。個人情報を含むので、組織の規程に合わせてください
+- IPv6 のアドレスは、後ろ半分を 0 にした /64 の単位で残ります。CDN のアクセスログと照らすときは、前半で比べてください
+- 回数制限や WAF が止めた要求、ID 基盤の側での失敗、セッションの期限切れ、API トークンの利用は記録しません
+- 記録を書けなかったときも、ログインはできます。書けなかったことは web のログに残ります
+
 ## ランタイム設定
 
 一部の設定は**再デプロイなしに管理画面から変更**できます（サイト管理 `/dashboard/admin/site` と生成AI管理 `/dashboard/admin/ai`、システム管理者のみ）。変更は DB に保存されて監査ログに残り、反映まで最大 30 秒〜1 分ほどかかります。
@@ -897,6 +922,7 @@ Excel・Word・PowerPoint の原本は、既定では [ibisOffice](https://githu
 | `LOG_LEVEL`                              | ログレベル（`trace`〜`fatal`）                                                                                                                                                                                                                                                                                                                                   | `info`                                                                                            |
 | `TIME_ZONE`                              | 日時を事前描画するタイムゾーン（IANA 名）。ブラウザ側で閲覧者のゾーンに置き換わる                                                                                                                                                                                                                                                                                | `Asia/Tokyo`                                                                                      |
 | `TRASH_RETENTION_DAYS`                   | 削除したデータセットとリソースをゴミ箱に置く日数（既定 30）。過ぎると自動で完全に削除する。`0` は自動で削除しない（[ゴミ箱の自動削除](#ゴミ箱の自動削除)）                                                                                                                                                                                                       |
+| `SIGN_IN_LOG_RETENTION_DAYS`             | ログインの成功・失敗とログアウトの記録を残す日数（既定 365）。過ぎると自動で削除する。`0` は削除しない（[ログインの記録](#ログインの記録)）                                                                                                                                                                                                                      |
 | `USER_AGENT_URL`                         | 外部へ名乗る連絡先。公開サイトのみ（AWS はサイトの `nameSiteInUserAgent`）                                                                                                                                                                                                                                                                                       | -                                                                                                 |
 | `GENERATOR_META_ENABLED`                 | ページに `<meta name="generator" content="KUKAN">` を出すか。バージョンは出さない（AWS はサイトの `generatorMeta`）                                                                                                                                                                                                                                              | `true`                                                                                            |
 | `OFFICE_PREVIEW_VIEWER`                  | Office 文書の原本を描くもの（`ibis-office` / `office-online`）。[Office 文書の原本](#office-文書の原本)（AWS はサイトの `officePreviewViewer`）                                                                                                                                                                                                                  | `ibis-office`                                                                                     |
