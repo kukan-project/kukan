@@ -1,16 +1,16 @@
-ibisOffice 0.8.13 web build, unmodified
+ibisOffice 0.8.14 web build, unmodified
 Copyright (c) ibis inc. AGPL-3.0-only (see LICENSE); additional terms in NOTICE.
 
-Corresponding source: https://github.com/ibisjp/ibis-office/tree/v0.8.13
-  (commit 8a651269b02cf44772925dcaaadf5a8f4f20ff0e), with its submodules:
-  forks/gpui-base         https://github.com/ibisjp/gpui-base         25216199b35b1c5abb4156ff118110dbde629a2f
-  forks/gpui-component    https://github.com/ibisjp/gpui-component    710e2e046fdb4b4cfa8ed9241a774fbae743beac
-  forks/gpui-pre          https://github.com/ibisjp/gpui-pre          c0bd0af2e2a8d71a9c72430d7c281ebc0fcaf146
-  forks/gpui-pre-apple    https://github.com/ibisjp/gpui-pre-apple    7d32dc84f15aa6f36ad66a847f6b0785b79e91ee
-  forks/gpui-pre-linux    https://github.com/ibisjp/gpui-pre-linux    f57467f57345974624227589a97b5c63a5b4a026
-  forks/gpui-pre-macos    https://github.com/ibisjp/gpui-pre-macos    1b95bff1d29af0a6d6882895129d270844f31e97
+Corresponding source: https://github.com/ibisjp/ibis-office/tree/v0.8.14
+  (commit e4200e86946b4f7761ab8ce99ddf44a5c8807832), with its submodules:
+  forks/gpui-base         https://github.com/ibisjp/gpui-base         160efae8e7aa049512a55548a61992bc1295d655
+  forks/gpui-component    https://github.com/ibisjp/gpui-component    437f58894c25ebe30f73622bd099a0c3738794d5
+  forks/gpui-pre          https://github.com/ibisjp/gpui-pre          1a49d32e01fde51cca76797741e3b3b02db508fc
+  forks/gpui-pre-apple    https://github.com/ibisjp/gpui-pre-apple    2906b416c882257b1db25d3cd7c386962dd31f54
+  forks/gpui-pre-linux    https://github.com/ibisjp/gpui-pre-linux    955ada1a30f054e50323400ef6381e38bca43618
+  forks/gpui-pre-macos    https://github.com/ibisjp/gpui-pre-macos    512c5c55c0ec6444b7e2a5beb3d96b06b9fce72a
   forks/gpui-pre-web      https://github.com/ibisjp/gpui-pre-web      07ddcc6833897f34acc83bc3909e932a88ee91a4
-  forks/gpui-pre-wgpu     https://github.com/ibisjp/gpui-pre-wgpu     d551119afa6790516d075526cf078790108fa842
-  forks/gpui-pre-windows  https://github.com/ibisjp/gpui-pre-windows  3ff6f0a571715bc318ab4cef4153eaa96e984a55
-Build: https://github.com/ibisjp/ibis-office/releases/download/v0.8.13/ibisOffice-0.8.13-Web.zip
+  forks/gpui-pre-wgpu     https://github.com/ibisjp/gpui-pre-wgpu     fc7d022832cc3afda34574e7878da13b86e12167
+  forks/gpui-pre-windows  https://github.com/ibisjp/gpui-pre-windows  097d2d924579c7bb6e177621b5e13466030d107d
+Build: https://github.com/ibisjp/ibis-office/releases/download/v0.8.14/ibisOffice-0.8.14-Web.zip
   (pkg/, assets/ and license.md are served; the playground's pages and loaders are not)

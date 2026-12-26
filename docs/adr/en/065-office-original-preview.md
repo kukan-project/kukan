@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** — 2026-11-28 (proposed 2026-10-11), implemented (option I added on 2026-10-27, measured on 2026-10-29, and the
-decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document; on 2026-12-14 raised to 0.8.12, whose word that the first view is drawn ends the loading; on 2026-12-20 raised to 0.8.13, which now draws Ichitaro originals too — ADR-077)
+decision changed from F to I; on 2026-11-09 raised to 0.8.6, which moved DOC to the "Original" tab too; on 2026-11-14 raised to 0.8.7; on 2026-12-07 raised to 0.8.11, which tells when it cannot open a document; on 2026-12-14 raised to 0.8.12, whose word that the first view is drawn ends the loading; on 2026-12-20 raised to 0.8.13, which now draws Ichitaro originals too — ADR-077; on 2026-12-26 raised to 0.8.14, which leaves drawing guides and the prompts of empty placeholders out of the read-only view)
 
 Make Office documents (XLSX, XLS, DOCX, PPTX, PPT) viewable without relying on Microsoft's Office
 Online Viewer. **Bundle ibisOffice (an office suite written in Rust and compiled to WebAssembly)

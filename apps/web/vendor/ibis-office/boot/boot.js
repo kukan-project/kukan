@@ -57,6 +57,7 @@ globalThis.ibisOfficeHostStream = (_method, _params, onEvent) => {
 globalThis.ibisOfficeHostEvent = () => {}
 globalThis.ibisOfficeFontFetchText = none
 globalThis.ibisOfficeFontsInstalled = () => Promise.resolve([])
+globalThis.ibisOfficeIdbKeys = () => Promise.resolve([])
 globalThis.ibisOfficeFontsLoad = () => Promise.resolve([])
 globalThis.ibisOfficeFontLoadOne = none
 globalThis.ibisOfficeFontDownload = none
@@ -72,6 +73,12 @@ globalThis.ibisOfficeVcKeyImport = none
 globalThis.ibisOfficeVcKeyDelete = none
 globalThis.ibisOfficeVcSign = none
 globalThis.ibisOfficeVcDirectPost = none
+// ibisOffice keeps its settings here, and says over the document that they were
+// not saved when it cannot: this opaque origin's own throws. It remembers what it
+// set itself, so nothing needs keeping
+Object.defineProperty(globalThis, 'localStorage', {
+  value: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+})
 // The document it was given could not be opened (an old format it does not read,
 // or a damaged file): it says so once, and the window stays blank
 globalThis.ibisOfficeOpenFailed = () => tell('error')

@@ -30,6 +30,8 @@ also reads documents whose text is in a sheet, frames placed by the paper, and t
 - In some documents ibisOffice overlaps table rows so that their text collides (the second sheet of a
   re-examination application)
 
+Both of these were fixed in 0.8.14 (checked on 2026-12-26 by opening the same 24 documents).
+
 On the whole ibisOffice is closer to the original. Where it departs differs from document to document,
 so each one found is reported upstream on its own.
 
