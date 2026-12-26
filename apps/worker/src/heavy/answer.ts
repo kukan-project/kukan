@@ -7,6 +7,7 @@
  * documents DuckDB.
  */
 
+import { readFile } from 'node:fs/promises'
 import type { HeavyRequest, HeavyResult } from './protocol'
 
 export async function answer<R extends HeavyRequest>(request: R): Promise<HeavyResult<R>> {
@@ -41,6 +42,11 @@ export async function answer<R extends HeavyRequest>(request: R): Promise<HeavyR
         request.format,
         request.artifactPath
       )) as HeavyResult<R>
+    }
+    case 'read-properties': {
+      const { readDocumentProperties } =
+        await import('../pipeline/interpret/document/legacy/document-properties')
+      return readDocumentProperties(await readFile(request.documentPath)) as HeavyResult<R>
     }
     case 'read-pdf': {
       const { readPdf } = await import('../summary/material-files')

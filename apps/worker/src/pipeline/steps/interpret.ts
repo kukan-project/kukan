@@ -37,12 +37,11 @@ import type { NoTableReason, ReadingProposal, ResourceSchema, TableProfile } fro
 import { withInterpretedVersion } from '../interpret/version'
 import type { SettledReading } from '../interpret/table/settled-types'
 import { runHeavy } from '@/heavy'
-import { interruptsRun } from '@/heavy/process'
 // A type only: the parsers stay in the heavy process
 import type { ExtractedText } from '../interpret/document/document-text'
 import { extractZipManifest } from '../interpret/zip'
 import type { PipelineContext } from '../run/types'
-import { RunCancelledError } from '../run/step-tracker'
+import { abandonsRun } from '../run/abandons-run'
 import { NO_ROW_GROUP_FIGURE } from '@kukan/api/services/pipeline/pipeline-service'
 
 const log = createLogger({ name: 'worker' }).child({ component: 'interpret' })
@@ -122,6 +121,11 @@ export interface InterpretHooks {
    * from — never as an error.
    */
   onEncoding?(encoding: string): Promise<void>
+  /**
+   * A document's file on local disk, before anything else reads it: its
+   * embedded metadata (ADR-081) is there whether or not its text can be read.
+   */
+  onFile?(path: string): Promise<void>
 }
 
 /**
@@ -169,6 +173,7 @@ export async function executeInterpret(
     // One download for both halves of a workbook: its table and its text
     const document = await downloadDocument(storageKey, fmt, ctx)
     try {
+      await hooks.onFile?.(document.path)
       const workbook = isExcelFormat(fmt)
         ? await interpretWorkbookTable(
             resourceId,
@@ -324,7 +329,7 @@ async function interpretWorkbookTable(
       localPath
     )
   } catch (err) {
-    if (err instanceof RunCancelledError || interruptsRun(err)) throw err
+    if (abandonsRun(err)) throw err
     log.warn({ err, resourceId }, 'A workbook was left a document: reading its table failed')
     return undefined
   }

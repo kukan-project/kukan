@@ -1,10 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Readable } from 'node:stream'
+import { inspect } from 'node:util'
 import { processResource } from '../../pipeline/process-resource'
 import type { Database } from '@kukan/db'
 import type { JobQueue } from '@kukan/queue'
 import { getStorageKey } from '@kukan/shared'
 import { errors as osErrors } from '@opensearch-project/opensearch'
 import { executeSummarize, type SummaryDeps } from '../../pipeline/steps/summarize'
+
+const logged = vi.hoisted(() => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }))
+vi.mock('@kukan/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@kukan/shared')>()),
+  createLogger: () => ({ ...logged, child: () => logged }),
+}))
 
 // Mock all step modules
 vi.mock('../../pipeline/steps/fetch', () => ({
@@ -14,6 +22,7 @@ vi.mock('../../pipeline/steps/interpret', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pipeline/steps/interpret')>()),
   executeInterpret: vi.fn(),
 }))
+vi.mock('../../pipeline/interpret/file-metadata', () => ({ readFileMetadata: vi.fn() }))
 vi.mock('../../pipeline/steps/lake', () => ({
   executeLake: vi.fn(),
 }))
@@ -73,6 +82,7 @@ vi.mock('@kukan/api/services/pipeline/pipeline-claim', () => ({
 // Import mocked modules
 import { executeFetch } from '../../pipeline/steps/fetch'
 import { executeInterpret } from '../../pipeline/steps/interpret'
+import { readFileMetadata } from '../../pipeline/interpret/file-metadata'
 import { executeLake } from '../../pipeline/steps/lake'
 import { executeIndexContent } from '../../pipeline/steps/index-content'
 import {
@@ -352,6 +362,113 @@ describe('processResource', () => {
       // A table came out, so there is nothing to say about why one did not.
       noTableReason: undefined,
       claim: expect.objectContaining({ owner: 'run-1' }),
+    })
+  })
+
+  describe('embedded file metadata (ADR-081)', () => {
+    const reading = { status: 'read' as const, fields: [], truncated: false }
+
+    beforeEach(() => {
+      ctx.storage.download.mockImplementation(async () => Readable.from('file'))
+      vi.mocked(readFileMetadata).mockResolvedValue(reading)
+      vi.mocked(executeInterpret).mockResolvedValue(null)
+    })
+
+    /** Run over a file, and say whether its metadata was read. */
+    async function run(
+      job: { rebuildOnly?: boolean; indexOnly?: boolean } = {},
+      format = 'JPEG'
+    ): Promise<boolean> {
+      vi.mocked(readFileMetadata).mockClear()
+      vi.mocked(executeFetch).mockResolvedValue({
+        storageKey: 'resources/pkg-1/res-1',
+        format,
+        packageId: 'pkg-1',
+        hash: 'sha256:abc',
+        size: 42,
+        status: 'fetched',
+      })
+      ctx.versionForContent.mockResolvedValue({
+        version: 1,
+        storageKey: 'v1',
+        size: 42,
+        format,
+      })
+      await processResource({ resourceId: 'res-1', ...job }, ctx, db, queue)
+      return vi.mocked(readFileMetadata).mock.calls.length > 0
+    }
+
+    it('is read once a version, and again for a rebuild', async () => {
+      expect(await run()).toBe(false)
+      expect(await run({ rebuildOnly: true })).toBe(true)
+      ctx.hasFileMetadata.mockResolvedValue(false)
+      expect(await run({ indexOnly: true })).toBe(false)
+      expect(await run()).toBe(true)
+      expect(ctx.recordFileMetadata).toHaveBeenLastCalledWith({
+        resourceId: 'res-1',
+        version: 1,
+        reading,
+        claim: expect.objectContaining({ owner: 'run-1' }),
+      })
+    })
+
+    it('is read for a version from before it was kept, whose derivatives are reused', async () => {
+      ctx.createVersion.mockResolvedValue({ created: false })
+      ctx.derivativesDescribe.mockResolvedValue(true)
+      await run()
+      expect(ctx.storage.download).not.toHaveBeenCalled()
+
+      ctx.hasFileMetadata.mockResolvedValue(false)
+      await run()
+      expect(executeInterpret).not.toHaveBeenCalled()
+      expect(ctx.recordFileMetadata).toHaveBeenCalledTimes(1)
+    })
+
+    it('is read from the one download of a document, which its interpretation makes', async () => {
+      ctx.hasFileMetadata.mockResolvedValue(false)
+      vi.mocked(executeInterpret).mockImplementation(async (_r, _p, _s, _f, _ctx, hooks) => {
+        await hooks?.onFile?.('/tmp/data.pdf')
+        return null
+      })
+      expect(await run({}, 'PDF')).toBe(true)
+      expect(readFileMetadata).toHaveBeenCalledWith('/tmp/data.pdf', expect.anything())
+      expect(ctx.storage.download).not.toHaveBeenCalled()
+      // Nor is a format that carries none asked for
+      expect(await run({}, 'MD')).toBe(false)
+    })
+
+    it('leaves the interpretation as it was where the file cannot be downloaded', async () => {
+      ctx.hasFileMetadata.mockResolvedValue(false)
+      ctx.storage.download.mockRejectedValue(new Error('storage is down'))
+      expect(await run()).toBe(false)
+      expect(executeInterpret).toHaveBeenCalled()
+      expect(mockTracker.failStep).not.toHaveBeenCalled()
+      expect(mockTracker.updateStatus).toHaveBeenLastCalledWith('complete')
+    })
+
+    it('keeps what it read out of the log when it cannot be recorded', async () => {
+      const cause = Object.assign(new Error('connection lost'), { code: '08006' })
+      ctx.hasFileMetadata.mockResolvedValue(false)
+      ctx.recordFileMetadata.mockRejectedValue(
+        new Error('Failed query: params: A Person', { cause })
+      )
+      await run()
+      expect(JSON.stringify(logged.warn.mock.calls)).toContain('08006')
+      for (const [fields] of logged.warn.mock.calls) {
+        expect(inspect(fields, { depth: null })).not.toContain('A Person')
+      }
+      expect(mockTracker.updateStatus).toHaveBeenLastCalledWith('complete')
+    })
+
+    it('fails nothing where it goes wrong, and records nothing where it was not tried', async () => {
+      ctx.hasFileMetadata.mockResolvedValue(false)
+      vi.mocked(readFileMetadata).mockRejectedValueOnce(new Error('spawn failed'))
+      await run()
+      vi.mocked(readFileMetadata).mockResolvedValueOnce(null)
+      await run()
+      expect(ctx.recordFileMetadata).not.toHaveBeenCalled()
+      expect(mockTracker.failStep).not.toHaveBeenCalled()
+      expect(mockTracker.updateStatus).toHaveBeenLastCalledWith('complete')
     })
   })
 

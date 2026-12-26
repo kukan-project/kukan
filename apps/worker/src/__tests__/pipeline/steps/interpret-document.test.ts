@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import type { DocumentTextBlock } from '@kukan/shared'
@@ -305,4 +306,22 @@ describe('interpreting a document', () => {
     await expect(interpret(Buffer.from('not a pdf'), 'PDF')).rejects.toThrow()
     expect(ctx.putObject).not.toHaveBeenCalled()
   })
+})
+
+it('does not download an image', async () => {
+  expect(await interpret(Buffer.from('an image'), 'JPEG')).toBeNull()
+  expect(ctx.storage.download).not.toHaveBeenCalled()
+})
+
+it('hands over a document whose text cannot be read, from the one download (ADR-081)', async () => {
+  const broken = Buffer.from('not a PDF')
+  ctx.storage.download.mockImplementation(async () => Readable.from(broken))
+  const seen: Buffer[] = []
+  await expect(
+    executeInterpret('res-1', 'pkg-1', { storageKey: 'v1', size: broken.length }, 'PDF', ctx, {
+      onFile: async (path) => void seen.push(await readFile(path)),
+    })
+  ).rejects.toThrow()
+  expect(seen).toEqual([broken])
+  expect(ctx.storage.download).toHaveBeenCalledTimes(1)
 })

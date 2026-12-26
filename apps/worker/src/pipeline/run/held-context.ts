@@ -81,6 +81,9 @@ export function heldContext(
       // lands on a row the resource keeps.
       return ctx.recordVersionSchema({ ...opts, claim })
     },
+    async recordFileMetadata(opts) {
+      return ctx.recordFileMetadata({ ...opts, claim })
+    },
     async indexContent(doc, options) {
       await assertHeld()
       return ctx.indexContent(doc, options)

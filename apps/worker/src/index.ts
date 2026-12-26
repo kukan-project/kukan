@@ -60,6 +60,7 @@ import { markContentUnindexed } from '@kukan/api/services/search/content-index-r
 import { requestContentReindex } from '@kukan/api/services/search/content-reindex'
 import { PipelineService } from '@kukan/api/services/pipeline/pipeline-service'
 import { pruneExpiredAuthRows } from '@kukan/api/services/auth-cleanup'
+import { deletePurgedFileMetadata } from '@kukan/api/services/version-file-metadata'
 import { recordMissingRowGroups } from '@kukan/api/services/odata/row-group-backfill'
 import { OrganizationService } from '@kukan/api/services/organization-service'
 import {
@@ -302,6 +303,15 @@ const orphanCleanupJob = startCronJob({
         }
       },
       (err: unknown) => orphanSweepLog.warn({ err }, 'Could not delete expired auth rows')
+    )
+    await deletePurgedFileMetadata(db).then(
+      (deleted) => {
+        if (deleted > 0) {
+          orphanSweepLog.info({ deleted }, 'Deleted embedded file metadata of purged versions')
+        }
+      },
+      (err: unknown) =>
+        orphanSweepLog.warn({ err }, 'Could not delete embedded file metadata of purged versions')
     )
     // After the prune, which is one way a purge loses its job
     const versions = await new ResourceVersionService(db).queueStrandedPurges(queue)

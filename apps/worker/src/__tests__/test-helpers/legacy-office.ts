@@ -15,7 +15,7 @@ const FREE = 0xffffffff
 const FAT_SECTOR = 0xfffffffd
 const NO_STREAM = 0xffffffff
 
-function padded(data: Buffer, size: number): Buffer {
+export function padded(data: Buffer, size: number): Buffer {
   const rest = data.length % size
   return rest === 0 ? data : Buffer.concat([data, Buffer.alloc(size - rest)])
 }
@@ -177,13 +177,13 @@ export function biff(type: number, data: Buffer): Buffer {
   return Buffer.concat([head, data])
 }
 
-function u16(...values: number[]): Buffer {
+export function u16(...values: number[]): Buffer {
   const b = Buffer.alloc(values.length * 2)
   values.forEach((v, i) => b.writeUInt16LE(v, i * 2))
   return b
 }
 
-function u32(...values: number[]): Buffer {
+export function u32(...values: number[]): Buffer {
   const b = Buffer.alloc(values.length * 4)
   values.forEach((v, i) => b.writeUInt32LE(v >>> 0, i * 4))
   return b

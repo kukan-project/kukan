@@ -38,6 +38,9 @@ export function createPipelineContextMock(): PipelineContextMock {
     derivativesDescribe: vi.fn().mockResolvedValue(false),
     storedInterpretation: vi.fn().mockResolvedValue(null),
     recordVersionSchema: vi.fn(),
+    // Read already, so that no test starts ExifTool without asking for it
+    hasFileMetadata: vi.fn().mockResolvedValue(true),
+    recordFileMetadata: vi.fn(),
     pendingLakeVersion: vi.fn().mockResolvedValue(null),
     ingestLakeVersion: vi.fn().mockResolvedValue(null),
     indexContent: vi.fn(),

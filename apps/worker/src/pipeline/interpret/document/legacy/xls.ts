@@ -5,6 +5,7 @@
  * cell's `<v>`, so a workbook reads the same in either format.
  */
 
+import { decoderFor } from './code-page'
 import { readCompoundFile } from './compound-file'
 
 const BOF = 0x0809
@@ -50,18 +51,6 @@ const ERRORS: Record<number, string> = {
   0x1d: '#NAME?',
   0x24: '#NUM!',
   0x2a: '#N/A',
-}
-
-/** Encoding names for the code pages a BIFF5 workbook names; Windows Western otherwise. */
-const CODE_PAGES: Record<number, string> = {
-  874: 'windows-874',
-  932: 'shift_jis',
-  936: 'gbk',
-  949: 'euc-kr',
-  950: 'big5',
-  1200: 'utf-16le',
-  10000: 'macintosh',
-  32768: 'macintosh',
 }
 
 export interface XlsRow {
@@ -542,15 +531,6 @@ class Reader {
       this.part++
       this.at = 0
     }
-  }
-}
-
-/** A decoder for a BIFF5 workbook's code page; Windows Western for one it does not know. */
-function decoderFor(codePage: number): TextDecoder {
-  try {
-    return new TextDecoder(CODE_PAGES[codePage] ?? `windows-${codePage}`)
-  } catch {
-    return new TextDecoder('windows-1252')
   }
 }
 

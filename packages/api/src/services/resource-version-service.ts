@@ -89,6 +89,7 @@ import {
   versionAlias,
   type LakeVersionReader,
 } from './lake/lake-rebuild'
+import { copyVersionFileMetadata, deleteVersionFileMetadata } from './version-file-metadata'
 import { clearLakeLeftovers } from './lake/lake-catalog'
 import { embeddingDueIf } from './search/resource-embedding'
 import {
@@ -1961,6 +1962,9 @@ export class ResourceVersionService {
     // object that is gone — unservable — rather than one that is not.
     await deps.storage.delete(row.storageKey)
 
+    // With the file it was read from. Under the claim, so no run writes it back
+    await deleteVersionFileMetadata(this.db, row.id)
+
     // By the abstract's own version, not `isLive` — see discardSummaryOf.
     await this.discardSummaryOf(resourceId, version)
 
@@ -3589,6 +3593,8 @@ export class ResourceVersionService {
       if (!inserted) {
         throw new ConflictError(`Resource ${resourceId} changed while being restored; retry`)
       }
+
+      await copyVersionFileMetadata(tx, resourceId, destination.version, version)
 
       if (retracting) await this.adoptVersionInterpretation(tx, resourceId, row)
       return version

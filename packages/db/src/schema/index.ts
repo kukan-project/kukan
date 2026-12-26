@@ -19,6 +19,7 @@ export * from './package'
 export * from './resource'
 export * from './resource-pipeline'
 export * from './resource-version'
+export * from './resource-version-file-metadata'
 
 // Tags
 export * from './tag'

@@ -248,13 +248,14 @@ live のプレビュー Parquet を読む — ただし `sourceHash` が live �
 
 実行が消えても残るもの。**ここが過去に一番間違えた場所である。**
 
-| 書き込み               | 場所                          | 条件                                     |
-| ---------------------- | ----------------------------- | ---------------------------------------- |
-| live ポインタの移動    | `storage-pointer.ts`          | ポインタの CAS **＋** `stillHeld(claim)` |
-| 版定義の insert        | `resource-version-service.ts` | `stillHeld(claim)`                       |
-| 版定義へのスキーマ記録 | `resource-version-service.ts` | `stillHeld(claim)` ＋ 版番号             |
+| 書き込み                 | 場所                          | 条件                                     |
+| ------------------------ | ----------------------------- | ---------------------------------------- |
+| live ポインタの移動      | `storage-pointer.ts`          | ポインタの CAS **＋** `stillHeld(claim)` |
+| 版定義の insert          | `resource-version-service.ts` | `stillHeld(claim)`                       |
+| 版定義へのスキーマ記録   | `resource-version-service.ts` | `stillHeld(claim)` ＋ 版番号             |
+| 埋め込みメタデータの記録 | `version-file-metadata.ts`    | `stillHeld(claim)` ＋ `active` の版      |
 
-`stillHeld` は `pipeline-claim.ts` の 1 つの式で、3 つとも同じものを使う。
+`stillHeld` は `pipeline-claim.ts` の 1 つの式で、どれも同じものを使う。
 
 **実行の外から `resource_pipeline` を書く相手が 1 つある。** 行グループ行数の記録
 （`recordRowGroupRows`、ADR-055 §6）は移行操作で、claim を取らない。載せる条件は
@@ -640,6 +641,28 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 - 判定で読むセルの文字数の合計が、文書のテキストの上限（256 MB）と同じ数を超えたら、`too-large` で表にしない。
   どのセルも同じ長い共有文字列を指せるので、小さなファイルでも合計は大きくなる
 
+**ファイルに埋め込まれたメタデータ**（作成者、撮影場所など。ADR-081）は、文書（Markdown を除く）・画像・音声・動画から
+読み、版ごとに `resource_version_file_metadata` へ書く。公開の API が読む行には入れない。
+対象は `carriesFileMetadata`（`packages/shared/src/file-metadata.ts`）が決め、HEIC や AVI のようにプレビューできない形式も含む。
+
+- 読むのは ExifTool（`exiftool` コマンド）。DOC・XLS・PPT・一太郎などの複合ファイルは、heavy の子プロセス
+  （`read-properties`）で自前で読む。どちらで読むかは、形式の表示でなくファイルの先頭で決める
+- 複合ファイルでは、プロパティのほかに、最後に保存した人（DOC は保存先のパスも、10 件まで）を読む。埋め込まれた
+  文書（DOC の中の XLS など）は、`ObjectPool/…/SummaryInformation` のように場所の付いた group で残す
+- ExifTool が「2 つ目以降の作成者を読んでいない」と警告した PDF だけは、`-m` を付けて読み直す。初めから付けると、
+  保護された PDF で画像のカラープロファイルまで復号して時間切れになり、読み残しの警告も消える。読み直しに
+  失敗したら、1 回目の結果を残す。読み残しを示す警告は `warning` に入れる
+- 1 つの版で 1 回だけ読む。派生物を再利用する実行（§1）でも、行が無ければこれだけは読む。「再処理」
+  （`rebuildOnly`）では読み直す。画像・音声・動画をダウンロードするのは、この読み取りのときだけ。ダウンロードに
+  失敗したら行を書かず、次の実行が読む
+- 文書では、テキストの抽出より先に読む。抽出が失敗しても、結果は残る
+- 読めなかったときは `failed` と理由（`encrypted`・`timed-out`・`too-large`・`unreadable`）を書く。前に読めた結果が
+  あれば、失敗では置き換えない。ステップは失敗にしない
+- 対象の形式なのに行が無いのは、まだ読んでいないという意味である。複合ファイルのほかは、ExifTool か Perl の `Archive::Zip` が無い環境では、
+  ログに警告を出し、行を書かない
+- 版のパージで消し、巻き戻しでは行き先の版の結果を写す。このテーブルを知らない古い worker がパージした版の行は、
+  毎時 17 分の掃除が消す
+
 **サイズ制限:**
 
 | 項目                                  | 制限値     | 設定ファイル                                              |
@@ -660,6 +683,9 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 | 索引に読む 1 行の長さ                 | 1 MB 相当  | `apps/worker/src/pipeline/steps/index-content.ts`         |
 | 表の列名（全列の合計、UTF-8）         | 256 KB     | `apps/worker/src/config.ts`                               |
 | ZIP マニフェスト（エントリ数）        | 1 万件     | `apps/worker/src/pipeline/interpret/zip.ts`               |
+| 埋め込みメタデータ（項目数）          | 1,000 個   | `apps/worker/src/config.ts`                               |
+| 埋め込みメタデータ（1 つの値）        | 2,000 文字 | `apps/worker/src/config.ts`                               |
+| 埋め込みメタデータ（合計）            | 20 万文字  | `apps/worker/src/config.ts`                               |
 | ZIP マニフェスト（エントリ名の合計）  | 200 万文字 | `apps/worker/src/pipeline/interpret/zip.ts`               |
 | Office の原本（ibisOffice、ファイル） | 64 MB      | `apps/web/src/components/preview/ibis-office-preview.tsx` |
 | Office の原本（ibisOffice、展開後）   | 128 MB     | `apps/web/src/components/preview/ibis-office-preview.tsx` |
@@ -694,6 +720,7 @@ ZIP マニフェストはどちらかの上限に達したところで一覧を�
 - フォーマット判定: `packages/shared/src/formats.ts`（`isTextFormat`, `isCsvFormat`, `isZipFormat`, `isOfficeFormat`, `isImageFormat`, `isAudioFormat`, `isVideoFormat`）
 - エンコーディング検出: `packages/shared/src/encoding-node.ts`（`detectEncoding`）
 - Interpret ステップ: `apps/worker/src/pipeline/steps/interpret.ts`
+- 埋め込みメタデータ: `apps/worker/src/pipeline/steps/file-metadata.ts`、`apps/worker/src/pipeline/interpret/file-metadata.ts`（複合ファイルは `document/legacy/document-properties.ts`）
 - Excel の表: `apps/worker/src/pipeline/interpret/table/workbook.ts`（判定は `plain-table.ts`、格子は `xlsx-grid.ts`・`xls-grid.ts`）
 - フロントエンド プレビュー: `apps/web/src/components/preview/resource-preview.tsx`
 - GeoJSON 地図プレビュー: `apps/web/src/components/preview/geojson-preview.tsx`, `geojson-map.tsx`（Leaflet + OSM/国土地理院切替）

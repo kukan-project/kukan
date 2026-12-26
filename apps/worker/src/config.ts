@@ -654,3 +654,19 @@ export const SUMMARY_IMAGE_MAX_INPUT_PIXELS = 50_000_000
 /** Bytes of the extracted-text artifact used as material. Matches the suggest
  *  read budget: the same head, read for the same purpose. */
 export const SUMMARY_TEXT_HEAD_BYTES = 16 * 1024
+
+// ── Embedded file metadata (ADR-081) ──
+
+/** ExifTool measured 0.1–0.2s a file, and 3–4s for a PDF under AES-256. */
+export const EXIFTOOL_TIMEOUT_MS = 30_000
+/** Address space ExifTool may take, in KB. It measured 20–40 MB resident. */
+export const EXIFTOOL_MAX_MEMORY_KB = 256 * 1024
+/** Output past which a file is given up on. A photograph's is some 10 KB. */
+export const EXIFTOOL_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
+/** What is kept of a file's metadata, which is a row in the database: fields
+ *  in all, characters of one value, and characters in all. */
+export const FILE_METADATA_MAX_FIELDS = 1_000
+export const FILE_METADATA_MAX_VALUE_CHARS = 2_000
+export const FILE_METADATA_MAX_CHARS = 200_000
+/** Reading a legacy Office or Ichitaro file's properties, the file whole. */
+export const HEAVY_PROPERTIES_TIMEOUT_MS = 60_000

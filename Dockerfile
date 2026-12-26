@@ -174,6 +174,11 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg \
   && addgroup -S appgroup && adduser -S appuser -G appgroup && chown appuser:appgroup /app
+# Reads the metadata embedded in files (ADR-081); Archive::Zip is what it opens
+# DOCX, XLSX and PPTX with. Run once here: without either, the worker goes on
+# and only logs that nothing is read
+RUN apk add --no-cache exiftool perl-archive-zip \
+  && exiftool -ver && perl -MArchive::Zip -e 1
 COPY --chown=appuser:appgroup --from=worker-deps /app/worker-deploy/node_modules ./node_modules
 COPY --chown=appuser:appgroup --from=build /app/apps/worker/dist ./apps/worker/dist
 # The query process the summary's sample rows read through (ADR-053), beside

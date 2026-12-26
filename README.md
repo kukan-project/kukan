@@ -40,6 +40,10 @@ CKAN 互換の読み取り API を備え、既存の CKAN クライアントを�
 - Node.js 26+
 - pnpm 10+
 - Docker / Docker Compose
+- ExifTool and Perl's Archive::Zip (optional): `sudo apt install libimage-exiftool-perl libarchive-zip-perl`,
+  or `brew install exiftool`. Without them, `pnpm dev` leaves out the metadata embedded in files. The Docker image has both /
+  ExifTool と Perl の Archive::Zip（任意）。無いと、`pnpm dev` ではファイルに埋め込まれたメタデータを読みません。
+  Docker のイメージには入っています
 
 ## Getting Started / 開発環境セットアップ
 

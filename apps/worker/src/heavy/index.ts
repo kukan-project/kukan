@@ -20,6 +20,7 @@ import {
   HEAVY_PARENT_RESERVE_MB,
   HEAVY_POLL_MS,
   HEAVY_PROCESS_MB,
+  HEAVY_PROPERTIES_TIMEOUT_MS,
   HEAVY_RESTART_MB,
   HEAVY_SUMMARY_TIMEOUT_MS,
 } from '@/config'
@@ -80,6 +81,7 @@ const heavy = new HeavyProcess(
       'interpret-csv': HEAVY_INTERPRET_TIMEOUT_MS,
       'interpret-json': HEAVY_INTERPRET_TIMEOUT_MS,
       'interpret-workbook': HEAVY_INTERPRET_TIMEOUT_MS,
+      'read-properties': HEAVY_PROPERTIES_TIMEOUT_MS,
       'read-pdf': HEAVY_SUMMARY_TIMEOUT_MS,
       'downscale-image': HEAVY_SUMMARY_TIMEOUT_MS,
     },

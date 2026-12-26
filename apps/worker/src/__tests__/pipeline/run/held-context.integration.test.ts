@@ -169,6 +169,7 @@ it('wraps the writes a kill has to reach', () => {
     'indexContent',
     'ingestLakeVersion',
     'publishContent',
+    'recordFileMetadata',
     'recordVersionSchema',
   ])
   vi.clearAllMocks()

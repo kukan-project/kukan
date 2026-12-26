@@ -5,7 +5,7 @@
  * Word 95 or before is a different format, and is not read.
  */
 
-import { readCompoundFile } from './compound-file'
+import { readCompoundFile, type CompoundFile } from './compound-file'
 
 /** `wIdent`, the first two bytes of a Word document's FIB. */
 const WORD_IDENT = 0xa5ec
@@ -29,6 +29,10 @@ const PARTS = [
 ] as const
 /** `fcClx` is the 34th of the FIB's offset and length pairs. */
 const FC_CLX = 33
+/** `fcSttbSavedBy`, the 72nd: who last saved the document, and to where. */
+const FC_SAVED_BY = 71
+/** Word keeps the last 10, a name and a path each. */
+const MAX_SAVED_BY_STRINGS = 20
 
 const CLX_PRC = 0x01
 const CLX_PCDT = 0x02
@@ -59,29 +63,67 @@ const cp1252 = new TextDecoder('windows-1252')
 /** Runs `readable` holds before it joins them. */
 const READABLE_CHUNK_RUNS = 65_536
 
-/** The document's text, its paragraphs a line each; throws where it cannot read it. */
-export function docText(bytes: Buffer): string {
-  const file = readCompoundFile(bytes)
-  const word = file.stream('WordDocument')
+/** A Word document's streams and the tables its FIB points at, or throw where it is not one we read. */
+function openWord(file: CompoundFile, storage = '') {
+  const word = file.stream(`${storage}WordDocument`)
   if (!word || word.length < 154) throw new Error('DOC has no WordDocument stream')
   if (word.readUInt16LE(0) !== WORD_IDENT) throw new Error('DOC has no Word FIB')
   const nFib = word.readUInt16LE(2)
   if (nFib < WORD_97) throw new Error(`DOC is from before Word 97 (nFib ${nFib.toString(16)})`)
   const flags = word.readUInt16LE(0x0a)
   if (flags & ENCRYPTED) throw new Error('DOC is encrypted')
-  const table = file.stream(flags & TABLE_1 ? '1Table' : '0Table')
+  const table = file.stream(storage + (flags & TABLE_1 ? '1Table' : '0Table'))
   if (!table) throw new Error('DOC has no table stream')
 
   // The FIB past its fixed start: counts of shorts and longs, each followed by them
   const shorts = word.readUInt16LE(32)
   const longsAt = 34 + shorts * 2
   const longs = word.readUInt16LE(longsAt)
-  const long = (i: number) => (i < longs ? word.readInt32LE(longsAt + 2 + i * 4) : 0)
   const pairsAt = longsAt + 2 + longs * 4
   const pairs = word.readUInt16LE(pairsAt)
-  if (pairs <= FC_CLX) throw new Error('DOC FIB has no piece table')
-  const clxAt = word.readUInt32LE(pairsAt + 2 + FC_CLX * 8)
-  const clxBytes = word.readUInt32LE(pairsAt + 2 + FC_CLX * 8 + 4)
+  return {
+    word,
+    long: (i: number) => (i < longs ? word.readInt32LE(longsAt + 2 + i * 4) : 0),
+    /** The part of the table stream an offset and length pair names; undefined past the FIB's last. */
+    part: (i: number) => {
+      if (i >= pairs) return undefined
+      const at = word.readUInt32LE(pairsAt + 2 + i * 8)
+      return table.subarray(at, at + word.readUInt32LE(pairsAt + 2 + i * 8 + 4))
+    },
+  }
+}
+
+/**
+ * Who last saved the document in `storage`, each with the path it was saved to.
+ * None for one from before Word 97, whose FIB this is not.
+ */
+export function docSavedBy(file: CompoundFile, storage: string): string[] {
+  const head = file.stream(`${storage}WordDocument`)
+  if (!head || head.length < 4 || head.readUInt16LE(2) < WORD_97) return []
+  const table = openWord(file, storage).part(FC_SAVED_BY)
+  if (!table?.length) return []
+  // An STTB of UTF-16 strings (MS-DOC): 0xffff, their count, and the bytes of
+  // extra data after each; then each after its length in characters
+  const count = Math.min(table.readUInt16LE(2), MAX_SAVED_BY_STRINGS)
+  const extra = table.readUInt16LE(4)
+  const strings: string[] = []
+  let at = 6
+  for (let i = 0; i < count; i++) {
+    const end = at + 2 + table.readUInt16LE(at) * 2
+    if (end > table.length) throw new Error('DOC save history is cut short')
+    strings.push(table.toString('utf16le', at + 2, end))
+    at = end + extra
+  }
+  const savedBy: string[] = []
+  for (let i = 0; i + 1 < strings.length; i += 2) savedBy.push(`${strings[i]} (${strings[i + 1]})`)
+  return savedBy
+}
+
+/** The document's text, its paragraphs a line each; throws where it cannot read it. */
+export function docText(bytes: Buffer): string {
+  const { word, long, part } = openWord(readCompoundFile(bytes))
+  const clx = part(FC_CLX)
+  if (!clx) throw new Error('DOC FIB has no piece table')
 
   const ranges: [number, number][] = []
   let at = 0
@@ -92,7 +134,7 @@ export function docText(bytes: Buffer): string {
   }
   // No more characters than the stream has bytes: a piece table whose pieces
   // all point at the same bytes would otherwise build text many times its size
-  const text = pieces(word, table.subarray(clxAt, clxAt + clxBytes), Math.min(at, word.length))
+  const text = pieces(word, clx, Math.min(at, word.length))
   return ranges
     .map(([from, to]) => readable(text.slice(from, to)))
     .filter((part) => part.trim())

@@ -7,6 +7,7 @@ import type { Readable } from 'node:stream'
 import type { ContentDoc, IndexContentOptions } from '@kukan/search-adapter'
 import type { ObjectMeta } from '@kukan/storage-adapter'
 import type {
+  FileMetadataReading,
   NoTableReason,
   ReadingProposal,
   OverridableColumnRole,
@@ -229,6 +230,15 @@ export interface PipelineContext {
      * spec §8.3.1). Absent otherwise, which clears one an earlier reading left.
      */
     readingProposal?: ReadingProposal
+    claim?: ResourceClaim
+  }): Promise<void>
+  /** Whether the version has a reading of its embedded metadata, failed or not (ADR-081). */
+  hasFileMetadata(resourceId: string, version: number): Promise<boolean>
+  /** Record one, conditioned on the claim like {@link recordVersionSchema}. */
+  recordFileMetadata(opts: {
+    resourceId: string
+    version: number
+    reading: FileMetadataReading
     claim?: ResourceClaim
   }): Promise<void>
   /**

@@ -17,16 +17,20 @@ import {
   LAKE_INGEST_JOB_TYPE,
   PIPELINE_JOB_TYPE,
   rootCauseMessage,
+  carriesFileMetadata,
+  isDocumentFormat,
   type JobPriority,
   type PipelineJobPayload,
 } from '@kukan/shared'
 import { isSearchWriteUnavailable } from '@kukan/search-adapter'
 import { withResourceClaim } from '@kukan/api/services/pipeline/pipeline-claim'
-import { HeavyShortOfMemoryError, WorkerStoppingError, interruptsRun } from '../heavy/process'
+import { HeavyShortOfMemoryError, WorkerStoppingError } from '../heavy/process'
+import { abandonsRun } from './run/abandons-run'
 import { RunCancelledError, StepTracker } from './run/step-tracker'
 import { heldContext } from './run/held-context'
 import { executeFetch } from './steps/fetch'
 import { documentTextMetadata, executeInterpret } from './steps/interpret'
+import { downloadAndRecordFileMetadata, recordFileMetadata } from './steps/file-metadata'
 import { executeLake, type LakeStepOptions } from './steps/lake'
 import { executeIndexContent } from './steps/index-content'
 import {
@@ -97,16 +101,6 @@ export async function processResource(
   // Kept as it came, turn and all: the payload cannot tell a run still owed
   // its one try at the free slot from one that has lost it and queued.
   if (outcome.status === 'held') await requeue(CLAIM_RETRY_DELAY_S)
-}
-
-/**
- * Whether `err` ends the run rather than the step it came out of, so the step
- * rethrows it unrecorded. A kill is not the step failing: the record belongs to
- * whoever holds the claim now. Nor is a stop or a short container
- * (`interruptsRun`): the run's outer catch decides what of those is recorded.
- */
-function abandonsRun(err: unknown): boolean {
-  return err instanceof RunCancelledError || interruptsRun(err)
 }
 
 /** The run itself, with the resource already claimed for its duration. */
@@ -215,6 +209,13 @@ async function runPipeline(
     try {
       const version = await ctx.versionForContent(resourceId, fetchResult.hash)
       summarySource = version
+      // Read once a version, as its file never changes; read again where
+      // somebody asked for the derivatives to be made again
+      const readsFileMetadata =
+        !indexOnly &&
+        version !== null &&
+        carriesFileMetadata(version.format) &&
+        (rebuildOnly || !(await ctx.hasFileMetadata(resourceId, version.version)))
       // What a reindex can index from in place of interpreting these bytes again
       const stored =
         indexOnly && version && !versionCreated
@@ -245,8 +246,17 @@ async function runPipeline(
         // Everything downstream was made from these same bytes — Index too, so
         // it is skipped with this one: the two are one answer about one content.
         derivativesReused = true
+        // But for the embedded metadata, which a version read before it was
+        // kept has none of
+        if (readsFileMetadata) {
+          await downloadAndRecordFileMetadata(ctx, resourceId, version)
+        }
         await tracker.skipStep(interpretStepId)
       } else {
+        // A document's interpretation downloads the file, and hands it over
+        if (readsFileMetadata && !isDocumentFormat(version.format)) {
+          await downloadAndRecordFileMetadata(ctx, resourceId, version)
+        }
         interpretResult = await executeInterpret(
           resourceId,
           fetchResult.packageId,
@@ -262,6 +272,9 @@ async function runPipeline(
             // interpretation may not reach one, and this answer is right
             // whether or not it does.
             onEncoding: (encoding) => tracker.mergeMetadata({ encoding }),
+            ...(readsFileMetadata && {
+              onFile: (path) => recordFileMetadata(ctx, resourceId, version.version, path),
+            }),
             onTable: async (parquetPath) => {
               lakeRan = true
               await runLakeStep(tracker, queue, ctx, {

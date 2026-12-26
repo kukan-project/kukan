@@ -4,7 +4,7 @@
 
 ## Status
 
-**Accepted** — 2026-12-26. Not implemented yet.
+**Accepted** — 2026-12-26. Reading and keeping are implemented; the screens are not yet.
 
 ## Context
 
@@ -94,14 +94,16 @@ This can read before the upload, but not files at external URLs or files registe
 
 - For the legacy Office formats, the compound file reader used for text extraction (`compound-file.ts`) reads
   SummaryInformation and DocumentSummaryInformation, and text is decoded as Windows-31J, "①" and "髙"
-  included. Other code pages use what `TextDecoder` supports
+  included. Other code pages use what `TextDecoder` supports. The properties of embedded documents are read too
+- The same reader reads who saved a DOC or PPT last, and for a DOC the path it was saved to
 - Binary values, such as an image's embedded thumbnail, are not kept; only the fact that there is one is
 
 ### 2. Read within Interpret, and do not fail the step when reading fails
 
 - This covers PDF, Office, images, audio and video. Interpret does not download images, audio or video today,
   so it will read them for this
-- The result always records one of "read", "could not be read" or "not covered". **A failure is never shown as
+- The result records either "read" or "could not be read". Whether a file is covered follows from its format, so no
+  row is made for one that is not; a covered one with no row has not been read yet. **A failure is never shown as
   "no information".** Even after a successful read, the screen says that nothing was found, not that the file
   contains nothing: as the comparison in B shows, every tool misses some fields
 - The files come from users, so reading runs in a process of its own. Its environment is an allowlist, as in
@@ -152,6 +154,15 @@ screen explains that the version has to be purged, which only a sysadmin can do.
 - The worker's image grows by 62 MB and includes Perl. Fixes to ExifTool arrive through Alpine package updates
 - Images, audio and video are also read from Storage each time they are processed
 - Existing files have no result until they are reprocessed
+
+## Known limits
+
+Each of these leaves a field out or garbles it.
+
+- The locations a GoPro or similar camera records throughout a video are not read. A warning that something was
+  left unread is kept
+- Text written in Shift_JIS, against the standard, in an image's EXIF or an audio file's ID3 comes out garbled
+- An ODT, ODS or ODP under a password cannot be told to be encrypted, and looks like a file with no author
 
 ## Later steps
 

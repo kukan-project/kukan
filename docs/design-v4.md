@@ -908,26 +908,27 @@ bucket/
 
 ### 6.2 表の一覧
 
-| 区分                | 表                                                              | 定義ファイル           | 役割                                                                                  |
-| ------------------- | --------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------- |
-| カタログ            | `organization`、`group`                                         | `organization.ts` 等   | 組織とグループ（分離）                                                                |
-|                     | `package`                                                       | `package.ts`           | データセット（= CKAN package）                                                        |
-|                     | `resource`                                                      | `resource.ts`          | リソース。ストレージキー、AI 抄録、埋め込み（pgvector）、品質の列、未反映フラグを持つ |
-|                     | `vocabulary`、`tag`、`package_tag`                              | `tag.ts`               | タグ                                                                                  |
-|                     | `user_org_membership`、`user_group_membership`、`package_group` | `membership.ts`        | メンバーシップとグループ所属（多態性を解消し用途別に分離）                            |
-| 認証（Better Auth） | `user`、`session`、`account`、`verification`、`rate_limit`      | `user.ts`・`auth.ts`   | ユーザー、セッション、資格情報、回数制限（§3.5）                                      |
-| SSO                 | `sso_provider`、`sso_link_reservation`、`sso_link_refusal`      | `auth.ts`              | サイトの IdP、SSO の紐づけの予約、紐づけを断った理由（ADR-076）                       |
-|                     | `api_token`                                                     | `api-token.ts`         | API トークン（SHA-256 のハッシュだけを保存）                                          |
-| パイプライン        | `job`                                                           | `job.ts`               | ジョブキュー（ADR-058）。終わったジョブは消す                                         |
-|                     | `resource_pipeline`、`resource_pipeline_step`                   | `resource-pipeline.ts` | パイプラインの実行記録                                                                |
-|                     | `resource_version`                                              | `resource-version.ts`  | 正本の版（ADR-043 層 1）                                                              |
-|                     | `orphaned_object`                                               | `orphaned-object.ts`   | ストレージオブジェクトの回収予約（ADR-045）                                           |
-|                     | `fetch_rate_limit`                                              | `fetch-rate-limit.ts`  | 外部 URL 取得のホストごとの間隔                                                       |
-| 記録                | `audit_log`                                                     | `audit.ts`             | 監査ログ（`*_revision` の代替）                                                       |
-|                     | `activity`                                                      | `activity.ts`          | アクティビティストリーム                                                              |
-|                     | `ai_usage`                                                      | `ai-usage.ts`          | AI の呼び出しと利用量                                                                 |
-| 設定                | `system_setting`                                                | `system-setting.ts`    | ランタイム設定（ADR-036）。サイトのメタデータ（ADR-064）もここのキー                  |
-|                     | `announcement`                                                  | `announcement.ts`      | お知らせ                                                                              |
+| 区分                | 表                                                              | 定義ファイル                        | 役割                                                                                  |
+| ------------------- | --------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------- |
+| カタログ            | `organization`、`group`                                         | `organization.ts` 等                | 組織とグループ（分離）                                                                |
+|                     | `package`                                                       | `package.ts`                        | データセット（= CKAN package）                                                        |
+|                     | `resource`                                                      | `resource.ts`                       | リソース。ストレージキー、AI 抄録、埋め込み（pgvector）、品質の列、未反映フラグを持つ |
+|                     | `vocabulary`、`tag`、`package_tag`                              | `tag.ts`                            | タグ                                                                                  |
+|                     | `user_org_membership`、`user_group_membership`、`package_group` | `membership.ts`                     | メンバーシップとグループ所属（多態性を解消し用途別に分離）                            |
+| 認証（Better Auth） | `user`、`session`、`account`、`verification`、`rate_limit`      | `user.ts`・`auth.ts`                | ユーザー、セッション、資格情報、回数制限（§3.5）                                      |
+| SSO                 | `sso_provider`、`sso_link_reservation`、`sso_link_refusal`      | `auth.ts`                           | サイトの IdP、SSO の紐づけの予約、紐づけを断った理由（ADR-076）                       |
+|                     | `api_token`                                                     | `api-token.ts`                      | API トークン（SHA-256 のハッシュだけを保存）                                          |
+| パイプライン        | `job`                                                           | `job.ts`                            | ジョブキュー（ADR-058）。終わったジョブは消す                                         |
+|                     | `resource_pipeline`、`resource_pipeline_step`                   | `resource-pipeline.ts`              | パイプラインの実行記録                                                                |
+|                     | `resource_version`                                              | `resource-version.ts`               | 正本の版（ADR-043 層 1）                                                              |
+|                     | `resource_version_file_metadata`                                | `resource-version-file-metadata.ts` | 版のファイルに埋め込まれたメタデータ（ADR-081）                                       |
+|                     | `orphaned_object`                                               | `orphaned-object.ts`                | ストレージオブジェクトの回収予約（ADR-045）                                           |
+|                     | `fetch_rate_limit`                                              | `fetch-rate-limit.ts`               | 外部 URL 取得のホストごとの間隔                                                       |
+| 記録                | `audit_log`                                                     | `audit.ts`                          | 監査ログ（`*_revision` の代替）                                                       |
+|                     | `activity`                                                      | `activity.ts`                       | アクティビティストリーム                                                              |
+|                     | `ai_usage`                                                      | `ai-usage.ts`                       | AI の呼び出しと利用量                                                                 |
+| 設定                | `system_setting`                                                | `system-setting.ts`                 | ランタイム設定（ADR-036）。サイトのメタデータ（ADR-064）もここのキー                  |
+|                     | `announcement`                                                  | `announcement.ts`                   | お知らせ                                                                              |
 
 DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソースごとの SQLite ファイルに置く（ADR-067）。
 
@@ -949,6 +950,7 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `rate_limit`                                        | text の id、時刻列なし                     | Better Auth が期限切れを消す      |
 | `sso_provider`                                      | text の id、`created` / `updated`          | SSO プラグインの表の形（ADR-076） |
 | `fetch_rate_limit`、`orphaned_object`               | 自然キー（FQDN、オブジェクトキー）が主キー | 1 キー 1 行                       |
+| `resource_version_file_metadata`                    | 版の id（`version_id`）が主キー            | 版ごとに 1 行                     |
 | `sso_link_refusal`                                  | `user_id` が主キー、`refused` のみ         | 利用者ごとに最後の 1 件だけ       |
 | `audit_log`                                         | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録                    |
 | `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ              | 更新しない                        |

@@ -27,6 +27,10 @@ import {
   pendingLakeVersionSource,
 } from '@kukan/api/services/resource-version-service'
 import {
+  setVersionFileMetadataIfHeld,
+  versionHasFileMetadata,
+} from '@kukan/api/services/version-file-metadata'
+import {
   copyObject,
   publishLiveContent,
   reserveObject,
@@ -472,6 +476,12 @@ export function buildPipelineContext(
         noTableReason: noTableReason ?? null,
         readingProposal: readingProposal ?? null,
       })
+    },
+
+    hasFileMetadata: (resourceId, version) => versionHasFileMetadata(db, resourceId, version),
+
+    async recordFileMetadata({ claim, ...v }) {
+      await setVersionFileMetadataIfHeld(db, claim ?? null, v)
     },
 
     async pendingLakeVersion(resourceId: string, contentHash: string): Promise<number | null> {

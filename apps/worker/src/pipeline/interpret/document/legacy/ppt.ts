@@ -6,7 +6,7 @@
  * and the masters are not part of it.
  */
 
-import { readCompoundFile } from './compound-file'
+import { readCompoundFile, type CompoundFile } from './compound-file'
 
 const DOCUMENT = 0x03e8
 const SLIDE = 0x03ee
@@ -43,6 +43,24 @@ interface PptRecord {
   start: number
   end: number
   container: boolean
+}
+
+/**
+ * Who last saved the presentation in `storage` (`CurrentUserAtom`): the name in
+ * bytes of no stated code page, and past the record's stated end, where a
+ * writer adds it, again in UTF-16.
+ */
+export function pptCurrentUser(file: CompoundFile, storage: string): string {
+  const user = file.stream(`${storage}Current User`)
+  if (!user) return ''
+  const { type, start, end } = header(user, 0)
+  if (type !== CURRENT_USER_ATOM || end > user.length) throw new Error('PPT has no current user')
+  if (end - start < 20) return ''
+  const length = user.readUInt16LE(start + 12)
+  const ansi = user.subarray(start + 20, start + 20 + length)
+  const unicode = user.subarray(start + 24 + length, start + 24 + length * 3)
+  // Zeros where the stream is only padded
+  return unicode.toString('utf16le').replaceAll('\0', '') || ansi.toString('latin1')
 }
 
 /** The presentation's slides in order; throws where it cannot read them. */
