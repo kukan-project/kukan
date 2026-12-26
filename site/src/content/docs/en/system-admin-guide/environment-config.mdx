@@ -111,7 +111,7 @@ CI/CD.
 | `deployConcurrency`          | number                                                           | `2`                                              | Sites deployed at once after the canary. Their simultaneous rolling updates count against the database connection budget; synth fails when it does not fit                                                                                                                         |
 | `ecrImageRetention`          | number                                                           | `100`                                            | Images kept (newest first) in the CDK bootstrap ECR repository. Environments in one account share the repository, so give them the same value (synth fails otherwise)                                                                                                              |
 | `cdnLogRetentionDays`        | number                                                           | `90`                                             | Days CloudFront access logs are kept (applies to every site in the environment)                                                                                                                                                                                                    |
-| `waf`                        | object                                                           | count only, logging on                           | The shared WebACL's rate-based rules (`rateLimit.mode` / `limit` / `authLimit` / `exemptIpRanges`) and the log of what they counted or blocked (`logging`). See "WAF rate limits" below                                                                                            |
+| `waf`                        | object                                                           | block (429), logging on                          | The shared WebACL's rate-based rules (`rateLimit.mode` / `limit` / `authLimit` / `exemptIpRanges`) and the log of what they counted or blocked (`logging`). See "WAF rate limits" below                                                                                            |
 | `enableExecuteCommand`       | boolean                                                          | `false`                                          | Every site's default for ECS Exec; a site's `enableExecuteCommand` wins (see "ECS Exec" below)                                                                                                                                                                                     |
 
 ### `bedrock` fields
@@ -169,7 +169,7 @@ default 2000) and the sign-in API `/api/auth/` (default 100).
 ```ts
 waf: {
   rateLimit: {
-    mode: 'count', // 'count' (omit: record only) | 'block' (answer 429)
+    mode: 'block', // 'block' (omit: answer 429) | 'count' (record only)
     limit: 2000, // limit for every request (integer ≥ 10)
     authLimit: 100, // limit for the sign-in API (integer ≥ 10)
     exemptIpRanges: ['203.0.113.0/24', '2001:db8::/32'], // CIDRs never counted (an office exit, say)
@@ -178,8 +178,9 @@ waf: {
 },
 ```
 
-- The default only counts (`count`). Where many people sit behind one exit, one person's limit
-  becomes the organization's, so check who is over before switching to `block`. The procedure is
+- By default an IP over the limit is blocked (`block`). Where many people sit behind one exit, one
+  person's limit becomes the organization's: put that exit in `exemptIpRanges`, or count first with
+  `count` to see who goes over. The procedure is
   in the [system admin guide, "WAF rate limits"](/en/system-admin-guide/#waf-rate-limits)
 - The log goes to the bucket `aws-waf-logs-kukan-<env>-<account>` in us-east-1 beside the WebACL
   (stack output `WafLogBucketName`): only the requests a rule counted or blocked, cookies

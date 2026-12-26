@@ -101,7 +101,7 @@ prd 専用の CI/CD アカウント)に置きます。パイプラインを別�
 | `deployConcurrency`          | number                                                           | `2`                                            | カナリア後に同時デプロイするサイト数。同時更新分の DB 接続数がバジェットに計上され、収まらなければ synth エラー                                                                                                                                                     |
 | `ecrImageRetention`          | number                                                           | `100`                                          | CDK bootstrap の ECR リポジトリに残すイメージ数(新しい順)。同一アカウントの環境はリポジトリを共有するため同じ値にする(違えば synth エラー)                                                                                                                          |
 | `cdnLogRetentionDays`        | number                                                           | `90`                                           | CloudFront のアクセスログを残す日数(環境内の全サイトに適用)                                                                                                                                                                                                         |
-| `waf`                        | object                                                           | 数えるだけ・ログ有効                           | 共有 WebACL のレートベースルール(`rateLimit.mode` / `limit` / `authLimit` / `exemptIpRanges`)と、数えた・止めた分のログ(`logging`)。下記「WAF のレート制限」                                                                                                        |
+| `waf`                        | object                                                           | 止める(429)・ログ有効                          | 共有 WebACL のレートベースルール(`rateLimit.mode` / `limit` / `authLimit` / `exemptIpRanges`)と、数えた・止めた分のログ(`logging`)。下記「WAF のレート制限」                                                                                                        |
 | `enableExecuteCommand`       | boolean                                                          | `false`                                        | 全サイトの既定の ECS Exec。サイトの `enableExecuteCommand` が優先(下記「ECS Exec」)                                                                                                                                                                                 |
 
 ### `bedrock` のフィールド
@@ -153,7 +153,7 @@ WAF を有効にしたサイトが共有する WebACL には、マネージド�
 ```ts
 waf: {
   rateLimit: {
-    mode: 'count', // 'count'(省略時: 数えるだけ)| 'block'(429 で止める)
+    mode: 'block', // 'block'(省略時: 429 で止める)| 'count'(数えるだけ)
     limit: 2000, // 全リクエストの上限(10 以上の整数)
     authLimit: 100, // サインイン API の上限(10 以上の整数)
     exemptIpRanges: ['203.0.113.0/24', '2001:db8::/32'], // 数えない CIDR(庁内の出口など)
@@ -162,8 +162,9 @@ waf: {
 },
 ```
 
-- 既定は数えるだけ(`count`)です。1 つの出口の後ろに多くの人がいる組織では 1 人分の上限が
-  組織全体の上限になるため、まず誰が超えているかを確かめてから `block` にします。手順は
+- 既定では、超えた IP からのリクエストを止めます(`block`)。1 つの出口の後ろに多くの人がいる組織では
+  1 人分の上限が組織全体の上限になるため、その出口を `exemptIpRanges` に足すか、`count` で数えて
+  誰が超えているかを先に確かめます。手順は
   [システム管理ガイドの「WAF のレート制限」](/ja/system-admin-guide/#waf-のレート制限)
 - ログは WebACL と同じ us-east-1 のバケット `aws-waf-logs-kukan-<env>-<account>`(スタック出力
   `WafLogBucketName`)に残ります。ルールが数えた・止めたリクエストだけで、Cookie は伏せます。

@@ -311,14 +311,17 @@ only the requests a rule counted or blocked, separately (next, "WAF rate limits"
 A site with WAF on (how to turn it on is step 4 of "Setup" below: on a pipeline-managed
 environment the us-east-1 WebACL is created standalone and its ARN pasted in) gets two rules
 that count requests per viewer IP over 5 minutes: every request (static assets excepted,
-default 2000) and the sign-in API (default 100). **By default they only count, never block.**
-Where many people sit behind one exit, such as an office NAT, one person's limit would become
-the organization's.
+default 2000) and the sign-in API (default 100). **By default, an IP over the limit is
+answered 429 (`block`).** Where many people sit behind one exit, such as an office NAT, one
+person's limit becomes the organization's. Put an exit you know of in
+`waf.rateLimit.exemptIpRanges` beforehand; if you do not know, set `waf.rateLimit.mode: 'count'`
+for a while to only count, and see.
 
-To read the counts and switch to blocking (`block`):
+To read what was blocked or counted and adjust the setting:
 
-1. In CloudWatch (region us-east-1, namespace `AWS/WAFV2`), read `CountedRequests` by `Rule` =
-   `kukan-waf-rate-all` / `kukan-waf-rate-auth`. If it stays at zero, there is nothing to do
+1. In CloudWatch (region us-east-1, namespace `AWS/WAFV2`), read `BlockedRequests` (`block`) or
+   `CountedRequests` (`count`) by `Rule` = `kukan-waf-rate-all` / `kukan-waf-rate-auth`. If it
+   stays at zero, no IP has gone over
 2. The IPs over the limit right now:
    `aws wafv2 get-rate-based-statement-managed-keys --scope CLOUDFRONT --region us-east-1 --web-acl-name <name> --web-acl-id <id> --rule-name RateLimitAll`
    (name and id from `aws wafv2 list-web-acls --scope CLOUDFRONT --region us-east-1`)
@@ -327,7 +330,8 @@ To read the counts and switch to blocking (`block`):
 4. Cross-check the IP against the access log above (`c_ip`, User-Agent, URL) and the
    `ipAddress` column of the database's `session` table (is a signed-in user behind that IP?).
    A shared address such as an office
-   exit goes into `waf.rateLimit.exemptIpRanges`; otherwise set `waf.rateLimit.mode: 'block'`
+   exit goes into `waf.rateLimit.exemptIpRanges`. If you had set `count`, remove `mode` once the
+   exits are in, to go back to `block`
 5. A change to `waf` lands through a standalone deploy of the global stack
    (`npx cdk deploy -c env=prd Prd/KukanGlobalStack`; if the WebACL was created by the global
    stack, the change reaches it with `webAclArn` still pasted)
