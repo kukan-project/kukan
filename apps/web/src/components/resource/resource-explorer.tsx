@@ -8,7 +8,13 @@ import { FormatBadge, TableBadge } from '@/components/format-badge'
 import { formatBytes } from '@/lib/format-utils'
 import { renderSimpleMarkdown } from '@/lib/render-markdown'
 import { DownloadButton } from './download-button'
-import { useZipSelection, ZipCheckbox, ZipMenu, ZipSelectionBar } from './zip-download'
+import {
+  useZipSelection,
+  ZipCheckbox,
+  ZipExternalMark,
+  ZipMenu,
+  ZipSelectionBar,
+} from './zip-download'
 import { ResourcePipelinePreview } from './resource-pipeline-preview'
 import { KeyValueTable, extrasToRows } from '@/components/key-value-table'
 import { DateTime, useFormattedDateTime } from '@/components/date-time'
@@ -222,6 +228,7 @@ export function ResourceExplorer({
                         {r.name || t('unnamed')}
                       </p>
                     </div>
+                    <ZipExternalMark resource={r} selection={zip} />
                     {r.hasTable && <TableBadge className="shrink-0" />}
                   </CardContent>
                 </Card>

@@ -20,3 +20,11 @@ export const PACKAGE_DOWNLOAD_MAX_SELECTED = 40
 
 /** What a ZIP's `file_download` event carries as its `resource_id`, a dimension GA4 already has (ADR-024). */
 export const BULK_DOWNLOAD_RESOURCE_ID = 'bulk'
+
+/**
+ * Whether a resource goes in the ZIP by its URL: a file on another site is not
+ * packed, but the datapackage.json says where it is.
+ */
+export function isLinkedInPackage(r: { url?: string | null; urlType?: string | null }): boolean {
+  return r.urlType !== 'upload' && /^https?:\/\//i.test(r.url ?? '')
+}

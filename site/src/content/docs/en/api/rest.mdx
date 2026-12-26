@@ -208,11 +208,12 @@ file, as a [Data Package v2](https://datapackage.org/). Sections become folders.
 
 - Narrow it with `section` (which covers the sections nested under it) and `resource_id` (up to 40). Both
   are repeatable; given both, whatever matches either is included
-- Resources at external URLs are not in the ZIP. `datapackage.json` lists them with their URLs
+- Resources at external URLs are not in the ZIP. `datapackage.json` lists them with their URLs,
+  and is the only file in the ZIP when every resource is external
 - A CSV or TSV that KUKAN has read as a table has its column types, primary key and encoding there, as a
   [Table Schema](https://datapackage.org/standard/table-schema/). A column whose type a person settled has
   `kukan:settled`
-- `400` when the files total more than 500 MB, `404` when there is no file to include. One caller (the user,
+- `400` when the files total more than 500 MB, `404` when there is no resource to list. One caller (the user,
   or the IP address when not signed in) can have 4 running at once, counted per web process; past that, `429`
 
 ## Resources

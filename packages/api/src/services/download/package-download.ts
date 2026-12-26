@@ -12,6 +12,7 @@ import {
   PACKAGE_DOWNLOAD_MAX_BYTES,
   ValidationError,
   isCsvFormat,
+  isLinkedInPackage,
   type Logger,
 } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
@@ -99,7 +100,6 @@ export async function planPackageDownload(
     }
   )
   const files = found.filter((f) => f !== null)
-  if (files.length === 0) throw new NotFoundError('Downloadable file in package', pkg.name)
   const total = files.reduce((sum, f) => sum + f.size, 0)
   if (total > PACKAGE_DOWNLOAD_MAX_BYTES) {
     throw new ValidationError(
@@ -127,9 +127,10 @@ export async function planPackageDownload(
       return [{ resource: row, path: entry.path, bytes: entry.size, table }]
     }
     // Kept elsewhere: named by its URL, which the standard allows beside packed files
-    const linked = row.urlType !== 'upload' && row.url && /^https?:\/\//i.test(row.url)
-    return linked ? [{ resource: row, path: row.url! }] : []
+    return isLinkedInPackage(row) ? [{ resource: row, path: row.url! }] : []
   })
+  // URLs alone still make a package; the standard asks for one resource at least
+  if (resources.length === 0) throw new NotFoundError('Downloadable resource in package', pkg.name)
   return {
     filename: `${safeSegment(pkg.title ?? '') || pkg.name}.zip`,
     descriptor: dataPackage(pkg, resources, { origin, now: new Date() }),

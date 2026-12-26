@@ -35,6 +35,10 @@ test.beforeAll(async () => {
     })
     expect(uploaded.ok()).toBeTruthy()
   }
+  const linked = await adminRequest.post(`/api/v1/packages/${pkg.id}/resources`, {
+    data: { name: '外部.csv', format: 'CSV', url: 'https://example.com/external.csv' },
+  })
+  expect(linked.ok()).toBeTruthy()
 })
 
 test.afterAll(async () => {
@@ -55,20 +59,20 @@ test('a reader downloads all the files, a section, and the ones they choose', as
   }
 
   const menu = page.getByRole('button', {
-    name: /^(Download files as a ZIP|ファイルをまとめてダウンロード)$/,
+    name: /^(Download files as a ZIP|ファイルを ZIP でダウンロード)$/,
   })
   await menu.click()
   if (process.env.ZIP_SHOT) await page.screenshot({ path: `${process.env.ZIP_SHOT}.menu.png` })
   expect(
     await download(() =>
-      page.getByRole('menuitem', { name: /^(Download all|まとめてダウンロード)/ }).click()
+      page.getByRole('menuitem', { name: /^(Download as a ZIP|ZIP でダウンロード)/ }).click()
     )
   ).toEqual(['datapackage.json', '令和8年度/4月.csv', '令和8年度/5月.csv', '目次.csv'])
 
   await page.getByRole('button', { name: /[「“]令和8年度[」”]/ }).click()
   expect(
     await download(() =>
-      page.getByRole('menuitem', { name: /^(Download all|まとめてダウンロード)/ }).click()
+      page.getByRole('menuitem', { name: /^(Download as a ZIP|ZIP でダウンロード)/ }).click()
     )
   ).toEqual(['datapackage.json', '令和8年度/4月.csv', '令和8年度/5月.csv'])
 
@@ -76,10 +80,12 @@ test('a reader downloads all the files, a section, and the ones they choose', as
   await page.getByRole('menuitem', { name: /^(Choose files|選んでダウンロード)$/ }).click()
   await page.getByRole('checkbox', { name: /5月\.csv/ }).click()
   await page.getByRole('checkbox', { name: /目次\.csv/ }).click()
+  // In the ZIP by its URL alone, so the names below do not have it
+  await page.getByRole('checkbox', { name: /外部\.csv/ }).click()
   if (process.env.ZIP_SHOT) await page.screenshot({ path: process.env.ZIP_SHOT, fullPage: true })
   expect(
     await download(() =>
-      page.getByRole('link', { name: /^(Download selected|選択した 2 件)/ }).click()
+      page.getByRole('link', { name: /^(Download selected|選択した 3 件)/ }).click()
     )
   ).toEqual(['datapackage.json', '令和8年度/5月.csv', '目次.csv'])
 })

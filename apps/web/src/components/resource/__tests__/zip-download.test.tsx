@@ -39,17 +39,36 @@ afterEach(() => {
 })
 
 describe('ZIP downloads on the resource list', () => {
-  it('offers every uploaded file, and says which will not be in it', () => {
+  it('offers every resource, and says which it has as a URL', () => {
     show([file('a'), file('b'), file('c', { url: 'https://example.com/c.csv', urlType: null })])
     openMenu()
-    const link = screen.getByRole('menuitem', { name: /Download all \(2\)/ })
+    const link = screen.getByRole('menuitem', { name: /Download as a ZIP \(3\)/ })
     expect(link).toHaveAttribute('href', BASE)
     expect(link).toHaveTextContent('2.0 KB')
     expect(screen.getByText(/external sites \(1\)/)).toBeInTheDocument()
   })
 
-  it('offers nothing where fewer than two files are uploaded', () => {
-    show([file('a'), file('c', { url: 'https://example.com/c.csv', urlType: null })])
+  it('offers a lone file, with nothing to choose', () => {
+    show([file('a')])
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: /Download as a ZIP \(1\)/ })).toHaveAttribute(
+      'href',
+      BASE
+    )
+    expect(screen.queryByRole('menuitem', { name: 'Choose files' })).not.toBeInTheDocument()
+  })
+
+  it('offers the list of URLs where every file is on another site', () => {
+    show([file('c', { url: 'https://example.com/c.csv', urlType: null })])
+    openMenu()
+    const link = screen.getByRole('menuitem', { name: 'Download as a ZIP (1)' })
+    expect(link).toHaveAttribute('href', BASE)
+    expect(screen.queryByRole('menuitem', { name: 'Choose files' })).not.toBeInTheDocument()
+    expect(screen.getByText(/their URLs in datapackage\.json/)).toBeInTheDocument()
+  })
+
+  it('offers nothing where there is neither a file nor a URL', () => {
+    show([file('a', { size: null }), file('c', { url: '', urlType: null })])
     expect(zipLinks()).toEqual([])
     expect(
       screen.queryByRole('button', { name: 'Download files as a ZIP' })
@@ -59,7 +78,7 @@ describe('ZIP downloads on the resource list', () => {
   it('leaves out an upload that never finished, and does not call it external', () => {
     show([file('a'), file('b'), file('c', { size: null })])
     openMenu()
-    expect(screen.getByRole('menuitem', { name: /Download all \(2\)/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /Download as a ZIP \(2\)/ })).toBeInTheDocument()
     expect(screen.queryByText(/external sites/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Choose files' }))
     expect(screen.queryByRole('checkbox', { name: /c\.csv/ })).not.toBeInTheDocument()
@@ -73,11 +92,9 @@ describe('ZIP downloads on the resource list', () => {
     ])
     // The menu is not part of what the outline reads as the heading
     expect(screen.getByRole('heading', { name: 'spring' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Download “summer” as a ZIP' })
-    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download “summer” as a ZIP' })).toBeInTheDocument()
     openMenu('Download “y2026” as a ZIP')
-    expect(screen.getByRole('menuitem', { name: /Download all \(3\)/ })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: /Download as a ZIP \(3\)/ })).toHaveAttribute(
       'href',
       `${BASE}?section=y2026`
     )
@@ -110,6 +127,19 @@ describe('ZIP downloads on the resource list', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
+  it('chooses a resource on another site too, and says it comes as a URL', () => {
+    show([file('a'), file('c', { url: 'https://example.com/c.csv', urlType: null })])
+    expect(screen.queryByRole('img', { name: 'External site' })).not.toBeInTheDocument()
+    choose()
+    // One mark, on the one that is elsewhere
+    expect(screen.getByRole('img', { name: 'External site' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: /c\.csv.* \(external site\)/ }))
+    expect(zipLinks()).toEqual([`${BASE}?resource_id=c`])
+    expect(screen.getByRole('status')).toHaveTextContent(/external sites \(1\)/)
+    fireEvent.click(screen.getByRole('checkbox', { name: /a\.csv/ }))
+    expect(zipLinks()).toEqual([BASE])
+  })
+
   it('asks for fewer files over the size limit, and takes them', () => {
     const half = PACKAGE_DOWNLOAD_MAX_BYTES / 2 + 1
     show([file('a', { size: half }), file('b', { size: half })])
@@ -133,9 +163,10 @@ describe('ZIP downloads on the resource list', () => {
   it('counts one download, marked as a ZIP', () => {
     const gtag = vi.fn()
     window.gtag = gtag
-    show([file('a'), file('b')])
+    // The one on another site is in it as a URL, not as a file
+    show([file('a'), file('b'), file('c', { url: 'https://example.com/c.csv', urlType: null })])
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Download all/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Download as a ZIP/ }))
     expect(gtag).toHaveBeenCalledExactlyOnceWith(
       'event',
       'file_download',

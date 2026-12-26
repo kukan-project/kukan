@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { FolderDown, ListChecks } from 'lucide-react'
+import { ExternalLink, FolderDown, ListChecks } from 'lucide-react'
 import {
   Button,
   Checkbox,
@@ -14,6 +14,7 @@ import {
 } from '@kukan/ui'
 import {
   BULK_DOWNLOAD_RESOURCE_ID,
+  isLinkedInPackage,
   isUnderHeading,
   PACKAGE_DOWNLOAD_MAX_BYTES,
   PACKAGE_DOWNLOAD_MAX_MB,
@@ -27,14 +28,24 @@ import type { Resource } from './resource-explorer'
 const isUpload = (r: Resource) => r.urlType === 'upload'
 
 /**
- * Only an uploaded file goes in a ZIP: the rest are on other sites (ADR-080). The size
- * is written with the stored file, so a row without one never got its upload.
+ * What a ZIP can carry, as a file or as a URL. The size is written with the stored
+ * file, so an upload without one never finished.
  */
-const isPackable = (r: Resource) => isUpload(r) && r.size != null
+const isListed = (r: Resource) => isLinkedInPackage(r) || (isUpload(r) && r.size != null)
 
-const totalSize = (files: readonly Resource[]) => files.reduce((sum, r) => sum + (r.size ?? 0), 0)
+/** Files and URLs apart: only files have a size to add up, and count as downloaded */
+function summarize(listed: readonly Resource[]) {
+  const files = listed.filter(isUpload)
+  const size = files.reduce((sum, r) => sum + (r.size ?? 0), 0)
+  return {
+    size,
+    tooLarge: size > PACKAGE_DOWNLOAD_MAX_BYTES,
+    fileCount: files.length,
+    externalCount: listed.length - files.length,
+  }
+}
 
-/** What is being chosen from: the files under a heading, or the whole list without one */
+/** What is being chosen from: what is under a heading, or the whole list without one */
 interface Choosing {
   heading?: string
   ids: ReadonlySet<string>
@@ -43,7 +54,7 @@ interface Choosing {
 const inScope = (r: Resource, heading: string | undefined) =>
   heading === undefined || isUnderHeading(r.section, heading)
 
-/** What the list and the controls around it share: which files are being chosen. */
+/** What the list and the controls around it share: which resources are being chosen. */
 export function useZipSelection(resources: readonly Resource[]) {
   /** Null while not choosing: the list then shows no boxes */
   const [choosing, setChoosing] = useState<Choosing | null>(null)
@@ -68,19 +79,19 @@ export function useZipSelection(resources: readonly Resource[]) {
 export type ZipSelection = ReturnType<typeof useZipSelection>
 
 /** One event per ZIP, whatever number of files it holds (ADR-080 decision 7) */
-function trackZip(datasetName: string, href: string, count: number) {
+function trackZip(datasetName: string, href: string, fileCount: number) {
   trackFileDownload({
     file_name: `${datasetName}.zip`,
     link_url: href,
     dataset_name: datasetName,
     resource_id: BULK_DOWNLOAD_RESOURCE_ID,
     format: 'zip',
-    file_count: count,
+    file_count: fileCount,
   })
 }
 
 /**
- * Beside the list's title or a section's heading: the files under it as one ZIP
+ * Beside the list's title or a section's heading: what is under it as one ZIP
  * (nested sections included), or a start on choosing among them.
  */
 export function ZipMenu({
@@ -95,20 +106,17 @@ export function ZipMenu({
 }) {
   const t = useTranslations('resource')
   const heading = section?.heading
-  const under = resources.filter((r) => inScope(r, heading))
-  const files = under.filter(isPackable)
-  // One file has its own button, and none has nothing to pack
-  if (files.length < 2) return null
+  const listed = resources.filter((r) => inScope(r, heading) && isListed(r))
+  // One is enough, file or URL: the ZIP adds a datapackage.json, which names them all
+  if (listed.length === 0) return null
 
-  const externalCount = under.filter((r) => !isUpload(r)).length
-  const size = totalSize(files)
-  const tooLarge = size > PACKAGE_DOWNLOAD_MAX_BYTES
+  const { size, tooLarge, fileCount, externalCount } = summarize(listed)
   const href = datasetZipPath(packageName, { section: heading })
   const name = section ? t('zipMenuSection', { section: section.label }) : t('zipMenu')
   const label = (
     <>
       <FolderDown />
-      {t('zipAll', { count: files.length })}
+      {t('zipAll', { count: listed.length })}
       {size > 0 && <span className="text-xs text-muted-foreground">({formatBytes(size)})</span>}
     </>
   )
@@ -127,15 +135,17 @@ export function ZipMenu({
           <DropdownMenuItem disabled>{label}</DropdownMenuItem>
         ) : (
           <DropdownMenuItem asChild>
-            <a href={href} onClick={() => trackZip(packageName, href, files.length)}>
+            <a href={href} onClick={() => trackZip(packageName, href, fileCount)}>
               {label}
             </a>
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={() => start(heading)}>
-          <ListChecks />
-          {t('zipSelect')}
-        </DropdownMenuItem>
+        {listed.length > 1 && (
+          <DropdownMenuItem onSelect={() => start(heading)}>
+            <ListChecks />
+            {t('zipSelect')}
+          </DropdownMenuItem>
+        )}
         {(tooLarge || externalCount > 0) && (
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             {tooLarge && <p>{t('zipTooLarge', { max: PACKAGE_DOWNLOAD_MAX_MB })}</p>}
@@ -148,7 +158,7 @@ export function ZipMenu({
 }
 
 /**
- * Below the list while choosing: downloads the files chosen in it. Sticks to the
+ * Below the list while choosing: downloads what is chosen in it. Sticks to the
  * window's bottom edge, so that a long list keeps the button in sight.
  */
 export function ZipSelectionBar({
@@ -162,19 +172,18 @@ export function ZipSelectionBar({
   if (!choosing) return null
 
   const { heading, ids } = choosing
-  const files = resources.filter((r) => isPackable(r) && inScope(r, heading))
-  const picked = files.filter((f) => ids.has(f.id))
-  const all = picked.length === files.length
-  const size = totalSize(picked)
-  const refusal =
-    size > PACKAGE_DOWNLOAD_MAX_BYTES
-      ? t('zipTooLarge', { max: PACKAGE_DOWNLOAD_MAX_MB })
-      : !all && picked.length > PACKAGE_DOWNLOAD_MAX_SELECTED
-        ? t('zipTooMany', { max: PACKAGE_DOWNLOAD_MAX_SELECTED })
-        : null
+  const listed = resources.filter((r) => inScope(r, heading) && isListed(r))
+  const picked = listed.filter((r) => ids.has(r.id))
+  const all = picked.length === listed.length
+  const { size, tooLarge, fileCount, externalCount } = summarize(picked)
+  const refusal = tooLarge
+    ? t('zipTooLarge', { max: PACKAGE_DOWNLOAD_MAX_MB })
+    : !all && picked.length > PACKAGE_DOWNLOAD_MAX_SELECTED
+      ? t('zipTooMany', { max: PACKAGE_DOWNLOAD_MAX_SELECTED })
+      : null
   const href = datasetZipPath(
     packageName,
-    all ? { section: heading } : { resourceIds: picked.map((f) => f.id) }
+    all ? { section: heading } : { resourceIds: picked.map((r) => r.id) }
   )
   const label = (
     <>
@@ -190,7 +199,7 @@ export function ZipSelectionBar({
         <Button disabled>{label}</Button>
       ) : (
         <Button asChild>
-          <a href={href} onClick={() => trackZip(packageName, href, picked.length)}>
+          <a href={href} onClick={() => trackZip(packageName, href, fileCount)}>
             {label}
           </a>
         </Button>
@@ -199,7 +208,7 @@ export function ZipSelectionBar({
         <label className="flex items-center gap-2 pl-0.5">
           <Checkbox
             checked={all || (picked.length > 0 && 'indeterminate')}
-            onCheckedChange={(on) => choose(on === true ? files.map((f) => f.id) : [])}
+            onCheckedChange={(on) => choose(on === true ? listed.map((r) => r.id) : [])}
           />
           {t('zipSelectAll')}
         </label>
@@ -208,13 +217,13 @@ export function ZipSelectionBar({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground empty:hidden" role="status">
-        {refusal}
+        {refusal ?? (externalCount > 0 && t('zipExternal', { count: externalCount }))}
       </p>
     </div>
   )
 }
 
-/** Before a resource's card while choosing; a file on another site keeps the space, without a box. */
+/** Before a resource's card while choosing; an upload that never finished keeps the space, without a box. */
 export function ZipCheckbox({
   resource,
   selection: { choosing, toggle },
@@ -224,12 +233,37 @@ export function ZipCheckbox({
 }) {
   const t = useTranslations('resource')
   if (!choosing || !inScope(resource, choosing.heading)) return null
-  if (!isPackable(resource)) return <span className="size-4 shrink-0" />
+  if (!isListed(resource)) return <span className="size-4 shrink-0" />
   return (
     <Checkbox
-      aria-label={t('zipSelectOne', { name: resource.name || t('unnamed') })}
+      aria-label={t(isLinkedInPackage(resource) ? 'zipSelectOneExternal' : 'zipSelectOne', {
+        name: resource.name || t('unnamed'),
+      })}
       checked={choosing.ids.has(resource.id)}
       onCheckedChange={(on) => toggle(resource.id, on === true)}
     />
+  )
+}
+
+/** In a resource's card while choosing: marks what the ZIP will have as a URL, not a file. */
+export function ZipExternalMark({
+  resource,
+  selection: { choosing },
+}: {
+  resource: Resource
+  selection: ZipSelection
+}) {
+  const t = useTranslations('resource')
+  if (!choosing || !inScope(resource, choosing.heading) || !isLinkedInPackage(resource)) return null
+  const label = t('zipExternalMark')
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex shrink-0 items-center text-muted-foreground"
+    >
+      <ExternalLink className="size-3.5" aria-hidden />
+    </span>
   )
 }

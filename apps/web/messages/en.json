@@ -1489,16 +1489,18 @@
     "saveMakesVersion": "Changing the format creates one version.",
     "saveMayMakeVersion": "Changing the source creates one version if the contents differ from the previous version. Whether one was created shows on the Version history tab once processing ends.",
     "zipMenu": "Download files as a ZIP",
-    "zipAll": "Download all ({count})",
+    "zipAll": "Download as a ZIP ({count})",
     "zipMenuSection": "Download “{section}” as a ZIP",
     "zipSelected": "Download selected ({count})",
     "zipSelect": "Choose files",
     "zipSelectEnd": "Stop choosing",
     "zipSelectAll": "Select all",
     "zipSelectOne": "Select “{name}”",
+    "zipSelectOneExternal": "Select “{name}” (external site)",
     "zipTooLarge": "The files total more than {max} MB, too much for one download. Choose files and download them in parts.",
     "zipTooMany": "You can choose up to {max} files at a time.",
-    "zipExternal": "Files on external sites ({count}) will not be in the ZIP."
+    "zipExternalMark": "External site",
+    "zipExternal": "For files on external sites ({count}), the ZIP has their URLs in datapackage.json instead."
   },
   "apiToken": {
     "title": "API Tokens",

@@ -48,6 +48,10 @@ For a CSV's column types and primary key, see §8.
 KUKAN does not hand out what it does not hold the original of. With the URL in `datapackage.json`, a reader
 can see which file is missing and where it is. A resource whose upload never completed is in neither.
 
+With no file to pack but at least one external URL, the ZIP holds `datapackage.json` alone: what is listed
+beside files is no less worth listing without them. With no resource to list, the answer is 404 (the standard
+asks for one at least).
+
 ### 3. `GET /api/v1/packages/{nameOrId}/download`
 
 - `section` and `resource_id`, both repeatable, narrow it. Given both, whatever matches either is packed.

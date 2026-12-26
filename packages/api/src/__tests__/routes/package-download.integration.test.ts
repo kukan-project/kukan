@@ -226,7 +226,27 @@ describe('GET /api/v1/packages/:nameOrId/download', () => {
     expect(await paths(`${spring}&resource_id=${c}`)).toEqual(['春/4月/a.csv', 'c.csv'])
   })
 
-  it('answers 404 where there is nothing to pack', async () => {
+  it('packs the datapackage.json alone for a resource on another site', async () => {
+    const pkg = await createPackage()
+    await addUpload(pkg.id, 'a.csv', 'a')
+    const linked = await (
+      await app.request(
+        `/api/v1/packages/${pkg.id}/resources`,
+        send('POST', { name: '外部', url: 'https://example.com/x.csv' })
+      )
+    ).json()
+    const res = await anonymous.request(
+      `/api/v1/packages/monthly/download?resource_id=${linked.id}`
+    )
+    expect(res.status).toBe(200)
+    const files = await unzip(res)
+    expect([...files.keys()]).toEqual(['datapackage.json'])
+    expect(JSON.parse(files.get('datapackage.json')!).resources).toMatchObject([
+      { name: linked.id, path: 'https://example.com/x.csv' },
+    ])
+  })
+
+  it('answers 404 where there is nothing to list', async () => {
     const pkg = await createPackage()
     const get = async (query = '') =>
       (await app.request(`/api/v1/packages/monthly/download${query}`)).status
