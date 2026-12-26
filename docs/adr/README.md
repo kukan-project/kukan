@@ -112,3 +112,4 @@ When you add an ADR, add a line here too. Each entry links the authoritative Jap
 - データセットの一括ダウンロード（ZIP に Data Package v2 の `datapackage.json` を同梱、規格に無い項目は `kukan:`、外部 URL は `path` に URL、CSV の列の型と主キーは Table Schema、無圧縮で長さを先に知らせる、合計 500 MB まで、ADR-017 を補う、API と画面は実装済み） → [`docs/adr/jp/080-dataset-zip-data-package.md`](jp/080-dataset-zip-data-package.md)
 - ファイルに埋め込まれたメタデータの確認（位置・作成者・シリアル番号などを ExifTool で読み、DOC・XLS・PPT は自前で Windows-31J として読む。版ごとに専用テーブル、見られるのは編集できる人だけ、公開前に知らせるが止めない、ファイルは書き換えない、読み取りと保存は実装済み） → [`docs/adr/jp/081-embedded-file-metadata.md`](jp/081-embedded-file-metadata.md)
 - 削除したデータセットとリソースをゴミ箱に置き、30 日で自動的に完全削除する（入れる・戻すは editor、完全削除は admin、日数は `TRASH_RETENTION_DAYS`） → [`docs/adr/jp/082-trash-and-automatic-purge.md`](jp/082-trash-and-automatic-purge.md)
+- ログインの成功・失敗とログアウトを利用者ごとに記録する（監査ログとは別の `sign_in_log`、該当者のいないアドレスは残さない、既定 365 日で消す `SIGN_IN_LOG_RETENTION_DAYS`、見られるのは sysadmin だけ、実装は未着手） → [`docs/adr/jp/084-sign-in-log.md`](jp/084-sign-in-log.md)
