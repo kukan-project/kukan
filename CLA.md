@@ -170,10 +170,12 @@ FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
 
 ---
 
-To sign this CLA, include the following statement in your first pull
+To sign this CLA, post the following statement as a comment on the GitHub
+issue where your contribution was agreed, or include it in your first pull
 request:
 
-本 CLA に署名するには、最初のプルリクエストに以下の声明を含めてください。
+本 CLA に署名するには、コントリビューションに合意した GitHub の Issue に以下の
+声明をコメントするか、最初のプルリクエストに含めてください。
 
 > I have read and agree to the [KUKAN Individual Contributor License
 > Agreement](CLA.md).

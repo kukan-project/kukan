@@ -6,12 +6,16 @@ KUKAN に関心をお寄せいただきありがとうございます。
 
 ## Current Status / 現在の状況
 
-KUKAN is currently in active development and **we are not accepting
-external contributions at this time**. This may change in the future as
-the project matures.
+KUKAN is in active development. We accept pull requests **from invited
+contributors only**, a small group for now. Bug reports and feature
+requests are open to everyone. If you would like to contribute code, say so
+in an issue about the change you have in mind. We cannot invite everyone
+who asks.
 
-KUKAN は現在開発中であり、**外部からのコントリビューションは受け付けて
-いません**。プロジェクトの成熟に伴い、将来的に変更される可能性があります。
+KUKAN は活発に開発中です。プルリクエストは当面、**招待したコントリビューター
+からのみ**受け付けています。バグ報告と機能要望は、どなたからでも歓迎します。
+コードでの貢献を希望される方は、取り組みたい変更についての Issue でお知らせ
+ください。ご希望に添えない場合もあります。
 
 ## Bug Reports and Feature Requests / バグ報告と機能要望
 
@@ -28,23 +32,75 @@ filing an issue, please include:
 - Expected and actual behavior / 期待される動作と実際の動作
 - Your environment (OS, Node.js version, browser) / 環境情報（OS、Node.js バージョン、ブラウザ）
 
-## Future Contributions / 将来のコントリビューション
+## How a Contribution Is Accepted / コントリビューションの流れ
 
-When we begin accepting contributions, all contributors will be required
-to sign our [Individual Contributor License Agreement](CLA.md) before
-any pull request can be merged. This ensures that the project can
-continue to be offered under its dual-licensing model (AGPL-3.0 +
-commercial).
+1. **Agree on the change in an issue** before writing code: what it does,
+   and what it leaves out. A change to the design needs an ADR, and we
+   decide in the issue who writes it.
+2. **Sign the CLA.** Post the statement at the end of the
+   [Individual Contributor License Agreement](CLA.md) as a comment on that
+   issue. We need it before we can invite you, so that the project can
+   continue to be offered under its dual-licensing model (AGPL-3.0 +
+   commercial). If you contribute as part of your job, get your employer's
+   permission first (section 5 of the CLA).
+3. **Open a pull request** from your fork to `main`. Keep it small; split a
+   large change into pull requests that can each be reviewed alone.
+4. **Review** happens on that pull request.
+5. **We import the approved change** into our development branch, where it
+   goes through the full test suite again. We may resolve conflicts,
+   renumber migrations or make small adjustments there.
+6. **It ships in the next release.** The change reaches `main` with the
+   release, as a commit that credits you as a co-author. We then close your
+   pull request with a link to that commit, so GitHub shows it as "Closed",
+   not "Merged".
 
-コントリビューションの受け付けを開始する際には、プルリクエストのマージ前に
-[Individual Contributor License Agreement (CLA)](CLA.md) への署名が必要と
-なります。これはデュアルライセンスモデル（AGPL-3.0 + 商用）を維持するために
-必要です。
+Use your
+[GitHub noreply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)
+for your commits if you want to keep your email private. The co-author
+credit uses your GitHub user name and noreply address.
+
+Please do not include changes to these in a pull request; ask in the issue
+if you need one, and we will make it: `.github/`, dependencies and
+`pnpm-lock.yaml`, `scripts` in any `package.json`, Dockerfiles and
+`AGENTS.md` / `CLAUDE.md`.
+
+Never report or fix a security vulnerability in a public issue or pull
+request. Follow [SECURITY.md](SECURITY.md).
+
+1. **コードを書く前に、Issue で変更に合意します。** 何をするか、何をしないかを
+   決めます。設計を変えるものには ADR が要り、誰が書くかも Issue で決めます。
+2. **CLA に署名します。** [Individual Contributor License Agreement (CLA)](CLA.md)
+   の末尾にある声明を、その Issue にコメントしてください。デュアルライセンス
+   モデル（AGPL-3.0 + 商用）を維持するために必要なもので、署名の後に招待します。
+   業務として貢献する場合は、先に雇用者の許可を得てください（CLA 第 5 条）。
+3. **フォークから `main` 宛てにプルリクエストを出します。** 小さく保ち、大きな
+   変更は、それぞれ単独でレビューできるプルリクエストに分けてください。
+4. **レビュー**はそのプルリクエストで行います。
+5. **承認した変更を、メンテナーが開発ブランチに取り込みます。** そこで全テストを
+   もう一度走らせます。競合の解消、マイグレーションの番号の振り直し、小さな調整を
+   メンテナーが行うことがあります。
+6. **次のリリースに入ります。** 変更はリリースのときに、あなたを共同作成者
+   （co-author）として記したコミットで `main` に入ります。その後、コミットへの
+   リンクを付けてプルリクエストを閉じます。GitHub の表示は「Merged」ではなく
+   「Closed」になります。
+
+メールアドレスを公開したくない場合は、コミットに
+[GitHub の noreply アドレス](https://docs.github.com/ja/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)
+を使ってください。共同作成者の表記には、GitHub のユーザー名と noreply アドレスを
+使います。
+
+次のものへの変更は、プルリクエストに含めないでください。必要なときは Issue で
+相談いただければ、メンテナーが行います: `.github/`、依存パッケージと
+`pnpm-lock.yaml`、`package.json` の `scripts`、Dockerfile、`AGENTS.md` /
+`CLAUDE.md`。
+
+セキュリティ脆弱性は、公開の Issue やプルリクエストで報告・修正しないでください。
+[SECURITY.md](SECURITY.md) の手順に従ってください。
 
 ## Requirements for Contributions / 貢献の要件
 
-The project's own changes follow these rules today, and contributions
-will follow the same when they are accepted:
+These rules apply to the project's own changes and to contributions
+alike:
 
 - **Coding conventions**: naming, imports, error handling, database and
   test rules are in [AGENTS.md](AGENTS.md) (in Japanese), under
@@ -52,21 +108,20 @@ will follow the same when they are accepted:
   [docs/adr/](docs/adr/).
 - **Pull request titles** are in English and follow
   [Conventional Commits](https://www.conventionalcommits.org/)
-  (`feat`, `fix`, `docs`, `test`, ...); a check enforces it. A title
-  becomes the commit message when the pull request is squash-merged.
+  (`feat`, `fix`, `docs`, `test`, ...); a check enforces it. The
+  title becomes the commit message.
 - **Before committing**, `pnpm lint`, `pnpm typecheck` and `pnpm format`
   must pass.
 
-プロジェクト自身の変更は今もこの規則に従っており、貢献を受け付けるときも
-同じ規則に従っていただきます。
+プロジェクト自身の変更にも、コントリビューションにも、同じ規則を適用します。
 
 - **コーディング規約**: 命名・インポート・エラー処理・データベース・テストの
   規則は [AGENTS.md](AGENTS.md) の「コーディング規約」にあります。設計判断は
   ADR として [docs/adr/](docs/adr/) に記録しています。
 - **プルリクエストのタイトル**は英語で、
   [Conventional Commits](https://www.conventionalcommits.org/ja/) に従います
-  （`feat`・`fix`・`docs`・`test` など）。チェックで確かめます。squash マージの
-  ときにタイトルがコミットメッセージになります。
+  （`feat`・`fix`・`docs`・`test` など）。チェックで確かめます。
+  タイトルがコミットメッセージになります。
 - **コミットの前に** `pnpm lint`・`pnpm typecheck`・`pnpm format` が通ること。
 
 ## Tests / テスト
