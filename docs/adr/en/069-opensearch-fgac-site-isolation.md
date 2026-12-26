@@ -120,9 +120,14 @@ Create one OpenSearch role `kukan-<env>-<site>` per site.
   - getting and cancelling tasks
   - `_cat/indices`
 
-  The exact list will be confirmed on demo during implementation. Cancelling tasks is cluster-wide, so
-  a site could cancel another site's reindex. This is accepted, since it gives no read or write
-  access.
+  The exact list will be confirmed on demo during implementation.
+
+  **What reaches past the site (accepted)**: cluster permissions cannot be narrowed by index. A site
+  therefore sees the names and mappings of other sites' indices and their running tasks (the kind of
+  operation and the index it is on), and can cancel those tasks (a reindex or a search). This is
+  accepted, since it gives no read or write access to the indices. A task's description can, however,
+  carry the content of its request, so documents are written with `_bulk`, whose description does not
+  include them.
 
 ### 4. Role mappings
 

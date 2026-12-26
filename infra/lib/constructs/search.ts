@@ -32,8 +32,10 @@ export interface SearchTenant {
  * What a site's task roles may do on the domain, `indices_all` on its own
  * `<prefix>-search*` indexes only (ADR-069). One constant, so a change to it
  * re-runs the custom resource that writes it. Two of the cluster permissions
- * reach past the site: cluster_monitor shows other sites' index names and
- * mappings (not documents), and tasks/cancel could cancel their reindex.
+ * reach past the site: cluster_monitor shows other sites' index names,
+ * mappings and running tasks, and tasks/cancel could cancel those tasks. A
+ * task's description can carry what was asked or written, so documents are
+ * written by bulk, whose description does not (ADR-069).
  */
 export const SITE_SEARCH_PERMISSIONS = {
   cluster: ['cluster_composite_ops', 'cluster_monitor', 'cluster:admin/tasks/cancel'],

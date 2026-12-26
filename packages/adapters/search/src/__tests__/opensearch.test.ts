@@ -1862,70 +1862,54 @@ describe('OpenSearchAdapter', () => {
   })
 
   describe('indexContent', () => {
-    it('should use resourceId_chunk_N as doc id with join_field and routing', async () => {
-      mockClient.index.mockResolvedValue({ body: {} })
+    const chunk = (chunkIndex: number) => ({
+      resourceId: 'res-1',
+      packageId: 'pkg-1',
+      extractedText: 'some text content',
+      contentType: 'text' as const,
+      chunkIndex,
+    })
 
-      await adapter.indexContent({
-        resourceId: 'res-1',
-        packageId: 'pkg-1',
-        extractedText: 'some text content',
-        contentType: 'text',
-        chunkIndex: 0,
-      })
+    it('writes resourceId_chunk_N with join_field and routing, by bulk', async () => {
+      mockClient.bulk.mockResolvedValue({ body: { errors: false, items: [] } })
 
-      expect(mockClient.index).toHaveBeenCalledWith({
-        index: 'kukan-search',
-        id: 'res-1_chunk_0',
-        body: expect.objectContaining({
-          resourceId: 'res-1',
-          packageId: 'pkg-1',
-          chunkIndex: 0,
-          join_field: { name: 'content', parent: 'pkg-1' },
-        }),
-        routing: 'pkg-1',
+      await adapter.indexContent(chunk(1))
+
+      expect(mockClient.bulk).toHaveBeenCalledWith({
+        body: [
+          { index: { _index: 'kukan-search', _id: 'res-1_chunk_1', routing: 'pkg-1' } },
+          { ...chunk(1), join_field: { name: 'content', parent: 'pkg-1' } },
+        ],
         refresh: 'wait_for',
       })
+      // An index request would put the text in the cluster's task list
+      expect(mockClient.index).not.toHaveBeenCalled()
     })
 
     it('does not wait for a refresh when the caller says so', async () => {
-      mockClient.index.mockResolvedValue({ body: {} })
+      mockClient.bulk.mockResolvedValue({ body: { errors: false, items: [] } })
 
-      await adapter.indexContent(
-        {
-          resourceId: 'res-1',
-          packageId: 'pkg-1',
-          extractedText: 'x',
-          contentType: 'text',
-          chunkIndex: 0,
-        },
-        { waitForRefresh: false }
-      )
+      await adapter.indexContent(chunk(0), { waitForRefresh: false })
 
-      expect(mockClient.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: false }))
+      expect(mockClient.bulk).toHaveBeenCalledWith(expect.objectContaining({ refresh: false }))
     })
 
-    it('should increment chunk index in doc id', async () => {
-      mockClient.index.mockResolvedValue({ body: {} })
-
-      await adapter.indexContent({
-        resourceId: 'res-1',
-        packageId: 'pkg-1',
-        extractedText: 'chunk 2 content',
-        contentType: 'tabular',
-        chunkIndex: 1,
+    // A bulk request answers 200 whatever became of its documents
+    it.each([
+      ['refused', 400, false],
+      ['met by a full cluster', 429, true],
+    ])('throws when the chunk is %s', async (_, status, unavailable) => {
+      mockClient.bulk.mockResolvedValue({
+        body: {
+          errors: true,
+          items: [{ index: { _id: 'res-1_chunk_0', status, error: { type: 'some_exception' } } }],
+        },
       })
 
-      expect(mockClient.index).toHaveBeenCalledWith({
-        index: 'kukan-search',
-        id: 'res-1_chunk_1',
-        body: expect.objectContaining({
-          resourceId: 'res-1',
-          chunkIndex: 1,
-          join_field: { name: 'content', parent: 'pkg-1' },
-        }),
-        routing: 'pkg-1',
-        refresh: 'wait_for',
-      })
+      const err = await adapter.indexContent(chunk(0)).catch((e: unknown) => e)
+
+      expect(err).toBeInstanceOf(Error)
+      expect(isSearchWriteUnavailable(err)).toBe(unavailable)
     })
   })
 

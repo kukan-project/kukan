@@ -235,6 +235,9 @@ type BulkEntry = [
   doc: Record<string, unknown>,
 ]
 
+/** Whether a bulk write waits until what it wrote is searchable. */
+type BulkRefresh = 'wait_for' | false
+
 /**
  * How much one bulk request carries. Half of the 10 MiB the smaller Amazon
  * OpenSearch instances take in one request, and little enough to answer within
@@ -1125,9 +1128,11 @@ export class OpenSearchAdapter implements SearchAdapter {
    * terms: what is refused is named in one {@link BulkIndexError} once the
    * rest are written. A request that fails otherwise fails the whole write.
    */
-  private async bulkIndex(entries: BulkEntry[]): Promise<void> {
+  private async bulkIndex(entries: BulkEntry[], refresh: BulkRefresh = 'wait_for'): Promise<void> {
     const failed: string[] = []
-    for (const request of bulkRequests(entries)) failed.push(...(await this.sendBulk(request)))
+    for (const request of bulkRequests(entries)) {
+      failed.push(...(await this.sendBulk(request, refresh)))
+    }
     if (failed.length > 0) throw new BulkIndexError(failed)
   }
 
@@ -1138,9 +1143,9 @@ export class OpenSearchAdapter implements SearchAdapter {
    * request may weigh is the domain's setting, and can be under
    * {@link BULK_REQUEST_BYTES}.
    */
-  private async sendBulk(entries: BulkEntry[]): Promise<string[]> {
+  private async sendBulk(entries: BulkEntry[], refresh: BulkRefresh): Promise<string[]> {
     try {
-      const response = await this.client.bulk({ body: entries.flat(), refresh: 'wait_for' })
+      const response = await this.client.bulk({ body: entries.flat(), refresh })
       const { body } = response
       if (!body.errors) return []
       for (const { index } of body.items) {
@@ -1158,8 +1163,8 @@ export class OpenSearchAdapter implements SearchAdapter {
       if (!isRequestTooLarge(err)) throw err
       if (entries.length === 1) return [entries[0][0].index._id]
       const half = Math.ceil(entries.length / 2)
-      const first = await this.sendBulk(entries.slice(0, half))
-      return [...first, ...(await this.sendBulk(entries.slice(half)))]
+      const first = await this.sendBulk(entries.slice(0, half), refresh)
+      return [...first, ...(await this.sendBulk(entries.slice(half), refresh))]
     }
   }
 
@@ -1279,14 +1284,18 @@ export class OpenSearchAdapter implements SearchAdapter {
 
   async indexContent(doc: ContentDoc, options?: IndexContentOptions): Promise<void> {
     await this.ensureWritableIndex()
-    const docId = `${doc.resourceId}_chunk_${doc.chunkIndex}`
-    await this.client.index({
-      index: this.searchIndex,
-      id: docId,
-      body: { ...doc, join_field: { name: 'content', parent: doc.packageId } },
-      routing: doc.packageId,
-      refresh: options?.waitForRefresh === false ? false : 'wait_for',
-    })
+    const _id = `${doc.resourceId}_chunk_${doc.chunkIndex}`
+    // A bulk request for one document: the task list, which is the whole
+    // cluster's, describes an index request by its body and a bulk one by its size
+    await this.bulkIndex(
+      [
+        [
+          { index: { _index: this.searchIndex, _id, routing: doc.packageId } },
+          { ...doc, join_field: { name: 'content', parent: doc.packageId } },
+        ],
+      ],
+      options?.waitForRefresh === false ? false : 'wait_for'
+    )
   }
 
   /**
