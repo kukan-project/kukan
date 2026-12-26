@@ -96,6 +96,8 @@ This can read before the upload, but not files at external URLs or files registe
   SummaryInformation and DocumentSummaryInformation, and text is decoded as Windows-31J, "①" and "髙"
   included. Other code pages use what `TextDecoder` supports. The properties of embedded documents are read too
 - The same reader reads who saved a DOC or PPT last, and for a DOC the path it was saved to
+- The custom properties of DOCX, XLSX and PPTX files that ExifTool drops, for having no ASCII letter or digit in
+  their names, are read by our own code and added
 - Binary values, such as an image's embedded thumbnail, are not kept; only the fact that there is one is
 
 ### 2. Read within Interpret, and do not fail the step when reading fails
@@ -163,7 +165,9 @@ Each of these leaves a field out or garbles it.
 
 - "Information to check" goes by the names of the fields, so a field under a name not on the list is not shown at the
   top. Everything read can be seen in the collapsed list
-- Of the custom properties of XLSX, DOCX and PPTX files, ExifTool leaves out those whose names are only in Japanese
+- A custom property of an XLSX, DOCX or PPTX file whose name mixes Japanese with ASCII letters or digits keeps only
+  the ASCII part of its name (`担当 Name` becomes `Name`). Its value is read. ExifTool drops those named only in
+  Japanese, so KUKAN reads them itself
 - The locations a GoPro or similar camera records throughout a video are not read. A warning that something was
   left unread is kept
 - Text written in Shift_JIS, against the standard, in an image's EXIF or an audio file's ID3 comes out garbled

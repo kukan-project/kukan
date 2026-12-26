@@ -9,7 +9,7 @@ import type { SettledReading } from '../pipeline/interpret/table/settled-types'
 import type { CsvOptions } from '../pipeline/interpret/table/csv'
 import type { InterpretedWorkbook } from '../pipeline/interpret/table/workbook'
 import type { ExtractedText } from '../pipeline/interpret/document/document-text'
-import type { FileMetadataReading } from '@kukan/shared'
+import type { FileMetadataField, FileMetadataReading } from '@kukan/shared'
 import type { ReadPdf } from '../summary/material-files'
 
 /** Files in, files and JSON out: the process holds no connection of any kind. */
@@ -39,6 +39,8 @@ export type HeavyRequest =
   | { kind: 'extract-text'; documentPath: string; format: string; artifactPath: string }
   /** The properties of a DOC, XLS, PPT or Ichitaro file (ADR-081) */
   | { kind: 'read-properties'; documentPath: string }
+  /** The custom properties of a DOCX, XLSX or PPTX that ExifTool leaves out */
+  | { kind: 'read-custom-properties'; documentPath: string }
   | { kind: 'read-pdf'; pdfPath: string; cutTo: number; cutPast: number; outPath: string }
   | { kind: 'downscale-image'; imagePath: string; outPath: string }
 
@@ -48,6 +50,7 @@ interface HeavyResults {
   'interpret-workbook': InterpretedWorkbook
   'extract-text': ExtractedText
   'read-properties': FileMetadataReading
+  'read-custom-properties': FileMetadataField[]
   'read-pdf': ReadPdf
   /** False for an image whose header claims more pixels than the limit */
   'downscale-image': { written: boolean }

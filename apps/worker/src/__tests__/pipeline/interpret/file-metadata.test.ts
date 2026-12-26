@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import JSZip from 'jszip'
 import { FILE_METADATA_MAX_FIELDS, FILE_METADATA_MAX_VALUE_CHARS } from '@/config'
 import {
   parseExifTool,
@@ -173,6 +174,51 @@ describe('readFileMetadata', () => {
   it('answers with no reading where ExifTool is not installed', async () => {
     process.env.PATH = dir
     expect(await readFileMetadata(file)).toBeNull()
+  })
+
+  describe('of an Office file with custom properties', () => {
+    async function office(properties: string) {
+      const zip = new JSZip()
+      zip.file('[Content_Types].xml', '<Types/>')
+      zip.file('docProps/custom.xml', `<Properties xmlns:vt="urn:vt">${properties}</Properties>`)
+      await writeFile(file, await zip.generateAsync({ type: 'nodebuffer' }))
+      await exiftool(`echo '[{"XML:Creator":"A"}]'`)
+    }
+
+    it('adds those ExifTool leaves out for their names, and only those', async () => {
+      await office(
+        '<property name="部署名"><vt:lpwstr>情報_x000d_ &amp; 統計</vt:lpwstr></property>' +
+          '<property name="担当 Name"><vt:lpwstr>ExifTool reads it</vt:lpwstr></property>' +
+          '<property name="空"><vt:lpwstr/></property>' +
+          '<property name="添付"><vt:blob>AAEC\nAwQ=</vt:blob></property>' +
+          '<property name="支所"><vt:vector size="2"><vt:lpwstr>東京</vt:lpwstr>' +
+          '<vt:lpwstr>大阪</vt:lpwstr></vt:vector></property>' +
+          '<property name="電話番号"><vt:i4>1234</vt:i4></property>'
+      )
+      expect(await readFileMetadata(file)).toEqual({
+        status: 'read',
+        truncated: false,
+        fields: [
+          { group: 'XML', name: 'Creator', value: 'A' },
+          { group: 'XML', name: '部署名', value: '情報\r & 統計' },
+          { group: 'XML', name: '添付', value: '(binary, 5 bytes)' },
+          { group: 'XML', name: '支所', value: ['東京', '大阪'] },
+          { group: 'XML', name: '電話番号', value: '1234' },
+        ],
+      })
+    })
+
+    it('says that a part was left unread where they are broken or too large', async () => {
+      const partly = {
+        status: 'read',
+        fields: [{ name: 'Creator' }],
+        warning: 'Custom properties could not be read',
+      }
+      await office('<property name="部署名">')
+      expect(await readFileMetadata(file)).toMatchObject(partly)
+      await office(`<property name="部署名">${'a'.repeat(1024 * 1024)}</property>`)
+      expect(await readFileMetadata(file)).toMatchObject(partly)
+    })
   })
 
   it('reads a compound file itself, whatever its format says', async () => {

@@ -48,6 +48,11 @@ export async function answer<R extends HeavyRequest>(request: R): Promise<HeavyR
         await import('../pipeline/interpret/document/legacy/document-properties')
       return readDocumentProperties(await readFile(request.documentPath)) as HeavyResult<R>
     }
+    case 'read-custom-properties': {
+      const { readUnnamedCustomProperties } =
+        await import('../pipeline/interpret/document/ooxml-custom-properties')
+      return (await readUnnamedCustomProperties(request.documentPath)) as HeavyResult<R>
+    }
     case 'read-pdf': {
       const { readPdf } = await import('../summary/material-files')
       return (await readPdf(

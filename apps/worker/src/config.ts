@@ -668,5 +668,8 @@ export const EXIFTOOL_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 export const FILE_METADATA_MAX_FIELDS = 1_000
 export const FILE_METADATA_MAX_VALUE_CHARS = 2_000
 export const FILE_METADATA_MAX_CHARS = 200_000
-/** Reading a legacy Office or Ichitaro file's properties, the file whole. */
+/** Bytes, uncompressed, of the part an Office file keeps its custom properties in. */
+export const FILE_METADATA_MAX_PART_BYTES = 1024 * 1024
+/** Reading a legacy Office or Ichitaro file's properties, the file whole, or an
+ *  Office file's custom properties. */
 export const HEAVY_PROPERTIES_TIMEOUT_MS = 60_000

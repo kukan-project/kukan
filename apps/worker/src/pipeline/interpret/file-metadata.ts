@@ -1,7 +1,8 @@
 /**
  * The metadata embedded in a version's file (ADR-081): by ExifTool, and by a
  * reader of our own for the compound files (DOC, XLS, PPT, Ichitaro) whose
- * Japanese ExifTool leaves garbled.
+ * Japanese ExifTool leaves garbled. Office's custom properties under a Japanese
+ * name, which ExifTool leaves out, are added to what it read.
  *
  * ExifTool is a Perl command, installed in the worker's image and on a
  * development host by hand. It reads what users upload, so it runs with a
@@ -22,6 +23,7 @@ import {
   hasSignature,
   type FileMetadataField,
   type FileMetadataReading,
+  ZIP_SIGNATURE,
 } from '@kukan/shared'
 import {
   EXIFTOOL_MAX_MEMORY_KB,
@@ -52,7 +54,12 @@ export async function readFileMetadata(
   const reading = hasSignature(head, COMPOUND_FILE_SIGNATURE)
     ? await readCompoundProperties(path, keepHeld)
     : await readWithExifTool(path)
-  return reading && withinLimits(reading)
+  if (!reading) return null
+  const whole =
+    reading.status === 'read' && hasSignature(head, ZIP_SIGNATURE)
+      ? await withUnnamedProperties(path, reading, keepHeld)
+      : reading
+  return withinLimits(whole)
 }
 
 async function readCompoundProperties(
@@ -105,6 +112,24 @@ async function readWithExifTool(path: string): Promise<FileMetadataReading | nul
   }
   const whole = await runExifTool(path, ['-m'])
   return whole?.status === 'read' ? whole : reading
+}
+
+async function withUnnamedProperties(
+  path: string,
+  reading: Extract<FileMetadataReading, { status: 'read' }>,
+  keepHeld?: () => Promise<void>
+): Promise<FileMetadataReading> {
+  try {
+    const request = { kind: 'read-custom-properties', documentPath: path } as const
+    const fields = await runHeavy(request, keepHeld)
+    return { ...reading, fields: [...reading.fields, ...fields] }
+  } catch (err) {
+    if (abandonsRun(err)) throw err
+    // What ExifTool read stands, said to be a part
+    log.info({ err }, 'Custom properties of an Office file could not be read')
+    const warning = [reading.warning, 'Custom properties could not be read'].filter(Boolean)
+    return { ...reading, warning: warning.join('; ') }
+  }
 }
 
 /** In the heavy work's turn: its memory comes out of the same container. */

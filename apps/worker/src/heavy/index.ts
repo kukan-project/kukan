@@ -82,6 +82,7 @@ const heavy = new HeavyProcess(
       'interpret-json': HEAVY_INTERPRET_TIMEOUT_MS,
       'interpret-workbook': HEAVY_INTERPRET_TIMEOUT_MS,
       'read-properties': HEAVY_PROPERTIES_TIMEOUT_MS,
+      'read-custom-properties': HEAVY_PROPERTIES_TIMEOUT_MS,
       'read-pdf': HEAVY_SUMMARY_TIMEOUT_MS,
       'downscale-image': HEAVY_SUMMARY_TIMEOUT_MS,
     },
