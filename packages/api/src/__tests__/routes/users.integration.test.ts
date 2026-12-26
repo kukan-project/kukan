@@ -188,6 +188,61 @@ describe('Users API', () => {
       expect(res.status).toBe(401)
     })
 
+    it.each([
+      ['no membership', async () => {}],
+      [
+        'an editor and a member',
+        async () => {
+          await insertOrg('00000000-0000-0000-0000-0000000000a1', 'search-org')
+          await insertMembership(TEST_USER_ID, '00000000-0000-0000-0000-0000000000a1', 'editor')
+          await insertGroup('00000000-0000-0000-0000-0000000000a2', 'search-group')
+          await insertGroupMembership(
+            TEST_USER_ID,
+            '00000000-0000-0000-0000-0000000000a2',
+            'member'
+          )
+        },
+      ],
+      [
+        'the admin of a deleted organization and group',
+        async () => {
+          await insertOrg('00000000-0000-0000-0000-0000000000a1', 'search-org')
+          await insertMembership(TEST_USER_ID, '00000000-0000-0000-0000-0000000000a1', 'admin')
+          await insertGroup('00000000-0000-0000-0000-0000000000a2', 'search-group')
+          await insertGroupMembership(TEST_USER_ID, '00000000-0000-0000-0000-0000000000a2', 'admin')
+          await db.execute(sql`UPDATE "organization" SET state = 'deleted'`)
+          await db.execute(sql`UPDATE "group" SET state = 'deleted'`)
+        },
+      ],
+    ])('should refuse a user who manages no members: %s', async (_, setUp) => {
+      await setUp()
+      const res = await regularApp.request('/api/v1/users?q=test')
+      expect(res.status).toBe(403)
+      expect(await res.text()).not.toContain('test-admin@example.com')
+    })
+
+    it.each([
+      [
+        'organization',
+        async () => {
+          await insertOrg('00000000-0000-0000-0000-0000000000a1', 'search-org')
+          await insertMembership(TEST_USER_ID, '00000000-0000-0000-0000-0000000000a1', 'admin')
+        },
+      ],
+      [
+        'group',
+        async () => {
+          await insertGroup('00000000-0000-0000-0000-0000000000a2', 'search-group')
+          await insertGroupMembership(TEST_USER_ID, '00000000-0000-0000-0000-0000000000a2', 'admin')
+        },
+      ],
+    ])('should let the admin of one %s search', async (_, setUp) => {
+      await setUp()
+      const res = await regularApp.request('/api/v1/users?q=test-admin')
+      expect(res.status).toBe(200)
+      expect((await res.json()).items).toHaveLength(1)
+    })
+
     it('should require q parameter', async () => {
       const res = await app.request('/api/v1/users')
       expect(res.status).toBe(400)

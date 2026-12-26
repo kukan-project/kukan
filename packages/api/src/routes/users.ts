@@ -10,6 +10,7 @@ import { eq, and, ilike, or, getTableColumns } from 'drizzle-orm'
 import { organization, userOrgMembership, group, userGroupMembership, user } from '@kukan/db'
 import { escapeLike, UnauthorizedError } from '@kukan/shared'
 import { orgPackageCount } from '../services/organization-service'
+import { checkManagesMembers } from '../auth/permissions'
 import type { AppContext } from '../context'
 
 export const usersRouter = new Hono<{ Variables: AppContext }>()
@@ -101,7 +102,7 @@ usersRouter.get('/me/groups', async (c) => {
   return c.json({ items: rows })
 })
 
-// GET /api/v1/users - Search users (for member management)
+// GET /api/v1/users - Search users (for member management, so only for those who can add members)
 usersRouter.get(
   '/',
   zValidator(
@@ -118,6 +119,7 @@ usersRouter.get(
     }
 
     const db = c.get('db')
+    await checkManagesMembers(db, currentUser)
     const { q, limit } = c.req.valid('query')
     const pattern = `%${escapeLike(q)}%`
 

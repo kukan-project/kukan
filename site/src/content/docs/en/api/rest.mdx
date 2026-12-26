@@ -897,12 +897,12 @@ so paging with `offset` neither repeats nor skips a tag.
 
 ## Users
 
-| Method | Path                      | Description                          | Auth |
-| ------ | ------------------------- | ------------------------------------ | ---- |
-| GET    | `/users/me`               | Current user info                    | Auth |
-| GET    | `/users/me/organizations` | User's organizations                 | Auth |
-| GET    | `/users/me/groups`        | User's categories                    | Auth |
-| GET    | `/users`                  | Search users (for member management) | Auth |
+| Method | Path                      | Description                                                                                     | Auth |
+| ------ | ------------------------- | ----------------------------------------------------------------------------------------------- | ---- |
+| GET    | `/users/me`               | Current user info                                                                               | Auth |
+| GET    | `/users/me/organizations` | User's organizations                                                                            | Auth |
+| GET    | `/users/me/groups`        | User's categories                                                                               | Auth |
+| GET    | `/users`                  | Search users (for member management; sysadmins and admins of any organization or category only) | Auth |
 
 ## API tokens
 

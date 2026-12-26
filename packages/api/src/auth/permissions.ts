@@ -120,6 +120,42 @@ export async function checkGroupRole(
 }
 
 /**
+ * Refuse anyone who manages the members of no active organization or group. Looking up
+ * other users, addresses included, is for adding members, which takes admin.
+ */
+export async function checkManagesMembers(db: RoleReader, user: AuthUser): Promise<void> {
+  if (user.sysadmin) return
+  const adminRoles = rolesSatisfying('admin')
+  const [org] = await db
+    .select({ id: organization.id })
+    .from(userOrgMembership)
+    .innerJoin(organization, eq(organization.id, userOrgMembership.organizationId))
+    .where(
+      and(
+        eq(userOrgMembership.userId, user.id),
+        inArray(userOrgMembership.role, adminRoles),
+        eq(organization.state, 'active')
+      )
+    )
+    .limit(1)
+  if (org) return
+  const [grp] = await db
+    .select({ id: group.id })
+    .from(userGroupMembership)
+    .innerJoin(group, eq(group.id, userGroupMembership.groupId))
+    .where(
+      and(
+        eq(userGroupMembership.userId, user.id),
+        inArray(userGroupMembership.role, adminRoles),
+        eq(group.state, 'active')
+      )
+    )
+    .limit(1)
+  if (grp) return
+  throw new ForbiddenError('Requires admin role in an organization or a group')
+}
+
+/**
  * Role that reading a member roster requires. The count summarising that roster
  * on a list is gated on the same constant, so raising the gate moves both.
  */
