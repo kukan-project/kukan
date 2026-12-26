@@ -19,7 +19,7 @@ describe('buildContentSecurityPolicy (ADR-071)', () => {
         "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; " +
         "style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: blob: https: http:; " +
-        "font-src 'self' data:; " +
+        "font-src 'self' data:; media-src 'self'; " +
         "connect-src 'self'; " +
         "worker-src 'self'; " +
         `frame-src ${ORIGIN}${IBIS_OFFICE_BOOT} ${ORIGIN}/api/v1/resources/; ` +
@@ -84,11 +84,13 @@ describe('buildContentSecurityPolicy (ADR-071)', () => {
       brandExtra: {
         'connect-src': ['https://api.example.jp'],
         'media-src': ['https://media.example.jp'],
+        'manifest-src': ['https://app.example.jp'],
         'font-src': [],
       },
     })
     expect(directive(policy, 'connect-src')).toBe("'self' https://api.example.jp")
-    expect(directive(policy, 'media-src')).toBe('https://media.example.jp')
+    expect(directive(policy, 'media-src')).toBe("'self' https://media.example.jp")
+    expect(directive(policy, 'manifest-src')).toBe('https://app.example.jp')
     expect(directive(policy, 'font-src')).toBe("'self' data:")
   })
 

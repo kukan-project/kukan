@@ -526,7 +526,7 @@ KUKAN pages send a Content-Security-Policy (CSP) that limits where a page may lo
 
 ### What needs no addition
 
-- Scripts, stylesheets and fonts from the same origin (files under `/brand/`, for instance)
+- Scripts, stylesheets, fonts, video and audio from the same origin (files under `/brand/`, for instance)
 - Images, from any host (a logo on an external CDN, for instance)
 - Scripts and styles written in the page itself
 - GA4 (setting `gaMeasurementId` adds the hosts it needs)
@@ -541,7 +541,7 @@ KUKAN pages send a Content-Security-Policy (CSP) that limits where a page may lo
 | Loads an external stylesheet and its fonts (Google Fonts uses two hosts) | `style-src`, `font-src` | `'https://fonts.googleapis.com'`, `'https://fonts.gstatic.com'`                                                                                            |
 | Calls an API on another domain from the browser (`fetch`, WebSocket)     | `connect-src`           | `'https://api.example.jp'`, `'wss://ws.example.jp'`                                                                                                        |
 | Uses a library that starts Web Workers (a map library, for instance)     | `worker-src`            | `'blob:'`                                                                                                                                                  |
-| Plays video or audio in `<video>` / `<audio>`                            | `media-src`             | `"'self'"`, `'https://media.example.jp'`                                                                                                                   |
+| Plays video or audio from an external host in `<video>` / `<audio>`      | `media-src`             | `'https://media.example.jp'`                                                                                                                               |
 | Has a form that submits to another site                                  | `form-action`           | `'https://forms.example.jp'`                                                                                                                               |
 
 ```typescript
@@ -553,7 +553,7 @@ csp: {
 ```
 
 - What you add joins the sources KUKAN sets by default; those stay
-- A directive KUKAN does not set by default (`media-src` in the table) holds only what you add, so include `"'self'"` if same-origin files are used too. Do not add `-elem` / `-attr` directives such as `script-src-elem`: they would block KUKAN's own scripts and styles
+- A directive KUKAN does not set by default (`manifest-src`, for instance) holds only what you add, so include `"'self'"` if same-origin files are used too. Do not add `-elem` / `-attr` directives such as `script-src-elem`: they would block KUKAN's own scripts and styles
 - Add only origins to `script-src` and `style-src`. A hash (`'sha256-…'`), a nonce or `'strict-dynamic'` makes the browser stop allowing scripts written in the page, and KUKAN's screens stop working. Add only the origin even when a widget's install guide says otherwise
 - `'self'` in `frame-src` lets any same-origin page be shown in an iframe, and widens where the Office preview's frame can go by as much. When the pages are known, a path narrows it, as in `'https://catalog.example.jp/brand/dashboards/'`
 - HTML files under `/brand/` get the same CSP, so add what a page inside an iframe loads here too

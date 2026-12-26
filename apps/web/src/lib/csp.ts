@@ -107,6 +107,9 @@ export function buildContentSecurityPolicy(
     ['style-src', ["'self'", "'unsafe-inline'"]],
     ['img-src', ["'self'", 'data:', 'blob:', 'https:', 'http:']],
     ['font-src', ["'self'", 'data:']],
+    // Stated though default-src says the same: a brand's own media host would
+    // otherwise replace it, and stop the audio and video previews
+    ['media-src', ["'self'"]],
     [
       'connect-src',
       [

@@ -552,8 +552,8 @@ export function isAudioFormat(format: string | null): boolean {
 
 /**
  * Formats current browsers play in `<video>`. What is inside decides too: an
- * iPhone's HEVC, or a MOV of ProRes, plays in some browsers only, and the others
- * show the preview's error. AVI, WMV, MPEG and FLV play in none, and Theora
+ * iPhone's HEVC, or a MOV of ProRes, plays in some browsers only; the others
+ * show the preview's error, or play the sound without the picture. AVI, WMV, MPEG and FLV play in none, and Theora
  * (`ogv`) has been dropped by most, so they are left to the download.
  */
 const VIDEO_FORMATS = new Set(['mp4', 'm4v', 'mov', 'webm'])

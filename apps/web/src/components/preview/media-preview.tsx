@@ -19,7 +19,7 @@ interface MediaPreviewProps {
 export function MediaPreview({ resourceId, kind }: MediaPreviewProps) {
   const t = useTranslations('resource')
   const [failed, setFailed] = useState(false)
-  const mediaRef = useRef<HTMLMediaElement>(null)
+  const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const { displayed } = useSight(mediaRef)
 
   // A dataset's page keeps the previews it has opened, hidden, when another
@@ -50,18 +50,14 @@ export function MediaPreview({ resourceId, kind }: MediaPreviewProps) {
     <div className="rounded-lg border bg-muted/20 p-4">
       {kind === 'video' ? (
         <video
-          ref={mediaRef as React.RefObject<HTMLVideoElement | null>}
+          ref={mediaRef}
           {...player}
           // Without it an iPhone plays full screen only
           playsInline
           className="mx-auto max-h-[668px] max-w-full"
         />
       ) : (
-        <audio
-          ref={mediaRef as React.RefObject<HTMLAudioElement | null>}
-          {...player}
-          className="w-full"
-        />
+        <audio ref={mediaRef} {...player} className="w-full" />
       )}
     </div>
   )

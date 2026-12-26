@@ -109,6 +109,7 @@ script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';
 style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: https: http:;
 font-src 'self' data:;
+media-src 'self';
 connect-src 'self';
 worker-src 'self';
 frame-src <origin>/vendor/ibis-office/boot.html <origin>/api/v1/resources/;

@@ -526,7 +526,7 @@ KUKAN のページは Content-Security-Policy（CSP）を出し、ページが�
 
 ### 足す必要がないもの
 
-- 同じオリジンのスクリプト・CSS・フォント（`/brand/` に置いたファイルなど）
+- 同じオリジンのスクリプト・CSS・フォント・動画・音声（`/brand/` に置いたファイルなど）
 - 画像（どのホストからでも出せる。外部の CDN のロゴなど）
 - ページに直接書いたスクリプトとスタイル
 - GA4（`gaMeasurementId` を設定すると、必要なホストが自動で入る）
@@ -541,7 +541,7 @@ KUKAN のページは Content-Security-Policy（CSP）を出し、ページが�
 | 外部の CSS とフォントを読む（Google Fonts はホストが 2 つ）      | `style-src`・`font-src` | `'https://fonts.googleapis.com'`・`'https://fonts.gstatic.com'`                                                                                                  |
 | ブラウザから別のドメインの API を呼ぶ（`fetch`、WebSocket）      | `connect-src`           | `'https://api.example.jp'`、`'wss://ws.example.jp'`                                                                                                              |
 | ライブラリが Web Worker を使う（地図のライブラリなど）           | `worker-src`            | `'blob:'`                                                                                                                                                        |
-| 動画・音声を `<video>` / `<audio>` で再生する                    | `media-src`             | `"'self'"`、`'https://media.example.jp'`                                                                                                                         |
+| 外部のホストの動画・音声を `<video>` / `<audio>` で再生する      | `media-src`             | `'https://media.example.jp'`                                                                                                                                     |
 | 外部へ送信するフォームを置く                                     | `form-action`           | `'https://forms.example.jp'`                                                                                                                                     |
 
 ```typescript
@@ -553,7 +553,7 @@ csp: {
 ```
 
 - 足したソースは、KUKAN が既定で入れているソースに加わります。既定のソースは消えません
-- KUKAN が既定で設定していないディレクティブ（表では `media-src`）は、足したものだけになります。同じオリジンのものも使うなら `"'self'"` も入れてください。`script-src-elem` のような `-elem` / `-attr` のディレクティブは足さないでください。KUKAN のスクリプトやスタイルまで止まります
+- KUKAN が既定で設定していないディレクティブ（`manifest-src` など）は、足したものだけになります。同じオリジンのものも使うなら `"'self'"` も入れてください。`script-src-elem` のような `-elem` / `-attr` のディレクティブは足さないでください。KUKAN のスクリプトやスタイルまで止まります
 - `script-src` と `style-src` に足すのはオリジンだけにします。ハッシュ（`'sha256-…'`）、nonce、`'strict-dynamic'` を足すと、ブラウザはページに直接書いたスクリプトを許さなくなり、KUKAN の画面が動かなくなります。ウィジェットの導入手順にそう書かれていても、オリジンだけを足してください
 - `frame-src` に `'self'` を足すと、同じオリジンのどのページも iframe に出せるようになり、Office プレビューの枠が移れる先も同じだけ広がります。出すページが決まっているなら、`'https://catalog.example.jp/brand/dashboards/'` のようにパスまで書くと狭くできます
 - `/brand/` に置いた HTML にも同じ CSP がかかるので、iframe の中のページが読む外部のものもここに足します
