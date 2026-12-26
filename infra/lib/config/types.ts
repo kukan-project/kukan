@@ -196,7 +196,7 @@ export interface EnvironmentConfig {
    * the VPC through a network connector over IPv6 with no NAT: multi-site
    * (`sites`) only, and only where Web Functions exist (not Osaka). Hosts
    * outside the VPC that a site names — OPENAI_BASE_URL, OLLAMA_URL — must
-   * then have an IPv6 address. Experimental. Omit → fargate.
+   * then have an IPv6 address. Omit → fargate.
    *
    * Switching a deployed environment takes two deploys either way (see
    * `sharedAlb` / `webFunctionNetwork`).

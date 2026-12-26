@@ -150,7 +150,7 @@ node apps/worker/dist/drop-shared-lake-catalog.js --commit   # 削除
 ### AWS デプロイ
 
 KUKAN は **CloudFront（WAF + キャッシュ）→ 内部 ALB → ECS Fargate** 構成で AWS にデプロイします。
-環境の設定で、web を Lambda Web Functions で動かすこともできます（試験的。将来のリリースで既定にする予定。
+環境の設定で、web を Lambda Web Functions で動かすこともできます（将来のリリースで既定にする予定。
 [Lambda Web Functions で動かす](/ja/system-admin-guide/web-functions/)）。
 デプロイは **CDK Pipelines（AWS CodePipeline）で自動化**され、CodeConnections（GitHub App）をソースに、
 対象ブランチへの push を起点に各環境（dev / prd 等）を CDK Stage としてデプロイします。

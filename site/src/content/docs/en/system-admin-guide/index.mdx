@@ -156,7 +156,7 @@ On-premises deployments use the following alternative services:
 ### AWS Deployment
 
 KUKAN deploys on AWS as **CloudFront (WAF + cache) → internal ALB → ECS Fargate**.
-An environment setting can run the web on Lambda Web Functions instead (experimental; a future
+An environment setting can run the web on Lambda Web Functions instead (a future
 release is to make it the default — [Running on Lambda Web Functions](/en/system-admin-guide/web-functions/)).
 Deployment is **automated with CDK Pipelines (AWS CodePipeline)**: using a CodeConnections
 (GitHub App) source, a push to the target branch deploys each environment (dev / prd, etc.)

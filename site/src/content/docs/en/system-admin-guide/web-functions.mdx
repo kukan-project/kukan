@@ -1,5 +1,5 @@
 ---
-title: Running on Lambda Web Functions (experimental)
+title: Running on Lambda Web Functions
 description: Running the web on Lambda Web Functions instead of ECS Fargate, and the two deploys that move an existing environment
 sidebar:
   order: 5
@@ -10,7 +10,7 @@ In an AWS environment the web runs on ECS Fargate behind the shared ALB by defau
 instead (the worker stays on Fargate). The design is in the repository's
 `docs/adr/en/068-lambda-web-functions.md` (ADR-068).
 
-:::caution[Experimental]
+:::caution[The default will change]
 The default is `fargate` for now. **A future release will make `web-function` the default.**
 Web Functions work with the multi-site shape only, so move any single-site environment (one
 that declares no `sites`) to the [multi-site shape](/en/system-admin-guide/multi-site/#migrating-from-the-single-site-shape)

@@ -1,5 +1,5 @@
 ---
-title: Lambda Web Functions で動かす（試験的）
+title: Lambda Web Functions で動かす
 description: web を ECS Fargate ではなく Lambda Web Functions で動かす設定と、既存の環境を移す 2 段階の手順
 sidebar:
   order: 5
@@ -10,7 +10,7 @@ AWS 環境の web は、既定で ECS Fargate と共有 ALB で動きます。�
 （worker は Fargate のまま）。設計の詳細はリポジトリの `docs/adr/jp/068-lambda-web-functions.md`
 （ADR-068）にあります。
 
-:::caution[試験的な機能です]
+:::caution[既定が変わる予定です]
 既定は今のところ `fargate` です。**将来のリリースで、既定を `web-function` に変える予定です。**
 Web Functions はマルチサイト形状でしか使えないため、シングルサイト形状（`sites` を宣言しない環境）は、
 それまでに[マルチサイト形状へ移行](/ja/system-admin-guide/multi-site/#シングルサイト形状からの移行)

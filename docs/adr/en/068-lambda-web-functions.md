@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted (experimental) — implemented, and tried as a canary on one demo site (§Canary). The default stays `fargate`; a future release is to make `web-function` the default** — 2026-11-18
+**Accepted — implemented, tried as a canary on one site of the public demo (<https://demo.kukan.dev>, run by KUKAN's developers in the Tokyo Region; “demo” below) (§Canary), and since adopted by all of the demo's sites. No longer experimental as of 2026-12-26. The default stays `fargate`; a future release is to make `web-function` the default** — 2026-11-18
 
 Let the web in AWS environments run on **Lambda Web Functions** as well as on ECS Fargate + ALB.
 Web Functions run an ordinary Node HTTP server that listens on a port, so the main reasons ADR-020
@@ -228,7 +228,8 @@ itself sit in the VPC and need a NAT for Fetch — the NAT only moves.
 - A future release is to make `web-function` the default `webCompute`. Web Functions need the
   multi-site shape, so single-site environments are given notice to move before then. An
   environment that stays on Fargate after the change sets `webCompute: 'fargate'` explicitly.
-- `web-function` is experimental. A path nobody uses goes stale, so a test environment in Tokyo
+- `web-function` was experimental at first. With all of the public demo's sites running on it, it
+  no longer is, as of 2026-12-26. A path nobody uses goes stale, so the public demo
   keeps using it, CI builds the zip, and the synth snapshots cover both.
 
 ### 2. Network

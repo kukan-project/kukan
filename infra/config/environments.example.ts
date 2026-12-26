@@ -105,7 +105,7 @@ export const environments = {
     //                                   // an Aurora writer from pausing at 0 ACUs
     // enableOpenSearch: true, // false → PostgreSQL full-text fallback
     // cpuArchitecture: 'arm64', // 'arm64' | 'x86_64' — web/worker tasks; omit → arm64 (Graviton)
-    // webCompute: 'fargate', // 'fargate' | 'web-function' (experimental, ADR-068; a future release
+    // webCompute: 'fargate', // 'fargate' | 'web-function' (ADR-068; a future release
     //                           makes it the default): the web on Lambda Web Functions — needs `sites`,
     //                           a domainName per site and a region Web Functions run in; the pipeline's
     //                           synth then builds the zip (Docker)
