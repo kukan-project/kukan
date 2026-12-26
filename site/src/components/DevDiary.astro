@@ -16,6 +16,7 @@ import vocabulary from '../assets/dev-diary/07-vocabulary.png'
 import tableSettings from '../assets/dev-diary/08-table-settings.png'
 import locationMap from '../assets/dev-diary/09-location-map.png'
 import sso from '../assets/dev-diary/10-sso.png'
+import securityWhitepaper from '../assets/dev-diary/11-security-whitepaper.png'
 
 interface Article {
   url: string
@@ -95,7 +96,14 @@ const articles: Article[] = [
     date: '2026-12-13',
     image: sso,
     ja: 'パスワードを、もう 1 つ覚えなくていい — KUKAN が組織の ID でログインできるようになった理由',
-    en: "One less password to remember — Why KUKAN now lets you sign in with your organization's ID",
+    en: 'No More Passwords to Remember — Why KUKAN Now Supports Login with Organizational IDs',
+  },
+  {
+    url: 'https://note.com/masagon73/n/n87440e248579',
+    date: '2026-12-26',
+    image: securityWhitepaper,
+    ja: '84 項目のうち、「対応」と書けたのは 26 だった — KUKAN がセキュリティの回答を、誰でもダウンロードできる形で公開した理由',
+    en: 'Of 84 security items, we could answer "Yes" to only 26 — Why KUKAN published its answers for anyone to download',
   },
 ]
 
