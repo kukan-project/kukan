@@ -6,6 +6,46 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.64.0] - 2026-12-26
+
+**Highlights**
+
+- **Video files play in the browser.** MP4, M4V, MOV and WebM resources get a player on the resource page, so a video can be watched without downloading it first (#1622).
+
+**Features**
+
+- Seeking fetches only the part being played, and playback pauses when you pick another resource or switch tabs, as with audio (#1622).
+- Whether a video plays also depends on how it was compressed. Some browsers cannot play HEVC, which iPhones record in, or ProRes. The page then says that the preview failed to load, or plays the sound without the picture. The file can still be downloaded (#1622, #1623).
+- Other video formats (AVI, WMV, MPEG, FLV, OGV, …) are still offered for download (#1622).
+
+**Bug Fixes**
+
+- Audio and video previews play on a site whose brand settings allow an external media host. When a brand's `csp` listed only external hosts under `media-src`, the browser blocked KUKAN's own player, which has affected audio since audio playback was added. KUKAN now always allows media from the site itself, and a brand's hosts are added to that (#1623).
+
+**Upgrade Notes** (for system administrators)
+
+- There is no migration and no setting to change. Videos that are already registered play without reprocessing. A video at an external URL plays only if KUKAN could fetch it: up to 100 MB, and within 30 seconds.
+
+---
+
+**ハイライト**
+
+- **動画のファイルをブラウザで再生できるようになりました。** MP4・M4V・MOV・WebM のリソースは、リソースのページにプレーヤーが出ます。ダウンロードしなくても、その場で見られます（#1622）。
+
+**新機能**
+
+- 音声と同じく、早送りや巻き戻しでは再生する部分だけを取得し、別のリソースを選んだときや別のタブへ移ったときは一時停止します（#1622）。
+- 再生できるかどうかは、動画の圧縮方式にもよります。iPhone の撮影で使われる HEVC や、ProRes の動画は、再生できないブラウザがあります。そのときは、プレビューを読み込めないと表示されるか、映像が出ずに音声だけが流れます。ダウンロードはできます（#1622, #1623）。
+- ほかの動画の形式（AVI・WMV・MPEG・FLV・OGV など）は、これまでどおりダウンロードで扱います（#1622）。
+
+**バグ修正**
+
+- ブランドの設定で外部の動画・音声のホストを許しているサイトでも、音声と動画のプレビューを再生できるようにしました。ブランドの `csp` の `media-src` に外部のホストだけを書いていると、KUKAN 自身のプレーヤーまでブラウザに止められていました（音声は、再生に対応した版から起きていました）。サイト自身の動画・音声は常に許すようにし、ブランドのホストはそこに加わります（#1623）。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションも、変える設定もありません。登録済みの動画も、再処理なしで再生できます。外部 URL の動画を再生できるのは、KUKAN が取り込めたもの（100 MB まで、30 秒以内に取り込みが終わるもの）だけです。
+
 ## [0.63.1] - 2026-12-26
 
 **Highlights**
