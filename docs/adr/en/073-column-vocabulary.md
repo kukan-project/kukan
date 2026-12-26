@@ -154,7 +154,7 @@ Administrative area   Local Government Code (JP)                6 digits (with c
 ```
 
 - **Concepts** are few and independent of country. Initially only administrative area is defined,
-  with location as the second (§10)
+  with location as the second (§10) and year as the third (§11)
 - **Schemes** go into per-country/region packs
 - **Representations** sit under a scheme. If 6 digits and 5 digits were separate concepts or
   separate schemes, the pairs that can be joined would not be found
@@ -619,6 +619,108 @@ type, the preview cell and the Data API's GeoJSON output are those of ADR-066.
 - Deriving the country, prefecture or municipality from the extent (matching against boundary
   shapes) is not done in this step
 
+### 11. Year (fiscal and calendar)
+
+**Year** is the third concept. Government tables are often divided by fiscal year. Japan's fiscal year
+and the calendar year are three months apart, so the same `2015` can point at different periods. This
+section infers only fiscal years, and picks up only columns that can be said for certain to hold them.
+
+From the e-Gov and BODIK datasets with a CSV, one file per dataset was drawn at random, and the 1,032
+and 429 files that could be read were counted (2026-12-26, up to 5,000 rows and 3 MB per file).
+
+| Where the mark is                                     | e-Gov | BODIK |
+| ----------------------------------------------------- | ----- | ----- |
+| Values (`平成24年度`)                                 | 1.6%  | 5.8%  |
+| Column name only (`2015` in a column named `年度`)    | 0.3%  | 9.3%  |
+| Headings side by side (`2011年度`, `2012年度`, …)     | 0.9%  | 0.7%  |
+| Dataset or resource name (datasets without a CSV too) | 39.6% | 15.4% |
+
+Only the last row was counted over all metadata (18,978 and 18,845 datasets). About 70 columns with a
+mark in their values or name were checked by eye, and none was found to be anything but a fiscal year.
+The sample leans towards some bodies: 16 of BODIK's 40 "column name only" files are one city's.
+
+#### Three layers
+
+```
+Concept   Scheme (how years are divided)             Representation
+Year      Fiscal year, period undetermined (core)    Values with a mark (`2024年度`, `FY2024`)
+          Japan's fiscal year (Japan pack)           Values of a year alone (the mark is in the column name)
+```
+
+- **The scheme is how years are divided.** It holds the month a year starts in, and whether the year is
+  named after the calendar year it starts in or the one it ends in. Japan's fiscal year starts in April
+  and is named after the year it starts in
+- **That a value is a fiscal year is the core's; from when to when is the pack's.** The same `FY2025`
+  starts in April 2025 in Singapore and in October 2024 for the US federal government. The values do
+  not decide it (the same nature as the datum in §10)
+- **Calendar years are not inferred in this step.** A year with no mark cannot be said to be either
+- **The Japan pack converts Japanese eras.** 令和8年度 and 2026年度 become the same value, and 平成31年度
+  and 令和元年度 are both fiscal 2019. The normalized form is the fiscal year's Western year, and the
+  period (2026-04-01 to 2027-03-31) is worked out from the scheme
+
+#### Rules for judging
+
+| Tier                | Rule                                                                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Candidate to settle | At least 80% of values are years with a fiscal-year mark                                                                                                                                                           |
+| Candidate to settle | The column name names a fiscal year, and at least 80% of values are years (4-digit Western, or with an era)                                                                                                        |
+| Candidate to settle | The same table has a column decided by either rule above, and a column of years alone points at the same year in at least 90% of the rows where both have a value, over 3 or more pairs (2 or more distinct years) |
+| Not decided         | The column name names a fiscal year, but the values are 1–2 digit numbers with no era (`26`, `27`; `元`, `2`). A person settles them                                                                               |
+| Not recorded        | Columns of years with no mark, columns with only the `2023-24` form, "前年度" (previous fiscal year) with no number or era, and years that are not the accounting year (below)                                     |
+
+- **A mark in the values outranks the column name.** The measurement had a group of tables from one
+  prefecture whose column name said "西暦(暦年)" (calendar year) and whose values were `2017年度`
+- **A column name ending in "年度" is the clue.** Prefixes such as `賦課年度` and trailing notes such as
+  `会計年度西暦`, `年度別` and `年度(年度末現在)` are allowed. `前年度比` and `24年度` are not clues. In
+  English the clues are `fiscal year` and `financial year`. As in §10, the core holds them as a list per
+  language
+- **A neighbouring column decides because some tables put `西暦` beside `年度`.** Seen alone, the `2021`
+  beside `令和3年度` looks like a calendar year. Conversely, nothing is recorded for a `西暦` column in a
+  table with no fiscal-year column. A column whose name names a calendar year (`暦年`, `西暦(暦年)`,
+  `calendar year`) is never decided by its neighbour: matching year numbers do not refute the calendar
+  year its name states
+- **The `2023-24` form is not used on its own.** It can be an academic year, and `2011-12` also reads as
+  December 2011. The only column it hit in the measurement held year-months, and none held fiscal years.
+  Whether it becomes a pack's representation is decided when a pack such as the UK's is added
+- **The Japan pack lists the years that are not the accounting year, and leaves them out.** The rice
+  year (米穀年度), fertilizer year (肥料年度), brewing year (酒造年度) and others start in a different
+  month. The words on the list and their starting months are checked against the responsible ministries'
+  definitions before implementing
+- **Long values are left out of the denominator.** Notes below a table fall into the same column. The
+  measurement left out values over 20 characters
+
+#### Choosing the scheme
+
+- Values with a Japanese era take Japan's scheme when the Japan pack is enabled, whatever other packs
+  are. When it is not, they are "period undetermined" even if another country's pack is enabled, and eras
+  are not converted (nor are columns with eras compared with a neighbouring column)
+- For values with no era, when the enabled packs have exactly one fiscal-year scheme, it is the inference
+- When two or more enabled packs have one and the values do not decide, a person settles it as "several
+  candidates"
+- **That a column holds fiscal years is inferred even on sites with no pack (as in §10).** The scheme is
+  "period undetermined", and the years are stored as written. No period is shown
+
+#### A column's fiscal years are not the dataset's period
+
+The vocabulary says only that "this column's values are fiscal years". Columns such as `開園年度` (year a
+park opened) and `次回更新手続き年度` (year of the next renewal) hold fiscal years too, but not the period
+the table covers. Proposing a dataset's period from titles and resource names (the measurement found far
+more there than in columns), and whether a column's fiscal years feed that proposal, are decided in the
+ADR on metadata vocabulary.
+
+#### Display and search
+
+- The table profile's column stores the first and last fiscal year and the number of fiscal years. The
+  public page's column list shows "Fiscal year (2011–2024)", and search can filter to "tables with a
+  fiscal-year column"
+- Filtering by a given fiscal year ("tables that include fiscal 2024") is decided together with the
+  dataset's period
+- **The role and the type do not change.** A column of `2015` stays numeric, and one of `平成24年度` stays
+  a string
+- **The year rules' version is kept apart from the pack state, as for location.** The targets cannot be
+  chosen by column name, though: columns named `時点` or `和暦` hold fiscal years too. When the rules
+  change, the inference is worked out again for every resource with a table profile (§4)
+
 ## Consequences
 
 | Location                                                    | What changes                                                                                                                                                     |
@@ -630,6 +732,7 @@ type, the preview cell and the Data API's GeoJSON output are those of ADR-066.
 | "Table settings" tab (ADR-072)                              | A vocabulary field. Showing candidates, settling, proposing settled types                                                                                        |
 | Public page's column list, search index                     | Showing and filtering by vocabulary                                                                                                                              |
 | `packages/vocabulary`                                       | The concept "location", the world geodetic system (core) and the old Japanese datum (Japan pack), the list of column-name clues, pair judgment, datum conversion |
+| `packages/vocabulary` (year)                                | The concept "year", the fiscal year (core) and Japan's fiscal year (Japan pack), the list of column-name clues, era conversion                                   |
 | Writing interpreted tables (preview Parquet)                | Adds a `geometry` column to tables whose location pair is decided (ADR-066's parts)                                                                              |
 
 ## Steps
@@ -643,6 +746,7 @@ type, the preview cell and the Data API's GeoJSON output are those of ADR-066.
 | 5    | Site-specific schemes                                                                                                                                                | Step 4          |
 | 6    | Packs for other countries (expected order: Taiwan → Korea → US → EU)                                                                                                 | Step 1          |
 | 7    | Inference of location (a pair of latitude and longitude), and the preview's geometry column. Settling the datum rides on step 2's "Table settings" tab               | Step 1, ADR-066 |
+| 8    | Inference and display of years (fiscal years). Settling, such as fiscal years written as numbers with no era, rides on step 2's "Table settings" tab                 | Step 1          |
 
 Taiwan's pack comes first because it can reuse almost all of Japan's parts, which lets us confirm
 how small the work of adding a pack is. Korea has many parallel schemes and collisions, which puts
@@ -659,6 +763,9 @@ load on the core. The order lets the core be fixed while there are still only tw
 - **At first, sites cannot add schemes.** In-house codes must wait until step 5
 - **The registry's shape is excessive for the Japan pack alone.** Accepted as the cost of not
   rebuilding the core when other countries are added
+- **Fiscal years with no mark cannot be picked up.** When the `2015` in a `年次` or `西暦` column is a fiscal
+  year, nothing is recorded unless the same table has a column with a fiscal-year mark. Showing a
+  calendar year as a fiscal year does more harm than missing one
 
 ## Open Issues
 
@@ -704,6 +811,11 @@ load on the core. The order lets the core be fixed while there are still only tw
   countries' data, so it ranks below judging areas below the country
 - **Inferring locations from addresses (geocoding)**, and columns that put latitude and longitude in
   one cell (`35.68,139.76`), are not handled
+- **Later representations of year**: fiscal years written as a period (`1994/4-3.` in the Cabinet Office's
+  GDP statistics), fiscal years in side-by-side headings (under 1% in the measurement), calendar years,
+  academic years and quarters
+- **Sample of fiscal years**: the English `FY` was rare, and the precision on data from other countries has
+  not been checked
 
 ## Related ADRs
 
