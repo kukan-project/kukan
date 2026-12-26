@@ -146,6 +146,18 @@ External URL resources also work through the same button (redirects to the origi
 
 When a resource's file has been replaced, its earlier versions can be downloaded from the "Version history" on the resource page. A version of a table has a "Diff", which shows how many rows were added and removed since the preceding version (and changed, when a primary key is set), with representative rows.
 
+### Downloading as a ZIP
+
+A dataset's page can give you its resources as one ZIP. Press the icon beside the resource list's
+heading, then pick "Download as a ZIP" or "Choose files". The icon beside a section's heading covers
+only that section.
+
+- The ZIP has a file named `datapackage.json` that describes the dataset and each resource. A lone
+  resource can be downloaded this way too, to get it with its description ("Choose files" is not shown then)
+- For a resource on an external site, `datapackage.json` has its URL in place of the file. These are
+  marked "External site" while you choose
+- One ZIP holds up to 500 MB of files. When you choose only some resources, you can choose up to 40
+
 ## Opening the table in a BI tool
 
 A tabular resource has an **OData** button. Copy the URL it shows, paste it into the OData

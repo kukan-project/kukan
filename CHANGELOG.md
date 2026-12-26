@@ -6,6 +6,62 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.63.0] - 2026-12-26
+
+**Highlights**
+
+- **Download a dataset's files in one go.** A dataset's page now offers all of its files, those of one section, or the ones you choose, as a single ZIP. The ZIP also describes what is in it, in a standard form that other tools can read (#1609, #1610, #1611).
+
+**Features**
+
+- A download icon beside the resource list's heading, and beside each section's, opens a menu: download everything there as a ZIP, or choose what to download. A single file can be downloaded this way too, to get it with its metadata. Sections become folders in the ZIP. One ZIP holds up to 500 MB of files. Up to 40 resources can be picked one by one; downloading all of them has no such limit (#1610, #1612, #1617).
+- For a resource on an external site, the ZIP has its URL in place of the file. These are marked while you choose, and a dataset with nothing else can be downloaded too (#1609, #1617).
+- Every ZIP has a `datapackage.json` in the [Data Package v2](https://datapackage.org/) form, with the metadata of the dataset and of each resource (#1609). For a CSV or TSV in the ZIP that KUKAN reads as a table, it also gives the column types, the primary key someone has set, the character encoding and how dates are written (#1611, #1612). Column types that a person has settled are marked (#1613).
+- API: `GET /api/v1/packages/{nameOrId}/download` returns the same ZIP, and `section` and `resource_id` narrow it (#1609).
+- Access analytics counts one ZIP as one download and lists it as “dataset name (ZIP)” (#1610).
+
+**Bug Fixes**
+
+- A dataset's URL has the same name, “Source URL”, where it is edited and where it is shown, with a note on what to enter. The edit screen used to say only “URL” (#1614).
+- AWS multi-site: the text of files being added to the search index no longer appears in the task list of the OpenSearch domain that the sites share (#1615).
+
+**Documentation**
+
+- Pull requests are now accepted from invited contributors. [CONTRIBUTING.md](https://github.com/kukan-project/kukan/blob/main/CONTRIBUTING.md) explains how a contribution is agreed, reviewed and released, and the CLA can be signed in a comment on an issue (#1616).
+
+**Upgrade Notes** (for system administrators)
+
+- There is no migration and no setting to change. The search index does not need to be rebuilt.
+- CSV files registered before this update mostly have no record of their delimiter and header line, or of how the dates KUKAN inferred are written. Until they are reprocessed, `datapackage.json` describes what is not recorded as separated by commas (tabs for TSV), with the header on the first line, and leaves the format of inferred dates open. Where that is wrong, such as a file separated by `;` or with a title above its header, reprocess the resource. The files themselves, their previews and search are not affected.
+
+---
+
+**ハイライト**
+
+- **データセットのファイルを、まとめてダウンロードできます。** データセットのページから、全部のファイル、1 つのセクションのファイル、選んだファイルを、1 つの ZIP で受け取れます。ZIP には中身の説明も、ほかのツールで読める標準の形式で入ります（#1609、#1610、#1611）。
+
+**機能追加**
+
+- リソース一覧の見出しと各セクションの見出しの横に、ダウンロードのアイコンが付きました。押すと「ZIP でダウンロード」と「選んでダウンロード」を選べます。ファイルが 1 件だけでも、メタデータ付きで受け取れます。セクションは ZIP の中でフォルダになります。1 つの ZIP に入るのは合計 500 MB までです。一部だけを選ぶときは 40 件までで、全部をダウンロードするときは件数の上限はありません（#1610、#1612、#1617）。
+- 外部サイトにあるリソースは、ファイルの代わりに URL が ZIP に入ります。選んでいる間は印が付きます。外部サイトのリソースだけのデータセットもダウンロードできます（#1609、#1617）。
+- ZIP には、[Data Package v2](https://datapackage.org/) の形式の `datapackage.json` が入ります。データセットと各リソースのメタデータが載ります（#1609）。ZIP に入る CSV・TSV のうち、KUKAN が表として読んでいるものには、列の型、人が指定した主キー、文字コード、日付の書き方も載ります（#1611、#1612）。人が確定した列の型には印が付きます（#1613）。
+- API：`GET /api/v1/packages/{nameOrId}/download` で同じ ZIP を取得できます。`section` と `resource_id` で絞り込めます（#1609）。
+- アクセス統計では、ZIP 1 つを 1 回のダウンロードと数え、「データセット名 (ZIP)」と表示します（#1610）。
+
+**バグ修正**
+
+- データセットの URL の呼び名を、編集画面と公開ページで「出典のURL」にそろえ、編集画面に何を入れるかの説明を付けました。これまで編集画面では「URL」とだけ表示していました（#1614）。
+- AWS のマルチサイト：検索の索引に登録している途中のファイルの本文が、サイトが共有する OpenSearch ドメインのタスク一覧に載らないようにしました（#1615）。
+
+**文書**
+
+- 招待したコントリビューターからのプルリクエストを受け付けるようにしました。合意・レビュー・リリースまでの流れを [CONTRIBUTING.md](https://github.com/kukan-project/kukan/blob/main/CONTRIBUTING.md) に書きました。CLA には、Issue へのコメントでも署名できます（#1616）。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションも、変える設定もありません。検索の索引の作り直しも要りません。
+- この版に更新する前に登録した CSV の多くには、区切り文字と見出しの行、KUKAN が推定した日付の書き方の記録がありません。再処理するまで、記録の無いものは `datapackage.json` に、カンマ区切り（TSV はタブ区切り）・1 行目が見出しとして載り、推定した日付の書式は指定なしになります。`;` 区切りのファイルや、見出しの上に題名があるファイルなど、実際と違うものは、そのリソースを再処理してください。ファイルそのもの、プレビュー、検索には影響しません。
+
 ## [0.62.1] - 2026-12-25
 
 **Bug Fixes**
