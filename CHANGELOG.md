@@ -6,6 +6,50 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.63.1] - 2026-12-26
+
+**Highlights**
+
+- **Office and Ichitaro originals look closer to the real document.** The viewer that draws them, ibisOffice, is raised to 0.8.14. PowerPoint slides no longer show drawing guides or prompts such as “Click to add text”, and Ichitaro files are laid out much closer to the original (#1620).
+
+**Improvements**
+
+- PowerPoint: drawing guides saved in a file (red dotted lines) and the prompts of empty placeholders are not drawn over the slides. The guides were a known issue since 0.60.0 (#1620).
+- Ichitaro: paragraphs that were wrongly centred or right-aligned, and table rows whose text overlapped, are now drawn in place in the documents where we had found them (#1620).
+- At 100%, documents are drawn larger than before, at the size Microsoft Office uses. On a narrow screen, more documents need scrolling sideways (#1620).
+
+**Bug Fixes**
+
+- When someone cancels a ZIP download, the server no longer records it as an error. The log has `ZIP download cut short` at the `info` level instead of `ZIP download failed` at `error`, which now means a real failure, such as a file that could not be read from storage (#1619).
+
+**Upgrade Notes** (for system administrators)
+
+- There is no migration and no setting to change. No reprocessing is needed.
+- **Closed networks**: replace the zip placed in `apps/web/vendor/ibis-office/` with `ibisOffice-0.8.14-Web.zip`.
+- The viewer's program, which a browser downloads when it first shows an original, is about 1 MB larger (about 35 MB compressed).
+
+---
+
+**ハイライト**
+
+- **Office と一太郎の原本が、より元の文書に近い見た目になりました。** 原本を描くビューアーの ibisOffice を 0.8.14 に上げました。PowerPoint のスライドにガイド線や「Click to add text」などの案内文が出なくなり、一太郎の配置も原本に大きく近づきました（#1620）。
+
+**改善**
+
+- PowerPoint：ファイルに保存された描画のガイド線（赤い点線）と、空の枠の案内文を、スライドの上に描かないようにしました。ガイド線は、0.60.0 から既知の問題としていたものです（#1620）。
+- 一太郎：段落が誤って中央や右に寄る、表の行が重なって字がかぶる、というずれが、これまでに見つけていた文書で直りました（#1620）。
+- 100 % での表示が Microsoft Office と同じ大きさになり、文書がこれまでより大きく表示されます。幅の狭い画面では、横にスクロールする文書が増えます（#1620）。
+
+**バグ修正**
+
+- 利用者が ZIP のダウンロードを途中でやめたときに、サーバーのログにエラーとして残さないようにしました。`error` の `ZIP download failed` の代わりに、`info` の `ZIP download cut short` を記録します。`ZIP download failed` は、ストレージのファイルを読めなかったなど、本当の失敗のときだけ残ります（#1619）。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションも、変える設定もありません。再処理も要りません。
+- **閉域網**：`apps/web/vendor/ibis-office/` に置く zip を `ibisOffice-0.8.14-Web.zip` に置き直してください。
+- 原本を初めて表示するときにブラウザが読み込むビューアーのプログラムが、約 1 MB 大きくなります（圧縮した状態で約 35 MB）。
+
 ## [0.63.0] - 2026-12-26
 
 **Highlights**
