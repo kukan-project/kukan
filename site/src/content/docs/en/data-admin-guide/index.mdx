@@ -95,6 +95,19 @@ With nobody acting, a deleted resource is **purged automatically after 30 days**
 
 Saving an external-URL resource fetches the file from its URL again only when you change the source or the format. A save that changes only the name or the description does not. To take in an update at the source, use [Reprocess](#reprocessing) with "Fetch the file from its URL again".
 
+### Checking what is embedded in a file
+
+A document or photo can carry its author's name, a company, where a photo was taken, a device's serial number and more. Once published, anyone who downloads the file can read it. KUKAN reads this from PDF, Office, Ichitaro, image, audio and video files so that you can check it before publishing.
+
+- **Dataset editor**: above the save and publish buttons, the files that hold something to check, those that could not be read, and those not read yet
+- **Basic tab of the resource editor**: the values found, and everything that was read, cut short when there is a lot
+
+Only those who can edit the dataset see it, and it does not stop publishing. Finding nothing does not prove that a file holds nothing, so check a file you are unsure of in the software that made it.
+
+To keep something unpublished, remove it from your copy and replace the file. The earlier file stays in the [version history](#version-history), so ask a site administrator to [delete that version](#deleting-a-version). A file at an external URL is served from its source, so it has to be replaced there too.
+
+Files registered before this feature show as not read yet. [Reprocess](#reprocessing) them to read them. For a file at an external URL, also choose “Fetch the file from its URL again”, so that you check what the source serves now.
+
 ### Reprocessing
 
 "**Reprocess**" on the Processing tab (on the public page, in the processing dialog) rebuilds the preview, the reading of the table and the search index from the current file. Use it as well to bring an existing resource up to how a new KUKAN version reads files.

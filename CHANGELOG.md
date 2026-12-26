@@ -6,6 +6,88 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.65.0] - 2026-12-26
+
+**Breaking Changes**
+
+- **What is in the trash is now purged automatically after 30 days.** Deleted datasets and resources, with their files and past versions, are erased for good 30 days after deletion. What was deleted before this release counts from when the worker first finds it after the upgrade, so nothing already deleted disappears for the first 30 days. To keep deleted items for good, set `TRASH_RETENTION_DAYS=0` on both web and worker (on AWS, the site's `trashRetentionDays: 0`) as you upgrade, or within those 30 days. Changing `0` back to a number later starts purging whatever is already past it within about an hour, over several hours when there is a lot. Organizations and categories are not purged automatically (#1633).
+- **Searching for users through the API is limited to those who can add members.** `GET /api/v1/users?q=` answers only sysadmins and admins of an active organization or category, and returns 403 to any other signed-in user. Until now, anyone signed in could look up other users' names and email addresses. The screens work as before (#1627).
+
+**Highlights**
+
+- **A deleted resource can be brought back.** Resources now go to a trash of their own, shown in the dataset editor, and an editor of the organization can restore them (#1631).
+- **Sysadmins can see who signed in, when and from where.** Successful and failed sign-ins and sign-outs are recorded per user, with the reason a sign-in failed, under User Management → Sign-in log (#1638, #1639).
+- **Editors can check what a file carries before publishing it.** KUKAN reads what is embedded in documents, photos, audio and video, such as the author's name or where a photo was taken, and points out what to look at (#1635, #1649).
+- **A security whitepaper and checklists, in Japanese.** They set out what KUKAN protects against, what the operator has to do and what it does not do, answered against published Japanese government and IPA checklists. The checklists can be downloaded as an Excel file. See https://kukan.dev/ja/security/ (#1626).
+
+**Features**
+
+- Trash: "Deleted resources" in the dataset editor lists each deleted resource with the time it will be purged. Editors can restore; admins of the organization can purge at once (in a draft, so can whoever may edit it). Resources deleted before this release appear there too (#1631, #1633).
+- Editors of an organization can restore a deleted dataset, which only admins could do. Purging one by hand still takes an admin (#1631).
+- The list of deleted datasets shows when each will be purged. Restoring and purging are done from the dataset's own page (#1633).
+- Sign-in log: narrow it by user, event and period, or open one user's entries from their edit dialog. Also available as `GET /api/v1/admin/sign-in-log`, not with an API token. An address that belongs to no user is not kept (#1638, #1639).
+- The audit log records deleting, restoring and purging a resource, and purging a dataset (#1631, #1633).
+- Before publishing, editors can check what is embedded in the files. Above the save and publish buttons, the dataset editor lists the files that hold a location, names, a company, a device's serial number and the like, and those that could not be read or have not been read yet. The Basic tab of the resource editor shows the values, how to remove them, and everything else that was read (very long content is cut short). It does not stop publishing, and only those who can edit the dataset see it. Finding nothing does not prove that a file holds nothing. Also available as `GET /api/v1/resources/{id}/file-metadata` and `GET /api/v1/packages/{nameOrId}/file-metadata` (#1635, #1649, #1652).
+
+**Improvements**
+
+- Dates and times in the user list and the trash carry their time zone (#1633).
+- Lambda Web Functions, one of the two ways to run web on AWS, is no longer marked experimental. ECS Fargate remains the default (#1625).
+- AWS: OpenSearch is raised from 3.7 to 3.9 (#1629).
+
+**Bug Fixes**
+
+- The confirmation for deleting a version no longer says that rows may remain in internal storage. The data behind comparisons has been rebuilt without the deleted version for some time (#1628).
+- The admin guide now gives the right default for the WAF rate limits, which is to block (#1636).
+
+**Upgrade Notes** (for system administrators)
+
+- Three migrations add columns and tables. Nothing existing is rewritten.
+- **Personal data**: the sign-in log keeps user, IP address and browser for 365 days by default. To follow your organization's rules, set `SIGN_IN_LOG_RETENTION_DAYS` on the worker (on AWS, the site's `signInLogRetentionDays`); `0` keeps it for good. Sign-ins before the upgrade are not in it. The metadata read from files can also hold names and places, and is deleted with its version.
+- **AWS, OpenSearch 3.9**: the domain is upgraded in place, and indexes and the endpoint stay. It cannot be taken back to 3.7. It can take over an hour, during which writes may be slower. On a multi-site environment it affects every site at once. Take a manual snapshot first if you want a way back, and do not upgrade the domain from the console.
+- **Embedded metadata**: files already registered are read when they are next processed; to read the current versions now, choose the formats under Resource Processing (`/dashboard/admin/jobs`) and reprocess them, which works from the stored files and fetches an external URL only when nothing is stored for it. The container image includes ExifTool. If you run the worker without the image, install ExifTool and Perl's Archive::Zip to read all the formats; without them the worker goes on and reads only the older Office formats and Ichitaro.
+
+---
+
+**破壊的変更**
+
+- **ゴミ箱の中身が、30 日たつと自動で完全に削除されるようになりました。** 削除したデータセットとリソースは、ファイルや過去の版ごと、削除から 30 日で完全に消えます。この版より前に削除したものは、更新の後に worker が最初に見つけた時から数えるので、最初の 30 日間に消えることはありません。ずっと残したいサイトは、更新と同時に、遅くともその 30 日のうちに、`TRASH_RETENTION_DAYS=0` を web と worker の両方に設定してください（AWS はサイトの `trashRetentionDays: 0`）。後から `0` を日数に戻すと、すでにその日数を過ぎているものを 1 時間ほどのうちに消し始めます（数が多いと何時間かに分かれます）。組織とカテゴリーは、自動では消えません（#1633）。
+- **API での利用者の検索を、メンバーを追加できる人だけに絞りました。** `GET /api/v1/users?q=` を使えるのは、システム管理者と、有効な組織・カテゴリーの管理者だけです。それ以外の人は、ログインしていても 403 になります。これまでは、ログインしていればだれでも、ほかの利用者の名前とメールアドレスを調べられました。画面の動きは変わりません（#1627）。
+
+**ハイライト**
+
+- **削除したリソースを元に戻せるようになりました。** リソースにもゴミ箱ができ、データセットの編集画面に表示されます。組織の編集者が復活できます（#1631）。
+- **だれが、いつ、どこからログインしたかを、システム管理者が見られるようになりました。** ログインの成功・失敗とログアウトを利用者ごとに記録し、失敗には理由も残します。ユーザー管理の「ログインの記録」から開けます（#1638, #1639）。
+- **ファイルに残った情報を、公開の前に確かめられるようになりました。** 文書・写真・音声・動画に埋め込まれた、作成者の氏名や写真の撮影場所などを読み取り、確認が必要なものを知らせます（#1635, #1649）。
+- **セキュリティのホワイトペーパーとチェックシートを公開しました（日本語）。** KUKAN が備える対策、運用する側に残る作業、対応していないことを、国や IPA が公開しているチェックリストに沿って答えています。チェックシートは Excel でもダウンロードできます。https://kukan.dev/ja/security/ をご覧ください（#1626）。
+
+**新機能**
+
+- ゴミ箱: データセットの編集画面の「削除済のリソース」に、削除したリソースと、自動で完全に削除される予定の日時が並びます。編集者は復活、組織の管理者は「今すぐ完全削除」もできます（下書きの中では、編集できる人もできます）。この版より前に削除したリソースも、ここに現れます（#1631, #1633）。
+- 削除したデータセットを、組織の編集者も復活できるようになりました。これまでは管理者だけでした。手動の完全削除は、これまでどおり管理者だけです（#1631）。
+- 削除済みのデータセットの一覧に、自動で完全に削除される予定の日時を表示します。復活と完全削除は、データセットの個別の画面で行います（#1633）。
+- ログインの記録は、利用者・種類・期間で絞れます。利用者の編集画面から、その人の記録だけを開くこともできます。API（`GET /api/v1/admin/sign-in-log`）でも読めますが、API トークンでは使えません。該当する利用者のいないメールアドレスは残しません（#1638, #1639）。
+- リソースの削除・復活・完全削除と、データセットの完全削除を、監査ログに残します（#1631, #1633）。
+- 公開の前に、ファイルに埋め込まれた情報を編集者が確かめられるようになりました。データセットの編集画面の保存・公開ボタンの上に、位置、氏名、会社名、機器のシリアル番号などを含むファイルと、読み取れなかったファイル、まだ読み取っていないファイルが並びます。リソースの編集画面の「基本」タブでは、値と消し方、そのほかに読み取った項目を見られます（量が多いときは一部を省きます）。公開は止めません。見られるのは、そのデータセットを編集できる人だけです。何も見つからなくても、情報が含まれていないとは限りません。API（`GET /api/v1/resources/{id}/file-metadata`、`GET /api/v1/packages/{nameOrId}/file-metadata`）でも読めます（#1635, #1649, #1652）。
+
+**改善**
+
+- ユーザー管理の一覧とゴミ箱の日時に、タイムゾーンを付けました（#1633）。
+- AWS で web を動かす方法の 1 つ、Lambda Web Functions から「試験的」の表示を外しました。既定は、これまでどおり ECS Fargate です（#1625）。
+- AWS の OpenSearch を 3.7 から 3.9 に上げました（#1629）。
+
+**バグ修正**
+
+- 版を削除するときの確認画面から、「内部ストレージに行が残ることがある」という古い説明を外しました。版の比較に使うデータは、以前から、削除した版を除いて作り直しています（#1628）。
+- 管理者ガイドの、WAF の回数制限の既定値の説明を直しました。正しくは、既定で遮断します（#1636）。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションは 3 つで、列とテーブルを足すだけです。既存のデータは書き換えません。
+- **個人情報**: ログインの記録は、利用者・IP アドレス・ブラウザの種類を、既定で 365 日残します。組織の規程に合わせるには、`SIGN_IN_LOG_RETENTION_DAYS` を worker に設定してください（AWS はサイトの `signInLogRetentionDays`）。`0` は消さない設定です。更新より前のログインは含まれません。ファイルから読み取った情報にも氏名や場所が含まれることがあり、これは版と一緒に消えます。
+- **AWS の OpenSearch 3.9**: ドメインはその場で上がり、索引とエンドポイントは変わりません。3.7 には戻せません。1 時間を超えることがあり、その間は書き込みが遅くなることがあります。複数サイトの環境では、全サイトに同時に効きます。戻す手段が要る場合は、先に手動のスナップショットを取ってください。コンソールからドメインを先に上げないでください。
+- **ファイルに埋め込まれた情報**: 登録済みのファイルは、次に処理したときに読み取ります。今の版をすぐに読み取るには、「リソース処理状況」（`/dashboard/admin/jobs`）で形式を選んで再処理してください。保存済みのファイルから読み、外部 URL を取得するのは、保存済みのファイルが無いものだけです。コンテナイメージには ExifTool が入っています。イメージを使わずに worker を動かしている場合、すべての形式を読むには ExifTool と Perl の Archive::Zip を入れてください。無くても worker は動き、旧形式の Office と一太郎だけを読み取ります。
+
 ## [0.64.0] - 2026-12-26
 
 **Highlights**
