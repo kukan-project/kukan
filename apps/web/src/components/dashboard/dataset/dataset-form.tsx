@@ -43,6 +43,7 @@ import {
 } from './metadata-suggest-dialog'
 import { useZodResolver } from '@/hooks/use-zod-resolver'
 import { useProblemMessage } from '@/hooks/use-problem-message'
+import { FileMetadataChecks } from './file-metadata-checks'
 import { EarlierFilesDialog, type EarlierFiles } from './earlier-files-dialog'
 import { ExtrasFields, snapshotExtras, useExtrasRows } from './extras-fields'
 
@@ -754,6 +755,7 @@ export function DatasetForm({
 
       <ExtrasFields editor={extrasEditor} />
 
+      {mode === 'edit' && nameOrId && <FileMetadataChecks packageId={nameOrId} />}
       {isDraftEdit ? (
         <div className="flex flex-col gap-3">
           {publishBlockers.length > 0 && (

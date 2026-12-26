@@ -3,10 +3,16 @@
  * no public route reads.
  */
 
-import { and, eq, inArray, sql } from 'drizzle-orm'
-import { resourceVersion, resourceVersionFileMetadata } from '@kukan/db'
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { resource, resourcePipeline, resourceVersion, resourceVersionFileMetadata } from '@kukan/db'
 import type { Database, Transaction } from '@kukan/db'
-import type { FileMetadataReading } from '@kukan/shared'
+import {
+  carriesFileMetadata,
+  fileMetadataConcerns,
+  type FileMetadataCheck,
+  type FileMetadataReading,
+} from '@kukan/shared'
+import { servedVersions } from './served-version'
 import { stillHeld, type ResourceClaim } from './pipeline/pipeline-claim'
 
 export async function versionHasFileMetadata(
@@ -101,4 +107,84 @@ export async function deletePurgedFileMetadata(
     .where(inArray(resourceVersionFileMetadata.versionId, purged))
     .returning({ versionId: resourceVersionFileMetadata.versionId })
   return deleted.length
+}
+
+/**
+ * The readings of the files that resources serve now, for the dataset's editors
+ * only: the caller has checked that. Null where the file has not been read.
+ */
+async function servedReadings(db: Pick<Database, 'select' | 'selectDistinctOn'>, of: SQL) {
+  const m = resourceVersionFileMetadata
+  const scope = and(eq(resource.state, 'active'), of)
+  const served = servedVersions(db, scope)
+  const rows = await db
+    .select({
+      id: resource.id,
+      format: resource.format,
+      urlType: resource.urlType,
+      pipelineStatus: resourcePipeline.status,
+      status: m.status,
+      reason: m.reason,
+      fields: m.fields,
+      truncated: m.truncated,
+      warning: m.warning,
+    })
+    .from(resource)
+    .leftJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
+    .leftJoin(served, eq(served.resourceId, resource.id))
+    .leftJoin(m, eq(m.versionId, served.versionId))
+    .where(scope)
+    .orderBy(resource.position, resource.id)
+  return rows.map(({ id, format, ...r }) => {
+    let reading: FileMetadataReading | null = null
+    // A link sends readers to its URL as it is now, and one whose last run failed
+    // may still hold the file of the URL before: nobody has read what they get
+    const stale = r.urlType !== 'upload' && r.pipelineStatus !== 'complete'
+    if (stale) {
+      reading = null
+    } else if (r.status === 'read') {
+      reading = {
+        status: 'read',
+        fields: r.fields ?? [],
+        truncated: r.truncated ?? false,
+        ...(r.warning && { warning: r.warning }),
+      }
+    } else if (r.status === 'failed') {
+      reading = { status: 'failed', reason: r.reason ?? 'unreadable' }
+    }
+    return { id, format, reading }
+  })
+}
+
+/** What was read of the file a resource serves; null where it has not been read. */
+export async function getServedFileMetadata(
+  db: Pick<Database, 'select' | 'selectDistinctOn'>,
+  resourceId: string
+): Promise<FileMetadataReading | null> {
+  const [row] = await servedReadings(db, eq(resource.id, resourceId))
+  return row?.reading ?? null
+}
+
+/**
+ * The resources of a dataset an editor should look at: what kinds of
+ * information each file holds, without the values, and the files that could not
+ * be read whole or have not been.
+ */
+export async function listFileMetadataChecks(
+  db: Pick<Database, 'select' | 'selectDistinctOn'>,
+  packageId: string
+): Promise<FileMetadataCheck[]> {
+  const checks: FileMetadataCheck[] = []
+  for (const row of await servedReadings(db, eq(resource.packageId, packageId))) {
+    const { id, format, reading } = row
+    if (!carriesFileMetadata(format)) continue
+    let status: FileMetadataCheck['status'] = reading?.status ?? 'unread'
+    let kinds: FileMetadataCheck['kinds'] = []
+    if (reading?.status === 'read') {
+      kinds = fileMetadataConcerns(format, reading.fields).map((c) => c.kind)
+      if (reading.warning || reading.truncated) status = 'partial'
+    }
+    if (status !== 'read' || kinds.length > 0) checks.push({ resourceId: id, status, kinds })
+  }
+  return checks
 }

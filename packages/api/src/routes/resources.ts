@@ -16,6 +16,7 @@ import {
 } from '../services/resource-service'
 import { ResourceVersionService } from '../services/resource-version-service'
 import { VersionDiffService } from '../services/version-diff-service'
+import { getServedFileMetadata } from '../services/version-file-metadata'
 import {
   PipelineService,
   isQueryable,
@@ -686,6 +687,19 @@ resourcesRouter.get('/:id/preview', async (c) => {
   return new Response(Readable.toWeb(nodeStream) as ReadableStream, {
     headers: baseHeaders,
   })
+})
+
+// GET /api/v1/resources/:id/file-metadata - What is embedded in the file served now
+// (ADR-081): names and locations, so for those who may edit the dataset only.
+resourcesRouter.get('/:id/file-metadata', async (c) => {
+  const user = c.get('user')
+  if (!user) throw new UnauthorizedError()
+
+  const db = c.get('db')
+  const id = c.req.param('id')
+  await authorizeResource(db, user, new ResourceService(db), id, 'editor')
+  c.header('Cache-Control', 'private, no-store')
+  return c.json({ reading: await getServedFileMetadata(db, id) })
 })
 
 // GET /api/v1/resources/:id/pipeline-status - Check pipeline progress

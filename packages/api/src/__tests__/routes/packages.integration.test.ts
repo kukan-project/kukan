@@ -151,6 +151,23 @@ describe('Packages API Routes', () => {
     })
   })
 
+  describe('GET /api/v1/{packages,resources}/:id/file-metadata', () => {
+    it('answers only those who can edit the dataset, and is never cached', async () => {
+      const pkg = await (await createPackage({ name: 'embedded' })).json()
+      const res = await (await createResource(pkg.id, { name: 'a.pdf', format: 'PDF' })).json()
+      for (const path of [
+        '/api/v1/packages/embedded/file-metadata',
+        `/api/v1/resources/${res.id}/file-metadata`,
+      ]) {
+        const answer = await app.request(path)
+        expect(answer.status).toBe(200)
+        expect(answer.headers.get('Cache-Control')).toBe('private, no-store')
+        expect((await outsiderApp.request(path)).status).toBe(403)
+        expect((await createTestApp(db, { search, user: null }).request(path)).status).toBe(401)
+      }
+    })
+  })
+
   describe('GET /api/v1/packages', () => {
     it('does not serve a dataset the index still ranks after it was made private', async () => {
       const shown = await (await createPackage({ name: 'stale-shown' })).json()

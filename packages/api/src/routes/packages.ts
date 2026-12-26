@@ -12,6 +12,7 @@ import { assertFoundById } from '../services/name-or-id'
 import { PackageService } from '../services/package-service'
 import { ResourceVersionService } from '../services/resource-version-service'
 import { ResourceService } from '../services/resource-service'
+import { listFileMetadataChecks } from '../services/version-file-metadata'
 import {
   canonicalLicenseId,
   createPackageSchema,
@@ -607,6 +608,24 @@ packagesRouter.get('/:nameOrId/earlier-files', async (c) => {
   )
   await checkPackageWrite(db, user, pkg, 'editor')
   return c.json({ items: await new ResourceVersionService(db).listEarlierFiles(pkg.id) })
+})
+
+// GET /api/v1/packages/:nameOrId/file-metadata - Which files hold metadata to look
+// at, or could not be read (ADR-081). Same permission as
+// updating the package; the values stay on each resource's route.
+packagesRouter.get('/:nameOrId/file-metadata', async (c) => {
+  const user = c.get('user')
+  if (!user) throw new UnauthorizedError()
+
+  const db = c.get('db')
+  const pkg = await new PackageService(db).getByNameOrIdWithAccessCheck(
+    c.req.param('nameOrId'),
+    user,
+    ['active', 'draft']
+  )
+  await checkPackageWrite(db, user, pkg, 'editor')
+  c.header('Cache-Control', 'private, no-store')
+  return c.json({ items: await listFileMetadataChecks(db, pkg.id) })
 })
 
 // GET /api/v1/packages/:nameOrId/deleted-resources - The dataset's trash (org editor+)

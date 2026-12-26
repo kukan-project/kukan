@@ -1724,5 +1724,47 @@
     "rowCount": "Rows",
     "columnCount": "Columns",
     "leaveUnsaved": "You have unsaved changes. Leave this page and lose them?"
+  },
+  "fileMetadata": {
+    "heading": "Information embedded in the file",
+    "lead": "What the people and software that made the file left inside it. Only those who can edit see it here, but anyone who downloads the file can read it.",
+    "processing": "Processing. What was read is shown when it finishes.",
+    "loadFailed": "Could not load what was read. Please reload the page.",
+    "unread": "Not read yet. \"Reprocess\" on the \"Processing\" tab reads it; for a file linked by URL, also select \"Fetch the file from its URL again\". If processing fails, because the file cannot be fetched for example, please check it yourself.",
+    "failed": {
+      "encrypted": "Could not be read because the file is password-protected. Please check it yourself.",
+      "timed-out": "Could not be read in time. Please check it yourself.",
+      "too-large": "There is too much information to read. Please check it yourself.",
+      "unreadable": "Could not be read: the file is broken, or is not in the format its name says. Please check it yourself."
+    },
+    "concerns": "Check that these may be published",
+    "noConcerns": "Nothing that needs checking was found.",
+    "howToRemove": "To keep any of this unpublished, remove it from your copy of the file and replace the file here. The earlier file stays in the version history, so ask a site administrator to delete that version. A file linked by URL also has to be replaced where it is published.",
+    "truncated": "There is a lot of information, so some of it is left out.",
+    "warning": "Some of it could not be read ({warning})",
+    "allFields": "Everything that was read ({count, plural, one {# item} other {# items}})",
+    "noChecks": "Nothing that needs checking was found in the information embedded in the files.",
+    "checksLoading": "Checking the information embedded in the files.",
+    "checksWaiting": "Files are being processed. What was found embedded in them is shown when that finishes.",
+    "partly": " (some of it could not be read)",
+    "checksFailed": "Could not check the information embedded in the files.",
+    "toCheck": "{count, plural, one {# file holds} other {# files hold}} information to check, such as authors' names or locations",
+    "couldNotRead": "The information embedded in {count, plural, one {# file} other {# files}} could not be read, in whole or in part",
+    "notRead": "The information embedded in {count, plural, one {# file} other {# files}} has not been read yet",
+    "kindList": " ({kinds})",
+    "kindSeparator": ", ",
+    "kinds": {
+      "location": "Location",
+      "author": "Author or photographer",
+      "lastModifiedBy": "Last saved by",
+      "owner": "Owner",
+      "manager": "Manager",
+      "person": "People shown",
+      "company": "Company or organization",
+      "serialNumber": "Device serial number",
+      "title": "Title",
+      "comment": "Comment",
+      "custom": "Custom properties"
+    }
   }
 }

@@ -89,6 +89,7 @@ import {
   versionAlias,
   type LakeVersionReader,
 } from './lake/lake-rebuild'
+import { SERVING_STATES, servedVersions } from './served-version'
 import { copyVersionFileMetadata, deleteVersionFileMetadata } from './version-file-metadata'
 import { clearLakeLeftovers } from './lake/lake-catalog'
 import { embeddingDueIf } from './search/resource-embedding'
@@ -794,23 +795,6 @@ function toView(
     purgedAt: row.purgedAt?.toISOString() ?? null,
   }
 }
-
-/**
- * The states in which a version can be the one being served.
- *
- * Every state but `purged`, and `purging` is the one worth naming: a purge in
- * flight is still what the resource is serving until the worker moves the
- * pointer, so a reader that left it out would answer "something else is live"
- * for the whole of a purge. Shared so the view and the purge cannot drift into
- * two answers (spec §9.6).
- *
- * `superseded` is here because the state still exists in old rows: a revert
- * publishes forward and never writes it (ADR-044 §4), but nothing has migrated
- * what the scheme before wrote. **Reading it out is the migration's job, not a
- * predicate's** — every attempt to encode the difference here got one case or
- * another wrong.
- */
-const SERVING_STATES: VersionState[] = ['active', 'superseded', 'purging']
 
 /** What `summary_meta` says about the abstract's text, and goes with it (ADR-053 §4.1) */
 const SUMMARY_TEXT_META_KEYS = [
@@ -1696,13 +1680,9 @@ export class ResourceVersionService {
     db: Database | Transaction,
     resourceId: string
   ): Promise<number | null> {
-    const [row] = await db
-      .select({ storageKey: resource.storageKey, hash: resource.hash })
-      .from(resource)
-      .where(eq(resource.id, resourceId))
-      .limit(1)
-    if (!row) return null
-    return (await this.liveVersion(db, resourceId, row, SERVING_STATES)) ?? null
+    const served = servedVersions(db, eq(resource.id, resourceId))
+    const [row] = await db.select({ version: served.version }).from(served)
+    return row?.version ?? null
   }
 
   /**

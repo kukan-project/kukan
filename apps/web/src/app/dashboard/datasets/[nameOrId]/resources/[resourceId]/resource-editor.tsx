@@ -31,6 +31,7 @@ import {
   ResourceEditForm,
   type EditableResource,
 } from '@/components/dashboard/dataset/resource-edit-form'
+import { ResourceFileMetadata } from '@/components/dashboard/dataset/resource-file-metadata'
 import { ResourceInfo, type ResourceInfoFields } from '@/components/dashboard/dataset/resource-info'
 import { ResourceDeleteCard } from '@/components/dashboard/dataset/resource-delete-card'
 import { PipelineStatusDetail } from '@/components/resource/pipeline-status-detail'
@@ -320,6 +321,14 @@ export function ResourceEditor({
             latestVersion={listed?.latestVersion}
             schema={schemaData?.schema}
           />
+          {!readOnly && (
+            <ResourceFileMetadata
+              resourceId={resource.id}
+              format={resource.format ?? null}
+              reloadKey={reloadKey}
+              processing={isRunActive(listed?.pipelineStatus)}
+            />
+          )}
           {!readOnly && (
             <ResourceDeleteCard
               resource={resource}

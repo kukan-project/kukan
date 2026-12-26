@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl'
 import { showsAsTable, type ResourceSchema, type ResourceSummaryMeta } from '@kukan/shared'
 import { DateTime } from '@/components/date-time'
+import { DefinitionRows } from '@/components/dashboard/definition-rows'
 import { ResourceAbstract } from '@/components/resource/resource-abstract'
 import { formatBytes } from '@/lib/format-utils'
 
@@ -65,16 +66,9 @@ export function ResourceInfo({
         <h2 id="resource-info-heading" className="text-sm font-semibold">
           {t('infoHeading')}
         </h2>
-        <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-1.5 text-sm">
-          {rows
-            .filter(([, value]) => value !== null && value !== undefined && value !== '')
-            .map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="min-w-0 break-all">{value}</dd>
-              </div>
-            ))}
-        </dl>
+        <DefinitionRows
+          rows={rows.filter(([, value]) => value !== null && value !== undefined && value !== '')}
+        />
       </section>
       <ResourceAbstract
         summary={resource.summary}

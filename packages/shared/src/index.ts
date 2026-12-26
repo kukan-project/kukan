@@ -23,6 +23,7 @@ export * from './in-turn'
 // Format normalization
 export * from './formats'
 export * from './file-metadata'
+export * from './file-metadata-concerns'
 export * from './csv-records'
 
 // Pipeline types (shared between API and Worker)

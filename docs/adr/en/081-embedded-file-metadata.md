@@ -135,8 +135,10 @@ becomes a way of looking people up once it is collected and searchable.
 | PDF          | Author, title (which may still hold the original file name or a working title) |
 
 - It appears on the resource's edit screen, with the other fields collapsed
-- Near the publish button, the number of files with information to check is shown. It also says so when reading
-  has not finished, or when a file could not be read
+- On the dataset's edit screen, near the publish button, the number and names of the files with information to
+  check are shown. It also says so when reading has not finished, or when all or part of a file could not be read,
+  and when nothing was found, so that it is clear the files were checked. It is there on a published dataset too,
+  where it is how anyone notices what files already public hold
 - As measured above, many files carry names, and many of those, such as an organization's, are not a problem.
   Making the check mandatory would teach people to click through it without reading
 - When the file of an already published resource is replaced, it is published before anyone checks. The check
@@ -159,6 +161,9 @@ screen explains that the version has to be purged, which only a sysadmin can do.
 
 Each of these leaves a field out or garbles it.
 
+- "Information to check" goes by the names of the fields, so a field under a name not on the list is not shown at the
+  top. Everything read can be seen in the collapsed list
+- Of the custom properties of XLSX, DOCX and PPTX files, ExifTool leaves out those whose names are only in Japanese
 - The locations a GoPro or similar camera records throughout a video are not read. A warning that something was
   left unread is kept
 - Text written in Shift_JIS, against the standard, in an image's EXIF or an audio file's ID3 comes out garbled
