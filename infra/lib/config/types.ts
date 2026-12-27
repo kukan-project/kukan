@@ -295,6 +295,8 @@ export interface EnvironmentConfig {
    * Omit → 365; 0 keeps it for good.
    */
   signInLogRetentionDays?: number
+  /** Days the audit log is kept (AUDIT_LOG_RETENTION_DAYS, ADR-085). Omit → 1095; 0 = for good. */
+  auditLogRetentionDays?: number
   /**
    * Pre-created us-east-1 ACM certificate ARN for CloudFront (ADR-030).
    * Supply this in pipeline mode to avoid cross-region references (which are
@@ -468,6 +470,8 @@ export interface SiteConfig {
   trashRetentionDays?: number
   /** Days the record of sign-ins is kept (SIGN_IN_LOG_RETENTION_DAYS, ADR-084). Omit → 365; 0 = for good. */
   signInLogRetentionDays?: number
+  /** Days the audit log is kept (AUDIT_LOG_RETENTION_DAYS, ADR-085). Omit → 1095; 0 = for good. */
+  auditLogRetentionDays?: number
   /**
    * Pre-created us-east-1 ACM certificate ARN. Omit in standalone mode to have
    * the environment's KukanGlobalStack create one per site domain; pipeline
@@ -608,6 +612,8 @@ export interface KukanConfig extends ScaleComputed {
   trashRetentionDays: number
   /** Days the record of sign-ins is kept; 0 = for good. */
   signInLogRetentionDays: number
+  /** Days the audit log is kept; 0 = for good. */
+  auditLogRetentionDays: number
   /** undefined → CDK auto-naming (globally unique). */
   bucketName?: string
   enableGa4DataApi: boolean

@@ -59,6 +59,7 @@ import {
 import { markContentUnindexed } from '@kukan/api/services/search/content-index-record'
 import { requestContentReindex } from '@kukan/api/services/search/content-reindex'
 import { PipelineService } from '@kukan/api/services/pipeline/pipeline-service'
+import { pruneAuditLog } from '@kukan/api/services/audit'
 import { pruneExpiredAuthRows } from '@kukan/api/services/auth-cleanup'
 import { deletePurgedFileMetadata } from '@kukan/api/services/version-file-metadata'
 import { recordMissingRowGroups } from '@kukan/api/services/odata/row-group-backfill'
@@ -303,6 +304,12 @@ const orphanCleanupJob = startCronJob({
         }
       },
       (err: unknown) => orphanSweepLog.warn({ err }, 'Could not delete expired auth rows')
+    )
+    await pruneAuditLog(db, env.AUDIT_LOG_RETENTION_DAYS).then(
+      (deleted) => {
+        if (deleted > 0) orphanSweepLog.info({ deleted }, 'Deleted audit log rows past their days')
+      },
+      (err: unknown) => orphanSweepLog.warn({ err }, 'Could not delete old audit log rows')
     )
     await deletePurgedFileMetadata(db).then(
       (deleted) => {

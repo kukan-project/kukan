@@ -9257,6 +9257,10 @@ function expandV6(addr) {
                 "Value": "90",
               },
               {
+                "Name": "AUDIT_LOG_RETENTION_DAYS",
+                "Value": "0",
+              },
+              {
                 "Name": "USER_AGENT_URL",
                 "Value": {
                   "Fn::Join": [

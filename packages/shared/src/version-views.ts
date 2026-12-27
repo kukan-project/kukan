@@ -47,8 +47,8 @@ export type VersionState = 'active' | 'purging' | 'purged' | 'superseded'
  * readable by anyone who can read the resource. Withholding the content while
  * publishing the account of it is the wrong way round.
  *
- * Nothing is lost: the audit log records who purged what, when and why, and
- * accountability lives there. Dropped rather than gated on permission, because no
+ * Nothing is lost: the version's row and, for its retention period, the audit log
+ * keep who purged what, when and why, and accountability lives there. Dropped rather than gated on permission, because no
  * screen reads it — passing a viewer in to keep a value nobody displays would be
  * API surface for its own sake. `purgedAt` stays: version numbers skip where a
  * purge happened and that needs explaining, which a date alone does without

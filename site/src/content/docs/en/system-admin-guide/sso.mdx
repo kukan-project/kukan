@@ -169,7 +169,8 @@ that never opened it need not.
 
 1. In the user list, look for users you do not recall an admin creating. Users an admin created on v0.43.0 or later
    have a creation record in the audit log, so running this in the database narrows the list to those without one
-   (users an admin created before v0.43.0 appear too).
+   (users an admin created before v0.43.0, and those whose creation record is past its
+   [retention period](/en/system-admin-guide/#audit-log), appear too).
 
    ```sql
    SELECT u.name, u.email, u."createdAt"

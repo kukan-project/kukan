@@ -35,7 +35,7 @@ Add `sign_in_log`, append-only.
 | `user_agent` | The browser, cut at a maximum length                                               |
 | `created_at` | When                                                                               |
 
-It does not go in `audit_log` because the two differ in nature. The audit log records changes by privileged people, in the transaction that makes the change, and keeps them for good. Anyone can cause any number of failed sign-ins. In one table, an attack would bury the record of changes, and the failures could not be deleted after a term.
+It does not go in `audit_log` because the two differ in nature. The audit log records changes by privileged people, in the transaction that makes the change, and keeps them long (three years by default, ADR-085). Anyone can cause any number of failed sign-ins. In one table, an attack would bury the record of changes, and the sign-ins could not be deleted after a shorter term of their own.
 
 ### 2. What is recorded
 

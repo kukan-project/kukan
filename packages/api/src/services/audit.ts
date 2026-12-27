@@ -5,7 +5,7 @@
  */
 
 import { isDeepStrictEqual } from 'node:util'
-import { sql } from 'drizzle-orm'
+import { lt, sql } from 'drizzle-orm'
 import type { Database, Transaction } from '@kukan/db'
 import { auditLog } from '@kukan/db'
 import type { AuditAction, AuditEntityType } from '@kukan/shared'
@@ -19,6 +19,8 @@ export type AuditActor = {
   id: string
   authMethod: NonNullable<AppContext['user']>['authMethod'] | 'sso'
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 /** What the site does with nobody asking: an expired trash's purge (ADR-082) */
 export const SYSTEM_ACTOR = { id: null, authMethod: 'system' } as const
@@ -50,7 +52,7 @@ export function changedFields<K extends string>(
   return keys.filter((key) => !isDeepStrictEqual(before[key], after[key]))
 }
 
-/** Never put a secret in `changes`: the log is read by every sysadmin and kept. */
+/** Never put a secret in `changes`: the log is read by every sysadmin and kept for years. */
 export async function writeAudit(
   db: Database | Transaction,
   actor: AuditSource,
@@ -63,4 +65,13 @@ export async function writeAudit(
     userId: actor.id,
     changes: { ...entry.changes, authMethod: actor.authMethod },
   })
+}
+
+/** Delete the rows older than `retentionDays`, none where it is 0. Returns how many went. */
+export async function pruneAuditLog(db: Database, retentionDays: number): Promise<number> {
+  if (retentionDays === 0) return 0
+  const deleted = await db
+    .delete(auditLog)
+    .where(lt(auditLog.createdAt, new Date(Date.now() - retentionDays * DAY_MS)))
+  return deleted.rowCount ?? 0
 }

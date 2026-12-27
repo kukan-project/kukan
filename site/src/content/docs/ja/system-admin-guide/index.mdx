@@ -530,7 +530,9 @@ sysadmin の API トークンでも、次の操作はできません（403）。
 - データセットで絞ると、そのリソースと版の操作も出ます
 - 対象の名前は、今の名前です。完全に削除したものは ID で出ます（利用者の完全削除の行だけは、名前が残ります）
 
-見られるのは sysadmin だけで、記録を変える・消す機能はありません。集計などは、データベースの `audit_log` 表から行えます。
+記録は 3 年（1095 日）残り、過ぎたものから自動で消えます。日数は環境変数 `AUDIT_LOG_RETENTION_DAYS` を worker に設定して変えます（AWS ではサイトの `auditLogRetentionDays`）。`0` にすると消えません。だれが行ったかをもっと長く確かめる必要がある組織は、規程に合わせて延ばしてください。
+
+見られるのは sysadmin だけで、画面にも API にも、記録を変える・消す機能はありません。集計などは、データベースの `audit_log` 表から行えます。
 
 ```sql
 -- あるデータセットと、そのリソースに、だれが何をしたか（<ID> をデータセットの ID に置き換える）
@@ -976,6 +978,7 @@ Excel・Word・PowerPoint の原本は、既定では [ibisOffice](https://githu
 | `TIME_ZONE`                              | 日時を事前描画するタイムゾーン（IANA 名）。ブラウザ側で閲覧者のゾーンに置き換わる                                                                                                                                                                                                                                                                                | `Asia/Tokyo`                                                                                      |
 | `TRASH_RETENTION_DAYS`                   | 削除したデータセットとリソースをゴミ箱に置く日数（既定 30）。過ぎると自動で完全に削除する。`0` は自動で削除しない（[ゴミ箱の自動削除](#ゴミ箱の自動削除)）                                                                                                                                                                                                       |
 | `SIGN_IN_LOG_RETENTION_DAYS`             | ログインの成功・失敗とログアウトの記録を残す日数（既定 365）。過ぎると自動で削除する。`0` は削除しない（[ログインの記録](#ログインの記録)）                                                                                                                                                                                                                      |
+| `AUDIT_LOG_RETENTION_DAYS`               | 監査ログ（だれが何を変えたか）を残す日数（既定 1095、3 年）。過ぎると自動で削除する。`0` は削除しない（[監査ログ](#監査ログ)）                                                                                                                                                                                                                                   |
 | `USER_AGENT_URL`                         | 外部へ名乗る連絡先。公開サイトのみ（AWS はサイトの `nameSiteInUserAgent`）                                                                                                                                                                                                                                                                                       | -                                                                                                 |
 | `GENERATOR_META_ENABLED`                 | ページに `<meta name="generator" content="KUKAN">` を出すか。バージョンは出さない（AWS はサイトの `generatorMeta`）                                                                                                                                                                                                                                              | `true`                                                                                            |
 | `OFFICE_PREVIEW_VIEWER`                  | Office 文書の原本を描くもの（`ibis-office` / `office-online`）。[Office 文書の原本](#office-文書の原本)（AWS はサイトの `officePreviewViewer`）                                                                                                                                                                                                                  | `ibis-office`                                                                                     |

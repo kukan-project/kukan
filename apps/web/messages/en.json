@@ -855,7 +855,7 @@
     },
     "auditLog": {
       "title": "Changes",
-      "description": "Changes to permissions, settings and the catalog. An edit records only which fields changed. Entries do not expire.",
+      "description": "Changes to permissions, settings and the catalog. An edit records only which fields changed. Entries past their retention period are deleted automatically.",
       "searchPlaceholder": "Search by name or email of who did it...",
       "targetPlaceholder": "Target ID, or its name in the URL",
       "filteredUser": "By: {name}",

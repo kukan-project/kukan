@@ -100,6 +100,7 @@ Only `BETTER_AUTH_SECRET` has to be set, and Docker Compose refuses to start unt
 | `TIME_ZONE`                       | `Asia/Tokyo`            | IANA zone times are prerendered in (browser then shows the viewer's)                    |
 | `TRASH_RETENTION_DAYS`            | `30`                    | Days a deleted dataset or resource stays in the trash before it is purged (`0` = never) |
 | `SIGN_IN_LOG_RETENTION_DAYS`      | `365`                   | Days the record of sign-ins is kept (`0` = for good)                                    |
+| `AUDIT_LOG_RETENTION_DAYS`        | `1095`                  | Days the audit log is kept (`0` = for good)                                             |
 
 See [.env.example](.env.example) for all options including pool tuning.
 プールチューニング等の全オプションは上記ファイルを参照。
@@ -276,6 +277,7 @@ Environments (dev / prd, etc.) are defined in `infra/config/environments.ts` (co
 | `timeZone`                 | string                           | `Asia/Tokyo`           | IANA zone the environment prerenders times in                                                                                                                                                                               |
 | `trashRetentionDays`       | number                           | `30`                   | Days a deleted dataset or resource stays in the trash before it is purged; `0` = never                                                                                                                                      |
 | `signInLogRetentionDays`   | number                           | `365`                  | Days the record of sign-ins, failed ones and sign-outs is kept; `0` = for good                                                                                                                                              |
+| `auditLogRetentionDays`    | number                           | `1095`                 | Days the audit log is kept; `0` = for good                                                                                                                                                                                  |
 | `deployConcurrency`        | number                           | `2`                    | Sites deployed per wave (`1` = serial); multi-site only. Parallel under the pipeline; standalone `cdk deploy` needs `--concurrency <n>`                                                                                     |
 | `ecrImageRetention`        | number                           | `100`                  | Container images kept per repository                                                                                                                                                                                        |
 | `cdnLogRetentionDays`      | number                           | `90`                   | Days CloudFront access logs are kept (every site of the environment)                                                                                                                                                        |

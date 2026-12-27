@@ -40,9 +40,11 @@ Only these values are kept. None is content, and all are needed to tell later wh
 - The ID of the owning organization and whether the dataset is private, with the previous value when an edit changed it
 - When an announcement is published, with the previous value when an edit changed it
 
-### 3. In the existing `audit_log`, kept for good
+### 3. In the existing `audit_log`, kept for three years by default
 
-The rows go in the same table as permission changes: one place to look, and no new retention to run.
+The rows go in the same table as permission changes, so there is one place to look.
+
+The worker's hourly pass deletes rows older than `AUDIT_LOG_RETENTION_DAYS` (default 1095, `0` never deletes), permission changes included. On AWS, the site setting `auditLogRetentionDays` passes it. The first decision was to keep them for good; it was changed the same day. Keeping a record of what individuals did without limit is not common practice, and an organization with retention rules can lengthen it to match. It is longer than the sign-in log's 365 days because who published or deleted something is asked about across years.
 
 The sign-in log got its own table (ADR-084) because anyone can cause any number of rows. Only people with permission can change the catalog. Volume is held down by not writing updates that change nothing and by writing one row per registration.
 
@@ -66,7 +68,7 @@ Targets are recorded by ID, so their current names are looked up for display; so
 ### Rejected options
 
 - **Keep the values before and after**: shows exactly what was rewritten, but keeps content that was purged
-- **A separate table with a retention period**: limits volume, but loses who published or deleted something long ago
+- **A separate table with a retention period**: splits it from permission changes, leaving two places to look. The same table can have a retention period
 - **Show the history on the dataset's edit page, to organization administrators too**: useful at times, but needs a design of who sees what, for example when a dataset moves between organizations. It can be added later on top of the records
 - **Use the `activity` table**: it was made for CKAN's activity stream and nothing writes to it. "Recent activity" shown to users and the audit record an administrator checks differ in content and audience. Whether to keep the table is to be decided together with whether to build the activity stream
 
@@ -74,8 +76,9 @@ Targets are recorded by ID, so their current names are looked up for display; so
 
 - Who created, published or deleted a dataset can be checked afterwards
 - Operations before this was introduced cannot be recorded retroactively
+- Who did something past the retention period can no longer be told. Why a version was purged leaves the screen too, though the version's row keeps it
 - For an edit, only the field names are known, not what changed into what
-- A bulk registration adds as many rows as it registers, and they are never deleted
+- A bulk registration adds as many rows as it registers
 - Purging a user removes their ID from their rows, as before
 
 ## Related

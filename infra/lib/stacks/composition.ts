@@ -24,6 +24,7 @@ import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager'
 import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery'
 import type { Construct } from 'constructs'
 import {
+  DEFAULT_AUDIT_LOG_RETENTION_DAYS,
   DEFAULT_CSP_MODE,
   DEFAULT_SIGN_IN_LOG_RETENTION_DAYS,
   DEFAULT_TRASH_RETENTION_DAYS,
@@ -331,6 +332,9 @@ export function composeSite(
       'SIGN_IN_LOG_RETENTION_DAYS',
       String(config.signInLogRetentionDays)
     )
+  }
+  if (config.auditLogRetentionDays !== DEFAULT_AUDIT_LOG_RETENTION_DAYS) {
+    workerService.addEnvironment('AUDIT_LOG_RETENTION_DAYS', String(config.auditLogRetentionDays))
   }
 
   if (config.nameSiteInUserAgent) {

@@ -154,7 +154,7 @@ export const ssoLinkRefusal = pgTable('sso_link_refusal', {
 /**
  * Sign-ins, failed sign-ins and sign-outs (ADR-084). Append-only, and apart from
  * audit_log: anyone can fail to sign in any number of times, so these expire
- * (SIGN_IN_LOG_RETENTION_DAYS) and do not bury the record of changes.
+ * sooner (SIGN_IN_LOG_RETENTION_DAYS) and do not bury the record of changes.
  */
 export const signInLog = pgTable(
   'sign_in_log',

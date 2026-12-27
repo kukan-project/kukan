@@ -66,6 +66,7 @@ const MULTI_SITE: Omit<EnvironmentConfig, 'account'> = {
       cspMode: 'report-only',
       trashRetentionDays: 0,
       signInLogRetentionDays: 90,
+      auditLogRetentionDays: 0,
     },
   ],
 }
@@ -120,6 +121,12 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
     expect(containerEnvs(siteA).Worker).not.toHaveProperty('SIGN_IN_LOG_RETENTION_DAYS')
     expect(containerEnvs(siteB).Worker.SIGN_IN_LOG_RETENTION_DAYS).toBe('90')
     expect(containerEnvs(siteB).Web).not.toHaveProperty('SIGN_IN_LOG_RETENTION_DAYS')
+  })
+
+  it('tells the worker of the site that asks how long the audit log is kept (ADR-085)', () => {
+    expect(containerEnvs(siteA).Worker).not.toHaveProperty('AUDIT_LOG_RETENTION_DAYS')
+    expect(containerEnvs(siteB).Worker.AUDIT_LOG_RETENTION_DAYS).toBe('0')
+    expect(containerEnvs(siteB).Web).not.toHaveProperty('AUDIT_LOG_RETENTION_DAYS')
   })
 
   it('binds the subdomains to HTTPS only on the site that asks (ADR-071)', () => {
@@ -1524,7 +1531,7 @@ describe('validateSites', () => {
     expect(ok.timeZone).toBe('Asia/Tokyo')
   })
 
-  it.each(['trashRetentionDays', 'signInLogRetentionDays'])(
+  it.each(['trashRetentionDays', 'signInLogRetentionDays', 'auditLogRetentionDays'])(
     'rejects a negative %s, at synth',
     (key) => {
       expect(() =>
