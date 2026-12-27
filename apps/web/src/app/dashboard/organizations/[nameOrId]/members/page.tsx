@@ -179,7 +179,7 @@ export default function OrgMembersPage() {
 
       {canManage && (
         <div className="rounded-lg border p-4">
-          <h3 className="mb-3 text-sm font-medium">{t('addMember')}</h3>
+          <h2 className="mb-3 text-sm font-medium">{t('addMember')}</h2>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
               <Input
@@ -216,7 +216,7 @@ export default function OrgMembersPage() {
               )}
             </div>
             <Select value={selectedRole} onValueChange={setSelectedRole}>
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger className="w-[140px]" aria-label={tc('role')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

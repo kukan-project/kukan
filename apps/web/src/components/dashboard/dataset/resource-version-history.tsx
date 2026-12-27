@@ -63,6 +63,7 @@ export function ResourceVersionHistory({ resourceId, reloadKey, onReviewed }: Pr
   /** The picker's labels for the same three states, so a key is not called one
    *  thing where it is chosen and another where it is listed. */
   const tk = useTranslations('resource.columnSettings')
+  const tc = useTranslations('common')
   const { sysadmin } = useUser()
   const [versions, setVersions] = useState<VersionView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -192,7 +193,9 @@ export function ResourceVersionHistory({ resourceId, reloadKey, onReviewed }: Pr
             <TableHead>{t('size')}</TableHead>
             <TableHead>{t('origin')}</TableHead>
             <TableHead>{t('keyColumnsHeader')}</TableHead>
-            <TableHead className="w-[160px]" />
+            <TableHead className="w-[160px]">
+              <span className="sr-only">{tc('actions')}</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

@@ -98,7 +98,9 @@ export default function SignInPage() {
     <div className="flex min-h-[calc(100vh-var(--kukan-header-height)-64px)] items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>{t('signIn')}</CardTitle>
+          <CardTitle>
+            <h1>{t('signIn')}</h1>
+          </CardTitle>
           <CardDescription>{t('signInDescription')}</CardDescription>
         </CardHeader>
         <CardContent>

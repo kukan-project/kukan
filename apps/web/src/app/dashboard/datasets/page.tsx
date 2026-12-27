@@ -444,7 +444,11 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
                   <TableRow key={pkg.id} {...rowActivateProps(() => router.push(editHref))}>
                     <TableCell className="font-mono text-sm">{pkg.name}</TableCell>
                     <TableCell colSpan={2}>
-                      <div className="font-medium">{pkg.title || '-'}</div>
+                      <div className="font-medium">
+                        <DashboardLink href={editHref} className="hover:underline">
+                          {pkg.title || pkg.name}
+                        </DashboardLink>
+                      </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         {pkg.orgTitle && (
                           <span className="flex items-center gap-1">

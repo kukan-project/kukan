@@ -43,7 +43,7 @@ export function MobileNav({ user }: MobileNavProps) {
           <SheetHeader>
             <SheetTitle>{brand.siteName}</SheetTitle>
           </SheetHeader>
-          <nav className="flex flex-col gap-2 p-4">
+          <nav aria-label={t('mainMenu')} className="flex flex-col gap-2 p-4">
             {navItems.map((item) => (
               <Link
                 key={item.href}

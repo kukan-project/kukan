@@ -104,7 +104,7 @@ export function ResourceAbstract({ summary, summaryMeta, latestVersion }: Props)
           page has to be able to tell at a glance that these sentences were
           written by a machine — a footnote under the text is found only by
           someone who already suspected it. */}
-      <h2 id="resource-abstract-heading" className="flex items-center gap-2">
+      <h3 id="resource-abstract-heading" className="flex items-center gap-2">
         {/* The AI hue, the same one a search card marks a matched abstract
             with (ADR-053). Tinted rather than filled: the heading names what
             these sentences are, it does not claim the emphasis a primary badge
@@ -113,7 +113,7 @@ export function ResourceAbstract({ summary, summaryMeta, latestVersion }: Props)
           <Sparkles className="h-3 w-3 shrink-0" aria-hidden />
           {t('heading')}
         </Badge>
-      </h2>
+      </h3>
       <div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
         <p className="text-sm whitespace-pre-line">{summary}</p>
         <p className="text-xs text-muted-foreground">

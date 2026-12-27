@@ -139,7 +139,7 @@ export function SemanticSearchCard({
 
         <section className="flex flex-col gap-3 rounded-md border p-4">
           <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-medium">{t('regenerateTitle')}</h3>
+            <h2 className="text-sm font-medium">{t('regenerateTitle')}</h2>
             <p className="text-sm text-muted-foreground">{t('regenerateDescription')}</p>
           </div>
           <div className="flex items-center gap-4">
@@ -215,7 +215,7 @@ function SemanticUsage({
 
   return (
     <section className="flex flex-col gap-4 rounded-md border p-4">
-      <h3 className="text-sm font-medium">{t('semanticUsageTitle')}</h3>
+      <h2 className="text-sm font-medium">{t('semanticUsageTitle')}</h2>
 
       <SwitchField
         label={t('vectorSemanticEnabled')}

@@ -587,14 +587,21 @@ export default function AdminUsersPage() {
               {items.map((u) => (
                 <TableRow
                   key={u.id}
-                  {...rowActivateProps(() => openEditDialog(u), {
-                    role: 'button',
-                    className: u.state !== 'active' ? 'opacity-50' : undefined,
-                  })}
+                  {...rowActivateProps(
+                    () => openEditDialog(u),
+                    u.state !== 'active' ? 'opacity-50' : undefined
+                  )}
                 >
                   <TableCell>
                     <div className="flex min-w-0 items-baseline gap-2">
-                      <span className="shrink-0 font-medium">{u.name}</span>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        className="shrink-0 cursor-pointer font-medium hover:underline"
+                        onClick={() => openEditDialog(u)}
+                      >
+                        {u.name}
+                      </button>
                       {u.displayName && (
                         <span className="truncate text-sm" title={u.displayName}>
                           {u.displayName}

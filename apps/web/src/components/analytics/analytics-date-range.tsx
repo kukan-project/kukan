@@ -49,7 +49,7 @@ export function AnalyticsDateRange({
   return (
     <div className="flex items-center gap-2">
       <Select value={preset} onValueChange={handlePresetChange}>
-        <SelectTrigger className="w-[160px]">
+        <SelectTrigger className="w-[160px]" aria-label={t('dateRange')}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

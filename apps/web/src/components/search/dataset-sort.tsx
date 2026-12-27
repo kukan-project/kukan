@@ -55,7 +55,7 @@ export function DatasetSort() {
   return (
     <Select value={currentValue} onValueChange={handleChange}>
       {/* As wide as its label, which runs longer in English than the old fixed width */}
-      <SelectTrigger className="w-auto min-w-48 whitespace-nowrap">
+      <SelectTrigger className="w-auto min-w-48 whitespace-nowrap" aria-label={t('sort.label')}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

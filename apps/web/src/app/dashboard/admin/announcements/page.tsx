@@ -90,14 +90,14 @@ export default function AnnouncementsManagePage() {
             <TableBody>
               {items.map((item) => {
                 const status = getStatus(item.publishedAt)
+                const editHref = `/dashboard/admin/announcements/${item.id}/edit`
                 return (
-                  <TableRow
-                    key={item.id}
-                    {...rowActivateProps(() =>
-                      router.push(`/dashboard/admin/announcements/${item.id}/edit`)
-                    )}
-                  >
-                    <TableCell className="font-medium">{item.title}</TableCell>
+                  <TableRow key={item.id} {...rowActivateProps(() => router.push(editHref))}>
+                    <TableCell className="font-medium">
+                      <DashboardLink href={editHref} className="hover:underline">
+                        {item.title}
+                      </DashboardLink>
+                    </TableCell>
                     <TableCell>{t(`category_${item.category}`)}</TableCell>
                     <TableCell>
                       <Badge variant={statusVariant[status]}>{t(status)}</Badge>

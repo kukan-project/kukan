@@ -348,6 +348,7 @@ export function ResourceExplorer({
             </summary>
             <div className="mt-4">
               <KeyValueTable
+                label={t('additionalInfo')}
                 rows={[
                   {
                     label: t('lastModified'),

@@ -110,7 +110,9 @@ export function VersionHistory({ resourceId }: Props) {
                   <TableHead className="w-32">{t('version')}</TableHead>
                   <TableHead>{t('created')}</TableHead>
                   <TableHead className="whitespace-nowrap">{t('size')}</TableHead>
-                  <TableHead className="w-[160px]" />
+                  <TableHead className="w-[160px]">
+                    <span className="sr-only">{tc('actions')}</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

@@ -62,18 +62,26 @@ function FilterSection({
   children: React.ReactNode
 }) {
   return (
-    <details className="group" open={defaultOpen || undefined}>
-      <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-1.5">
-          <Icon className="h-4 w-4 text-muted-foreground" />
-          {title}
-          {experimental && <ExperimentalMark />}
-          {active && <span className="h-2 w-2 rounded-full bg-primary" />}
-        </span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="mt-2">{children}</div>
-    </details>
+    <div className="relative">
+      <details className="group" open={defaultOpen || undefined}>
+        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          {/* Room for the mark, which lies over the summary */}
+          <span className={`flex items-center gap-1.5${experimental ? ' pr-8' : ''}`}>
+            <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+            {title}
+            {active && <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />}
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-2">{children}</div>
+      </details>
+      {/* Beside the summary, not in it: a control inside a control is not read out */}
+      {experimental && (
+        <div className="absolute -top-0.5 right-6">
+          <ExperimentalMark />
+        </div>
+      )}
+    </div>
   )
 }
 

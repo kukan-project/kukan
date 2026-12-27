@@ -80,7 +80,18 @@ export default function GroupsManagePage() {
                     : {})}
                 >
                   <TableCell className="font-medium">{grp.name}</TableCell>
-                  <TableCell>{grp.title || '-'}</TableCell>
+                  <TableCell>
+                    {can(grp.id, 'admin') ? (
+                      <DashboardLink
+                        href={`/dashboard/groups/${grp.id}/edit`}
+                        className="hover:underline"
+                      >
+                        {grp.title || grp.name}
+                      </DashboardLink>
+                    ) : (
+                      grp.title || '-'
+                    )}
+                  </TableCell>
                   <TableCell className="text-right">{grp.datasetCount}</TableCell>
                   <TableCell>
                     {/* Right-aligned so the trailing action lines up down the

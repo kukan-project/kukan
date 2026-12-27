@@ -7,7 +7,7 @@ function Row({ onActivate }: { onActivate: () => void }) {
   return (
     <table>
       <tbody>
-        <tr {...rowActivateProps(onActivate, { role: 'button' })}>
+        <tr {...rowActivateProps(onActivate)}>
           <td>
             cell
             <button type="button">action</button>
@@ -30,6 +30,12 @@ describe('rowActivateProps', () => {
     expect(onActivate).toHaveBeenCalledOnce()
   })
 
+  it('leaves the row a row of the table, out of the tab order', () => {
+    render(<Row onActivate={vi.fn()} />)
+
+    expect(screen.getByRole('row')).not.toHaveAttribute('tabindex')
+  })
+
   it('leaves a nested control, a marked part and portalled content to themselves', () => {
     const onActivate = vi.fn()
     render(<Row onActivate={onActivate} />)
@@ -38,7 +44,6 @@ describe('rowActivateProps', () => {
     fireEvent.click(screen.getByText('marked'))
     // React bubbles this to the row, though it is not inside it
     fireEvent.click(screen.getByText('portalled'))
-    fireEvent.keyDown(screen.getByText('portalled'), { key: 'Enter' })
 
     expect(onActivate).not.toHaveBeenCalled()
   })

@@ -52,14 +52,14 @@ export type DisplayRow = Record<string, string | null>
  * A cell with no value. The label is drawn by CSS from an attribute, so it is
  * not the cell's text: copying the table leaves the cell empty rather than
  * pasting the word, and it reads apart from a value that spells the same word
- * by its colour and slant.
+ * by its colour and slant. Screen readers read the drawn label: an `aria-label`
+ * here would not be, as a span has no role that takes a name.
  */
 export function NullValue({ label, hint }: { label: string; hint: string }) {
   return (
     <span
       data-label={label}
       title={hint}
-      aria-label={hint}
       className="text-muted-foreground/70 italic select-none before:content-[attr(data-label)]"
     />
   )

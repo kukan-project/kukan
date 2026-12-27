@@ -28,7 +28,7 @@ export function EntityDatasets({
   return (
     <div className="mx-auto max-w-[var(--kukan-container-max-width)] px-4 py-8">
       <div className="flex flex-col gap-6">
-        <nav className="text-sm text-muted-foreground">
+        <nav aria-label={tc('breadcrumb')} className="text-sm text-muted-foreground">
           <Link href={parent.href} className="hover:text-foreground">
             {parent.label}
           </Link>

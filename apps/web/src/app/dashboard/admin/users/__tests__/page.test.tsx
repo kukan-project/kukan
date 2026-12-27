@@ -133,7 +133,7 @@ describe('AdminUsersPage', () => {
 
     fireEvent.click(screen.getByText('None'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('saburo'))
+    fireEvent.click(screen.getByRole('button', { name: 'saburo' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     // And from there to what the log has of them alone
     expect(

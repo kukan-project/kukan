@@ -146,7 +146,15 @@ export default function OrganizationsManagePage() {
                     {...(canEdit ? rowActivateProps(() => router.push(editHref)) : {})}
                   >
                     <TableCell className="font-medium">{org.name}</TableCell>
-                    <TableCell>{org.title || '-'}</TableCell>
+                    <TableCell>
+                      {canEdit ? (
+                        <DashboardLink href={editHref} className="hover:underline">
+                          {org.title || org.name}
+                        </DashboardLink>
+                      ) : (
+                        org.title || '-'
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       {org.datasetCount + (org.deletedDatasetCount ?? 0)}
                       {typeof org.deletedDatasetCount === 'number' && (

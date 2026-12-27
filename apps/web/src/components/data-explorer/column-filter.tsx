@@ -68,7 +68,7 @@ export function ColumnFilter({ column, activeFilter, onApply, onClear }: ColumnF
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium">{column}</p>
           <Select value={operator} onValueChange={(v) => setOperator(v as FilterOperator)}>
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger className="h-8 text-xs" aria-label={t('explorerFilterCondition')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -126,7 +126,7 @@ export function Sidebar() {
   return (
     <>
       <aside className="hidden w-56 shrink-0 md:block">
-        <nav className="flex flex-col gap-1 py-4">
+        <nav aria-label={t('dashboard')} className="flex flex-col gap-1 py-4">
           {sidebarItems.map(renderItem)}
           {user.sysadmin && (
             <>

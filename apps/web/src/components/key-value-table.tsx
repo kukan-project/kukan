@@ -12,13 +12,14 @@ export function extrasToRows(extras: Record<string, unknown> | null | undefined)
     .map(([key, value]) => ({ label: key, value: String(value) }))
 }
 
-export function KeyValueTable({ rows }: { rows: KeyValueRow[] }) {
+/** `label` names the table, whose box takes the focus so the keyboard can scroll it */
+export function KeyValueTable({ rows, label }: { rows: KeyValueRow[]; label: string }) {
   const filtered = rows.filter((row) => row.value)
 
   if (filtered.length === 0) return null
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div role="group" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-lg border">
       <table className="w-full">
         <tbody>
           {filtered.map((row, i) => (

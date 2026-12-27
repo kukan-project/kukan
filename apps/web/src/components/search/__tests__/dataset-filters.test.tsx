@@ -53,15 +53,11 @@ describe('DatasetFilters — vocabulary (ADR-073)', () => {
         facets={{ ...none, areas: [{ name: '130001', title: '東京都', count: 2 }] }}
       />
     )
-    // happy-dom folds a <details> while the click is still bubbling, before
-    // React sees it; a browser waits for the click to go uncancelled.
-    let cancelled = false
-    const seen = (e: Event) => (cancelled = e.defaultPrevented)
-    document.addEventListener('click', seen)
-    fireEvent.click(screen.getByRole('button', { name: 'Experimental' }))
-    document.removeEventListener('click', seen)
+    const mark = screen.getByRole('button', { name: 'Experimental' })
+    // Inside the summary, a click would fold the section and the mark would go unread
+    expect(mark.closest('summary')).toBeNull()
+    fireEvent.click(mark)
     expect(screen.getByRole('dialog')).toHaveTextContent('experimental feature')
-    expect(cancelled).toBe(true)
   })
 
   it('keeps a filter with a choice in it though nothing is counted now', () => {

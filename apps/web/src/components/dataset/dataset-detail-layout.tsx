@@ -50,9 +50,10 @@ interface DatasetDetailLayoutProps {
 }
 
 export async function DatasetDetailLayout({ pkg, initialResourceId }: DatasetDetailLayoutProps) {
-  const [t, tl, user, orgsRes] = await Promise.all([
+  const [t, tl, tc, user, orgsRes] = await Promise.all([
     getTranslations('dataset'),
     getTranslations('license'),
+    getTranslations('common'),
     getCurrentUser(),
     serverFetch('/api/v1/users/me/organizations').catch(() => null),
   ])
@@ -69,7 +70,10 @@ export async function DatasetDetailLayout({ pkg, initialResourceId }: DatasetDet
   return (
     <div className="mx-auto max-w-[var(--kukan-container-max-width)] px-4 py-8">
       <div className="flex flex-col gap-6">
-        <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+        <nav
+          aria-label={tc('breadcrumb')}
+          className="flex items-center gap-1 text-sm text-muted-foreground"
+        >
           <Link href="/dataset" className="hover:text-foreground">
             {t('breadcrumb')}
           </Link>

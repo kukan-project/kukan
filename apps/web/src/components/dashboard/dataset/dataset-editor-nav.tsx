@@ -65,7 +65,7 @@ export function DatasetEditorNav({
 
   return (
     <aside className="w-full shrink-0 md:w-72" aria-label={t('contents')}>
-      <nav className="flex flex-col gap-1 md:py-4 md:pr-2">
+      <nav aria-label={t('contents')} className="flex flex-col gap-1 md:py-4 md:pr-2">
         <DashboardLink
           href={listHref}
           className="flex items-center gap-1 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"

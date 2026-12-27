@@ -69,7 +69,12 @@ export function ResourceFields({
         {t('fields')}
         <span className="text-xs font-normal">{t('fieldsCount', { count: fields.length })}</span>
       </summary>
-      <div className="mt-4 overflow-x-auto rounded-lg border">
+      <div
+        role="group"
+        aria-label={t('fields')}
+        tabIndex={0}
+        className="mt-4 overflow-x-auto rounded-lg border"
+      >
         <table className="w-full border-collapse text-sm">
           <thead className="border-b bg-muted">
             <tr>

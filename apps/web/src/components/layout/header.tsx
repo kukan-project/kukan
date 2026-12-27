@@ -51,7 +51,7 @@ export async function DefaultHeader() {
               </>
             )}
           </Link>
-          <nav className="hidden items-center gap-4 md:flex">
+          <nav aria-label={t('mainMenu')} className="hidden items-center gap-4 md:flex">
             {navItems.map((item) => (
               <Link
                 key={item.href}

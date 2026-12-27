@@ -29,6 +29,7 @@ export async function DatasetMetadata({ pkg }: { pkg: MetadataPackage }) {
       </summary>
       <div className="mt-4">
         <KeyValueTable
+          label={t('additionalInfo')}
           rows={[
             { label: t('maintainer'), value: pkg.maintainer },
             { label: t('author'), value: pkg.author },

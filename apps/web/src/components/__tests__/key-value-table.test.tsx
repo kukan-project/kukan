@@ -8,7 +8,7 @@ describe('KeyValueTable', () => {
       { label: 'Author', value: 'Alice' },
       { label: 'License', value: 'MIT' },
     ]
-    render(<KeyValueTable rows={rows} />)
+    render(<KeyValueTable label="Details" rows={rows} />)
     expect(screen.getByText('Author')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
     expect(screen.getByText('License')).toBeInTheDocument()
@@ -16,7 +16,7 @@ describe('KeyValueTable', () => {
   })
 
   it('should return null for empty rows', () => {
-    const { container } = render(<KeyValueTable rows={[]} />)
+    const { container } = render(<KeyValueTable label="Details" rows={[]} />)
     expect(container.innerHTML).toBe('')
   })
 
@@ -26,7 +26,7 @@ describe('KeyValueTable', () => {
       { label: 'Empty', value: '' },
       { label: 'Null', value: null as unknown as string },
     ]
-    render(<KeyValueTable rows={rows} />)
+    render(<KeyValueTable label="Details" rows={rows} />)
     expect(screen.getByText('Author')).toBeInTheDocument()
     expect(screen.queryByText('Empty')).not.toBeInTheDocument()
     expect(screen.queryByText('Null')).not.toBeInTheDocument()

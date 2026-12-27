@@ -83,14 +83,16 @@ describe('AnnouncementsManagePage', () => {
     expect(link).toHaveAttribute('href', '/dashboard/admin/announcements/new')
   })
 
-  it('navigates to the edit page on row click', async () => {
+  it('opens the edit page from the title, and from a click elsewhere on the row', async () => {
     vi.mocked(clientFetch).mockResolvedValue(
       mockFetchResponse({ items: sampleAnnouncements, total: 2 })
     )
     render(<AnnouncementsManagePage />)
 
     await waitFor(() => expect(screen.getByText('System maintenance')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('System maintenance'))
+    const title = screen.getByRole('link', { name: 'System maintenance' })
+    expect(title).toHaveAttribute('href', '/dashboard/admin/announcements/a1/edit')
+    fireEvent.click(title.closest('tr')!)
     expect(mockPush).toHaveBeenCalledWith('/dashboard/admin/announcements/a1/edit')
   })
 
