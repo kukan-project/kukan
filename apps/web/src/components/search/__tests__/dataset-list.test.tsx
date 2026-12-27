@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { StrictMode } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import type { SemanticState } from '@kukan/shared'
 import { DatasetList } from '../dataset-list'
@@ -11,8 +12,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams(),
 }))
 
+const mockSiteSettings = vi.fn()
 vi.mock('@/hooks/use-site-settings', () => ({
-  useSiteSettings: () => ({ semanticSearchEnabled: true, searchExampleQueries: [] }),
+  useSiteSettings: () => mockSiteSettings(),
 }))
 
 const mockClientFetch = vi.fn()
@@ -31,6 +33,7 @@ const degradedNotice = () => screen.queryByText(/keyword matches only/i)
 beforeEach(() => {
   mockSearchParams.mockReturnValue(new URLSearchParams('q=first'))
   mockClientFetch.mockReset()
+  mockSiteSettings.mockReturnValue({ semanticSearchEnabled: true, searchExampleQueries: [] })
 })
 
 describe('DatasetList', () => {
@@ -106,5 +109,41 @@ describe('DatasetList', () => {
     await waitFor(() =>
       expect(screen.getByText('env').closest('a')?.getAttribute('href')).toBe('/dataset?tags=env')
     )
+  })
+
+  describe('with the listing the server rendered', () => {
+    const listing = { items: [], total: 7, offset: 0, limit: 20 }
+
+    it('does not fetch it again when the site settings arrive', async () => {
+      mockSearchParams.mockReturnValue(new URLSearchParams(''))
+      mockSiteSettings.mockReturnValue({ semanticSearchEnabled: null, searchExampleQueries: null })
+      const { rerender } = render(<DatasetList initialData={listing} />, { wrapper: StrictMode })
+
+      mockSiteSettings.mockReturnValue({
+        semanticSearchEnabled: true,
+        searchExampleQueries: ['population'],
+      })
+      rerender(<DatasetList initialData={listing} />)
+
+      expect(await screen.findByText('population')).toBeInTheDocument()
+      expect(screen.getByText('7 items')).toBeInTheDocument()
+      expect(mockClientFetch).not.toHaveBeenCalled()
+    })
+
+    it('fetches a search from it, and the listing again on the way back', async () => {
+      mockSearchParams.mockReturnValue(new URLSearchParams(''))
+      const { rerender } = render(<DatasetList initialData={listing} />)
+
+      mockClientFetch.mockResolvedValueOnce(page('applied'))
+      mockSearchParams.mockReturnValue(new URLSearchParams('q=first'))
+      rerender(<DatasetList initialData={null} />)
+      await screen.findByText('0 items')
+
+      mockClientFetch.mockResolvedValueOnce({ ok: true, json: async () => listing })
+      mockSearchParams.mockReturnValue(new URLSearchParams(''))
+      rerender(<DatasetList initialData={listing} />)
+      await screen.findByText('7 items')
+      expect(mockClientFetch).toHaveBeenCalledTimes(2)
+    })
   })
 })

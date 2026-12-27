@@ -61,18 +61,18 @@ export function DatasetList({ initialData }: Props) {
   const sortBy = searchParams.get('sort_by') ?? undefined
   const sortOrder = searchParams.get('sort_order') ?? undefined
 
-  const hasQuery = q.length > 0
+  // The server's answer covers the plain listing alone
+  const ssrData = paramsKey === '' ? initialData : null
+  // The locale the listing on screen was rendered in, until the first fetch
+  // here. Settled in the effect, not while rendering: any later render would
+  // read as past the first and fetch the same listing again
+  const ssrLocale = useRef(ssrData ? locale : null)
 
-  // Track whether this is the very first render with SSR data
-  const ssrUsed = useRef(false)
-  const isInitialSsr = !ssrUsed.current && !hasQuery && paramsKey === '' && initialData !== null
-  if (isInitialSsr) ssrUsed.current = true
-
-  const [data, setData] = useState<DatasetData | null>(isInitialSsr ? initialData : null)
+  const [data, setData] = useState<DatasetData | null>(ssrData)
   // The search the data answers: kept until the next lands, so what it read
   // the filters as is only for links while the URL still asks the same
-  const [dataFor, setDataFor] = useState<string | null>(isInitialSsr ? paramsKey : null)
-  const [loading, setLoading] = useState(!isInitialSsr)
+  const [dataFor, setDataFor] = useState<string | null>(ssrData ? paramsKey : null)
+  const [loading, setLoading] = useState(!ssrData)
   // Distinguish a backend failure (e.g. search 503) from a genuine empty result set.
   const [error, setError] = useState(false)
   // Bumped by the retry button to re-run the fetch effect.
@@ -100,8 +100,8 @@ export function DatasetList({ initialData }: Props) {
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    // SSR data covers the initial no-query, no-filter case
-    if (isInitialSsr) return
+    if (paramsKey === '' && ssrLocale.current === locale) return
+    ssrLocale.current = null
 
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -145,7 +145,7 @@ export function DatasetList({ initialData }: Props) {
       })
 
     return () => controller.abort()
-  }, [paramsKey, isInitialSsr, searchParams, q, reloadKey, locale])
+  }, [paramsKey, searchParams, q, reloadKey, locale])
 
   /** Fetch content snippets for matched resources and merge into state */
   function fetchSnippets(result: DatasetData, queryText: string, signal: AbortSignal) {
