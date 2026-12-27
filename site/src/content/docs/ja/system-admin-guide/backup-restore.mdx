@@ -71,7 +71,7 @@ sudo BACKUP_DIR=/srv/kukan-backup scripts/backup.sh -f docker/multi-site/compose
 ```bash
 dc() { docker compose --env-file .env --env-file .env.prod --profile prod "$@"; }
 b=/srv/kukan-backup/202701             # 戻すバックアップの月
-dump=$b/kukan-20270115030000.dump      # 戻すデータベース
+dump=$b/kukan-20270115030000.dump      # 戻すデータベース（専用のアカウントを使う環境では kukan_app-….dump）
 ```
 
 1. 動いていれば、サイトを止める。
@@ -89,18 +89,20 @@ dump=$b/kukan-20270115030000.dump      # 戻すデータベース
 
 3. データベースを戻す。今あるデータベースを消して、作り直します。
 
-   ```bash
-   dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d template1 \
-     --clean --if-exists --create --exit-on-error' < "$dump"
-   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
-   ```
-
-   [権限を絞ったアカウント](#権限を絞ったデータベースのアカウント)を使っていて、新しいホストに戻すときは、先にそのアカウントを作ります。
+   [権限を絞ったアカウント](#権限を絞ったデータベースのアカウント)を使っていて、新しいホストに戻すときだけ、先にそのアカウントを作ります。無いと、次のコマンドが失敗します。
 
    ```bash
    password=$(sed -n 's/^APP_POSTGRES_PASSWORD=//p' .env.prod)
    dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v password="$0" -f -' "$password" \
      <<< "CREATE ROLE kukan_app LOGIN PASSWORD :'password'"
+   ```
+
+   データベースを戻します。
+
+   ```bash
+   dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d template1 \
+     --clean --if-exists --create --exit-on-error' < "$dump"
+   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
    ```
 
 4. ファイルを戻す。ストレージにあるファイルは消さず、足りないものを足します。
@@ -164,7 +166,7 @@ dump=$b/kukan-20270115030000.dump      # 戻すデータベース
 
 ## 時点がずれたときに起きること
 
-データベースとファイルは別々に取るので、わずかにずれます。スクリプトは、データベースを先に取ってずれの害を小さくしています。
+データベースとファイルは別々に取るので、わずかにずれます。スクリプトは、データベースを先に取ってずれの害を小さくしていますが、取っている間に完全に削除されたファイルは、データベースにあってファイルに無いことがあります。
 
 | ずれ方                                       | 起きること                                                                  | 直し方                                                                                                |
 | -------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |

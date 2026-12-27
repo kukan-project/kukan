@@ -138,6 +138,9 @@ branch.
 - Tests are type-checked like the code they test.
 - `pnpm test` runs the unit and integration suites (integration needs the
   Docker Compose services); `pnpm test:coverage` adds coverage.
+- `pnpm check:bundle` checks the JavaScript the pages load at the start: its
+  size, and that public pages carry no Zod. It reads the web app's last
+  production build, so run `pnpm build` first. CI runs it.
 - `pnpm test:e2e` runs the end-to-end suite against its own copy of the
   app: it recreates the `kukan_e2e` database, the `kukan-e2e` bucket and
   search indices, builds the web app and serves it on port 3100 with a
@@ -156,6 +159,9 @@ branch.
 - `pnpm test` でユニットテストと統合テストを走らせます（統合テストには
   Docker Compose のサービスが要ります）。`pnpm test:coverage` でカバレッジも
   取ります。
+- `pnpm check:bundle` は、ページが最初に読み込む JavaScript を確かめます
+  （大きさと、公開ページに Zod が入っていないこと）。web の本番ビルドを読むので、
+  先に `pnpm build` を実行します。CI でも走ります。
 - `pnpm test:e2e` は E2E テスト専用のアプリに対して走ります。`kukan_e2e`
   データベース、`kukan-e2e` のバケットと検索の索引を作り直し、web をビルドして
   3100 番で、worker を 3101 番で動かします。開発用のデータには触れず、

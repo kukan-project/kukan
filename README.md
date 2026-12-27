@@ -80,6 +80,7 @@ Only `BETTER_AUTH_SECRET` has to be set, and Docker Compose refuses to start unt
 | `POSTGRES_DB`                     | `kukan`                 | PostgreSQL database name                                                                |
 | `POSTGRES_USER`                   | `kukan`                 | PostgreSQL user                                                                         |
 | `POSTGRES_PASSWORD`               | `kukan`                 | PostgreSQL password                                                                     |
+| `APP_POSTGRES_USER` / `_PASSWORD` | _(as above)_            | Compose: a role of the web and worker's own instead of the superuser; create it first   |
 | `POSTGRES_SSLMODE`                | `disable`               | `verify-full` for RDS/Aurora, `require` (no CA check), `disable`                        |
 | `POSTGRES_SSLROOTCERT`            | _(none)_                | CA bundle for `verify-full` (CDK: the images' RDS bundle); unset → Node's trust store   |
 | `BETTER_AUTH_SECRET`              | _(must set)_            | Auth session secret (min 32 chars)                                                      |
@@ -416,6 +417,11 @@ Edit `docker/Caddyfile`. See the file for examples including:
 - Certificates Caddy issues itself (`tls internal`) / Caddy が自分で発行する証明書
 - IP restriction / IP 制限
 - Virtual hosts / 仮想ホスト
+
+### Backup / バックアップ
+
+`scripts/backup.sh` copies the bundled PostgreSQL and MinIO while the site runs. See [Backup and restore](https://kukan.dev/en/system-admin-guide/backup-restore/) for scheduling, restoring, and what to keep besides.
+`scripts/backup.sh` で、サイトを動かしたまま、同梱の PostgreSQL と MinIO のバックアップを取れます。定期実行、復元、ほかに控えるものは[バックアップと復元](https://kukan.dev/ja/system-admin-guide/backup-restore/)を参照してください。
 
 ### Update / アップデート
 

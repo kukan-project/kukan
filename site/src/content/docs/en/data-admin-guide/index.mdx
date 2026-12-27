@@ -91,6 +91,8 @@ A deleted resource goes to **Deleted Resources** on the dataset's edit page. Its
 
 **Purge Now** erases it with its file and earlier versions, and **cannot be undone**. Only an organization admin can do it. The files are erased shortly afterwards; where storage versioning is enabled, the superseded objects expire after their retention window (30 days by default).
 
+The title of a purged resource or dataset (its name where there is no title) stays in the audit log, which only system administrators can read, for three years by default. If it holds something that must not remain, change it before deleting; restore it first if it is already deleted.
+
 With nobody acting, a deleted resource is **purged automatically after 30 days** (a site setting can change this). The list shows the date.
 
 Saving an external-URL resource fetches the file from its URL again only when you change the source or the format. A save that changes only the name or the description does not. To take in an update at the source, use [Reprocess](#reprocessing) with "Fetch the file from its URL again".

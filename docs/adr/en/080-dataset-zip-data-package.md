@@ -62,7 +62,7 @@ asks for one at least).
 ### 4. Compress the text formats only (revised 2026-12-27)
 
 - Files are read from storage one at a time as they are sent. The whole is never held in memory or on disk
-- CSV, TSV, JSON, XML, HTML, plain text and Markdown are compressed, and other formats are stored as they
+- CSV, TSV, JSON, GeoJSON, XML, HTML, plain text and Markdown are compressed, and other formats are stored as they
   are; a ZIP chooses file by file. PDF, XLSX, images and videos are compressed already, and would take CPU
   without getting smaller
 - Compression favors speed (level 1). A CSV came out less than a fifth larger than at the standard level 6,

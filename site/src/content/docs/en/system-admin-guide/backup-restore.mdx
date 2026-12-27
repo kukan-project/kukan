@@ -71,7 +71,7 @@ Run the following as root in the repository's directory.
 ```bash
 dc() { docker compose --env-file .env --env-file .env.prod --profile prod "$@"; }
 b=/srv/kukan-backup/202701             # the month to restore from
-dump=$b/kukan-20270115030000.dump      # the database to restore
+dump=$b/kukan-20270115030000.dump      # the database to restore (kukan_app-….dump with an account of its own)
 ```
 
 1. Stop the site if it is running.
@@ -89,18 +89,20 @@ dump=$b/kukan-20270115030000.dump      # the database to restore
 
 3. Restore the database. This deletes the existing one and creates it again.
 
-   ```bash
-   dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d template1 \
-     --clean --if-exists --create --exit-on-error' < "$dump"
-   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
-   ```
-
-   If you use [an account with fewer rights](#a-database-account-with-fewer-rights) and are restoring to a new host, create that account first.
+   Only if you use [an account with fewer rights](#a-database-account-with-fewer-rights) and are restoring to a new host, create that account first. The next command fails without it.
 
    ```bash
    password=$(sed -n 's/^APP_POSTGRES_PASSWORD=//p' .env.prod)
    dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v password="$0" -f -' "$password" \
      <<< "CREATE ROLE kukan_app LOGIN PASSWORD :'password'"
+   ```
+
+   Then restore it.
+
+   ```bash
+   dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d template1 \
+     --clean --if-exists --create --exit-on-error' < "$dump"
+   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
    ```
 
 4. Restore the files. Files already in the storage are kept, and missing ones are added.
@@ -164,7 +166,7 @@ Rehearse this at least once a year on a host other than production. The time it 
 
 ## When the two are from different moments
 
-The database and the files are copied one after the other, so they differ slightly. The script takes the database first, which keeps the difference harmless.
+The database and the files are copied one after the other, so they differ slightly. The script takes the database first, which keeps the harm small, but a file purged while the backup runs can be in the database and missing from the files.
 
 | Difference                                     | What happens                                                                   | What to do                                                                                                          |
 | ---------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |

@@ -1851,8 +1851,8 @@ correct and display different numbers. So the version row carries two columns:
 
 **`restored_from` is a record for display, not a mechanism.** Nothing reads it to decide anything —
 not the purge, not the diff, not the revert itself. It is recorded because **leaving it out cannot
-be undone**, and with no read path for the audit log (open issue 6) the history is the only place
-that answers it.
+be undone**, and since only sysadmins can read the audit log (ADR-085), the history is the only place
+that answers it for an editor.
 
 **It is not shown when either end is a tombstone.** The rule above hides the hash so content
 identity cannot be checked, and "v8 re-published v5" **says the two had identical content** — the
@@ -3267,11 +3267,10 @@ implementation, and left as prose they would go quietly stale with DuckLake upda
      the operational procedure says "do not type into the reason field what has to be erased"** (it is
      in the admin guide). Dropping the column itself would mean accepting that the completion's audit
      entry loses the reason (the claim's entry keeps it), and entails a migration
-   - **And the audit log has no read path.** `auditLog` is only ever inserted into; no API and no
-     screen reads it. "Accountability is served by the audit log" therefore holds **only for whoever
-     can reach the database**, and an operator-facing way to look a purge reason up is separate work —
-     when it is built it must be sysadmin-only and say so, since it is the place that shows exactly
-     what was dropped here
+   - **The audit log got its read path with ADR-085.** Sysadmins can look a purge reason up on the
+     "Audit log → Changes" screen and through `GET /api/v1/admin/audit-log`. It is sysadmin-only
+     because it shows exactly what was dropped here, and the reason goes when the entry's retention
+     period (three years by default) ends
 
 7. **Sweep parked objects immediately at purge time** (§9.8). A preview created by an intermediate run
    is merely parked in `orphaned_object` when replaced, and the purge does not hurry it along. For an

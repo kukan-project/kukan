@@ -4,7 +4,7 @@
 
 ## Status
 
-**Proposed** — 2026-12-26. Not implemented. Supplements ADR-005 (adds Mail to the adapters).
+**Proposed** — 2026-12-26. Only the adapter and the SES setup are implemented; no feature sends mail yet. Supplements ADR-005 (adds Mail to the adapters).
 
 ## Context
 

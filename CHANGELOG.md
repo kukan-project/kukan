@@ -6,6 +6,92 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.66.0] - 2026-12-27
+
+**Highlights**
+
+- **Sysadmins can see who changed what, and when.** Creating, editing, publishing, deleting, restoring and purging datasets, resources, organizations and categories is now recorded, along with announcements, and can be read under Audit log → Changes. An edit records which fields changed, not their contents; only the owning organization, public or private, and an announcement's publication time are kept with their old and new values (#1666, #1667).
+- **Dataset pages stay fast as the catalog grows.** Opening one dataset no longer sums up the versions of every resource on the site. On a test copy with 17,000 datasets, the page took 28 ms instead of 311 ms (#1668).
+- **Easier to read, and to use from the keyboard or with a screen reader.** Text and button colors now have enough contrast, controls have names, and closing a dialog returns you to where you were (#1671, #1673, #1675, #1676).
+- **Backup and restore are documented, with a backup script for Docker Compose.** The guide covers taking a backup, restoring it, and what to check and redo before reopening the site: https://kukan.dev/en/system-admin-guide/backup-restore/ (#1663).
+
+**Features**
+
+- Audit log: narrow the list by who made the change, target, type, action and period. Narrowing by a dataset also shows its resources and their versions. Changes to settings, members and users, recorded until now but readable only in the database, appear there too. Also available as `GET /api/v1/admin/audit-log`, not with an API token (#1667).
+- The audit log now also records users changing their own password, changes to table settings, and putting a file back to an earlier version (#1666).
+- When a dataset, resource, organization or category is purged, the row for the purge keeps its name, so it can be explained later what was erased. Resources that go along with their dataset have no row of their own (#1672).
+- Audit log entries are deleted automatically after three years by default. The number of days can be changed (see Upgrade Notes) (#1670).
+- Each release on GitHub, from this one on, comes with an SBOM (a list of the npm packages KUKAN depends on, in SPDX and CycloneDX) and a signed statement of which commit its source archive was built from. The system admin guide explains how to check them (#1660).
+- Docker Compose: web and worker can connect to PostgreSQL with an account of their own instead of the superuser, through `APP_POSTGRES_USER` and `APP_POSTGRES_PASSWORD`. Without them nothing changes (#1663).
+
+**Improvements**
+
+- Downloading a dataset as a ZIP compresses CSV, TSV, JSON, GeoJSON, XML, HTML, text and Markdown files. In one test, 105 MB of CSV came to 37 MB. Other formats, mostly compressed already, go in as they are (#1678).
+- Several people downloading large ZIPs at once no longer slows the rest of the site as much (#1677).
+- Public pages are lighter: the HTML is about 40% smaller, and dataset and resource pages load about 30 kB less JavaScript (both compressed) (#1655, #1657).
+- The dashboard asks the server for less when a page opens, and shifts less while loading (#1664, #1665).
+- Sites on Lambda Web Functions now send the large program files behind Office previews and tables compressed, at about a quarter of the size. Sites on ECS Fargate and Docker Compose already did (#1661).
+- The sign-in log moved from User Management to Audit log → Sign-in activity. The old address still leads there (#1667).
+- The KUKAN logo and favicon use the same darker blue as the buttons. A site with its own logo and favicon keeps them (#1674).
+
+**Bug Fixes**
+
+- The dataset list is no longer fetched a second time right after the page opens, and the example searches no longer push it down as they appear (#1659, #1662).
+- Setting up a new site with the multi-site Docker Compose no longer fails with `permission denied to create extension "vector"`. The database template now creates the extension (#1663).
+- The security whitepaper said that who made a version is kept. It was not. From this release, the audit log records who registered or replaced a file (#1666).
+
+**Upgrade Notes** (for system administrators)
+
+- **Audit log retention**: the audit log used to be kept for good. The worker now deletes entries older than 1,095 days (three years), including those written before the upgrade. If your rules ask for longer, set `AUDIT_LOG_RETENTION_DAYS` on the worker (on AWS, the site's `auditLogRetentionDays`) as you upgrade; `0` keeps them for good. Deleted entries cannot be brought back.
+- **What the audit log holds**: earlier versions recorded only part of what is done to the catalog, such as purges and, from v0.65.0, deleting a resource; what they did not record is not added. The name in a purge's row is the title, or the name where there is no title. It stays until the entry's retention period ends, and only sysadmins can read it. If that must go, change it before deleting; restore what is in the trash first.
+- One migration adds two indexes to the audit log. While they are built, operations that write to it wait.
+- **Lambda Web Functions**: uncompressed copies already in CloudFront are used until they expire, and work as before. To send the compressed files at once, invalidate `/vendor/ibis-office/*` and `/_next/static/media/*` after deploying. The first build takes a little longer.
+- **Sites with their own brand**: a color you override stays as it is, but hovering over a button now darkens it instead of fading it. If a component you replaced or added runs in the browser on a public or sign-in page, it now receives only the messages those pages use themselves, so a namespace of your own, or one that only the dashboard uses, no longer reaches it: read the text on the server and pass it as props. Changing the wording of existing messages works as before.
+- **AWS**: the configuration has new settings for sending mail through Amazon SES (`mailDomains`, `mail`), in preparation for a later release. No feature sends mail yet, so there is no need to set them (#1650).
+
+---
+
+**ハイライト**
+
+- **だれが、いつ、何を変えたかを、システム管理者が見られるようになりました。** データセット・リソース・組織・カテゴリーの作成・編集・公開・削除・復活・完全削除と、お知らせの操作を記録し、「監査ログ → 操作」に表示します。編集は、変わった項目の名前だけを残し、内容は残しません。所属の組織、公開・非公開、お知らせの公開日時だけは、前後の値も残します（#1666, #1667）。
+- **データが増えても、データセットのページがすばやく開くようになりました。** 1 件を開くたびに、サイト全体のリソースの版を集計していたのをやめました。1.7 万件のデータセットを入れた試験環境では、311 ミリ秒が 28 ミリ秒になりました（#1668）。
+- **画面が読みやすくなり、キーボードや読み上げソフトでも使いやすくなりました。** 文字とボタンの色を十分な濃さにし、操作する部品に名前を付け、ダイアログを閉じると元の場所に戻るようにしました（#1671, #1673, #1675, #1676）。
+- **バックアップと復元の手順を公開し、Docker Compose 用のバックアップのスクリプトを付けました。** 取り方と戻し方、サイトを再び公開する前に確かめることとやり直すことをまとめています。https://kukan.dev/ja/system-admin-guide/backup-restore/ をご覧ください（#1663）。
+
+**新機能**
+
+- 監査ログの一覧は、操作した人・対象・対象の種類・操作・期間で絞れます。データセットで絞ると、そのリソースと版の操作も出ます。これまでデータベースでしか読めなかった、設定・メンバー・利用者の操作の記録も並びます。API（`GET /api/v1/admin/audit-log`）でも読めますが、API トークンでは使えません（#1667）。
+- 本人によるパスワードの変更、表の設定の変更、ファイルを以前の版に戻す操作も、監査ログに残します（#1666）。
+- データセット・リソース・組織・カテゴリーを完全に削除したとき、その名前を、監査ログの完全削除の行に残します。何を消したのかを、後から説明できるようにするためです。データセットと一緒に消えたリソースには、個別の行はありません（#1672）。
+- 監査ログは、既定で 3 年たつと自動で消えます。日数は変えられます（「更新時の注意」をご覧ください）（#1670）。
+- この版から、GitHub のリリースに、SBOM（KUKAN が使う npm パッケージの一覧。SPDX と CycloneDX の 2 形式）と、ソースコードの書庫をどのコミットから作ったかを示す署名付きの証明を付けます。確かめ方は管理者ガイドにあります（#1660）。
+- Docker Compose で、web と worker が、PostgreSQL の管理者ではない専用のアカウントで接続できるようになりました。`APP_POSTGRES_USER` と `APP_POSTGRES_PASSWORD` で設定します。設定しなければ、これまでどおりです（#1663）。
+
+**改善**
+
+- データセットの ZIP ダウンロードで、CSV・TSV・JSON・GeoJSON・XML・HTML・テキスト・Markdown のファイルを圧縮するようにしました。試験では、105 MB の CSV が 37 MB になりました。ほかの形式は、多くがすでに圧縮されているので、そのまま入れます（#1678）。
+- 大きな ZIP のダウンロードが重なっても、ほかのページが遅くなりにくくなりました（#1677）。
+- 公開ページを軽くしました。圧縮後の大きさで、HTML は約 4 割、データセットとリソースのページの JavaScript は約 30 kB 減りました（#1655, #1657）。
+- 管理画面を開くときのサーバーへの問い合わせを減らし、読み込み中の表示のずれも抑えました（#1664, #1665）。
+- Lambda Web Functions のサイトでも、Office のプレビューと表の表示に使う大きなプログラムのファイルを圧縮して送るようにしました。大きさは約 4 分の 1 です。ECS Fargate と Docker Compose のサイトでは、以前から圧縮しています（#1661）。
+- ログインの記録を、「ユーザー管理」から「監査ログ → ログイン・ログアウト」へ移しました。以前の URL からも開けます（#1667）。
+- KUKAN のロゴとファビコンを、ボタンと同じ濃い青に揃えました。独自のロゴとファビコンを使うサイトは変わりません（#1674）。
+
+**バグ修正**
+
+- データセットの一覧を開いた直後に、同じ一覧をもう一度取得していたのを直しました。検索例が後から現れて、一覧が下にずれる動きも直しました（#1659, #1662）。
+- マルチサイトの Docker Compose で新しいサイトを作ると、`permission denied to create extension "vector"` で失敗していたのを直しました。データベースを作るテンプレートで、この拡張機能も作ります（#1663）。
+- セキュリティのホワイトペーパーに「版を作った人は残る」と書いていましたが、実際には残っていませんでした。この版から、ファイルを登録・差し替えた人が監査ログに残ります（#1666）。
+
+**更新時の注意**（システム管理者向け）
+
+- **監査ログの保存期間**: 監査ログは、これまで期限なく残していました。この版から、1095 日（3 年）を過ぎた記録を worker が自動で消します。更新より前の記録も対象です。もっと長く残す決まりがある組織は、更新と同時に `AUDIT_LOG_RETENTION_DAYS` を worker に設定してください（AWS はサイトの `auditLogRetentionDays`）。`0` は消さない設定です。消えた記録は元に戻せません。
+- **監査ログに残るもの**: これまでの版が記録していたカタログの操作は、版の完全削除や、v0.65.0 からのリソースの削除など、一部だけです。記録していなかった操作は、さかのぼって残りません。完全削除の行に残る名前は、タイトル（無ければ名前）です。記録の保存期間が過ぎるまで残り、システム管理者だけが読めます。残したくない情報が入っているときは、削除する前に変えてください。ゴミ箱にあるものは、復活してから変えます。
+- マイグレーションは 1 つで、監査ログに索引を 2 つ足します。作っている間は、監査ログに書き込む操作が待たされます。
+- **Lambda Web Functions**: CloudFront に残っている圧縮前のファイルは、期限が切れるまでそのまま使われ、動作は変わりません。すぐに圧縮したものを送るには、デプロイの後に `/vendor/ibis-office/*` と `/_next/static/media/*` のキャッシュを無効化してください。最初のビルドは少し長くかかります。
+- **独自のブランドを使うサイト**: 上書きした色はそのまま使われますが、ボタンにマウスを乗せたときは、薄くなる代わりに濃くなります。差し替えたり足したりした部品が、公開ページやログインの画面のブラウザ側（クライアントコンポーネント）で文言を読む場合、届くのは、その画面がもともと使う文言だけになります。独自に足した名前空間や、管理画面だけが使う文言は届かないので、サーバー側で読んで props で渡してください。既存の文言の上書きは、これまでどおり使えます。
+- **AWS**: Amazon SES でメールを送るための設定（`mailDomains`、`mail`）を、今後の版の準備として足しました。メールを送る機能はまだ無いので、設定する必要はありません（#1650）。
+
 ## [0.65.0] - 2026-12-26
 
 **Breaking Changes**

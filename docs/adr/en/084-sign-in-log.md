@@ -95,7 +95,7 @@ There is no function to change or delete records, on screen or in the API.
 - Personal data (user, IP address, browser) is kept longer than today. Operators need to set the term to their own rules
 - Sign-ins before this is introduced cannot be recorded afterwards
 - Alerting on suspicious sign-ins is not part of this ADR. With the record in place it can be added later
-- A user changing their own password is still not recorded. That is a change, so its place would be the audit log
+- A user changing their own password is not recorded here. That is a change, so its place is the audit log (added by ADR-085 as `change-password`)
 
 ## Related
 
