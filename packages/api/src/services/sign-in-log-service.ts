@@ -3,15 +3,12 @@
  * hooks (auth/sign-in-log.ts); nothing here or elsewhere edits it.
  */
 
-import { and, desc, eq, gte, ilike, inArray, lt, or, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, lt, type SQL } from 'drizzle-orm'
 import { signInLog, user, type Database } from '@kukan/db'
-import { escapeLike, type PaginationParams, type SignInEvent } from '@kukan/shared'
+import type { PaginationParams, SignInEvent } from '@kukan/shared'
+import { ofUsers, type LogUserFilter } from './log-user-filter'
 
-export interface SignInLogFilters {
-  /** Part of the user's name or email */
-  q?: string
-  /** One user, by exact name */
-  user?: string
+export interface SignInLogFilters extends LogUserFilter {
   event?: SignInEvent
   /** From this instant on */
   from?: Date
@@ -54,17 +51,8 @@ export class SignInLogService {
   }
 
   private filtered(filters: SignInLogFilters): SQL | undefined {
-    const { user: name, q } = filters
-    const pattern = q && `%${escapeLike(q)}%`
-    const ids = (condition: SQL | undefined) =>
-      this.db.select({ id: user.id }).from(user).where(condition)
     return and(
-      // `=`, not IN: names are unique, and the planner then takes the user's
-      // own index rather than walking the whole record back for a quiet one
-      name ? eq(signInLog.userId, ids(eq(user.name, name))) : undefined,
-      pattern
-        ? inArray(signInLog.userId, ids(or(ilike(user.name, pattern), ilike(user.email, pattern))))
-        : undefined,
+      ofUsers(this.db, signInLog.userId, filters),
       filters.event && eq(signInLog.event, filters.event),
       filters.from && gte(signInLog.createdAt, filters.from),
       filters.to && lt(signInLog.createdAt, filters.to)

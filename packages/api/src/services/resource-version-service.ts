@@ -4,7 +4,7 @@
  * Purge *execution* (file deletion, state → purged) runs in the worker via executePurge.
  */
 
-import { writeAudit, type AuditActor } from './audit'
+import { writeAudit, type AuditActor, type AuditSource } from './audit'
 import { randomUUID } from 'node:crypto'
 import { digestStream } from '@kukan/shared/hash-node'
 import {
@@ -28,7 +28,6 @@ import {
   resource,
   resourceVersion,
   resourcePipeline,
-  auditLog,
   schemaColumnNames,
   pipelineObjectKeys,
   clearPipelineObjectKeys,
@@ -79,7 +78,7 @@ import type {
 } from '@kukan/shared'
 import type { LakeConfig } from '@kukan/lake'
 import { keyFault, lakeStorageUrl } from '@kukan/lake'
-import type { Logger, ResourceColumn, ResourceSchema } from '@kukan/shared'
+import type { AuditAction, Logger, ResourceColumn, ResourceSchema } from '@kukan/shared'
 import { createLogger } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { SearchAdapter } from '@kukan/search-adapter'
@@ -876,6 +875,29 @@ function auditRevert(
     entityId: resourceId,
     action: 'revert',
     changes: { packageId, ...outcome },
+  })
+}
+
+/**
+ * An audit row for something done to a version, with the dataset it was in:
+ * once the resource is purged, nothing else says so.
+ */
+async function recordVersionAudit(
+  tx: Transaction,
+  resourceId: string,
+  actor: AuditSource,
+  action: AuditAction,
+  changes: Record<string, unknown>
+): Promise<void> {
+  const [parent] = await tx
+    .select({ packageId: resource.packageId })
+    .from(resource)
+    .where(eq(resource.id, resourceId))
+  await writeAudit(tx, actor, {
+    entityType: 'resource_version',
+    entityId: resourceId,
+    action,
+    changes: { ...parent, ...changes },
   })
 }
 
@@ -1777,7 +1799,7 @@ export class ResourceVersionService {
   async claimPurge(
     resourceId: string,
     version: number,
-    userId: string,
+    actor: AuditActor,
     reason: string,
     queue: JobQueue
   ): Promise<{ claimed: boolean; view: VersionView }> {
@@ -1817,7 +1839,7 @@ export class ResourceVersionService {
           .update(resourceVersion)
           .set({
             state: 'purging',
-            purgedBy: userId,
+            purgedBy: actor.id,
             purgeReason: reason,
             updated: sql`NOW()`,
           })
@@ -1831,13 +1853,7 @@ export class ResourceVersionService {
         throw err
       }
 
-      await tx.insert(auditLog).values({
-        entityType: 'resource_version',
-        entityId: row.resourceId,
-        action: 'purge_request',
-        userId,
-        changes: { version, reason },
-      })
+      await recordVersionAudit(tx, resourceId, actor, 'purge_request', { version, reason })
 
       // The editor waits, and so does the rebuild the purge may queue from it
       await queue.enqueue(PURGE_VERSION_JOB_TYPE, { resourceId, version }, { tx, priority: 'high' })
@@ -2089,12 +2105,11 @@ export class ResourceVersionService {
         .where(eq(resourceVersion.id, row.id))
         .returning({ purgedBy: resourceVersion.purgedBy })
 
-      await tx.insert(auditLog).values({
-        entityType: 'resource_version',
-        entityId: resourceId,
-        action: 'purge',
-        userId: done?.purgedBy ?? null,
-        changes: { version, reason: row.purgeReason, rolledBack },
+      const actor = { id: done?.purgedBy ?? null, authMethod: undefined }
+      await recordVersionAudit(tx, resourceId, actor, 'purge', {
+        version,
+        reason: row.purgeReason,
+        rolledBack,
       })
     })
 
@@ -2671,7 +2686,7 @@ export class ResourceVersionService {
     resourceId: string,
     version: number,
     choices: Record<string, TypeReviewChoice>,
-    deps: { queue: JobQueue; logger?: Logger; userId: string }
+    deps: { queue: JobQueue; logger?: Logger; actor: AuditActor }
   ): Promise<{ queued: boolean | null }> {
     const row = await this.getRow(this.db, resourceId, version)
     if (row.state !== 'active') {
@@ -2695,7 +2710,7 @@ export class ResourceVersionService {
     }
 
     const review: TypeReview = {
-      reviewedBy: deps.userId,
+      reviewedBy: deps.actor.id,
       reviewedAt: new Date().toISOString(),
       choices,
     }
@@ -2708,13 +2723,7 @@ export class ResourceVersionService {
         .where(and(eq(resourceVersion.id, row.id), isNull(resourceVersion.typeReview)))
         .returning({ id: resourceVersion.id })
       if (written.length === 0) throw reviewed()
-      await tx.insert(auditLog).values({
-        entityType: 'resource_version',
-        entityId: resourceId,
-        action: 'type_review',
-        userId: deps.userId,
-        changes: { version, choices },
-      })
+      await recordVersionAudit(tx, resourceId, deps.actor, 'type_review', { version, choices })
     }
 
     const changing = [...named].filter((column) => choices[column] !== 'accept')

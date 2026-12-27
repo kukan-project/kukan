@@ -1,15 +1,13 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { History, KeyRound } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 import type { SiteSettingsView } from '@/hooks/use-site-settings'
-import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
 import { DashboardLink } from '@/components/dashboard-link'
 
 /**
  * How people sign in to the site, in a line above the users, leading to the
- * page that changes it and to the record of sign-ins. Nothing is said of the
- * methods until they are known.
+ * page that changes it. Nothing is said of the methods until they are known.
  */
 export function SignInSummary({ site }: { site: SiteSettingsView }) {
   const t = useTranslations('dashboard.adminUsers')
@@ -32,13 +30,6 @@ export function SignInSummary({ site }: { site: SiteSettingsView }) {
       >
         <KeyRound className="h-3.5 w-3.5" />
         {t('signInSettingsLink')}
-      </DashboardLink>
-      <DashboardLink
-        href={SIGN_IN_LOG_PATH}
-        className="inline-flex items-center gap-1 text-foreground hover:underline"
-      >
-        <History className="h-3.5 w-3.5" />
-        {t('signInLogLink')}
       </DashboardLink>
     </div>
   )

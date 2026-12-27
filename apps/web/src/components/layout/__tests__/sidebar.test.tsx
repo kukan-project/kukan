@@ -30,6 +30,7 @@ describe('Sidebar', () => {
     expect(screen.getByText('Users')).toBeInTheDocument()
     expect(screen.getByText('Resource Processing')).toBeInTheDocument()
     expect(screen.getByText('Background Job Status')).toBeInTheDocument()
+    expect(screen.getByText('Audit log')).toBeInTheDocument()
     expect(screen.getByText('Health Check')).toBeInTheDocument()
     expect(screen.getByText('Index Management')).toBeInTheDocument()
     expect(screen.getByText('AI Management')).toBeInTheDocument()
@@ -76,7 +77,7 @@ describe('Sidebar', () => {
     mockUseUser.mockReturnValue({ sysadmin: true })
     render(<Sidebar />)
     const links = screen.getAllByRole('link')
-    expect(links).toHaveLength(13)
+    expect(links).toHaveLength(14)
     for (const link of links) {
       expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
     }
@@ -92,6 +93,7 @@ describe('Sidebar', () => {
     expect(admin).toEqual([
       '/dashboard/admin/users',
       '/dashboard/admin/announcements',
+      '/dashboard/admin/audit-log',
       '/dashboard/admin/health',
       '/dashboard/admin/jobs',
       '/dashboard/admin/queue',
@@ -115,18 +117,17 @@ describe('Sidebar', () => {
     nav.pathname = '/'
   })
 
-  it('does not mark a page whose address only begins the same', () => {
+  it('lists what the audit log is made of, marking the one open', () => {
     mockUseUser.mockReturnValue({ sysadmin: true })
-    nav.pathname = '/dashboard/admin/users/sign-in-log'
+    nav.pathname = '/dashboard/admin/audit-log/sign-in'
     render(<Sidebar />)
 
-    expect(screen.getByRole('link', { name: 'Sign-in log' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Sign-in activity' })).toHaveAttribute(
       'aria-current',
       'page'
     )
-    expect(screen.getByRole('link', { name: 'Sign-in methods' })).not.toHaveAttribute(
-      'aria-current'
-    )
+    expect(screen.getByRole('link', { name: 'Changes' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Audit log' })).not.toHaveAttribute('aria-current')
     nav.pathname = '/'
   })
 

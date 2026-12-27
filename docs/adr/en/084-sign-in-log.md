@@ -73,7 +73,7 @@ The number of days is an environment variable only. How long to keep a record ho
 ### 6. Only sysadmins can see it
 
 - API: `GET /api/v1/admin/sign-in-log`, filtered by user, event and period, newest first, in pages. It reads out IP addresses in bulk, so an API token cannot use it: only someone signed in on the screen can
-- Screen: "Sign-in log", opened from user management, also already filtered to one user
+- Screen: "Sign-in activity", under "Audit log" (ADR-085 §5; moved from under user management on 2026-12-27). A user's edit dialog opens it already filtered to them
 
 There is no function to change or delete records, on screen or in the API.
 

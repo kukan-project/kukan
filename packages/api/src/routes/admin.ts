@@ -40,6 +40,8 @@ import {
   RECORD_ROW_GROUPS_JOB_TYPE,
   REFRESH_VOCABULARY_JOB_TYPE,
   JOB_STATUSES,
+  AUDIT_ACTIONS,
+  AUDIT_ENTITY_TYPES,
   SIGN_IN_EVENTS,
   SysadminRequiredError,
   NotFoundError,
@@ -60,6 +62,7 @@ import { markContentUnindexed } from '../services/search/content-index-record'
 import { LAKE_DATA_PREFIX, LAKE_METADATA_SCHEMA } from '@kukan/lake'
 import { ResourceVersionService } from '../services/resource-version-service'
 import { refuseTaken, UserService } from '../services/user-service'
+import { AuditLogService } from '../services/audit-log-service'
 import { SignInLogService } from '../services/sign-in-log-service'
 import { deleteAllCatalogData } from '../services/catalog-wipe'
 import {
@@ -992,6 +995,28 @@ adminRouter.get(
     })
   ),
   async (c) => c.json(await new SignInLogService(c.get('db')).list(c.req.valid('query')))
+)
+
+// GET /api/v1/admin/audit-log — Who changed what, newest first (ADR-085).
+// Not for API tokens, as the sign-in log: it holds purged users' addresses.
+adminRouter.get(
+  '/audit-log',
+  sessionOnly,
+  zValidator(
+    'query',
+    z.object({
+      q: z.string().optional(),
+      user: z.string().optional(),
+      entityType: z.enum(AUDIT_ENTITY_TYPES).optional(),
+      action: z.enum(AUDIT_ACTIONS).optional(),
+      target: z.string().optional(),
+      from: instantParam,
+      to: instantParam,
+      offset: offsetParam.default(0),
+      limit: limitParam(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT),
+    })
+  ),
+  async (c) => c.json(await new AuditLogService(c.get('db')).list(c.req.valid('query')))
 )
 
 // GET /api/v1/admin/users/:userId/memberships — The organizations and groups a user is in

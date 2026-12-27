@@ -58,7 +58,7 @@ describe('AdminSignInLogPage', () => {
     expect(lastUrl().search).toBe('')
     expect(screen.getByRole('link', { name: 'taro' })).toHaveAttribute(
       'href',
-      '/dashboard/admin/users/sign-in-log?user=taro'
+      '/dashboard/admin/audit-log/sign-in?user=taro'
     )
     expect(screen.getByText('Failed sign-in')).toBeInTheDocument()
     expect(screen.getByText('Wrong password, or none is set')).toBeInTheDocument()
@@ -84,7 +84,7 @@ describe('AdminSignInLogPage', () => {
     expect(screen.getByText('User: taro')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Clear the user filter' })).toHaveAttribute(
       'href',
-      '/dashboard/admin/users/sign-in-log'
+      '/dashboard/admin/audit-log/sign-in'
     )
     expect(screen.queryByPlaceholderText(/Search by/)).not.toBeInTheDocument()
   })

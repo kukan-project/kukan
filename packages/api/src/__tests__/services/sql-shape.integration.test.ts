@@ -177,6 +177,17 @@ describe('emitted SQL shape', () => {
     })
   })
 
+  describe('GET /api/v1/admin/audit-log', () => {
+    it('pins the filtered shape', async () => {
+      expect(
+        await sqlFor(
+          sysadminApp,
+          '/api/v1/admin/audit-log?q=a&user=a&target=a&entityType=package&action=update&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z'
+        )
+      ).toMatchSnapshot()
+    })
+  })
+
   describe('GET /api/v1/admin/sign-in-log', () => {
     it('pins the filtered shape', async () => {
       expect(

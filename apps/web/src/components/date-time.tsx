@@ -98,7 +98,7 @@ const subscribeToNothing = () => () => {}
  * server and the first client render both use the site's zone (TIME_ZONE, via
  * next-intl); undefined — the viewer's — takes over right after.
  */
-function useRenderTimeZone(): string | undefined {
+export function useRenderTimeZone(): string | undefined {
   const siteTimeZone = useTimeZone()
   return useSyncExternalStore(
     subscribeToNothing,

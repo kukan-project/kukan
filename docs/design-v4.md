@@ -989,16 +989,17 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 
 **ログインの記録（`sign_in_log`、ADR-084）**: ログインの成功・失敗とログアウトを、Better Auth のフックから 1 行ずつ書く
 （`packages/api/src/auth/sign-in-log.ts`）。書けなくてもログインは通す。該当者のいないアドレスは残さない。
-読むのは `GET /api/v1/admin/sign-in-log` と `/dashboard/admin/users/sign-in-log`（sysadmin だけ）。変える・消す API は無い。
+読むのは `GET /api/v1/admin/sign-in-log` と `/dashboard/admin/audit-log/sign-in`（sysadmin だけ）。変える・消す API は無い。
 
 **監査ログ（`audit_log`）に書く操作**: 権限・設定とカタログの操作（ADR-085）を、その変更と同じトランザクションで 1 行書く
 （例外はユーザー作成と本人のパスワード変更で、Better Auth が書き終えたあとに書く）。何も変わらない保存は書かない。
 編集は変わった項目の名前（`fields`）だけを残し、値は書かない。
 `user_id` は操作した人、
 `changes.authMethod` はその人の認証の方法（`session` / `token`。期限切れの自動の完全削除は `system` で `user_id` なし。`pnpm db:create-user` は `cli` で `user_id` なし。
-初回ユーザーの昇格と `resource_version` の行には無い）。
+worker が書く `resource_version` の `purge` の行には無く、`purge_request` の行にある）。
 ユーザーの id は text なので `entity_id` には入らず、`changes.userId` に置く（`entity_id` は乱数）。
 トークンの値やパスワードは書かない。書き込みは `packages/api/src/services/audit.ts` の `writeAudit` を通す。
+読むのは `GET /api/v1/admin/audit-log` と `/dashboard/admin/audit-log/changes`（sysadmin だけ、API トークンは不可）。対象の名前は、表示のときに今のものを引く。
 
 | `entity_type`            | `action`                                             | `entity_id`         | `changes`                                                                                                                                                                 |
 | ------------------------ | ---------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1020,8 +1021,8 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 | `package`                | `create` / `publish` / `delete` / `restore`          | データセットの id   | `ownerOrg`、`private`。`create` は `state` と、一緒に登録した `resourceIds` も                                                                                            |
 | `package`                | `update`                                             | データセットの id   | `fields`（並べ替えは `resourceOrder`、区切りは `resourceSections`）。`private`・`ownerOrg` は変わったときだけ、前の値（`previousPrivate`・`previousOwnerOrg`）と          |
 | `package`                | `purge`                                              | データセットの id   | `ownerOrg`（名前は書かない）。下書きは `draft: true`                                                                                                                      |
-| `resource_version`       | `purge_request` / `purge`                            | リソースの id       | `version`、`reason`（`purge` は `rolledBack` も）                                                                                                                         |
-| `resource_version`       | `type_review`                                        | リソースの id       | `version`、`choices`（列ごとの選択、Versioning ii-c §8.4）                                                                                                                |
+| `resource_version`       | `purge_request` / `purge`                            | リソースの id       | `packageId`、`version`、`reason`（`purge` は `rolledBack` も）                                                                                                            |
+| `resource_version`       | `type_review`                                        | リソースの id       | `packageId`、`version`、`choices`（列ごとの選択、Versioning ii-c §8.4）                                                                                                   |
 
 ### 6.4 計画中の表（未実装）
 

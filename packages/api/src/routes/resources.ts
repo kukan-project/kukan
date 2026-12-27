@@ -971,7 +971,7 @@ resourcesRouter.post(
     const { view } = await new ResourceVersionService(db).claimPurge(
       id,
       version,
-      user.id,
+      user,
       reason,
       c.get('queue')
     )
@@ -998,7 +998,7 @@ resourcesRouter.post(
       id,
       version,
       c.req.valid('json').choices,
-      { queue: c.get('queue'), logger: c.get('logger'), userId: user.id }
+      { queue: c.get('queue'), logger: c.get('logger'), actor: user }
     )
     return c.json({ id, version, ...result })
   }

@@ -77,6 +77,9 @@ export * from './licenses'
 // Logger factory
 export * from './logger'
 
+// Audit log (ADR-085)
+export * from './audit-log'
+
 // Record of sign-ins (ADR-084)
 export * from './sign-in-log'
 

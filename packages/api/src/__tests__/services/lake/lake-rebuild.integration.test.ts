@@ -44,13 +44,8 @@ import {
 import { ResourceVersionService } from '../../../services/resource-version-service'
 import { VersionDiffService } from '../../../services/version-diff-service'
 import { PostgresJobQueue } from '@kukan/queue'
-import {
-  getTestDb,
-  cleanDatabase,
-  closeTestDb,
-  ensureTestUser,
-  TEST_USER_ID,
-} from '../../test-helpers/test-db'
+import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../../test-helpers/test-db'
+import { TEST_ACTOR } from '../../test-helpers/fixtures'
 
 const db = getTestDb()
 /** A diff's request for a repair, which these cases do not look at. */
@@ -942,7 +937,7 @@ describe('a purge of a tabular version (ADR-067 §4)', () => {
       .where(eq(resource.id, resourceId))
     const service = new ResourceVersionService(db)
     const queue = new PostgresJobQueue({ db })
-    await service.claimPurge(resourceId, 2, TEST_USER_ID, 'personal data', queue)
+    await service.claimPurge(resourceId, 2, TEST_ACTOR, 'personal data', queue)
 
     const result = await service.executePurge(resourceId, 2, {
       // One bucket, as in production: catalogs, data files and the version files
@@ -995,7 +990,7 @@ describe('a purge of a tabular version (ADR-067 §4)', () => {
       .where(eq(resource.id, resourceId))
     const service = new ResourceVersionService(db)
     const queue = new PostgresJobQueue({ db })
-    await service.claimPurge(resourceId, 1, TEST_USER_ID, 'personal data', queue)
+    await service.claimPurge(resourceId, 1, TEST_ACTOR, 'personal data', queue)
     const reads = vi.fn(reader(files))
     let failDeletes = true
     const deps = {

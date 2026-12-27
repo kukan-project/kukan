@@ -505,6 +505,13 @@
       "when": 1798284806552,
       "tag": "0071_sign_in_log",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798361436299,
+      "tag": "0072_audit_log_indexes",
+      "breakpoints": true
     }
   ]
 }

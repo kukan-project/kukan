@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { sql } from 'drizzle-orm'
 import type { Database, Transaction } from '@kukan/db'
 import { auditLog } from '@kukan/db'
+import type { AuditAction, AuditEntityType } from '@kukan/shared'
 import type { AppContext } from '../context'
 
 /**
@@ -22,11 +23,18 @@ export type AuditActor = {
 /** What the site does with nobody asking: an expired trash's purge (ADR-082) */
 export const SYSTEM_ACTOR = { id: null, authMethod: 'system' } as const
 
+/**
+ * What a row may be written for. No method for what the worker finishes of
+ * someone's request, which has a row of its own.
+ */
+export type AuditSource =
+  AuditActor | typeof SYSTEM_ACTOR | { id: string | null; authMethod: undefined }
+
 export interface AuditEntry {
-  entityType: string
+  entityType: AuditEntityType
   /** Omitted for entities without a uuid id (users): their id goes in `changes` */
   entityId?: string
-  action: string
+  action: AuditAction
   changes: Record<string, unknown>
 }
 
@@ -45,7 +53,7 @@ export function changedFields<K extends string>(
 /** Never put a secret in `changes`: the log is read by every sysadmin and kept. */
 export async function writeAudit(
   db: Database | Transaction,
-  actor: AuditActor | typeof SYSTEM_ACTOR,
+  actor: AuditSource,
   entry: AuditEntry
 ): Promise<void> {
   await db.insert(auditLog).values({

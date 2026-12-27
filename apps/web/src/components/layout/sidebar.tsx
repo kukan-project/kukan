@@ -7,13 +7,15 @@ import {
   Building2,
   ChartColumn,
   Database,
+  FilePen,
   HeartPulse,
-  History,
   KeyRound,
   LayoutDashboard,
   ListTodo,
+  LogIn,
   Megaphone,
   ScanSearch,
+  ScrollText,
   Settings,
   Sparkles,
   Tags,
@@ -24,7 +26,7 @@ import {
 import { cn, Separator } from '@kukan/ui'
 import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
-import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
+import { AUDIT_CHANGES_PATH, AUDIT_LOG_PATH, SIGN_IN_LOG_PATH } from '@/lib/audit-log'
 
 /**
  * A dataset open in the editor (not the creation page beside it). The editor
@@ -63,10 +65,18 @@ export function Sidebar() {
       icon: Users,
       children: [
         { href: '/dashboard/admin/users/sign-in', label: t('adminSignIn'), icon: KeyRound },
-        { href: SIGN_IN_LOG_PATH, label: t('adminSignInLog'), icon: History },
       ],
     },
     { href: '/dashboard/admin/announcements', label: t('adminAnnouncements'), icon: Megaphone },
+    {
+      href: AUDIT_LOG_PATH,
+      label: t('adminAuditLog'),
+      icon: ScrollText,
+      children: [
+        { href: SIGN_IN_LOG_PATH, label: t('adminSignInLog'), icon: LogIn },
+        { href: AUDIT_CHANGES_PATH, label: t('adminAuditChanges'), icon: FilePen },
+      ],
+    },
     { href: '/dashboard/admin/health', label: t('adminHealth'), icon: HeartPulse },
     { href: '/dashboard/admin/jobs', label: t('adminJobs'), icon: Workflow },
     { href: '/dashboard/admin/queue', label: t('adminQueue'), icon: ListTodo },

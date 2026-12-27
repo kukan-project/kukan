@@ -4,7 +4,7 @@
 
 ## Status
 
-**Accepted** — 2026-12-27. The recording is implemented; the screen to read it is still to come.
+**Accepted** — 2026-12-27. The recording, the API and the screen are all implemented.
 
 ## Context
 
@@ -54,7 +54,9 @@ Asking for reprocessing or stopping a run is not written either: it does not dec
 
 ### 5. Only system administrators can read it
 
-The dashboard gets a screen like the sign-in log's, filtered by user, target and period. Neither the screen nor the API can change or delete a record.
+The dashboard gets an "Audit log" with two pages under it, "Sign-in activity" (ADR-084) and "Changes". There is one way in, but the lists stay apart: their columns and filters differ, and a run of failed sign-ins would bury the changes. Changes are filtered by user, target and period. Neither the screen nor the API can change or delete a record.
+
+Targets are recorded by ID, so their current names are looked up for display; something purged is shown by its ID. Narrowing to a dataset includes what was done to its resources and their versions. API tokens cannot read the log, because it holds the email addresses of purged users.
 
 ### Order of implementation
 

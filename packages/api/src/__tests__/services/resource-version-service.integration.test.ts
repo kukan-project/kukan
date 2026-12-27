@@ -56,6 +56,7 @@ let packageId: string
 let resourceId: string
 let liveKey: string
 const userId = TEST_USER_ID
+const ACTOR = { id: userId, authMethod: 'token' } as const
 
 function mockDeps() {
   // Cast through unknown rather than to `never`: these carry only the methods
@@ -180,7 +181,7 @@ describe('claimPurge', () => {
     const { claimed, view } = await service.claimPurge(
       resourceId,
       1,
-      userId,
+      ACTOR,
       'contains PII',
       purgeQueue
     )
@@ -200,7 +201,12 @@ describe('claimPurge', () => {
       .select({ changes: auditLog.changes })
       .from(auditLog)
       .where(and(eq(auditLog.entityId, resourceId), eq(auditLog.action, 'purge_request')))
-    expect(logged.changes).toMatchObject({ version: 1, reason: 'contains PII' })
+    expect(logged.changes).toEqual({
+      packageId,
+      version: 1,
+      reason: 'contains PII',
+      authMethod: 'token',
+    })
   })
 
   it('writes the purge job with the claim, and neither when the job cannot be', async () => {
@@ -210,7 +216,7 @@ describe('claimPurge', () => {
     await addVersion(2, 'sha256:v2')
     const queue = new PostgresJobQueue({ db })
 
-    await service.claimPurge(resourceId, 1, userId, 'contains PII', queue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'contains PII', queue)
     expect(await db.select({ payload: job.payload }).from(job)).toEqual([
       { payload: { resourceId, version: 1 } },
     ])
@@ -219,7 +225,7 @@ describe('claimPurge', () => {
       enqueue: vi.fn().mockRejectedValue(new Error('connection lost')),
       transaction: mockTransaction(),
     } as unknown as JobQueue
-    await expect(service.claimPurge(resourceId, 2, userId, 'again', down)).rejects.toThrow()
+    await expect(service.claimPurge(resourceId, 2, ACTOR, 'again', down)).rejects.toThrow()
     const [v2] = await db
       .select({ state: resourceVersion.state })
       .from(resourceVersion)
@@ -239,7 +245,7 @@ describe('claimPurge', () => {
       .set({ storageKey: getStorageKey(packageId, resourceId, 'v2'), hash: 'sha256:v2' })
       .where(eq(resource.id, resourceId))
 
-    const { view } = await service.claimPurge(resourceId, 2, userId, 'contains PII', purgeQueue)
+    const { view } = await service.claimPurge(resourceId, 2, ACTOR, 'contains PII', purgeQueue)
 
     // Read back once the claim has committed, so the state it reports and the
     // pointer it reports come from one snapshot.
@@ -253,13 +259,13 @@ describe('claimPurge', () => {
 
   it('is idempotent — a version already being purged is not re-claimed', async () => {
     await addVersion(1, 'sha256:v1', 'purging')
-    const { claimed } = await service.claimPurge(resourceId, 1, userId, 'again', purgeQueue)
+    const { claimed } = await service.claimPurge(resourceId, 1, ACTOR, 'again', purgeQueue)
     expect(claimed).toBe(false)
   })
 
   it('claims a superseded version — a revert is not a destruction', async () => {
     await addVersion(1, 'sha256:v1', 'superseded')
-    const { claimed, view } = await service.claimPurge(resourceId, 1, userId, 'illegal', purgeQueue)
+    const { claimed, view } = await service.claimPurge(resourceId, 1, ACTOR, 'illegal', purgeQueue)
     expect(claimed).toBe(true)
     expect(view.state).toBe('purging')
   })
@@ -270,7 +276,7 @@ describe('queueStrandedPurges', () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
     const queue = new PostgresJobQueue({ db })
-    await service.claimPurge(resourceId, 1, userId, 'contains PII', queue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'contains PII', queue)
 
     expect(await service.queueStrandedPurges(queue)).toEqual({ queued: 0, revived: 0 })
 
@@ -286,7 +292,7 @@ describe('queueStrandedPurges', () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
     const queue = new PostgresJobQueue({ db })
-    await service.claimPurge(resourceId, 1, userId, 'contains PII', queue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'contains PII', queue)
     // Its retries spent while the search index was down
     await db.update(job).set({ state: 'dead', attempts: 3, runAt: sql`NOW() + INTERVAL '1 day'` })
 
@@ -315,7 +321,7 @@ describe('queueStrandedPurges', () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
     const queue = new PostgresJobQueue({ db })
-    await service.claimPurge(resourceId, 1, userId, 'contains PII', queue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'contains PII', queue)
     await db.update(job).set({ state: 'dead' })
     await db
       .update(resourceVersion)
@@ -341,7 +347,7 @@ describe('executePurge', () => {
       .update(resource)
       .set({ storageKey: v1Key, hash: 'sha256:same' })
       .where(eq(resource.id, resourceId))
-    await service.claimPurge(resourceId, 2, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     await service.executePurge(resourceId, 2, deps)
@@ -365,7 +371,7 @@ describe('executePurge', () => {
       .update(resource)
       .set({ storageKey: v1Key, hash: 'sha256:same' })
       .where(eq(resource.id, resourceId))
-    await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     const result = await service.executePurge(resourceId, 1, deps)
@@ -389,10 +395,10 @@ describe('executePurge', () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
     await addVersion(3, 'sha256:v3')
-    await service.claimPurge(resourceId, 3, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 3, ACTOR, 'illegal content', purgeQueue)
 
     await expect(
-      service.claimPurge(resourceId, 2, userId, 'also illegal', purgeQueue)
+      service.claimPurge(resourceId, 2, ACTOR, 'also illegal', purgeQueue)
     ).rejects.toThrow(/being purged/)
 
     const [v2row] = await db
@@ -411,8 +417,8 @@ describe('executePurge', () => {
     await addVersion(3, 'sha256:v3')
 
     const results = await Promise.allSettled([
-      service.claimPurge(resourceId, 3, userId, 'illegal content', purgeQueue),
-      service.claimPurge(resourceId, 2, userId, 'also illegal', purgeQueue),
+      service.claimPurge(resourceId, 3, ACTOR, 'illegal content', purgeQueue),
+      service.claimPurge(resourceId, 2, ACTOR, 'also illegal', purgeQueue),
     ])
 
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
@@ -436,7 +442,7 @@ describe('executePurge', () => {
       .update(resource)
       .set({ storageKey: getStorageKey(packageId, resourceId, 'v3'), hash: 'sha256:v3' })
       .where(eq(resource.id, resourceId))
-    await service.claimPurge(resourceId, 3, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 3, ACTOR, 'illegal content', purgeQueue)
 
     await service.executePurge(resourceId, 3, mockDeps())
 
@@ -450,7 +456,7 @@ describe('executePurge', () => {
     // publish it straight back as a new version.
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2') // live
-    await service.claimPurge(resourceId, 2, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     await service.executePurge(resourceId, 2, deps)
@@ -474,7 +480,7 @@ describe('executePurge', () => {
       previewKey: 'previews/pkg/res.v1.parquet',
       metadata: { schema: columns('v1'), sourceHash: 'sha256:v1', sourceVersion: 1 },
     })
-    await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     expect(await service.executePurge(resourceId, 1, deps)).toEqual({
@@ -509,7 +515,7 @@ describe('executePurge', () => {
       previewKey: 'previews/pkg/res.v1.parquet',
       metadata: { sourceHash: 'sha256:v1' },
     })
-    await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     await service.executePurge(resourceId, 1, deps)
@@ -530,7 +536,7 @@ describe('executePurge', () => {
       previewKey: 'previews/pkg/res.live.parquet',
       metadata: { sourceHash: 'sha256:v2', sourceVersion: 2, contentIndexed: true },
     })
-    await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     await service.executePurge(resourceId, 1, deps)
@@ -556,7 +562,7 @@ describe('executePurge', () => {
       previewKey: 'previews/pkg/res.live.parquet',
       metadata: { sourceHash: 'sha256:v2', sourceVersion: 2, contentIndexed: false },
     })
-    await service.claimPurge(resourceId, 1, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     await service.executePurge(resourceId, 1, deps)
@@ -576,7 +582,7 @@ describe('executePurge', () => {
     const v1Key = getStorageKey(packageId, resourceId, 'v1')
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
-    await service.claimPurge(resourceId, 2, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'illegal content', purgeQueue)
     // What the interrupted attempt left: derivatives already discarded, and the
     // pointer already back on v1.
     await db.insert(resourcePipeline).values({
@@ -604,7 +610,7 @@ describe('executePurge', () => {
   it('rolls the live version back to the previous one', async () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2') // live (matches resource.hash)
-    await service.claimPurge(resourceId, 2, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'illegal content', purgeQueue)
 
     const deps = mockDeps()
     const result = await service.executePurge(resourceId, 2, deps)
@@ -638,7 +644,7 @@ describe('executePurge', () => {
   it('empties the resource when no previous active version remains', async () => {
     await addVersion(1, 'sha256:v2') // only version, live
     await db.update(resource).set({ hash: 'sha256:v2' }).where(eq(resource.id, resourceId))
-    await service.claimPurge(resourceId, 1, userId, 'illegal', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal', purgeQueue)
 
     const deps = mockDeps()
     const result = await service.executePurge(resourceId, 1, deps)
@@ -656,7 +662,7 @@ describe('executePurge', () => {
   it('purging a historical (non-live) version leaves the current key intact', async () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2') // live
-    await service.claimPurge(resourceId, 1, userId, 'old mistake', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'old mistake', purgeQueue)
 
     const deps = mockDeps()
     const result = await service.executePurge(resourceId, 1, deps)
@@ -675,7 +681,7 @@ describe('executePurge', () => {
     // where it stands; purging v1 must not move it.
     await addVersion(1, 'sha256:v2')
     await addVersion(2, 'sha256:v2') // live
-    await service.claimPurge(resourceId, 1, userId, 'old mistake', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'old mistake', purgeQueue)
 
     const deps = mockDeps()
     expect(await service.executePurge(resourceId, 1, deps)).toEqual({
@@ -700,7 +706,13 @@ describe('executePurge', () => {
     const purgerId = (purger.rows[0] as { id: string }).id
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
-    await service.claimPurge(resourceId, 1, purgerId, 'contains PII', purgeQueue)
+    await service.claimPurge(
+      resourceId,
+      1,
+      { id: purgerId, authMethod: 'session' },
+      'contains PII',
+      purgeQueue
+    )
 
     const deps = mockDeps()
     vi.mocked(deps.storage.delete).mockImplementation(async () => {
@@ -752,7 +764,7 @@ describe('executePurge — the AI abstract (ADR-053)', () => {
   }
 
   async function purge(version: number) {
-    await service.claimPurge(resourceId, version, userId, 'illegal', purgeQueue)
+    await service.claimPurge(resourceId, version, ACTOR, 'illegal', purgeQueue)
     await service.executePurge(resourceId, version, mockDeps())
   }
 
@@ -866,7 +878,7 @@ describe('executePurge — after a revert (ADR-044 §4)', () => {
     const { claimed } = await service.claimPurge(
       resourceId,
       2,
-      userId,
+      ACTOR,
       'should never have run',
       purgeQueue
     )
@@ -899,7 +911,7 @@ describe('executePurge — after a revert (ADR-044 §4)', () => {
     await db.update(resource).set({ hash: 'sha256:v3' }).where(eq(resource.id, resourceId))
     expect(await revertFromLive()).toMatchObject({ restored: 2, published: 4 })
 
-    await service.claimPurge(resourceId, 2, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'illegal content', purgeQueue)
     const deps = mockDeps()
     expect(await service.executePurge(resourceId, 2, deps)).toEqual({
       purged: true,
@@ -921,7 +933,7 @@ describe('executePurge — the resource claim (ADR-044)', () => {
     // would leave that object behind with nothing left to reclaim it.
     await db.insert(resourcePipeline).values({ resourceId })
     await addVersion(1, 'sha256:v2')
-    await service.claimPurge(resourceId, 1, userId, 'illegal', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal', purgeQueue)
     await claimResources(db, [resourceId], randomUUID(), CLAIM_STALE_AFTER_MS, 'run')
 
     const deps = mockDeps()
@@ -935,7 +947,7 @@ describe('executePurge — the resource claim (ADR-044)', () => {
   it('holds the resource while it purges', async () => {
     const [pipe] = await db.insert(resourcePipeline).values({ resourceId }).returning()
     await addVersion(1, 'sha256:v2')
-    await service.claimPurge(resourceId, 1, userId, 'illegal', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'illegal', purgeQueue)
 
     let heldDuringDelete = false
     const deps = mockDeps()
@@ -966,7 +978,7 @@ describe('executePurge — layer 2 (DuckLake)', () => {
       .update(resourceVersion)
       .set({ lakeSnapshotId: 9 })
       .where(and(eq(resourceVersion.resourceId, resourceId), eq(resourceVersion.version, 2)))
-    await service.claimPurge(resourceId, 2, userId, 'test', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'test', purgeQueue)
     const [before] = await db.select().from(resource).where(eq(resource.id, resourceId))
 
     await expect(
@@ -985,7 +997,7 @@ describe('executePurge — layer 2 (DuckLake)', () => {
       .update(resourceVersion)
       .set({ lakeSnapshotId: 42 })
       .where(and(eq(resourceVersion.resourceId, resourceId), eq(resourceVersion.version, 1)))
-    await service.claimPurge(resourceId, 1, userId, 'test', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'test', purgeQueue)
 
     // No lake config: layer 2 is skipped, but the reference must still be dropped.
     await service.executePurge(resourceId, 1, mockDeps())
@@ -1005,7 +1017,7 @@ describe('executePurge — layer 2 (DuckLake)', () => {
       .update(resourceVersion)
       .set({ lakeSnapshotId: 7 })
       .where(and(eq(resourceVersion.resourceId, resourceId), eq(resourceVersion.version, 1)))
-    await service.claimPurge(resourceId, 1, userId, 'test', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'test', purgeQueue)
 
     // v2 stays live, so the contents do not change — but v1's snapshot still
     // holds its rows and has to be reclaimed, so the lake is contacted anyway
@@ -1028,7 +1040,7 @@ describe('executePurge — layer 2 (DuckLake)', () => {
     // The old generations are cleared on every attempt all the same (ADR-067 §4).
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
-    await service.claimPurge(resourceId, 1, userId, 'test', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'test', purgeQueue)
 
     const deps = { ...mockDeps(), lake: unreachableLake }
     const result = await service.executePurge(resourceId, 1, deps)
@@ -1044,7 +1056,7 @@ describe('executePurge — layer 2 (DuckLake)', () => {
       .update(resourceVersion)
       .set({ lakeSnapshotId: 1 })
       .where(and(eq(resourceVersion.resourceId, resourceId), eq(resourceVersion.version, 1)))
-    await service.claimPurge(resourceId, 1, userId, 'test', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'test', purgeQueue)
 
     await expect(
       service.executePurge(resourceId, 1, { ...mockDeps(), lake: unreachableLake })
@@ -1991,7 +2003,7 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
     await revertFromLive()
-    await service.claimPurge(resourceId, 3, userId, 'wrong content', purgeQueue)
+    await service.claimPurge(resourceId, 3, ACTOR, 'wrong content', purgeQueue)
     await service.executePurge(resourceId, 3, mockDeps())
 
     const view = await service.getVersion(resourceId, 3)
@@ -2007,7 +2019,7 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
   it('does not hand out a version claimed for purge', async () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
-    await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'personal data', purgeQueue)
 
     await expect(service.getDownloadTarget(resourceId, 1)).rejects.toThrow(NotFoundError)
   })
@@ -2021,7 +2033,7 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
     await revertFromLive()
     expect((await service.getVersion(resourceId, 3)).restoredFrom).toBe(1)
 
-    await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'personal data', purgeQueue)
     await service.executePurge(resourceId, 1, mockDeps())
 
     expect((await service.getVersion(resourceId, 3)).restoredFrom).toBeNull()
@@ -2042,9 +2054,9 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
     expect(await service.getDownloadTarget(resourceId, 2)).toMatchObject({
       storageKey: getStorageKey(packageId, resourceId, 'v2'),
     })
-    expect(
-      (await service.claimPurge(resourceId, 2, userId, 'wrong file', purgeQueue)).claimed
-    ).toBe(true)
+    expect((await service.claimPurge(resourceId, 2, ACTOR, 'wrong file', purgeQueue)).claimed).toBe(
+      true
+    )
   })
 
   it('leaves the restored content on the highest active version', async () => {
@@ -2151,7 +2163,7 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
       .update(resource)
       .set({ storageKey: v2Key, hash: 'sha256:same' })
       .where(eq(resource.id, resourceId))
-    await service.claimPurge(resourceId, 2, userId, 'illegal content', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'illegal content', purgeQueue)
 
     const { revertTarget, liveRevision } = await service.revertContext(resourceId)
 
@@ -2493,7 +2505,7 @@ describe('the key a version is read under (spec §6.4)', () => {
     await db.update(resource).set({ hash: 'sha256:v2' }).where(eq(resource.id, resourceId))
     await setKey(['id'])
 
-    await service.claimPurge(resourceId, 2, userId, 'test', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'test', purgeQueue)
     await service.executePurge(resourceId, 2, { ...mockDeps(), lake: unreachableLake })
 
     expect(await resourceKey()).toEqual(['order'])
@@ -2781,7 +2793,7 @@ describe('the artifacts derived from retracted content', () => {
     await addVersion(1, 'sha256:v1')
     await addVersion(2, 'sha256:v2')
     const deps = mockDeps()
-    await service.claimPurge(resourceId, 2, userId, 'legal', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'legal', purgeQueue)
 
     await service.executePurge(resourceId, 2, deps)
 
@@ -2917,7 +2929,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
 
   it('records an acceptance once, with who in the audit log, and changes nothing else', async () => {
     await retyped()
-    const deps = { ...mockDeps(), userId }
+    const deps = { ...mockDeps(), actor: ACTOR }
 
     expect(await service.reviewTypeChanges(resourceId, 2, { code: 'accept' }, deps)).toEqual({
       queued: null,
@@ -2929,7 +2941,10 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
       .select({ userId: auditLog.userId, changes: auditLog.changes })
       .from(auditLog)
       .where(and(eq(auditLog.entityId, resourceId), eq(auditLog.action, 'type_review')))
-    expect(audit).toEqual({ userId, changes: { version: 2, choices: { code: 'accept' } } })
+    expect(audit).toEqual({
+      userId,
+      changes: { packageId, version: 2, choices: { code: 'accept' }, authMethod: 'token' },
+    })
 
     await expect(
       service.reviewTypeChanges(resourceId, 2, { code: 'accept' }, deps)
@@ -2938,7 +2953,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
 
   it('settles the previous type on the current version, and queues the rebuild', async () => {
     await retyped()
-    const deps = { ...mockDeps(), userId }
+    const deps = { ...mockDeps(), actor: ACTOR }
 
     const result = await service.reviewTypeChanges(resourceId, 2, { code: 'settle-previous' }, deps)
     expect(result.queued).not.toBeNull()
@@ -2952,7 +2967,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
       resourceId,
       2,
       { code: 'settle-previous' },
-      { ...mockDeps(), userId }
+      { ...mockDeps(), actor: ACTOR }
     )
     // The rebuild reads v3 with code settled as integer: one value does not convert
     await addVersion(3, 'sha256:v3', 'active', 'csv')
@@ -2971,7 +2986,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
     await retyped()
     await addVersion(3, 'sha256:v3', 'active', 'csv', typed('string'))
     await db.update(resource).set({ hash: 'sha256:v3' }).where(eq(resource.id, resourceId))
-    const deps = { ...mockDeps(), userId }
+    const deps = { ...mockDeps(), actor: ACTOR }
 
     await expect(
       service.reviewTypeChanges(resourceId, 2, { code: 'settle-previous' }, deps)
@@ -2986,14 +3001,14 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
 
   it('withholds how a purged version read, and does not settle on it', async () => {
     await retyped()
-    await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+    await service.claimPurge(resourceId, 1, ACTOR, 'personal data', purgeQueue)
     await service.executePurge(resourceId, 1, mockDeps())
 
     const shown = [{ kind: 'type', column: 'code', from: null, to: { type: 'string' } }]
     expect((await service.getVersion(resourceId, 2)).typeChanges).toEqual(shown)
     expect((await service.listByResource(resourceId))[0].typeChanges).toEqual(shown)
 
-    const deps = { ...mockDeps(), userId }
+    const deps = { ...mockDeps(), actor: ACTOR }
     await expect(
       service.reviewTypeChanges(resourceId, 2, { code: 'settle-previous' }, deps)
     ).rejects.toThrow(/Choose what to do/)
@@ -3027,7 +3042,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
           })
           .where(and(eq(resourceVersion.resourceId, resourceId), eq(resourceVersion.version, 3)))
       }
-      await service.claimPurge(resourceId, 1, userId, 'personal data', purgeQueue)
+      await service.claimPurge(resourceId, 1, ACTOR, 'personal data', purgeQueue)
       await service.executePurge(resourceId, 1, mockDeps())
 
       const shown = [{ kind: 'type', column: 'code', from: null, to: { type: 'string' } }]
@@ -3039,7 +3054,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
   it('still shows how a live version read where one between was purged first', async () => {
     await addVersion(1, 'sha256:v1', 'active', 'csv', typed('integer'))
     await addVersion(2, 'sha256:v2', 'active', 'csv', typed('string'))
-    await service.claimPurge(resourceId, 2, userId, 'wrong file', purgeQueue)
+    await service.claimPurge(resourceId, 2, ACTOR, 'wrong file', purgeQueue)
     await service.executePurge(resourceId, 2, mockDeps())
     await addVersion(3, 'sha256:v3', 'active', 'csv')
     await setVersionSchemaIfHeld(db, null, {
@@ -3059,7 +3074,12 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
 
   it('keeps what the first reading found, and its review, when the version is read again', async () => {
     await retyped()
-    await service.reviewTypeChanges(resourceId, 2, { code: 'accept' }, { ...mockDeps(), userId })
+    await service.reviewTypeChanges(
+      resourceId,
+      2,
+      { code: 'accept' },
+      { ...mockDeps(), actor: ACTOR }
+    )
     const before = await service.getVersion(resourceId, 2)
 
     // v1 purged, a reprocess reads v2 again with nothing below it to compare
@@ -3104,7 +3124,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
         resourceId,
         2,
         { code: 'settle-previous' },
-        { ...mockDeps(), userId }
+        { ...mockDeps(), actor: ACTOR }
       )
     ).rejects.toThrow(/has been reviewed/)
     expect(await settingsTypes()).toBeNull()
@@ -3122,7 +3142,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
       resourceId,
       2,
       { code: 'accept' },
-      { ...mockDeps(), userId: reviewerId }
+      { ...mockDeps(), actor: { id: reviewerId, authMethod: 'session' } }
     )
 
     await new UserService(db).purge(reviewerId, { id: userId, authMethod: 'session' })
@@ -3137,7 +3157,7 @@ describe('reviewing what a reading needs looked at (Versioning ii-c §8.4)', () 
 
   it('refuses a choice the change does not offer, a column it does not name, and a version with nothing to review', async () => {
     await retyped()
-    const deps = { ...mockDeps(), userId }
+    const deps = { ...mockDeps(), actor: ACTOR }
 
     await expect(service.reviewTypeChanges(resourceId, 2, { code: 'lift' }, deps)).rejects.toThrow(
       /Choose what to do with code/

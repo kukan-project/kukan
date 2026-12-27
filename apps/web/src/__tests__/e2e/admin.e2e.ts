@@ -41,12 +41,8 @@ test.describe('Admin', () => {
   })
 
   test('the sign-in log shows the sysadmin signing in, and narrows to them', async ({ page }) => {
-    await page.goto('/dashboard/admin/users')
-    await page
-      .getByRole('link', { name: /ログインの記録|Sign-in log/ })
-      .last()
-      .click()
-    await expect(page).toHaveURL(/\/admin\/users\/sign-in-log$/)
+    await page.goto('/dashboard/admin/audit-log')
+    await expect(page).toHaveURL(/\/admin\/audit-log\/sign-in$/)
 
     // The setup signed in as the sysadmin, then as a regular user
     const nameLink = (name: string) =>
@@ -57,5 +53,27 @@ test.describe('Admin', () => {
     await expect(page).toHaveURL(/\?user=e2e-admin$/)
     await expect(nameLink('e2e-user')).toHaveCount(0)
     await expect(nameLink('e2e-admin').first()).toBeVisible()
+  })
+
+  test('the audit log shows an edit, and narrows to its target', async ({ page }) => {
+    const name = `e2e-audit-${Date.now()}`
+    const other = `${name}-other`
+    for (const n of [name, other]) {
+      const created = await page.request.post('/api/v1/groups', { data: { name: n, title: n } })
+      expect(created.status()).toBe(201)
+    }
+
+    await page.goto('/dashboard/admin/audit-log')
+    await expect(page).toHaveURL(/\/audit-log\/sign-in$/)
+    await page.getByRole('link', { name: /^(操作|Changes)$/ }).click()
+    await expect(page).toHaveURL(/\/audit-log\/changes$/)
+    const link = (n: string) => page.getByRole('main').getByRole('link', { name: n, exact: true })
+    await expect(link(other)).toBeVisible()
+    await link(name).click()
+
+    await expect(page).toHaveURL(/\?target=[0-9a-f-]{36}$/)
+    await expect(link(other)).toHaveCount(0)
+    await expect(link(name)).toHaveCount(1)
+    await expect(page.getByRole('row').nth(1)).toContainText('e2e-admin')
   })
 })

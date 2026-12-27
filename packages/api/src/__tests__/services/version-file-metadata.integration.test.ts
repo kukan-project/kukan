@@ -23,13 +23,7 @@ import {
   setVersionFileMetadataIfHeld,
   versionHasFileMetadata,
 } from '../../services/version-file-metadata'
-import {
-  TEST_USER_ID,
-  cleanDatabase,
-  closeTestDb,
-  ensureTestUser,
-  getTestDb,
-} from '../test-helpers/test-db'
+import { cleanDatabase, closeTestDb, ensureTestUser, getTestDb } from '../test-helpers/test-db'
 import { mockTransaction } from '../test-helpers/test-app'
 import { TEST_ACTOR } from '../test-helpers/fixtures'
 
@@ -130,7 +124,7 @@ describe('setVersionFileMetadataIfHeld', () => {
 it('is deleted by the purge of its version, and of no other', async () => {
   await record(1, by('one'))
   await record(2, by('two'))
-  await service.claimPurge(resourceId, 1, TEST_USER_ID, 'test', queue)
+  await service.claimPurge(resourceId, 1, TEST_ACTOR, 'test', queue)
   await service.executePurge(resourceId, 1, { storage, queue })
   expect(await readings()).toEqual([expect.objectContaining({ version: 2 })])
 })

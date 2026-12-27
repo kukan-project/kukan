@@ -47,7 +47,7 @@ import {
   DialogTitle,
 } from '@kukan/ui'
 import { rowActivateProps } from '@/lib/row-activate'
-import { signInLogHref } from '@/lib/sign-in-log'
+import { signInLogHref } from '@/lib/audit-log'
 import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { SignInSummary } from '@/components/dashboard/users/sign-in-summary'
