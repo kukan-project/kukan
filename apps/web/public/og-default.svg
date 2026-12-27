@@ -22,7 +22,7 @@
     <path d="M850 304 L1038 304"/>
     <path d="M866 172 L866 436"/>
   </g>
-  <g fill="#2f7ee8">
+  <g fill="#176bd9">
     <circle cx="760" cy="180" r="8"/>
     <circle cx="1028" cy="246" r="8"/>
     <circle cx="746" cy="396" r="8"/>
@@ -35,34 +35,33 @@
   <g>
     <rect x="738" y="188" width="310" height="92" rx="16" fill="#dfe9f6"/>
     <rect x="724" y="172" width="310" height="92" rx="16" fill="#ffffff"/>
-    <rect x="754" y="202" width="86" height="10" rx="5" fill="#2f7ee8"/>
+    <rect x="754" y="202" width="86" height="10" rx="5" fill="#176bd9"/>
     <rect x="754" y="226" width="216" height="10" rx="5" fill="#d8e8fb"/>
     <rect x="980" y="198" width="24" height="36" rx="6" fill="#d8e8fb"/>
-    <circle cx="1034" cy="246" r="5" fill="#2f7ee8"/>
+    <circle cx="1034" cy="246" r="5" fill="#176bd9"/>
 
     <rect x="698" y="320" width="360" height="104" rx="16" fill="#dfe9f6"/>
     <rect x="684" y="304" width="360" height="104" rx="16" fill="#ffffff"/>
-    <rect x="716" y="336" width="124" height="10" rx="5" fill="#2f7ee8"/>
+    <rect x="716" y="336" width="124" height="10" rx="5" fill="#176bd9"/>
     <rect x="716" y="362" width="258" height="10" rx="5" fill="#d8e8fb"/>
     <rect x="716" y="382" width="188" height="10" rx="5" fill="#d8e8fb"/>
     <rect x="938" y="344" width="18" height="40" rx="6" fill="#d8e8fb"/>
     <rect x="966" y="326" width="18" height="58" rx="6" fill="#9fc5f8"/>
-    <rect x="994" y="306" width="18" height="78" rx="6" fill="#2f7ee8"/>
+    <rect x="994" y="306" width="18" height="78" rx="6" fill="#176bd9"/>
 
     <rect x="788" y="464" width="272" height="74" rx="16" fill="#dfe9f6"/>
     <rect x="774" y="448" width="272" height="74" rx="16" fill="#ffffff"/>
-    <rect x="804" y="476" width="76" height="10" rx="5" fill="#2f7ee8"/>
+    <rect x="804" y="476" width="76" height="10" rx="5" fill="#176bd9"/>
     <rect x="804" y="500" width="184" height="10" rx="5" fill="#d8e8fb"/>
-    <circle cx="774" cy="448" r="5" fill="#2f7ee8"/>
+    <circle cx="774" cy="448" r="5" fill="#176bd9"/>
   </g>
 
   <g transform="translate(96 126)">
-    <rect width="92" height="92" rx="20" fill="#2f7ee8"/>
-    <text x="46" y="49" text-anchor="middle" dominant-baseline="central"
-      font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="800" fill="#ffffff">K</text>
+    <rect width="92" height="92" rx="25.5" fill="#176bd9"/>
+    <path fill="#ffffff" d="M30.1 65.8L30.1 26.2L37.7 26.2L37.7 41.9L52.1 26.2L61.5 26.2L46.9 41.9L61.9 65.8L52.6 65.8L41.5 47.8L37.7 51.8L37.7 65.8Z"/>
   </g>
 
-  <text x="96" y="300" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="800" fill="#17365d" letter-spacing="1">KUKAN</text>
+  <path fill="#17365d" d="M102.4 300V231.3H115.7V258.5L140.5 231.3H156.9L131.6 258.5L157.6 300H141.4L122.1 268.7L115.7 275.7V300ZM200.5 301.2Q192.9 301.2 186.7 298.2Q180.5 295.1 176.9 289Q173.3 282.9 173.3 273.5V231.3H186.5V273.6Q186.5 278.7 188.2 282.2Q189.9 285.6 193.1 287.3Q196.3 289 200.7 289Q205.2 289 208.4 287.3Q211.6 285.6 213.3 282.2Q215 278.7 215 273.6V231.3H228.2V273.5Q228.2 282.9 224.5 289Q220.7 295.1 214.4 298.2Q208.1 301.2 200.5 301.2ZM248.4 300V231.3H261.7V258.5L286.6 231.3H302.9L277.6 258.5L303.6 300H287.5L268.1 268.7L261.7 275.7V300ZM315.3 300 340.4 231.3H355.4L380.5 300H366.5L347.9 246.4L329.2 300ZM326.4 284.4 329.9 274H364.9L368.3 284.4ZM396.9 300V231.3H410.2L441.8 278.6V231.3H455V300H441.8L410.2 252.7V300Z"/>
   <text x="100" y="358" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="600" fill="#2d5f9b">Knowledge Unified Katalog And Network</text>
   <text x="100" y="428" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="500" fill="#52677f">Open source data catalog platform</text>
 

@@ -33,7 +33,7 @@ export default defineConfig({
       },
       logo: {
         src: './src/assets/logo.svg',
-        alt: 'KUKAN',
+        alt: '',
       },
       social: [
         {

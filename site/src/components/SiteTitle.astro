@@ -1,7 +1,7 @@
 ---
 import { logos } from 'virtual:starlight/user-images'
 import config from 'virtual:starlight/user-config'
-const { siteTitle } = Astro.locals.starlightRoute
+import Wordmark from './Wordmark.astro'
 const siteTitleHref = '/'
 ---
 
@@ -26,9 +26,7 @@ const siteTitleHref = '/'
       )}
     </>
   )}
-  <span class:list={{ 'sr-only': config.logo?.replacesTitle }} translate="no">
-    {siteTitle}
-  </span>
+  <Wordmark />
 </a>
 
 <style>
@@ -37,14 +35,10 @@ const siteTitleHref = '/'
       align-items: center;
       gap: var(--sl-nav-gap);
       font-size: var(--sl-text-h4);
-      font-weight: 600;
-      color: var(--sl-color-text-accent);
+      color: var(--sl-color-white);
       text-decoration: none;
       white-space: nowrap;
       min-width: 0;
-    }
-    span {
-      overflow: hidden;
     }
     img {
       height: calc(var(--sl-nav-height) - 2 * var(--sl-nav-pad-y));

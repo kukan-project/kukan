@@ -42,9 +42,18 @@ export async function DefaultHeader() {
               />
             ) : (
               <>
-                <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground shadow-sm">
-                  K
-                </span>
+                {/* The K and corners of public/logo.svg, in the theme's colour. A DM Sans K as a drawing:
+                    a letter takes another shape and place in another font */}
+                <svg
+                  viewBox="0 0 512 512"
+                  aria-hidden="true"
+                  className="h-9 w-9 rounded-[10px] bg-primary text-primary-foreground shadow-sm"
+                >
+                  <path
+                    fill="currentColor"
+                    d="M167.6 366.1L167.6 145.9L210 145.9L210 233.1L289.7 145.9L342 145.9L261 233.1L344.4 366.1L292.6 366.1L230.7 265.9L210 288.1L210 366.1Z"
+                  />
+                </svg>
                 <span className="font-[family-name:var(--font-display)] text-xl font-bold tracking-[1.5px]">
                   {brand.siteName}
                 </span>
