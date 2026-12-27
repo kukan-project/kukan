@@ -12,6 +12,7 @@ import type { DatasetDoc, SearchAdapter } from '@kukan/search-adapter'
 import { PackageService } from '../../services/package-service'
 import { syncDueSearchDocs } from '../../services/search/search-index'
 import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../test-helpers/test-db'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 
@@ -30,16 +31,19 @@ beforeAll(async () => {
   `)
   const orgId = (orgResult.rows[0] as { id: string }).id
 
-  const pkg = await new PackageService(db).create({
-    name: 'pkg-tag-order',
-    ownerOrg: orgId,
-    private: false,
-    type: 'dataset',
-    extras: {},
-    tags: ['zebra', 'apple', 'mango'].map((name) => ({ name })),
-    groups: [],
-    resources: [],
-  })
+  const pkg = await new PackageService(db).create(
+    {
+      name: 'pkg-tag-order',
+      ownerOrg: orgId,
+      private: false,
+      type: 'dataset',
+      extras: {},
+      tags: ['zebra', 'apple', 'mango'].map((name) => ({ name })),
+      groups: [],
+      resources: [],
+    },
+    TEST_ACTOR
+  )
   packageId = pkg.id
 })
 

@@ -80,16 +80,19 @@ beforeEach(async () => {
   const org = await db.execute(sql`
     INSERT INTO organization (name, state) VALUES ('test-org-resource-purge', 'active') RETURNING id
   `)
-  const pkg = await new PackageService(db).create({
-    name: 'resource-purge',
-    ownerOrg: (org.rows[0] as { id: string }).id,
-    private: false,
-    type: 'dataset',
-    extras: {},
-    tags: [],
-    groups: [],
-    resources: [],
-  })
+  const pkg = await new PackageService(db).create(
+    {
+      name: 'resource-purge',
+      ownerOrg: (org.rows[0] as { id: string }).id,
+      private: false,
+      type: 'dataset',
+      extras: {},
+      tags: [],
+      groups: [],
+      resources: [],
+    },
+    actor
+  )
   packageId = pkg.id
   resourceId = await addResource()
 })

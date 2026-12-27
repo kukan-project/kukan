@@ -1,8 +1,10 @@
 /**
  * KUKAN Audit Log
- * One row per privileged change, written in the transaction that makes it
+ * One row per change to who may do what, to the settings and to the catalog
+ * (ADR-085), written in the transaction that makes it
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import { sql } from 'drizzle-orm'
 import type { Database, Transaction } from '@kukan/db'
 import { auditLog } from '@kukan/db'
@@ -26,6 +28,18 @@ export interface AuditEntry {
   entityId?: string
   action: string
   changes: Record<string, unknown>
+}
+
+/**
+ * Which of `keys` an edit changed. Only their names go in the log: a value
+ * would outlive the purge meant to erase it (ADR-085 §2).
+ */
+export function changedFields<K extends string>(
+  before: Partial<Record<K, unknown>>,
+  after: Partial<Record<K, unknown>>,
+  keys: readonly K[]
+): string[] {
+  return keys.filter((key) => !isDeepStrictEqual(before[key], after[key]))
 }
 
 /** Never put a secret in `changes`: the log is read by every sysadmin and kept. */

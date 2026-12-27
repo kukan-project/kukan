@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { Readable } from 'node:stream'
 import { eq } from 'drizzle-orm'
-import { packageTable, resource, resourcePipeline, resourcePipelineStep } from '@kukan/db'
+import { packageTable, resource, resourcePipeline, resourcePipelineStep, user } from '@kukan/db'
 import {
   AiInputRejectedError,
   AiOutputUnusableError,
@@ -28,6 +28,7 @@ import {
 import { getTestDb, cleanDatabase, closeTestDb } from '../../test-helpers/test-db'
 
 const db = getTestDb()
+const EDITOR = { id: 'summary-editor', authMethod: 'session' as const }
 const MODEL = 'jp.anthropic.claude-sonnet-4-6'
 const STORAGE_KEY = 'versions/pkg/res/v1'
 
@@ -142,6 +143,10 @@ async function storedSummary(id: string) {
 beforeEach(async () => {
   totalFiles = 2
   await cleanDatabase()
+  await db
+    .insert(user)
+    .values({ id: EDITOR.id, name: EDITOR.id, email: 'summary-editor@example.com' })
+    .onConflictDoNothing()
 })
 
 afterAll(async () => {
@@ -214,7 +219,7 @@ describe('the Summarize step', () => {
     // The editor writes during the completion — the gates at the top of the
     // step read the row up to two minutes before this point.
     const ai = aiThat(async () => {
-      await setResourceSummary(db, input.resourceId, { summary: '人が書いた説明。' })
+      await setResourceSummary(db, input.resourceId, { summary: '人が書いた説明。' }, EDITOR)
       return abstract
     })
 
@@ -229,7 +234,7 @@ describe('the Summarize step', () => {
   it('keeps an abstract hidden when the editor hides it mid-completion', async () => {
     const input = await seed('processing')
     const ai = aiThat(async () => {
-      await setResourceSummary(db, input.resourceId, { hidden: true })
+      await setResourceSummary(db, input.resourceId, { hidden: true }, EDITOR)
       return abstract
     })
 

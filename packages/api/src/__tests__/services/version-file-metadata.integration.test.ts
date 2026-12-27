@@ -31,6 +31,7 @@ import {
   getTestDb,
 } from '../test-helpers/test-db'
 import { mockTransaction } from '../test-helpers/test-app'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 const service = new ResourceVersionService(db)
@@ -148,7 +149,7 @@ it('goes with the content a revert issues again', async () => {
   await service.revertLiveContent(
     resourceId,
     { restoreTo: 1, ifLiveRevision: liveRevision },
-    { storage, queue }
+    { storage, queue, actor: TEST_ACTOR }
   )
   expect((await readings()).map(({ version, fields }) => [version, fields[0].value])).toEqual([
     [1, 'one'],

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { OrganizationService } from '../../services/organization-service'
 import { createMockDb } from '../test-helpers/mock-db'
-import { createOrganizationFixture } from '../test-helpers/fixtures'
+import { createOrganizationFixture, TEST_ACTOR } from '../test-helpers/fixtures'
 
 const ACTOR = { id: 'admin-1', authMethod: 'session' as const }
 
@@ -45,7 +45,7 @@ describe('OrganizationService', () => {
   describe('create', () => {
     it('should throw ValidationError if name already exists', async () => {
       mock.addResult([createOrganizationFixture()])
-      await expect(service.create({ name: 'duplicate', extras: {} })).rejects.toThrow(
+      await expect(service.create({ name: 'duplicate', extras: {} }, TEST_ACTOR)).rejects.toThrow(
         'Organization name already exists'
       )
     })
@@ -55,7 +55,7 @@ describe('OrganizationService', () => {
       mock.addResult([]) // name check
       mock.addResult([created]) // insert returning
 
-      const result = await service.create({ name: 'new-org', extras: {} })
+      const result = await service.create({ name: 'new-org', extras: {} }, TEST_ACTOR)
       expect(result.name).toBe('new-org')
     })
   })
@@ -66,11 +66,15 @@ describe('OrganizationService', () => {
       mock.addResult([{ name: org.name }]) // the name, read under the row's lock
       mock.addResult([{ ...org, title: 'Updated' }]) // update returning
 
-      const result = await service.update(org.id, {
-        name: 'test-org',
-        title: 'Updated',
-        extras: {},
-      })
+      const result = await service.update(
+        org.id,
+        {
+          name: 'test-org',
+          title: 'Updated',
+          extras: {},
+        },
+        TEST_ACTOR
+      )
       expect(result.title).toBe('Updated')
     })
   })
@@ -81,7 +85,7 @@ describe('OrganizationService', () => {
       mock.addResult([]) // linked active package check → none
       mock.addResult([{ id: org.id }]) // update returning
 
-      const result = await service.delete(org.id)
+      const result = await service.delete(org.id, TEST_ACTOR)
       expect(result).toEqual({ success: true })
     })
 
@@ -89,27 +93,34 @@ describe('OrganizationService', () => {
       const org = createOrganizationFixture()
       mock.addResult([{ id: 'pkg-1' }]) // linked active package check → found
 
-      await expect(service.delete(org.id)).rejects.toThrow('active packages')
+      await expect(service.delete(org.id, TEST_ACTOR)).rejects.toThrow('active packages')
     })
   })
 
   describe('requestPurge', () => {
     it('enqueues a purge-organization job once the precondition passes', async () => {
       mock.addResult([]) // active-package precondition check → none
-      const queue = { enqueue: vi.fn().mockResolvedValue('job-1') }
+      const queue = {
+        enqueue: vi.fn().mockResolvedValue('job-1'),
+        transaction: (_db: unknown, fn: (t: unknown) => Promise<unknown>) => fn(mock.db),
+      }
 
-      await service.requestPurge('org-1', { queue: queue as never })
+      await service.requestPurge('org-1', { actor: TEST_ACTOR, queue: queue as never })
 
-      expect(queue.enqueue).toHaveBeenCalledWith('purge-organization', { organizationId: 'org-1' })
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'purge-organization',
+        { organizationId: 'org-1' },
+        { tx: expect.anything() }
+      )
     })
 
     it('rejects without enqueueing when active packages remain', async () => {
       mock.addResult([{ id: 'active-pkg' }]) // active-package precondition check → found
       const queue = { enqueue: vi.fn() }
 
-      await expect(service.requestPurge('org-1', { queue: queue as never })).rejects.toThrow(
-        'active packages'
-      )
+      await expect(
+        service.requestPurge('org-1', { actor: TEST_ACTOR, queue: queue as never })
+      ).rejects.toThrow('active packages')
       expect(queue.enqueue).not.toHaveBeenCalled()
     })
   })

@@ -7,6 +7,7 @@ import { eq, sql, getTableColumns, lte, isNotNull, and, desc } from 'drizzle-orm
 import type { Database } from '@kukan/db'
 import { announcement } from '@kukan/db'
 import { NotFoundError } from '@kukan/shared'
+import { changedFields, writeAudit, type AuditActor } from './audit'
 import type {
   PaginationParams,
   PaginatedResult,
@@ -61,45 +62,86 @@ export class AnnouncementService {
     return result
   }
 
-  async create(input: CreateAnnouncementInput) {
-    const [created] = await this.db
-      .insert(announcement)
-      .values({
-        title: input.title,
-        category: input.category,
-        link: input.link || null,
-        publishedAt: input.publishedAt ?? null,
-      })
-      .returning()
+  async create(input: CreateAnnouncementInput, actor: AuditActor) {
+    return await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(announcement)
+        .values({
+          title: input.title,
+          category: input.category,
+          link: input.link || null,
+          publishedAt: input.publishedAt ?? null,
+        })
+        .returning()
 
-    return created
+      await writeAudit(tx, actor, {
+        entityType: 'announcement',
+        entityId: created.id,
+        action: 'create',
+        changes: { publishedAt: created.publishedAt },
+      })
+
+      return created
+    })
   }
 
-  async update(id: string, input: UpdateAnnouncementInput) {
-    const existing = await this.getById(id)
+  async update(id: string, input: UpdateAnnouncementInput, actor: AuditActor) {
+    return await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(announcement)
+        .where(eq(announcement.id, id))
+        .for('update')
+      if (!existing) throw new NotFoundError('Announcement', id)
 
-    const [updated] = await this.db
-      .update(announcement)
-      .set({
-        title: input.title,
-        category: input.category,
-        link: input.link || null,
-        publishedAt: input.publishedAt ?? null,
-        updated: new Date(),
-      })
-      .where(eq(announcement.id, existing.id))
-      .returning()
+      const [updated] = await tx
+        .update(announcement)
+        .set({
+          title: input.title,
+          category: input.category,
+          link: input.link || null,
+          publishedAt: input.publishedAt ?? null,
+          updated: new Date(),
+        })
+        .where(eq(announcement.id, existing.id))
+        .returning()
 
-    return updated
+      const fields = changedFields(existing, updated, ['title', 'category', 'link', 'publishedAt'])
+      if (fields.length > 0) {
+        await writeAudit(tx, actor, {
+          entityType: 'announcement',
+          entityId: id,
+          action: 'update',
+          changes: {
+            fields,
+            ...(fields.includes('publishedAt') && {
+              previousPublishedAt: existing.publishedAt,
+              publishedAt: updated.publishedAt,
+            }),
+          },
+        })
+      }
+
+      return updated
+    })
   }
 
-  async delete(id: string) {
-    const [deleted] = await this.db.delete(announcement).where(eq(announcement.id, id)).returning()
+  async delete(id: string, actor: AuditActor) {
+    return await this.db.transaction(async (tx) => {
+      const [deleted] = await tx.delete(announcement).where(eq(announcement.id, id)).returning()
 
-    if (!deleted) {
-      throw new NotFoundError('Announcement', id)
-    }
+      if (!deleted) {
+        throw new NotFoundError('Announcement', id)
+      }
 
-    return { success: true }
+      await writeAudit(tx, actor, {
+        entityType: 'announcement',
+        entityId: id,
+        action: 'delete',
+        changes: {},
+      })
+
+      return { success: true }
+    })
   }
 }

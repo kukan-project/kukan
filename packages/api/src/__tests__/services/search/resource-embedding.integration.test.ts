@@ -17,7 +17,8 @@ import {
   enqueueResourceEmbedsIfDue,
   markAllResourceEmbeddings,
 } from '../../../services/search/resource-embedding'
-import { getTestDb, cleanDatabase, closeTestDb } from '../../test-helpers/test-db'
+import { getTestDb, cleanDatabase, ensureTestUser, closeTestDb } from '../../test-helpers/test-db'
+import { TEST_ACTOR } from '../../test-helpers/fixtures'
 
 const db = getTestDb()
 const logger = createLogger({ name: 'test', level: 'silent' })
@@ -52,6 +53,7 @@ const clearMarks = () => db.update(resource).set({ embeddingDueAt: null })
 
 beforeEach(async () => {
   await cleanDatabase()
+  await ensureTestUser()
 })
 afterAll(async () => {
   await closeTestDb()
@@ -79,7 +81,7 @@ describe('resource writes', () => {
   ])('an edit of %s marks it: %s', async (_, input, marked) => {
     const { resourceIds } = await seed()
 
-    await new ResourceService(db).update(resourceIds[0], input)
+    await new ResourceService(db).update(resourceIds[0], input, TEST_ACTOR)
 
     expect((await due(resourceIds[0])) !== null).toBe(marked)
   })
@@ -88,13 +90,18 @@ describe('resource writes', () => {
     const { packageId, resourceIds } = await seed()
     const service = new ResourceService(db)
 
-    await service.reorder(packageId, [...resourceIds].reverse())
+    await service.reorder(packageId, [...resourceIds].reverse(), undefined, TEST_ACTOR)
     expect(await due(resourceIds[0])).toBeNull()
 
-    await service.reorder(packageId, resourceIds, [
-      { resourceId: resourceIds[0], section: '地区別' },
-      { resourceId: resourceIds[1], section: null },
-    ])
+    await service.reorder(
+      packageId,
+      resourceIds,
+      [
+        { resourceId: resourceIds[0], section: '地区別' },
+        { resourceId: resourceIds[1], section: null },
+      ],
+      TEST_ACTOR
+    )
     expect(await due(resourceIds[0])).not.toBeNull()
     expect(await due(resourceIds[1])).toBeNull()
   })
@@ -103,11 +110,11 @@ describe('resource writes', () => {
     const { resourceIds } = await seed()
     const [id] = resourceIds
 
-    await setResourceSummary(db, id, { hidden: true })
+    await setResourceSummary(db, id, { hidden: true }, TEST_ACTOR)
     expect(await due(id)).not.toBeNull()
 
     await clearMarks()
-    await setResourceSummary(db, id, { hidden: true })
+    await setResourceSummary(db, id, { hidden: true }, TEST_ACTOR)
     expect(await due(id)).toBeNull()
   })
 })
@@ -117,12 +124,16 @@ describe('dataset writes', () => {
     s: Awaited<ReturnType<typeof seed>>,
     input: { title?: string; notes?: string; tags?: { name: string }[] }
   ) =>
-    new PackageService(db).update(s.packageId, {
-      name: s.name,
-      ownerOrg: s.ownerOrg,
-      title: 'タイトル',
-      ...input,
-    })
+    new PackageService(db).update(
+      s.packageId,
+      {
+        name: s.name,
+        ownerOrg: s.ownerOrg,
+        title: 'タイトル',
+        ...input,
+      },
+      TEST_ACTOR
+    )
 
   it.each([
     ['the title', { title: '新しいタイトル' }, true],
@@ -155,8 +166,8 @@ describe('dataset writes', () => {
   })
 
   it.each([
-    ['publishes', 'draft', (id: string) => new PackageService(db).publish(id)],
-    ['restores', 'deleted', (id: string) => new PackageService(db).restore(id)],
+    ['publishes', 'draft', (id: string) => new PackageService(db).publish(id, TEST_ACTOR)],
+    ['restores', 'deleted', (id: string) => new PackageService(db).restore(id, {}, TEST_ACTOR)],
   ] as const)(
     'marks the resources in the transaction that %s the dataset',
     async (_, state, go) => {

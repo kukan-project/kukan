@@ -110,9 +110,9 @@ afterAll(async () => {
 describe('PackageService.purge', () => {
   it('defers while a run holds one of the package resources', async () => {
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-held'))
+    const pkg = await service.create(createInput('pkg-held'), actor)
     await hold(await addResource(pkg.id))
-    await service.delete(pkg.id)
+    await service.delete(pkg.id, actor)
     const { storage } = watchingStorage()
 
     await expect(service.purge(pkg.id, { actor, storage, queue })).rejects.toThrow(
@@ -129,9 +129,9 @@ describe('PackageService.purge', () => {
     // with them — which is the point: from then on there is no pipeline row to
     // claim, so the sweep has nothing left to race.
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-free'))
+    const pkg = await service.create(createInput('pkg-free'), actor)
     await addResource(pkg.id)
-    await service.delete(pkg.id)
+    await service.delete(pkg.id, actor)
     const { storage, duringSweep } = watchingStorage()
 
     const purged = await service.purge(pkg.id, { actor, storage, queue })
@@ -145,10 +145,10 @@ describe('PackageService.purge', () => {
     // Every one, not only those a catalog holds: a first load that failed
     // leaves files and no catalog (ADR-067)
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-lake'))
+    const pkg = await service.create(createInput('pkg-lake'), actor)
     const a = await addResource(pkg.id)
     const b = await addResource(pkg.id)
-    await service.delete(pkg.id)
+    await service.delete(pkg.id, actor)
 
     await service.purge(pkg.id, { actor, storage: watchingStorage().storage, queue })
 
@@ -158,10 +158,10 @@ describe('PackageService.purge', () => {
 
   it('queues nothing when the purge is refused', async () => {
     const service = new PackageService(db)
-    const held = await service.create(createInput('pkg-lake-held'))
+    const held = await service.create(createInput('pkg-lake-held'), actor)
     const resourceId = await addResource(held.id)
     await hold(resourceId)
-    await service.delete(held.id)
+    await service.delete(held.id, actor)
 
     await expect(
       service.purge(held.id, { actor, storage: watchingStorage().storage, queue })
@@ -173,9 +173,9 @@ describe('PackageService.purge', () => {
   it('removes the search documents while the rows still say what they were', async () => {
     // Afterwards nothing would record that the index still holds the package
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-search-first'))
+    const pkg = await service.create(createInput('pkg-search-first'), actor)
     await addResource(pkg.id)
-    await service.delete(pkg.id)
+    await service.delete(pkg.id, actor)
     let rowsAtRemoval = -1
     const search = {
       deletePackage: vi.fn(async () => {
@@ -193,9 +193,9 @@ describe('PackageService.purge', () => {
 
   it('leaves the package in the trash when the index refuses the removal', async () => {
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-search-down'))
+    const pkg = await service.create(createInput('pkg-search-down'), actor)
     const resourceId = await addResource(pkg.id)
-    await service.delete(pkg.id)
+    await service.delete(pkg.id, actor)
     const { storage } = watchingStorage()
     const search = {
       deletePackage: vi.fn(async () => {
@@ -226,8 +226,8 @@ describe('PackageService.purge', () => {
 
   it('does not remove the documents of a package restored before the purge got to them', async () => {
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-restored'))
-    await service.delete(pkg.id)
+    const pkg = await service.create(createInput('pkg-restored'), actor)
+    await service.delete(pkg.id, actor)
     await db.execute(sql`UPDATE package SET state = 'active' WHERE id = ${pkg.id}`)
     const search = { deletePackage: vi.fn() } as unknown as SearchAdapter
 
@@ -241,11 +241,11 @@ describe('PackageService.purge', () => {
 describe('PackageService.purgeDraft', () => {
   it('defers while a run holds one of the draft resources', async () => {
     const service = new PackageService(db)
-    const draft = await service.createDraft({ ownerOrg: orgId }, TEST_USER_ID)
+    const draft = await service.createDraft({ ownerOrg: orgId }, actor)
     await hold(await addResource(draft.id))
     const { storage } = watchingStorage()
 
-    await expect(service.purgeDraft(draft.id, { storage, queue })).rejects.toThrow(
+    await expect(service.purgeDraft(draft.id, { actor, storage, queue })).rejects.toThrow(
       /being processed/
     )
 
@@ -258,11 +258,11 @@ describe('PackageService.purgeDraft', () => {
     // This purge deletes the objects *before* the rows, so a claim that ended
     // at the row delete would leave the whole sweep unguarded.
     const service = new PackageService(db)
-    const draft = await service.createDraft({ ownerOrg: orgId }, TEST_USER_ID)
+    const draft = await service.createDraft({ ownerOrg: orgId }, actor)
     await addResource(draft.id)
     const { storage, duringSweep } = watchingStorage()
 
-    await service.purgeDraft(draft.id, { storage, queue })
+    await service.purgeDraft(draft.id, { actor, storage, queue })
 
     expect(duringSweep).not.toHaveLength(0)
     expect(duringSweep.every((s) => s.claimed)).toBe(true)
@@ -270,10 +270,10 @@ describe('PackageService.purgeDraft', () => {
 
   it('leaves the layer 2 to the worker, queued with the rows', async () => {
     const service = new PackageService(db)
-    const draft = await service.createDraft({ ownerOrg: orgId }, TEST_USER_ID)
+    const draft = await service.createDraft({ ownerOrg: orgId }, actor)
     const resourceId = await addResource(draft.id)
 
-    await service.purgeDraft(draft.id, { storage: watchingStorage().storage, queue })
+    await service.purgeDraft(draft.id, { actor, storage: watchingStorage().storage, queue })
 
     expect(await queuedLakeDrops()).toEqual([{ resourceIds: [resourceId] }])
   })
@@ -282,9 +282,9 @@ describe('PackageService.purgeDraft', () => {
 describe('OrganizationService.purgeDeletedOrg', () => {
   async function deletedOrgWithResource() {
     const pkgService = new PackageService(db)
-    const pkg = await pkgService.create(createInput('pkg-org'))
+    const pkg = await pkgService.create(createInput('pkg-org'), actor)
     const resourceId = await addResource(pkg.id)
-    await pkgService.delete(pkg.id)
+    await pkgService.delete(pkg.id, actor)
     await db.execute(sql`UPDATE organization SET state = 'deleted' WHERE id = ${orgId}::uuid`)
     return { resourceId }
   }
@@ -366,9 +366,9 @@ describe('a resource with no pipeline row', () => {
   it('does not stop a purge', async () => {
     // Nothing can run against it either, so there is nothing to exclude.
     const service = new PackageService(db)
-    const pkg = await service.create(createInput('pkg-unprocessed'))
+    const pkg = await service.create(createInput('pkg-unprocessed'), actor)
     await db.insert(resource).values({ packageId: pkg.id, name: 'r', urlType: 'upload' })
-    await service.delete(pkg.id)
+    await service.delete(pkg.id, actor)
 
     await expect(
       service.purge(pkg.id, { actor, storage: watchingStorage().storage, queue })

@@ -394,7 +394,7 @@ packagesRouter.post('/', zValidator('json', createPackageSchema), async (c) => {
   await checkOrgRole(db, user, input.ownerOrg, 'editor')
 
   const service = new PackageService(db)
-  const pkg = await service.create(input, user.id)
+  const pkg = await service.create(input, user)
   await settleAfterCreate(c, pkg)
   // The detail shape, as every other read returns it — with the pipeline
   // status of the runs just queued.
@@ -434,7 +434,7 @@ packagesRouter.post('/drafts', zValidator('json', createDraftPackageSchema), asy
   }
 
   const service = new PackageService(db)
-  const pkg = await service.createDraft(input, user.id)
+  const pkg = await service.createDraft(input, user)
   // No search sync — drafts stay out of the index until publish
   await settleAfterCreate(c, pkg)
   return c.json(await service.getDetailByNameOrId(pkg.id, user, 'draft'), 201)
@@ -536,7 +536,7 @@ packagesRouter.put('/:nameOrId', zValidator('json', updatePackageSchema), async 
   await service.getByNameOrIdWithAccessCheck(nameOrId, user, ['active', 'draft'])
 
   let before: { private: boolean; ownerOrg: string | null } | undefined
-  const pkg = await service.update(nameOrId, input, async (existing, tx) => {
+  const pkg = await service.update(nameOrId, input, user, async (existing, tx) => {
     before = existing
     await checkPackageWrite(tx, user, existing, 'editor')
     // Changing ownerOrg requires editor role in the target org
@@ -574,13 +574,13 @@ packagesRouter.delete('/:nameOrId', async (c) => {
     assertFoundById('Package', nameOrId, existing)
     const purged = await service.purgeDraft(
       existing.id,
-      { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue') },
+      { search: c.get('search'), storage: c.get('storage'), queue: c.get('queue'), actor: user },
       makePackageAuthorize(user, 'editor')
     )
     return c.json(purged)
   }
 
-  const pkg = await service.delete(nameOrId, makePackageAuthorize(user, 'editor'))
+  const pkg = await service.delete(nameOrId, user, makePackageAuthorize(user, 'editor'))
 
   // The delete marked the dataset: its document goes under the sync's lock,
   // taking the resource and content documents with it — or, the lock held,
@@ -659,7 +659,7 @@ packagesRouter.post('/:nameOrId/publish', async (c) => {
   const service = new PackageService(db)
   await service.getByNameOrIdWithAccessCheck(nameOrId, user, ['draft', 'active'])
 
-  const pkg = await service.publish(nameOrId, makePublishAuthorize(user))
+  const pkg = await service.publish(nameOrId, user, makePublishAuthorize(user))
 
   await rebuildPackageSearch(db, c.var, pkg.id)
   return c.json(pkg)
@@ -750,6 +750,7 @@ packagesRouter.post('/:nameOrId/restore', zValidator('json', restorePackageSchem
   const pkg = await service.restore(
     nameOrId,
     c.req.valid('json'),
+    user,
     makePackageAuthorize(user, 'editor')
   )
 
@@ -777,7 +778,7 @@ packagesRouter.put(
 
     const { resourceIds, sections } = c.req.valid('json')
     const resourceService = new ResourceService(db)
-    const resources = await resourceService.reorder(pkg.id, resourceIds, sections)
+    const resources = await resourceService.reorder(pkg.id, resourceIds, sections, user)
     await syncPackageResources(db, c.var, pkg.id, { relabelled: sections !== undefined })
 
     return c.json(resources)
@@ -820,10 +821,7 @@ packagesRouter.post(
     await checkPackageWrite(db, user, pkg, 'editor')
 
     const resourceService = new ResourceService(db)
-    const resource = await resourceService.create({
-      ...input,
-      packageId: pkg.id,
-    })
+    const resource = await resourceService.create({ ...input, packageId: pkg.id }, user)
 
     // A draft's resources are indexed at publish (ADR-039); the dataset's own
     // document does not carry its resources, so only their vectors are asked for

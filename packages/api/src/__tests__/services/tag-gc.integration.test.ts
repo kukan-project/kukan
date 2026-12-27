@@ -69,26 +69,26 @@ describe('orphan free-tag GC', () => {
   describe('PackageService.update', () => {
     it('deletes tags that lost their last link', async () => {
       const service = new PackageService(db)
-      const pkg = await service.create(createInput('pkg-a', ['keep', 'drop']))
+      const pkg = await service.create(createInput('pkg-a', ['keep', 'drop']), actor)
 
-      await service.update(pkg.id, packageInput('pkg-a', ['keep']))
+      await service.update(pkg.id, packageInput('pkg-a', ['keep']), actor)
 
       expect(await tagNames()).toEqual(['keep'])
     })
 
     it('keeps tags still linked to another package', async () => {
       const service = new PackageService(db)
-      await service.create(createInput('pkg-a', ['shared']))
-      const pkg = await service.create(createInput('pkg-b', ['shared']))
+      await service.create(createInput('pkg-a', ['shared']), actor)
+      const pkg = await service.create(createInput('pkg-b', ['shared']), actor)
 
-      await service.update(pkg.id, packageInput('pkg-b', []))
+      await service.update(pkg.id, packageInput('pkg-b', []), actor)
 
       expect(await tagNames()).toEqual(['shared'])
     })
 
     it('never collects vocabulary tags', async () => {
       const service = new PackageService(db)
-      const pkg = await service.create(createInput('pkg-a', []))
+      const pkg = await service.create(createInput('pkg-a', []), actor)
 
       const vocabResult = await db.execute(sql`
         INSERT INTO vocabulary (name) VALUES ('themes') RETURNING id
@@ -103,7 +103,7 @@ describe('orphan free-tag GC', () => {
       `)
 
       // Re-linking replaces all links, orphaning the vocabulary tag
-      await service.update(pkg.id, packageInput('pkg-a', []))
+      await service.update(pkg.id, packageInput('pkg-a', []), actor)
 
       expect(await tagNames()).toEqual(['vocab-tag'])
     })
@@ -112,10 +112,10 @@ describe('orphan free-tag GC', () => {
   describe('PackageService.purge', () => {
     it('deletes tags orphaned by the purged package', async () => {
       const service = new PackageService(db)
-      await service.create(createInput('pkg-a', ['shared']))
-      const pkg = await service.create(createInput('pkg-b', ['shared', 'solo']))
+      await service.create(createInput('pkg-a', ['shared']), actor)
+      const pkg = await service.create(createInput('pkg-b', ['shared', 'solo']), actor)
 
-      await service.delete(pkg.id)
+      await service.delete(pkg.id, actor)
       await service.purge(pkg.id, { actor, storage: mockStorage, queue: mockQueue })
 
       expect(await tagNames()).toEqual(['shared'])
@@ -133,8 +133,8 @@ describe('orphan free-tag GC', () => {
 
     it('keeps a tag whose new link is not committed yet', async () => {
       const service = new PackageService(db)
-      const last = await service.create(createInput('pkg-a', ['shared']))
-      const other = await service.create(createInput('pkg-b', []))
+      const last = await service.create(createInput('pkg-a', ['shared']), actor)
+      const other = await service.create(createInput('pkg-b', []), actor)
 
       await db.transaction(async (tx) => {
         await tx.execute(sql`
@@ -142,7 +142,7 @@ describe('orphan free-tag GC', () => {
           SELECT ${other.id}::uuid, id FROM tag WHERE name = 'shared'
         `)
         // Neither waits for this transaction nor takes the tag from under it
-        await service.update(last.id, packageInput('pkg-a', []))
+        await service.update(last.id, packageInput('pkg-a', []), actor)
       })
 
       expect(await linkedTags(other.id)).toEqual(['shared'])
@@ -150,8 +150,8 @@ describe('orphan free-tag GC', () => {
 
     it('makes the tag anew when the one it found is being deleted', async () => {
       const service = new PackageService(db)
-      const last = await service.create(createInput('pkg-a', ['shared']))
-      const other = await service.create(createInput('pkg-b', []))
+      const last = await service.create(createInput('pkg-a', ['shared']), actor)
+      const other = await service.create(createInput('pkg-b', []), actor)
 
       const blocker = new Client({ connectionString: getTestDatabaseUrl() })
       await blocker.connect()
@@ -159,7 +159,7 @@ describe('orphan free-tag GC', () => {
         const linking = await drizzle(blocker, { schema }).transaction(async (tx) => {
           await tx.execute(sql`DELETE FROM package_tag WHERE package_id = ${last.id}::uuid`)
           await deleteOrphanFreeTags(tx)
-          const linked = service.update(other.id, packageInput('pkg-b', ['shared']))
+          const linked = service.update(other.id, packageInput('pkg-b', ['shared']), actor)
           linked.catch(() => {})
           await waitForBlocked(blocker, 1)
           return { linked }
@@ -176,14 +176,17 @@ describe('orphan free-tag GC', () => {
   describe('OrganizationService.purgeDeletedOrg', () => {
     it('deletes tags orphaned by the purged packages', async () => {
       const pkgService = new PackageService(db)
-      await pkgService.create(createInput('pkg-a', ['org-tag-1']))
-      await pkgService.create(createInput('pkg-b', ['org-tag-2']))
+      await pkgService.create(createInput('pkg-a', ['org-tag-1']), actor)
+      await pkgService.create(createInput('pkg-b', ['org-tag-2']), actor)
 
       const otherOrgResult = await db.execute(sql`
         INSERT INTO organization (name, state) VALUES ('other-org', 'active') RETURNING id
       `)
       const otherOrgId = (otherOrgResult.rows[0] as { id: string }).id
-      await pkgService.create({ ...createInput('pkg-other', ['other-tag']), ownerOrg: otherOrgId })
+      await pkgService.create(
+        { ...createInput('pkg-other', ['other-tag']), ownerOrg: otherOrgId },
+        actor
+      )
 
       await db.execute(sql`UPDATE organization SET state = 'deleted' WHERE id = ${orgId}`)
 

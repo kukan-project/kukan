@@ -67,7 +67,7 @@ organizationsRouter.post('/', zValidator('json', createOrganizationSchema), asyn
   const service = new OrganizationService(db)
   const input = c.req.valid('json')
 
-  const created = await service.create(input)
+  const created = await service.create(input, user)
   return c.json(created, 201)
 })
 
@@ -109,7 +109,7 @@ organizationsRouter.put('/:nameOrId', zValidator('json', updateOrganizationSchem
   await checkOrgRole(db, user, org.id, 'admin')
 
   const input = c.req.valid('json')
-  const updated = await service.update(org.id, input)
+  const updated = await service.update(org.id, input, user)
   // A rename marked the organization's datasets; the job rewrites their
   // documents. Asked for every time, as for groups
   await enqueueSearchDocSync(c.get('queue'), c.get('logger'))
@@ -127,7 +127,7 @@ organizationsRouter.delete('/:nameOrId', async (c) => {
   const org = await service.getByNameOrId(nameOrId)
   await checkOrgRole(db, user, org.id, 'admin')
 
-  const result = await service.delete(org.id)
+  const result = await service.delete(org.id, user)
   return c.json(result)
 })
 
@@ -144,7 +144,7 @@ organizationsRouter.post('/:nameOrId/purge', async (c) => {
   const existing = await service.getByNameOrId(nameOrId, 'deleted')
   assertFoundById('Organization', nameOrId, existing)
 
-  await service.requestPurge(existing.id, { queue: c.get('queue') })
+  await service.requestPurge(existing.id, { queue: c.get('queue'), actor: user })
   return c.json({ success: true })
 })
 
@@ -159,7 +159,7 @@ organizationsRouter.post('/:nameOrId/restore', async (c) => {
   const nameOrId = c.req.param('nameOrId')
   const existing = await service.getByNameOrId(nameOrId, 'deleted')
 
-  const result = await service.restore(existing.id)
+  const result = await service.restore(existing.id, user)
   return c.json(result)
 })
 

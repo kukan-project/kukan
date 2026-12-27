@@ -39,6 +39,7 @@ import {
   ensureTestUser,
   TEST_USER_ID,
 } from '../test-helpers/test-db'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 import { mockTransaction } from '../test-helpers/test-app'
 
 /** Where a claimed purge's job goes; the tests run the purge themselves. */
@@ -61,6 +62,7 @@ function mockDeps() {
   // the purge and the revert reach for, and `never` has no properties at all,
   // so every `vi.mocked(deps.storage.delete)` below would be reading one off it.
   return {
+    actor: TEST_ACTOR,
     storage: {
       copy: vi.fn(),
       delete: vi.fn(),
@@ -1406,6 +1408,9 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
     const result = await revertFromLive(deps)
 
     expect(result.restored).toBeNull()
+    expect(await db.select().from(auditLog)).toMatchObject([
+      { action: 'revert', userId, changes: { restoredFrom: null, version: null } },
+    ])
     const [res] = await db.select().from(resource).where(eq(resource.id, resourceId))
     expect(res.storageKey).toBeNull()
     expect(res.hash).toBeNull()
@@ -1573,6 +1578,16 @@ describe('revertLiveContent — the middle rung (ADR-044 §4)', () => {
     expect(resent.restored).toBe(1)
     const [res] = await db.select().from(resource).where(eq(resource.id, resourceId))
     expect(res.hash).toBe('sha256:v1')
+    // Logged once, with who asked (ADR-085)
+    expect(await db.select().from(auditLog)).toMatchObject([
+      {
+        entityType: 'resource',
+        entityId: resourceId,
+        action: 'revert',
+        userId,
+        changes: { restoredFrom: 1, version: first.published },
+      },
+    ])
   })
 
   it('leaves the restored derivatives alone on a resend', async () => {

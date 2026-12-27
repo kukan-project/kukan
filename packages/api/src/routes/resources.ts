@@ -1076,7 +1076,7 @@ resourcesRouter.post('/:id/upload', async (c) => {
   // request may have replaced it, and promoting that one would point the
   // resource at an object nobody has uploaded yet. Published as it lies: the
   // server wrote it, so nothing can write it again (contrast `completeUpload`).
-  if (!(await resourceService.promoteUpload(id, pendingKey, { size, key: pendingKey }))) {
+  if (!(await resourceService.promoteUpload(id, pendingKey, { size, key: pendingKey }, user))) {
     throw new ValidationError(
       'A newer upload replaced this one before it completed',
       undefined,
@@ -1108,7 +1108,7 @@ resourcesRouter.post(
     // The precondition is that an upload is pending, which the service states
     // exactly. `url_type` no longer says so: it describes the content being
     // served, and only becomes 'upload' once this call publishes the new object.
-    if (!(await resourceService.completeUpload(id, c.get('storage'), existing))) {
+    if (!(await resourceService.completeUpload(id, c.get('storage'), user, existing))) {
       throw new ValidationError(
         'No upload is pending for this resource',
         undefined,
@@ -1196,6 +1196,7 @@ resourcesRouter.post('/:id/revert', zValidator('json', revertResourceSchema), as
     search: c.get('search'),
     queue: c.get('queue'),
     logger: c.get('logger'),
+    actor: user,
   })
   return c.json({ id, ...result })
 })
@@ -1265,6 +1266,7 @@ resourcesRouter.put(
     const result = await new ResourceVersionService(db).setColumnSettings(id, c.req.valid('json'), {
       queue: c.get('queue'),
       logger: c.get('logger'),
+      actor: user,
     })
     return c.json({ id, ...result })
   }
@@ -1307,7 +1309,7 @@ resourcesRouter.put('/:id/summary', zValidator('json', resourceSummaryBodySchema
   const id = c.req.param('id')
   await checkResourcePermission(db, user, new ResourceService(db), id)
 
-  const result = await setResourceSummary(db, id, c.req.valid('json'))
+  const result = await setResourceSummary(db, id, c.req.valid('json'), user)
   // The projection takes a hidden abstract off the resource's search document
   // and out of what its vector is built from, so both are stale the moment it
   // is hidden — and a document that kept it answers searches with text
@@ -1336,7 +1338,7 @@ resourcesRouter.put('/:id', zValidator('json', updateResourceSchema), async (c) 
   const input = c.req.valid('json')
   // Against the source the write replaced, not the one the permission check
   // read: another save can land in between
-  const { updated: res, previous } = await resourceService.update(id, input)
+  const { updated: res, previous } = await resourceService.update(id, input, user)
 
   await Promise.all([
     settleResourceWrites(db, c.var, [res], 'high', () => updateRunsPipeline(previous, res)),

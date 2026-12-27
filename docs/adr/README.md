@@ -114,3 +114,4 @@ When you add an ADR, add a line here too. Each entry links the authoritative Jap
 - 削除したデータセットとリソースをゴミ箱に置き、30 日で自動的に完全削除する（入れる・戻すは editor、完全削除は admin、日数は `TRASH_RETENTION_DAYS`） → [`docs/adr/jp/082-trash-and-automatic-purge.md`](jp/082-trash-and-automatic-purge.md)
 - メールの送信をアダプターにし、公開の通知をジョブから送る（`MAIL_TRANSPORT` で `ses` / `smtp` / `none`、既定は送らない。差出人はサイトに 1 つ。公開と同じトランザクションで宛先ごとに 1 ジョブを積み worker が送る。通知先は組織ごとに別テーブルで、匿名の API に出さない。一斉送信は後から `sendBatch` で足す、ADR-005 を補う、提案） → [`docs/adr/jp/083-mail-delivery.md`](jp/083-mail-delivery.md)
 - ログインの成功・失敗とログアウトを利用者ごとに記録する（監査ログとは別の `sign_in_log`、該当者のいないアドレスは残さない、既定 365 日で消す `SIGN_IN_LOG_RETENTION_DAYS`、見られるのは sysadmin だけ、実装済み） → [`docs/adr/jp/084-sign-in-log.md`](jp/084-sign-in-log.md)
+- データセット・リソース・組織・カテゴリー・お知らせの操作を、だれが行ったか監査ログに残す（編集は変わった項目の名前だけで値は残さない、所属の組織と公開・非公開だけは前後の値、`audit_log` に期限なし、worker の処理は完全削除だけ、見る画面は sysadmin だけでこれから） → [`docs/adr/jp/085-audit-log-of-catalog-changes.md`](jp/085-audit-log-of-catalog-changes.md)

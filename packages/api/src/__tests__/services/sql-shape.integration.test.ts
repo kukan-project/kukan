@@ -36,6 +36,7 @@ import {
   ensureOutsiderUser,
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 const { db: recorder, queries } = createQueryRecorder()
@@ -304,6 +305,7 @@ describe('emitted SQL shape', () => {
             enqueue: async () => 'queued',
             transaction: mockTransaction(),
           } as never,
+          actor: TEST_ACTOR,
         }
       )
       expect(recorded()).toMatchSnapshot()

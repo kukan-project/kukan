@@ -12,6 +12,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
 import { publicSummary, resource } from '@kukan/db'
 import { ConflictError, NotFoundError, type ResourceSummaryMeta } from '@kukan/shared'
+import { writeAudit, type AuditActor } from '../audit'
 import { embeddingDueIf } from '../search/resource-embedding'
 
 export interface SummaryUpdate {
@@ -46,7 +47,8 @@ export interface SetResourceSummaryInput {
 export async function setResourceSummary(
   db: Database,
   id: string,
-  input: SetResourceSummaryInput
+  input: SetResourceSummaryInput,
+  actor: AuditActor
 ): Promise<SummaryUpdate> {
   const [current] = await db
     .select({
@@ -104,25 +106,39 @@ export async function setResourceSummary(
   // purge or a run that replaced it in between would see the old text restored
   // — for a purge, content made unobtainable published again.
   const visibleAfter = meta.hidden ? null : summary
-  const written = await db
-    .update(resource)
-    .set({
-      summary,
-      summaryMeta: meta,
-      docSyncDueAt: sql`NOW()`,
-      embeddingDueAt: embeddingDueIf(sql`${publicSummary} IS DISTINCT FROM ${visibleAfter}`),
-    })
-    .where(
-      and(
-        eq(resource.id, id),
-        sql`${resource.summary} IS NOT DISTINCT FROM ${current.summary}`,
-        sql`${resource.summaryMeta} = ${JSON.stringify(current.meta ?? {})}::jsonb`
+  await db.transaction(async (tx) => {
+    const written = await tx
+      .update(resource)
+      .set({
+        summary,
+        summaryMeta: meta,
+        docSyncDueAt: sql`NOW()`,
+        embeddingDueAt: embeddingDueIf(sql`${publicSummary} IS DISTINCT FROM ${visibleAfter}`),
+      })
+      .where(
+        and(
+          eq(resource.id, id),
+          sql`${resource.summary} IS NOT DISTINCT FROM ${current.summary}`,
+          sql`${resource.summaryMeta} = ${JSON.stringify(current.meta ?? {})}::jsonb`
+        )
       )
-    )
-    .returning({ id: resource.id })
-  if (written.length === 0) {
-    throw new ConflictError(`The abstract of resource ${id} changed while being edited; retry`)
-  }
+      .returning({ id: resource.id })
+    if (written.length === 0) {
+      throw new ConflictError(`The abstract of resource ${id} changed while being edited; retry`)
+    }
+    const fields = [
+      ...(summary !== current.summary ? ['summary'] : []),
+      ...(!meta.hidden !== !current.meta?.hidden ? ['summaryHidden'] : []),
+    ]
+    if (fields.length > 0) {
+      await writeAudit(tx, actor, {
+        entityType: 'resource',
+        entityId: id,
+        action: 'update',
+        changes: { packageId: current.packageId, fields },
+      })
+    }
+  })
 
   return {
     id,

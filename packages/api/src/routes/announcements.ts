@@ -69,7 +69,7 @@ announcementsRouter.post('/', zValidator('json', createAnnouncementSchema), asyn
 
   const input = c.req.valid('json')
   const service = new AnnouncementService(c.get('db'))
-  const created = await service.create(input)
+  const created = await service.create(input, user)
   return c.json(created, 201)
 })
 
@@ -86,7 +86,7 @@ announcementsRouter.put(
     const { id } = c.req.valid('param')
     const input = c.req.valid('json')
     const service = new AnnouncementService(c.get('db'))
-    const updated = await service.update(id, input)
+    const updated = await service.update(id, input, user)
     return c.json(updated)
   }
 )
@@ -99,6 +99,6 @@ announcementsRouter.delete('/:id', zValidator('param', idParam), async (c) => {
 
   const { id } = c.req.valid('param')
   const service = new AnnouncementService(c.get('db'))
-  const result = await service.delete(id)
+  const result = await service.delete(id, user)
   return c.json(result)
 })

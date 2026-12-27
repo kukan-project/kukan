@@ -146,3 +146,9 @@ export function mapStorage(objects: Map<string, Buffer>, overrides: Record<strin
     ...overrides,
   } as never
 }
+
+/** Who the audit log says made a change: the user `ensureTestUser` inserts */
+export const TEST_ACTOR = {
+  id: '00000000-0000-0000-0000-000000000001',
+  authMethod: 'session' as const,
+}

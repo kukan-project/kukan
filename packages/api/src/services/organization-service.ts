@@ -18,7 +18,7 @@ import {
 import type { Database } from '@kukan/db'
 import { organization, userOrgMembership, user, packageTable } from '@kukan/db'
 import { orderTerms } from './list-order'
-import { writeAudit, type AuditActor } from './audit'
+import { SYSTEM_ACTOR, changedFields, writeAudit, type AuditActor } from './audit'
 import { matchesNameOrId } from './name-or-id'
 import {
   NotFoundError,
@@ -67,6 +67,8 @@ export function orgPackageCount(db: Database, visibility?: SQL) {
     and(eq(packageTable.ownerOrg, organization.id), eq(packageTable.state, 'active'), visibility)
   )
 }
+
+const EDITABLE_KEYS = ['name', 'title', 'description', 'imageUrl', 'extras'] as const
 
 export class OrganizationService {
   constructor(private db: Database) {}
@@ -185,33 +187,47 @@ export class OrganizationService {
     }
   }
 
-  async create(input: CreateOrganizationInput) {
-    await this.assertNameFree(this.db, input.name)
+  async create(input: CreateOrganizationInput, actor: AuditActor) {
+    return await this.db.transaction(async (tx) => {
+      await this.assertNameFree(tx, input.name)
 
-    const [created] = await this.db
-      .insert(organization)
-      .values({
-        name: input.name,
-        title: input.title,
-        description: input.description,
-        imageUrl: input.imageUrl,
-        extras: input.extras,
-        state: 'active',
+      const [created] = await tx
+        .insert(organization)
+        .values({
+          name: input.name,
+          title: input.title,
+          description: input.description,
+          imageUrl: input.imageUrl,
+          extras: input.extras,
+          state: 'active',
+        })
+        .returning()
+      await writeAudit(tx, actor, {
+        entityType: 'organization',
+        entityId: created.id,
+        action: 'create',
+        changes: {},
       })
-      .returning()
 
-    return created
+      return created
+    })
   }
 
   /** By ID only: the row the caller checked permission on, not a second lookup. */
-  async update(id: string, input: UpdateOrganizationInput) {
+  async update(id: string, input: UpdateOrganizationInput, actor: AuditActor) {
     return await this.db.transaction(async (tx) => {
       // The name the documents carry now, read under the row's lock: compared
       // with a read before the transaction, a rename that landed in between
       // would leave this one looking like no rename at all. No-key: a dataset
       // write checking its foreign key to the organization does not wait on it
       const [before] = await tx
-        .select({ name: organization.name })
+        .select({
+          name: organization.name,
+          title: organization.title,
+          description: organization.description,
+          imageUrl: organization.imageUrl,
+          extras: organization.extras,
+        })
         .from(organization)
         .where(and(eq(organization.id, id), eq(organization.state, 'active')))
         .for('no key update')
@@ -242,6 +258,15 @@ export class OrganizationService {
       if (input.name !== before.name) {
         await markPackageDocs(tx, eq(packageTable.ownerOrg, id))
       }
+      const fields = changedFields(before, updated, EDITABLE_KEYS)
+      if (fields.length > 0) {
+        await writeAudit(tx, actor, {
+          entityType: 'organization',
+          entityId: id,
+          action: 'update',
+          changes: { fields },
+        })
+      }
       return updated
     })
   }
@@ -265,7 +290,7 @@ export class OrganizationService {
   }
 
   /** Soft-delete an organization, by ID as in {@link update}. Rejects if active packages are still linked. */
-  async delete(id: string) {
+  async delete(id: string, actor: AuditActor) {
     await this.db.transaction(async (tx) => {
       await this.assertNoLinkedPackages(tx, id, {
         activeOnly: true,
@@ -278,6 +303,12 @@ export class OrganizationService {
         .where(and(eq(organization.id, id), eq(organization.state, 'active')))
         .returning({ id: organization.id })
       if (!deleted) throw new NotFoundError('Organization', id)
+      await writeAudit(tx, actor, {
+        entityType: 'organization',
+        entityId: id,
+        action: 'delete',
+        changes: {},
+      })
     })
 
     return { success: true }
@@ -288,12 +319,21 @@ export class OrganizationService {
    * Nothing is deleted here, so a failed enqueue leaves the org intact for retry —
    * unlike a delete-then-enqueue, which could orphan externals behind a deleted org.
    */
-  async requestPurge(id: string, deps: { queue: JobQueue }): Promise<void> {
+  async requestPurge(id: string, deps: { queue: JobQueue; actor: AuditActor }): Promise<void> {
     await this.assertNoLinkedPackages(this.db, id, {
       activeOnly: true,
       message: 'Organization has active packages. Delete or reassign them first.',
     })
-    await deps.queue.enqueue(PURGE_ORG_JOB_TYPE, { organizationId: id })
+    await deps.queue.transaction(this.db, async (tx) => {
+      // Who asked; what the job then erased is logged with it
+      await writeAudit(tx, deps.actor, {
+        entityType: 'organization',
+        entityId: id,
+        action: 'purge_request',
+        changes: {},
+      })
+      await deps.queue.enqueue(PURGE_ORG_JOB_TYPE, { organizationId: id }, { tx })
+    })
   }
 
   /**
@@ -384,11 +424,34 @@ export class OrganizationService {
       await deleteResourceLakes(deps.storage, resourceIds)
 
       await this.db.transaction(async (tx) => {
-        if (packageIds.length > 0) {
-          await tx.delete(packageTable).where(eq(packageTable.ownerOrg, id))
-          await deleteOrphanFreeTags(tx)
+        // Those this run deleted: another run of the job may have been first
+        const gone = await tx
+          .delete(packageTable)
+          .where(eq(packageTable.ownerOrg, id))
+          .returning({ id: packageTable.id, state: packageTable.state })
+        if (gone.length > 0) await deleteOrphanFreeTags(tx)
+        for (const { id: packageId, state } of gone) {
+          // Logged when its own purge began, which never finished
+          if (state === 'purging') continue
+          await writeAudit(tx, SYSTEM_ACTOR, {
+            entityType: 'package',
+            entityId: packageId,
+            action: 'purge',
+            changes: { ownerOrg: id, ...(state === 'draft' && { draft: true }) },
+          })
         }
-        await tx.delete(organization).where(eq(organization.id, id))
+        const erased = await tx
+          .delete(organization)
+          .where(eq(organization.id, id))
+          .returning({ id: organization.id })
+        if (erased.length > 0) {
+          await writeAudit(tx, SYSTEM_ACTOR, {
+            entityType: 'organization',
+            entityId: id,
+            action: 'purge',
+            changes: { packages: gone.length },
+          })
+        }
       })
     })
 
@@ -400,15 +463,23 @@ export class OrganizationService {
    * 'deleted': an org claimed by an in-flight purge ('purging') must NOT be
    * restorable, since its external files may already be gone.
    */
-  async restore(id: string) {
-    const [restored] = await this.db
-      .update(organization)
-      .set({ state: 'active', updated: new Date() })
-      .where(and(eq(organization.id, id), eq(organization.state, 'deleted')))
-      .returning()
+  async restore(id: string, actor: AuditActor) {
+    return await this.db.transaction(async (tx) => {
+      const [restored] = await tx
+        .update(organization)
+        .set({ state: 'active', updated: new Date() })
+        .where(and(eq(organization.id, id), eq(organization.state, 'deleted')))
+        .returning()
 
-    if (!restored) throw new NotFoundError('Organization', id)
-    return restored
+      if (!restored) throw new NotFoundError('Organization', id)
+      await writeAudit(tx, actor, {
+        entityType: 'organization',
+        entityId: id,
+        action: 'restore',
+        changes: {},
+      })
+      return restored
+    })
   }
 
   // ── Member management ──

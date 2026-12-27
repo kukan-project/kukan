@@ -53,7 +53,7 @@ groupsRouter.post('/', zValidator('json', createGroupSchema), async (c) => {
 
   const input = c.req.valid('json')
   const service = new GroupService(c.get('db'))
-  const grp = await service.create(input)
+  const grp = await service.create(input, user)
   return c.json(grp, 201)
 })
 
@@ -77,7 +77,7 @@ groupsRouter.put('/:nameOrId', zValidator('json', updateGroupSchema), async (c) 
   await checkGroupRole(db, user, existing.id, 'admin')
 
   const input = c.req.valid('json')
-  const grp = await service.update(existing.id, input)
+  const grp = await service.update(existing.id, input, user)
   // A rename marked the group's datasets; the job rewrites their documents.
   // Asked for every time: whether it was a rename is the service's to tell,
   // read under the row's lock, and a job with nothing marked does nothing
@@ -96,7 +96,7 @@ groupsRouter.delete('/:nameOrId', async (c) => {
   const existing = await service.getByNameOrId(nameOrId)
   await checkGroupRole(db, user, existing.id, 'admin')
 
-  const result = await service.delete(existing.id)
+  const result = await service.delete(existing.id, user)
   // The delete marked the group's datasets; the job drops the group from them
   await enqueueSearchDocSync(c.get('queue'), c.get('logger'))
   return c.json(result)
@@ -114,7 +114,7 @@ groupsRouter.post('/:nameOrId/purge', async (c) => {
   const existing = await service.getByNameOrId(nameOrId, 'deleted')
   assertFoundById('Group', nameOrId, existing)
 
-  const result = await service.purge(existing.id)
+  const result = await service.purge(existing.id, user)
   // The purge marked the group's datasets; the job drops the name from them
   await enqueueSearchDocSync(c.get('queue'), c.get('logger'))
   return c.json(result)
@@ -131,7 +131,7 @@ groupsRouter.post('/:nameOrId/restore', async (c) => {
   const nameOrId = c.req.param('nameOrId')
   const existing = await service.getByNameOrId(nameOrId, 'deleted')
 
-  const result = await service.restore(existing.id)
+  const result = await service.restore(existing.id, user)
   // The restore marked the group's datasets; the job puts the group back on them
   await enqueueSearchDocSync(c.get('queue'), c.get('logger'))
   return c.json(result)

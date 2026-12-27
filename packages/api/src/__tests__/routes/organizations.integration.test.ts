@@ -13,6 +13,7 @@ import {
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
 import { OrganizationService } from '../../services/organization-service'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 // Simulates the worker draining the purge-organization job the route enqueues.
 function runOrgPurgeWorker(orgId: string) {
@@ -498,10 +499,10 @@ describe('Organizations API Routes', () => {
         .returning()
       const [named] = await db.insert(orgTable).values({ name: gone.id }).returning()
 
-      await expect(service.update(gone.id, { name: 'taken-over', extras: {} })).rejects.toThrow(
-        'Organization not found'
-      )
-      await expect(service.delete(gone.id)).rejects.toThrow('Organization not found')
+      await expect(
+        service.update(gone.id, { name: 'taken-over', extras: {} }, TEST_ACTOR)
+      ).rejects.toThrow('Organization not found')
+      await expect(service.delete(gone.id, TEST_ACTOR)).rejects.toThrow('Organization not found')
 
       const rows = await db.select().from(orgTable)
       expect(rows.find((r) => r.id === named.id)).toEqual(named)

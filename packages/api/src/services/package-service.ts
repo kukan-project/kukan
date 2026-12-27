@@ -67,7 +67,7 @@ import {
   publicPackageSql,
   type AuthUser,
 } from '../auth/permissions'
-import { writeAudit, type AuditActor } from './audit'
+import { changedFields, writeAudit, type AuditActor } from './audit'
 import { deleteOrphanFreeTags } from './tag-service'
 import {
   latestLiveVersionAgg,
@@ -116,6 +116,17 @@ const UPDATABLE_SCALAR_KEYS = [
   'type',
   'extras',
 ] as const
+
+/** What the audit log says of a dataset beside its id: whose it is, and who may see it */
+function ownership({ ownerOrg, private: isPrivate }: Pick<PackageRow, 'ownerOrg' | 'private'>) {
+  return { ownerOrg, private: isPrivate }
+}
+
+/** Whether two lists, each without duplicates, hold the same ids */
+function sameIds(a: string[], b: string[]): boolean {
+  const ids = new Set(a)
+  return ids.size === b.length && b.every((id) => ids.has(id))
+}
 
 /** Pick the given keys from an object, skipping undefined values. */
 function pickDefined<T extends object, K extends keyof T>(obj: T, keys: readonly K[]): Pick<T, K> {
@@ -707,7 +718,7 @@ export class PackageService {
   private async insertPackage(
     tx: Transaction,
     input: CreateDraftPackageInput,
-    opts: { name: string; state: 'active' | 'draft'; creatorUserId?: string }
+    opts: { name: string; state: 'active' | 'draft'; actor: AuditActor }
   ) {
     await this.assertNameFree(tx, opts.name)
 
@@ -736,7 +747,7 @@ export class PackageService {
         private: input.private ?? false,
         type: input.type ?? 'dataset',
         extras: input.extras ?? {},
-        creatorUserId: opts.creatorUserId,
+        creatorUserId: opts.actor.id,
         state: opts.state,
         // A draft is written to the index by publish (ADR-039)
         ...(opts.state !== 'draft' && { docSyncDueAt: sql`NOW()` }),
@@ -754,13 +765,23 @@ export class PackageService {
       pkg.id,
       input.resources ?? []
     )
+    await writeAudit(tx, opts.actor, {
+      entityType: 'package',
+      entityId: pkg.id,
+      action: 'create',
+      changes: {
+        state: opts.state,
+        ...ownership(pkg),
+        ...(resources.length > 0 && { resourceIds: resources.map((r) => r.id) }),
+      },
+    })
 
     return { ...pkg, resources }
   }
 
-  async create(input: CreatePackageInput, creatorUserId?: string) {
+  async create(input: CreatePackageInput, actor: AuditActor) {
     return await this.db.transaction((tx) =>
-      this.insertPackage(tx, input, { name: input.name, state: 'active', creatorUserId })
+      this.insertPackage(tx, input, { name: input.name, state: 'active', actor })
     )
   }
 
@@ -782,14 +803,19 @@ export class PackageService {
    * Create a draft package (ADR-039). Everything is optional: a missing name
    * gets a random placeholder, ownerOrg may stay unset until publish.
    */
-  async createDraft(input: CreateDraftPackageInput, creatorUserId: string) {
+  async createDraft(input: CreateDraftPackageInput, actor: AuditActor) {
     return await this.db.transaction(async (tx) => {
       const name = input.name || (await this.generateUniquePlaceholderName(tx))
-      return this.insertPackage(tx, input, { name, state: 'draft', creatorUserId })
+      return this.insertPackage(tx, input, { name, state: 'draft', actor })
     })
   }
 
-  async update(nameOrId: string, input: UpdatePackageInput, authorize?: PackageAuthorize) {
+  async update(
+    nameOrId: string,
+    input: UpdatePackageInput,
+    actor: AuditActor,
+    authorize?: PackageAuthorize
+  ) {
     return await this.db.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, ['active', 'draft'], {
         tx,
@@ -853,6 +879,7 @@ export class PackageService {
       const tags = isDraft ? input.tags : (input.tags ?? [])
       const groups = isDraft ? input.groups : (input.groups ?? [])
       let tagsChanged = false
+      let groupsChanged = false
       if (tags) {
         const before = await tx
           .delete(packageTag)
@@ -861,13 +888,15 @@ export class PackageService {
         const after = await this.linkTags(tx, existing.id, tags)
         await deleteOrphanFreeTags(tx)
         // Relinking a name finds the tag it unlinked, so the same names are the same ids
-        const was = new Set(before.map((t) => t.tagId))
-        tagsChanged = after.length !== was.size || after.some((id) => !was.has(id))
+        tagsChanged = !sameIds(
+          before.map((t) => t.tagId),
+          after
+        )
       }
       if (groups) {
         // A deleted group is not shown, so cannot be sent back; its link stays
         // for a restore to bring back
-        await tx
+        const before = await tx
           .delete(packageGroup)
           .where(
             and(
@@ -878,7 +907,12 @@ export class PackageService {
               )
             )
           )
-        await this.linkGroups(tx, existing.id, groups)
+          .returning({ groupId: packageGroup.groupId })
+        const after = await this.linkGroups(tx, existing.id, groups)
+        groupsChanged = !sameIds(
+          before.map((g) => g.groupId),
+          after
+        )
       }
       // The title and tags head every resource's embedding text (ADR-054). A
       // draft's resources are built at publish, which marks them all
@@ -886,11 +920,36 @@ export class PackageService {
         await markPackageResourceEmbeddings(tx, existing.id)
       }
 
+      const fields = [
+        ...changedFields(existing, updated, UPDATABLE_SCALAR_KEYS),
+        ...(tagsChanged ? ['tags'] : []),
+        ...(groupsChanged ? ['groups'] : []),
+      ]
+      if (fields.length > 0) {
+        await writeAudit(tx, actor, {
+          entityType: 'package',
+          entityId: existing.id,
+          action: 'update',
+          changes: {
+            fields,
+            // Who may see it: the two values the log does keep
+            ...(updated.private !== existing.private && {
+              previousPrivate: existing.private,
+              private: updated.private,
+            }),
+            ...(updated.ownerOrg !== existing.ownerOrg && {
+              previousOwnerOrg: existing.ownerOrg,
+              ownerOrg: updated.ownerOrg,
+            }),
+          },
+        })
+      }
+
       return updated
     })
   }
 
-  async delete(nameOrId: string, authorize?: PackageAuthorize) {
+  async delete(nameOrId: string, actor: AuditActor, authorize?: PackageAuthorize) {
     return await this.db.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, 'active', { tx, forUpdate: true })
       if (authorize) await authorize(existing, tx)
@@ -909,6 +968,12 @@ export class PackageService {
       // while the dataset was live can write one back; marked, the next sync
       // removes it again
       await markPackageResourceDocs(tx, existing.id)
+      await writeAudit(tx, actor, {
+        entityType: 'package',
+        entityId: existing.id,
+        action: 'delete',
+        changes: ownership(deleted!),
+      })
 
       return deleted!
     })
@@ -1023,10 +1088,10 @@ export class PackageService {
     return ids
   }
 
-  /** Look up active groups by name and link them to a package. Throws if any group is missing. */
+  /** Look up active groups by name and link them to a package. Returns their ids; throws if any group is missing. */
   private async linkGroups(tx: Transaction, packageId: string, groups: { name: string }[]) {
     const names = [...new Set(groups.map((g) => g.name))]
-    if (names.length === 0) return
+    if (names.length === 0) return []
     const found = await tx
       .select({ id: group.id, name: group.name })
       .from(group)
@@ -1035,10 +1100,12 @@ export class PackageService {
     const missing = names.find((name) => !known.has(name))
     if (missing !== undefined) throw new NotFoundError('Group', missing)
 
+    const ids = found.map((g) => g.id)
     await tx.execute(sql`
       INSERT INTO package_group (package_id, group_id)
-      SELECT ${packageId}::uuid, unnest(${sql.param(found.map((g) => g.id))}::uuid[])
+      SELECT ${packageId}::uuid, unnest(${sql.param(ids)}::uuid[])
     `)
+    return ids
   }
 
   /**
@@ -1068,7 +1135,12 @@ export class PackageService {
    * what retries a sync that failed. Answering 404 for a package already back
    * would leave that failure with no way to recover.
    */
-  async restore(nameOrId: string, input: RestorePackageInput = {}, authorize?: PackageAuthorize) {
+  async restore(
+    nameOrId: string,
+    input: RestorePackageInput,
+    actor: AuditActor,
+    authorize?: PackageAuthorize
+  ) {
     return await this.db.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, ['deleted', 'active'], {
         tx,
@@ -1112,6 +1184,12 @@ export class PackageService {
       // say so (ADR-053 §9.3). Their vectors likewise: built, if ever, from
       // what the dataset said before it went
       await markPackageResourceDocs(tx, existing.id, { embeddings: true })
+      await writeAudit(tx, actor, {
+        entityType: 'package',
+        entityId: existing.id,
+        action: 'restore',
+        changes: ownership(restored!),
+      })
 
       return restored!
     })
@@ -1126,7 +1204,7 @@ export class PackageService {
    * so the caller can re-run the publish-time sync (retry after a search-sync
    * failure) — the sync writes only what is marked.
    */
-  async publish(nameOrId: string, authorize?: PackageAuthorize) {
+  async publish(nameOrId: string, actor: AuditActor, authorize?: PackageAuthorize) {
     return await this.db.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, ['draft', 'active'], {
         tx,
@@ -1182,6 +1260,12 @@ export class PackageService {
       // In the same transaction, as for restore. A draft's resources have
       // no vectors yet: their marks were cleared unbuilt (ADR-039)
       await markPackageResourceDocs(tx, existing.id, { embeddings: true })
+      await writeAudit(tx, actor, {
+        entityType: 'package',
+        entityId: published.id,
+        action: 'publish',
+        changes: ownership(published),
+      })
 
       return published
     })
@@ -1192,26 +1276,40 @@ export class PackageService {
    * Also re-claims 'purging' rows left half-cleaned by a crashed purge, so
    * re-running the DELETE completes the recovery.
    */
-  async claimDraftForPurge(nameOrId: string, authorize?: PackageAuthorize) {
-    const existing = await this.getByNameOrId(nameOrId, ['draft', 'purging'])
-    assertFoundById('Package', nameOrId, existing)
-    if (authorize) await authorize(existing, this.db)
+  async claimDraftForPurge(nameOrId: string, actor: AuditActor, authorize?: PackageAuthorize) {
+    return await this.db.transaction(async (tx) => {
+      const existing = await this.getByNameOrId(nameOrId, ['draft', 'purging'], {
+        tx,
+        forUpdate: true,
+      })
+      assertFoundById('Package', nameOrId, existing)
+      if (authorize) await authorize(existing, tx)
 
-    const [claimed] = await this.db
-      .update(packageTable)
-      .set({ state: 'purging' })
-      .where(
-        and(eq(packageTable.id, existing.id), inArray(packageTable.state, ['draft', 'purging']))
-      )
-      .returning(packageColumns)
-    if (!claimed) {
-      throw new ConflictError(
-        'Package is no longer in draft state',
-        undefined,
-        'package-state-changed'
-      )
-    }
-    return claimed
+      const [claimed] = await tx
+        .update(packageTable)
+        .set({ state: 'purging' })
+        .where(
+          and(eq(packageTable.id, existing.id), inArray(packageTable.state, ['draft', 'purging']))
+        )
+        .returning(packageColumns)
+      if (!claimed) {
+        throw new ConflictError(
+          'Package is no longer in draft state',
+          undefined,
+          'package-state-changed'
+        )
+      }
+      // One already 'purging' was logged by the attempt that crashed
+      if (existing.state === 'draft') {
+        await writeAudit(tx, actor, {
+          entityType: 'package',
+          entityId: claimed.id,
+          action: 'purge',
+          changes: { ownerOrg: claimed.ownerOrg, draft: true },
+        })
+      }
+      return claimed
+    })
   }
 
   /**
@@ -1241,10 +1339,15 @@ export class PackageService {
    */
   async purgeDraft(
     nameOrId: string,
-    deps: { search?: SearchAdapter; storage: StorageAdapter; queue: JobQueue },
+    deps: {
+      search?: SearchAdapter
+      storage: StorageAdapter
+      queue: JobQueue
+      actor: AuditActor
+    },
     authorize?: PackageAuthorize
   ) {
-    const claimed = await this.claimDraftForPurge(nameOrId, authorize)
+    const claimed = await this.claimDraftForPurge(nameOrId, deps.actor, authorize)
     return this.finishPurge(claimed.id, deps)
   }
 

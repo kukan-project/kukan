@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { announcement } from '@kukan/db'
 import { createTestApp } from '../test-helpers/test-app'
-import { getTestDb, cleanDatabase, closeTestDb } from '../test-helpers/test-db'
+import { getTestDb, cleanDatabase, ensureTestUser, closeTestDb } from '../test-helpers/test-db'
 import { pagedField, rankedId } from '../test-helpers/paging'
 
 const db = getTestDb()
@@ -24,6 +24,7 @@ async function createAnnouncement(overrides?: Record<string, unknown>) {
 
 beforeEach(async () => {
   await cleanDatabase()
+  await ensureTestUser()
 })
 
 afterAll(async () => {

@@ -41,13 +41,14 @@ import {
 } from '../../services/search/search-index'
 import { purgePackagesSearchDocs } from '../../services/package-cleanup'
 import { markPackageDocs } from '../../services/search/doc-marks'
-import { getTestDb, cleanDatabase, closeTestDb } from '../test-helpers/test-db'
+import { getTestDb, cleanDatabase, ensureTestUser, closeTestDb } from '../test-helpers/test-db'
 import {
   holdDocSyncLock,
   holdDocSyncLockOffPool,
   holdInTransaction,
   packageDueAt,
 } from '../test-helpers/doc-sync'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 
@@ -134,6 +135,7 @@ async function withSlowStatement(table: string, event: string, body: () => Promi
 
 beforeEach(async () => {
   await cleanDatabase()
+  await ensureTestUser()
 })
 afterAll(async () => {
   await closeTestDb()
@@ -539,8 +541,8 @@ describe('publish and restore', () => {
   }
 
   it.each([
-    ['publishes', 'draft', (id: string) => new PackageService(db).publish(id)],
-    ['restores', 'deleted', (id: string) => new PackageService(db).restore(id)],
+    ['publishes', 'draft', (id: string) => new PackageService(db).publish(id, TEST_ACTOR)],
+    ['restores', 'deleted', (id: string) => new PackageService(db).restore(id, {}, TEST_ACTOR)],
   ] as const)(
     'marks the resources in the transaction that %s the dataset',
     async (_, state, go) => {
@@ -720,14 +722,18 @@ describe('what marks a dataset', () => {
       'an edit',
       async (id: string) => {
         const pkg = await new PackageService(db).getByNameOrId(id)
-        return new PackageService(db).update(id, {
-          name: pkg.name,
-          ownerOrg: pkg.ownerOrg!,
-          title: 'Renamed',
-        })
+        return new PackageService(db).update(
+          id,
+          {
+            name: pkg.name,
+            ownerOrg: pkg.ownerOrg!,
+            title: 'Renamed',
+          },
+          TEST_ACTOR
+        )
       },
     ],
-    ['a delete', (id: string) => new PackageService(db).delete(id)],
+    ['a delete', (id: string) => new PackageService(db).delete(id, TEST_ACTOR)],
   ] as const)('marks it in the transaction of %s', async (_, go) => {
     const { packageId } = await seedDatasetDoc({ due: false })
 
@@ -745,10 +751,10 @@ describe('what marks a dataset', () => {
       .returning({ id: packageTable.id })
     const service = new OrganizationService(db)
 
-    await service.update(org.id, { name: org.name, title: 'New title', extras: {} })
+    await service.update(org.id, { name: org.name, title: 'New title', extras: {} }, TEST_ACTOR)
     expect(await packageDueAt(packageId)).toBeNull()
 
-    await service.update(org.id, { name: `${org.name}-renamed`, extras: {} })
+    await service.update(org.id, { name: `${org.name}-renamed`, extras: {} }, TEST_ACTOR)
     expect(await packageDueAt(packageId)).not.toBeNull()
     expect(await packageDueAt(trashed.id)).toBeNull()
   })
@@ -758,9 +764,13 @@ describe('what marks a dataset', () => {
     const purged = await seedDatasetDoc({ due: false })
     const service = new GroupService(db)
 
-    await service.update(renamed.grp.id, { name: `${renamed.grp.name}-renamed`, extras: {} })
-    await service.delete(purged.grp.id)
-    await service.purge(purged.grp.id)
+    await service.update(
+      renamed.grp.id,
+      { name: `${renamed.grp.name}-renamed`, extras: {} },
+      TEST_ACTOR
+    )
+    await service.delete(purged.grp.id, TEST_ACTOR)
+    await service.purge(purged.grp.id, TEST_ACTOR)
 
     expect(await packageDueAt(renamed.packageId)).not.toBeNull()
     expect(await packageDueAt(purged.packageId)).not.toBeNull()
@@ -854,10 +864,14 @@ describe('a group rename beside a dataset edit', () => {
     })
     await isEditing
 
-    const rename = new GroupService(db).update(grp.id, {
-      name: `${grp.name}-renamed`,
-      extras: {},
-    })
+    const rename = new GroupService(db).update(
+      grp.id,
+      {
+        name: `${grp.name}-renamed`,
+        extras: {},
+      },
+      TEST_ACTOR
+    )
     await new Promise((r) => setTimeout(r, 100))
     relink()
 
@@ -883,7 +897,7 @@ describe('a rename beside a publish', () => {
     // The publish and the sync it runs, as the route does, while the rename is open
     const { search, bulkIndexPackages } = fakeSearch()
     const publishing = new PackageService(db)
-      .publish(packageId)
+      .publish(packageId, TEST_ACTOR)
       .then(() => writeMarkedPackageDoc(db, deps(search).deps, packageId))
     await new Promise((r) => setTimeout(r, 100))
     await release()
@@ -921,7 +935,7 @@ describe('a rename beside a dataset joining', () => {
               .set({ ownerOrg: org.id, docSyncDueAt: sql`NOW()` })
               .where(eq(packageTable.id, id)),
           rename: (to: string) =>
-            new OrganizationService(db).update(org.id, { name: to, extras: {} }),
+            new OrganizationService(db).update(org.id, { name: to, extras: {} }, TEST_ACTOR),
           field: (doc: DatasetDoc) => [doc.organization ?? ''],
           table: 'organization',
           packageId,
@@ -941,7 +955,8 @@ describe('a rename beside a dataset joining', () => {
               .set({ docSyncDueAt: sql`NOW()` })
               .where(eq(packageTable.id, id))
           },
-          rename: (to: string) => new GroupService(db).update(grp.id, { name: to, extras: {} }),
+          rename: (to: string) =>
+            new GroupService(db).update(grp.id, { name: to, extras: {} }, TEST_ACTOR),
           field: (doc: DatasetDoc) => doc.groups ?? [],
           table: 'group',
           packageId,
@@ -1000,7 +1015,7 @@ describe('a group purge beside a dataset joining it', () => {
     // The purge commits half a second after its delete, so the link's sync
     // always runs before it
     await withSlowStatement('group', 'DELETE', async () => {
-      const purging = new GroupService(db).purge(grp.id)
+      const purging = new GroupService(db).purge(grp.id, TEST_ACTOR)
       await new Promise((r) => setTimeout(r, 100))
       await release()
       await new Promise((r) => setTimeout(r, 100))

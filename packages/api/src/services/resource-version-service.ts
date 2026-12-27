@@ -4,6 +4,7 @@
  * Purge *execution* (file deletion, state → purged) runs in the worker via executePurge.
  */
 
+import { writeAudit, type AuditActor } from './audit'
 import { randomUUID } from 'node:crypto'
 import { digestStream } from '@kukan/shared/hash-node'
 import {
@@ -862,6 +863,22 @@ function readingCarried(
   )
 }
 
+/** Content put back to an earlier version's, or taken away; `version` is the one issued for it */
+function auditRevert(
+  tx: Transaction,
+  actor: AuditActor,
+  resourceId: string,
+  packageId: string,
+  outcome: { restoredFrom: number | null; version: number | null }
+) {
+  return writeAudit(tx, actor, {
+    entityType: 'resource',
+    entityId: resourceId,
+    action: 'revert',
+    changes: { packageId, ...outcome },
+  })
+}
+
 export class ResourceVersionService {
   constructor(private db: Database) {}
 
@@ -1254,7 +1271,7 @@ export class ResourceVersionService {
         // Not retracting: the destination already owns what is served, so the
         // bytes do not change and neither may the resource's label or its
         // interpretation.
-        await this.publishVersionContent(resourceId, claim, destination, current, storage, false)
+        await this.publishVersionContent(resourceId, claim, destination, current, storage, null)
         return true
       } catch (error) {
         // The destination was claimed for purge, or the pointer moved, while
@@ -2146,6 +2163,7 @@ export class ResourceVersionService {
       search?: SearchAdapter
       queue: JobQueue
       logger?: Logger
+      actor: AuditActor
     }
   ): Promise<RevertOutcome> {
     const log = deps.logger ?? createLogger({ name: 'api' })
@@ -2213,15 +2231,21 @@ export class ResourceVersionService {
 
         const published =
           target.restoreTo === null
-            ? await this.db.transaction((tx) =>
-                this.clearLiveContent(tx, resourceId, current, claim)
-              )
+            ? await this.db.transaction(async (tx) => {
+                await this.clearLiveContent(tx, resourceId, current, claim)
+                await auditRevert(tx, deps.actor, resourceId, current.packageId, {
+                  restoredFrom: null,
+                  version: null,
+                })
+                return null
+              })
             : await this.publishVersionContent(
                 resourceId,
                 claim,
                 { version: target.restoreTo, storageKey: sourceKey! },
                 current,
-                deps.storage
+                deps.storage,
+                { actor: deps.actor }
               )
 
         // The retraction has happened: the pointer names the published content.
@@ -2524,11 +2548,16 @@ export class ResourceVersionService {
     deps: {
       queue: JobQueue
       logger?: Logger
-      /** The version a review's choice was made on: still current, or 409 (§8.4) */
-      ifVersion?: number
-      /** Written in the same transaction as the settings, which a throw from it undoes */
-      alongside?: (tx: Transaction) => Promise<void>
-    }
+    } & (
+      | { actor: AuditActor; ifVersion?: undefined; alongside?: undefined }
+      | {
+          /** The version a review's choice was made on: still current, or 409 (§8.4) */
+          ifVersion: number
+          /** Written in the same transaction as the settings, which a throw from
+           *  it undoes. A review's own audit row, so no other is written */
+          alongside: (tx: Transaction) => Promise<void>
+        }
+    )
   ): Promise<{
     primaryKey: string[] | null
     roles: ColumnSettings['roles'] | null
@@ -2576,6 +2605,13 @@ export class ResourceVersionService {
         }
         await alongside?.(tx)
         if (unchanged) return
+        // What this write replaces, which another save may have changed since
+        // the read above: the log says what changed here
+        const [before] = await tx
+          .select({ packageId: resource.packageId, settings: resource.columnSettings })
+          .from(resource)
+          .where(eq(resource.id, resourceId))
+          .for('update')
         await tx
           .update(resource)
           .set({
@@ -2589,6 +2625,22 @@ export class ResourceVersionService {
             updated: sql`NOW()`,
           })
           .where(eq(resource.id, resourceId))
+        if (!before || !('actor' in deps)) return
+        const fields = [
+          ...(sameKeyColumns(primaryKeyOf(before.settings), key) ? [] : ['primaryKey']),
+          ...(sameColumnValues(roleOverridesOf(before.settings), roles) ? [] : ['columnRoles']),
+          ...(sameColumnValues(settledTypesOf(before.settings.types), types)
+            ? []
+            : ['columnTypes']),
+        ]
+        if (fields.length > 0) {
+          await writeAudit(tx, deps.actor, {
+            entityType: 'resource',
+            entityId: resourceId,
+            action: 'update',
+            changes: { packageId: before.packageId, fields },
+          })
+        }
       })
     }
 
@@ -2681,7 +2733,7 @@ export class ResourceVersionService {
     const { queued } = await this.setColumnSettings(
       resourceId,
       { ...settings, types },
-      { ...deps, ifVersion: version, alongside: record }
+      { queue: deps.queue, logger: deps.logger, ifVersion: version, alongside: record }
     )
     return { queued }
   }
@@ -3504,7 +3556,8 @@ export class ResourceVersionService {
     destination: { version: number; storageKey: string },
     current: { packageId: string; storageKey: string | null; hash: string | null },
     storage: StorageAdapter,
-    retracting: boolean = true
+    /** Null when nothing is retracted: the content is only given a version */
+    retracting: { actor: AuditActor } | null
   ): Promise<number> {
     const versionKey = getStorageKey(current.packageId, resourceId, randomUUID())
     await copyObject(this.db, storage, destination.storageKey, versionKey)
@@ -3576,7 +3629,13 @@ export class ResourceVersionService {
 
       await copyVersionFileMetadata(tx, resourceId, destination.version, version)
 
-      if (retracting) await this.adoptVersionInterpretation(tx, resourceId, row)
+      if (retracting) {
+        await this.adoptVersionInterpretation(tx, resourceId, row)
+        await auditRevert(tx, retracting.actor, resourceId, current.packageId, {
+          restoredFrom: destination.version,
+          version,
+        })
+      }
       return version
     })
   }

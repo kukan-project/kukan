@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { organization, packageTable, resource, type Database } from '@kukan/db'
 import { setResourceSummary } from '../../../services/ai/resource-summary-service'
-import { getTestDb, cleanDatabase, closeTestDb } from '../../test-helpers/test-db'
+import { getTestDb, cleanDatabase, ensureTestUser, closeTestDb } from '../../test-helpers/test-db'
+import { TEST_ACTOR } from '../../test-helpers/fixtures'
 
 const db = getTestDb()
 
@@ -56,6 +57,7 @@ function readingStale(stale: unknown): Database {
 
 beforeEach(async () => {
   await cleanDatabase()
+  await ensureTestUser()
 })
 afterAll(async () => {
   await closeTestDb()
@@ -78,9 +80,9 @@ describe('setResourceSummary', () => {
       .set({ summary: null, summaryMeta: { hidden: true } })
       .where(eq(resource.id, id))
 
-    await expect(setResourceSummary(readingStale(before), id, { hidden: false })).rejects.toThrow(
-      /changed while being edited/
-    )
+    await expect(
+      setResourceSummary(readingStale(before), id, { hidden: false }, TEST_ACTOR)
+    ).rejects.toThrow(/changed while being edited/)
 
     const [row] = await db
       .select({ summary: resource.summary, meta: resource.summaryMeta })
@@ -92,7 +94,7 @@ describe('setResourceSummary', () => {
   it('writes when nothing moved in between', async () => {
     const id = await seedResource()
 
-    await setResourceSummary(db, id, { hidden: false })
+    await setResourceSummary(db, id, { hidden: false }, TEST_ACTOR)
 
     const [row] = await db
       .select({ summary: resource.summary, meta: resource.summaryMeta })

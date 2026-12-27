@@ -3,7 +3,7 @@ import type { JobQueue } from '@kukan/queue'
 import { DRAFT_NAME_PLACEHOLDER_RE } from '@kukan/shared'
 import { PackageService, generateDraftPackageName } from '../../services/package-service'
 import { createMockDb } from '../test-helpers/mock-db'
-import { createPackageFixture } from '../test-helpers/fixtures'
+import { createPackageFixture, TEST_ACTOR } from '../test-helpers/fixtures'
 
 describe('PackageService', () => {
   let service: PackageService
@@ -72,16 +72,19 @@ describe('PackageService', () => {
       mock.addResult([{ id: 'existing' }]) // name check returns match
 
       await expect(
-        service.create({
-          name: 'duplicate',
-          ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
-          private: false,
-          type: 'dataset',
-          extras: {},
-          tags: [],
-          groups: [],
-          resources: [],
-        })
+        service.create(
+          {
+            name: 'duplicate',
+            ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
+            private: false,
+            type: 'dataset',
+            extras: {},
+            tags: [],
+            groups: [],
+            resources: [],
+          },
+          TEST_ACTOR
+        )
       ).rejects.toThrow('Package name already exists')
     })
 
@@ -90,16 +93,19 @@ describe('PackageService', () => {
       mock.addResult([]) // org check: not found
 
       await expect(
-        service.create({
-          name: 'new-pkg',
-          ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
-          private: false,
-          type: 'dataset',
-          extras: {},
-          tags: [],
-          groups: [],
-          resources: [],
-        })
+        service.create(
+          {
+            name: 'new-pkg',
+            ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
+            private: false,
+            type: 'dataset',
+            extras: {},
+            tags: [],
+            groups: [],
+            resources: [],
+          },
+          TEST_ACTOR
+        )
       ).rejects.toThrow('Organization not found')
     })
 
@@ -109,16 +115,19 @@ describe('PackageService', () => {
       mock.addResult([{ id: '550e8400-e29b-41d4-a716-446655440000' }]) // org check: found
       mock.addResult([created]) // insert returning
 
-      const result = await service.create({
-        name: 'new-pkg',
-        ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
-        private: false,
-        type: 'dataset',
-        extras: {},
-        tags: [],
-        groups: [],
-        resources: [],
-      })
+      const result = await service.create(
+        {
+          name: 'new-pkg',
+          ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
+          private: false,
+          type: 'dataset',
+          extras: {},
+          tags: [],
+          groups: [],
+          resources: [],
+        },
+        TEST_ACTOR
+      )
       expect(result.name).toBe('new-pkg')
     })
   })
@@ -127,7 +136,7 @@ describe('PackageService', () => {
     it('should throw NotFoundError for non-existent package', async () => {
       mock.addResult([]) // getByNameOrId returns nothing
 
-      await expect(service.update('nonexistent', { name: 'updated' })).rejects.toThrow(
+      await expect(service.update('nonexistent', { name: 'updated' }, TEST_ACTOR)).rejects.toThrow(
         'Package not found: nonexistent'
       )
     })
@@ -136,9 +145,9 @@ describe('PackageService', () => {
       const pkg = createPackageFixture({ state: 'active' })
       mock.addResult([pkg]) // getByNameOrId
 
-      await expect(service.update(pkg.id as string, { title: 'no name' })).rejects.toThrow(
-        'name and ownerOrg are required'
-      )
+      await expect(
+        service.update(pkg.id as string, { title: 'no name' }, TEST_ACTOR)
+      ).rejects.toThrow('name and ownerOrg are required')
     })
 
     it('should allow a draft update without name/ownerOrg', async () => {
@@ -146,7 +155,7 @@ describe('PackageService', () => {
       mock.addResult([draft]) // getByNameOrId
       mock.addResult([{ ...draft, title: 'WIP' }]) // update returning
 
-      const result = await service.update(draft.id as string, { title: 'WIP' })
+      const result = await service.update(draft.id as string, { title: 'WIP' }, TEST_ACTOR)
       expect(result.title).toBe('WIP')
     })
 
@@ -155,10 +164,14 @@ describe('PackageService', () => {
       mock.addResult([pkg]) // getByNameOrId
 
       await expect(
-        service.update(pkg.id as string, {
-          name: null,
-          ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
-        })
+        service.update(
+          pkg.id as string,
+          {
+            name: null,
+            ownerOrg: '550e8400-e29b-41d4-a716-446655440000',
+          },
+          TEST_ACTOR
+        )
       ).rejects.toThrow('name and ownerOrg are required')
     })
 
@@ -168,7 +181,7 @@ describe('PackageService', () => {
       mock.addResult([]) // placeholder candidate probe: free
       mock.addResult([{ ...draft, name: 'untitled-deadbeef' }]) // update returning
 
-      const result = await service.update(draft.id as string, { name: null })
+      const result = await service.update(draft.id as string, { name: null }, TEST_ACTOR)
       expect(result.name).toMatch(DRAFT_NAME_PLACEHOLDER_RE)
     })
   })
@@ -186,7 +199,7 @@ describe('PackageService', () => {
       mock.addResult([]) // insertPackage name check
       mock.addResult([draft]) // insert returning
 
-      const result = await service.createDraft({}, 'user-1')
+      const result = await service.createDraft({}, TEST_ACTOR)
       expect(result.state).toBe('draft')
       expect(result.name).toMatch(DRAFT_NAME_PLACEHOLDER_RE)
     })
@@ -194,7 +207,7 @@ describe('PackageService', () => {
     it('should reject a user-supplied name that already exists', async () => {
       mock.addResult([{ id: 'existing' }]) // name check: taken
 
-      await expect(service.createDraft({ name: 'duplicate' }, 'user-1')).rejects.toThrow(
+      await expect(service.createDraft({ name: 'duplicate' }, TEST_ACTOR)).rejects.toThrow(
         'Package name already exists'
       )
     })
@@ -206,7 +219,7 @@ describe('PackageService', () => {
       await expect(
         service.createDraft(
           { name: 'my-draft', ownerOrg: '550e8400-e29b-41d4-a716-446655440000' },
-          'user-1'
+          TEST_ACTOR
         )
       ).rejects.toThrow('Organization not found')
     })
@@ -218,7 +231,7 @@ describe('PackageService', () => {
     it('should throw NotFoundError when the package is neither draft nor active', async () => {
       mock.addResult([]) // getByNameOrId(['draft','active']) finds nothing
 
-      await expect(service.publish('deleted-pkg')).rejects.toThrow('Package not found')
+      await expect(service.publish('deleted-pkg', TEST_ACTOR)).rejects.toThrow('Package not found')
     })
 
     it('should return an already-active package as-is (idempotent re-publish)', async () => {
@@ -226,7 +239,7 @@ describe('PackageService', () => {
       mock.addResult([pkg]) // getByNameOrId(['draft','active'])
 
       // No validation / claim queries are consumed — the row is returned untouched
-      const result = await service.publish(pkg.id as string)
+      const result = await service.publish(pkg.id as string, TEST_ACTOR)
       expect(result).toEqual(pkg)
     })
 
@@ -238,7 +251,7 @@ describe('PackageService', () => {
       })
       mock.addResult([draft])
 
-      await expect(service.publish(draft.id as string)).rejects.toThrow(
+      await expect(service.publish(draft.id as string, TEST_ACTOR)).rejects.toThrow(
         'Package name must be set before publishing'
       )
     })
@@ -247,7 +260,7 @@ describe('PackageService', () => {
       const draft = createPackageFixture({ state: 'draft', name: 'real-name', ownerOrg: null })
       mock.addResult([draft])
 
-      await expect(service.publish(draft.id as string)).rejects.toThrow(
+      await expect(service.publish(draft.id as string, TEST_ACTOR)).rejects.toThrow(
         'Package organization must be set before publishing'
       )
     })
@@ -261,7 +274,7 @@ describe('PackageService', () => {
       })
       mock.addResult([draft])
 
-      await expect(service.publish(draft.id as string)).rejects.toThrow(
+      await expect(service.publish(draft.id as string, TEST_ACTOR)).rejects.toThrow(
         'Package license must be set before publishing'
       )
     })
@@ -276,7 +289,7 @@ describe('PackageService', () => {
       mock.addResult([draft])
       mock.addResult([]) // org active check: not found
 
-      await expect(service.publish(draft.id as string)).rejects.toThrow(
+      await expect(service.publish(draft.id as string, TEST_ACTOR)).rejects.toThrow(
         'Cannot publish a package whose organization is not active'
       )
     })
@@ -292,7 +305,7 @@ describe('PackageService', () => {
       mock.addResult([{ id: ORG_ID }]) // org active check
       mock.addResult([]) // claim UPDATE returns no row
 
-      await expect(service.publish(draft.id as string)).rejects.toThrow(
+      await expect(service.publish(draft.id as string, TEST_ACTOR)).rejects.toThrow(
         'Package is no longer in draft state'
       )
     })
@@ -308,7 +321,7 @@ describe('PackageService', () => {
       mock.addResult([{ id: ORG_ID }]) // org active check
       mock.addResult([{ ...draft, state: 'active' }]) // claim UPDATE returning
 
-      const result = await service.publish(draft.id as string)
+      const result = await service.publish(draft.id as string, TEST_ACTOR)
       expect(result.state).toBe('active')
     })
   })
@@ -318,8 +331,9 @@ describe('PackageService', () => {
       const draft = createPackageFixture({ state: 'draft', name: 'untitled-ab12cd34' })
       mock.addResult([draft]) // getByNameOrId(state=draft)
       mock.addResult([{ ...draft, state: 'purging' }]) // claim update returning
+      mock.addResult([]) // its audit row
 
-      const claimed = await service.claimDraftForPurge(draft.id as string)
+      const claimed = await service.claimDraftForPurge(draft.id as string, TEST_ACTOR)
       expect(claimed.state).toBe('purging')
 
       mock.addResult([claimed]) // delete returning
@@ -332,7 +346,9 @@ describe('PackageService', () => {
     it('should throw NotFoundError for a non-draft package', async () => {
       mock.addResult([]) // getByNameOrId(state=draft) finds nothing
 
-      await expect(service.claimDraftForPurge('nonexistent')).rejects.toThrow('Package not found')
+      await expect(service.claimDraftForPurge('nonexistent', TEST_ACTOR)).rejects.toThrow(
+        'Package not found'
+      )
     })
 
     it('should throw ConflictError when the claim is lost to a concurrent transition', async () => {
@@ -340,7 +356,7 @@ describe('PackageService', () => {
       mock.addResult([draft]) // getByNameOrId(state=draft)
       mock.addResult([]) // claim update returns nothing — published meanwhile
 
-      await expect(service.claimDraftForPurge(draft.id as string)).rejects.toThrow(
+      await expect(service.claimDraftForPurge(draft.id as string, TEST_ACTOR)).rejects.toThrow(
         'Package is no longer in draft state'
       )
     })
@@ -349,7 +365,9 @@ describe('PackageService', () => {
   describe('delete', () => {
     it('should throw NotFoundError for non-existent package', async () => {
       mock.addResult([])
-      await expect(service.delete('nonexistent')).rejects.toThrow('Package not found: nonexistent')
+      await expect(service.delete('nonexistent', TEST_ACTOR)).rejects.toThrow(
+        'Package not found: nonexistent'
+      )
     })
 
     it('should return deleted package', async () => {
@@ -357,7 +375,7 @@ describe('PackageService', () => {
       mock.addResult([pkg]) // getByNameOrId
       mock.addResult([{ ...pkg, state: 'deleted' }]) // update returning
 
-      const result = await service.delete(pkg.id as string)
+      const result = await service.delete(pkg.id as string, TEST_ACTOR)
       expect(result.state).toBe('deleted')
     })
   })

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { GroupService } from '../../services/group-service'
 import { createMockDb } from '../test-helpers/mock-db'
-import { createGroupFixture } from '../test-helpers/fixtures'
+import { createGroupFixture, TEST_ACTOR } from '../test-helpers/fixtures'
 
 const ACTOR = { id: 'admin-1', authMethod: 'session' as const }
 
@@ -52,7 +52,7 @@ describe('GroupService', () => {
   describe('create', () => {
     it('should throw ValidationError if name already exists', async () => {
       mock.addResult([createGroupFixture()])
-      await expect(service.create({ name: 'duplicate', extras: {} })).rejects.toThrow(
+      await expect(service.create({ name: 'duplicate', extras: {} }, TEST_ACTOR)).rejects.toThrow(
         'Group name already exists'
       )
     })
@@ -62,7 +62,7 @@ describe('GroupService', () => {
       mock.addResult([]) // name check
       mock.addResult([created]) // insert returning
 
-      const result = await service.create({ name: 'new-group', extras: {} })
+      const result = await service.create({ name: 'new-group', extras: {} }, TEST_ACTOR)
       expect(result.name).toBe('new-group')
     })
   })
@@ -73,11 +73,15 @@ describe('GroupService', () => {
       mock.addResult([{ name: grp.name }]) // the name, read under the row's lock
       mock.addResult([{ ...grp, title: 'Updated Title' }]) // update returning
 
-      const result = await service.update(grp.id, {
-        name: 'test-group',
-        title: 'Updated Title',
-        extras: {},
-      })
+      const result = await service.update(
+        grp.id,
+        {
+          name: 'test-group',
+          title: 'Updated Title',
+          extras: {},
+        },
+        TEST_ACTOR
+      )
       expect(result.title).toBe('Updated Title')
     })
   })
@@ -89,7 +93,7 @@ describe('GroupService', () => {
       for (let i = 0; i < 3; i++) mock.addResult([])
       mock.addResult([{ id: group.id }]) // update returning
 
-      const result = await service.delete(group.id)
+      const result = await service.delete(group.id, TEST_ACTOR)
       expect(result).toEqual({ success: true })
     })
   })

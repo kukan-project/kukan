@@ -16,7 +16,7 @@ import type {
 import { markPackageDocs } from './search/doc-marks'
 import { orderTerms } from './list-order'
 import { groupMemberCountSql, packageVisibilitySql, type AuthUser } from '../auth/permissions'
-import { writeAudit, type AuditActor } from './audit'
+import { changedFields, writeAudit, type AuditActor } from './audit'
 import { matchesNameOrId } from './name-or-id'
 
 /** Mark a group's datasets for the sync: their search documents carry its name */
@@ -44,6 +44,8 @@ async function lockGroupMarkingPackages(tx: Transaction, groupId: string): Promi
   await tx.select({ id: group.id }).from(group).where(eq(group.id, groupId)).for('update')
   await markGroupPackages(tx, groupId)
 }
+
+const EDITABLE_KEYS = ['name', 'title', 'description', 'imageUrl', 'extras'] as const
 
 export class GroupService {
   constructor(private db: Database) {}
@@ -151,33 +153,47 @@ export class GroupService {
     }
   }
 
-  async create(input: CreateGroupInput) {
-    await this.assertNameFree(this.db, input.name)
+  async create(input: CreateGroupInput, actor: AuditActor) {
+    return await this.db.transaction(async (tx) => {
+      await this.assertNameFree(tx, input.name)
 
-    const [created] = await this.db
-      .insert(group)
-      .values({
-        name: input.name,
-        title: input.title,
-        description: input.description,
-        imageUrl: input.imageUrl,
-        extras: input.extras,
-        state: 'active',
+      const [created] = await tx
+        .insert(group)
+        .values({
+          name: input.name,
+          title: input.title,
+          description: input.description,
+          imageUrl: input.imageUrl,
+          extras: input.extras,
+          state: 'active',
+        })
+        .returning()
+      await writeAudit(tx, actor, {
+        entityType: 'group',
+        entityId: created.id,
+        action: 'create',
+        changes: {},
       })
-      .returning()
 
-    return created
+      return created
+    })
   }
 
   /** By ID only: the row the caller checked permission on, not a second lookup. */
-  async update(id: string, input: UpdateGroupInput) {
+  async update(id: string, input: UpdateGroupInput, actor: AuditActor) {
     return await this.db.transaction(async (tx) => {
       // The name the documents carry now, and the datasets marked before the
       // rename — see OrganizationService.update. Here it matters most: a
       // dataset edit relinks its groups, checking its key to this row while
       // holding its own
       const [before] = await tx
-        .select({ name: group.name })
+        .select({
+          name: group.name,
+          title: group.title,
+          description: group.description,
+          imageUrl: group.imageUrl,
+          extras: group.extras,
+        })
         .from(group)
         .where(and(eq(group.id, id), eq(group.state, 'active')))
         .for('no key update')
@@ -200,12 +216,21 @@ export class GroupService {
         .returning()
       // Again, now the rename holds the row whole — see OrganizationService.update
       if (input.name !== before.name) await markGroupPackages(tx, id)
+      const fields = changedFields(before, updated, EDITABLE_KEYS)
+      if (fields.length > 0) {
+        await writeAudit(tx, actor, {
+          entityType: 'group',
+          entityId: id,
+          action: 'update',
+          changes: { fields },
+        })
+      }
       return updated
     })
   }
 
   /** Soft-delete a group, by ID as in {@link update}. */
-  async delete(id: string) {
+  async delete(id: string, actor: AuditActor) {
     await this.db.transaction(async (tx) => {
       await lockGroupMarkingPackages(tx, id)
       const [deleted] = await tx
@@ -217,34 +242,52 @@ export class GroupService {
         .where(and(eq(group.id, id), eq(group.state, 'active')))
         .returning({ id: group.id })
       if (!deleted) throw new NotFoundError('Group', id)
+      await writeAudit(tx, actor, {
+        entityType: 'group',
+        entityId: id,
+        action: 'delete',
+        changes: {},
+      })
     })
 
     return { success: true }
   }
 
   /** Hard-delete a soft-deleted group and all related data (CASCADE). */
-  async purge(id: string) {
+  async purge(id: string, actor: AuditActor) {
     return await this.db.transaction(async (tx) => {
       // Before the links go with it: after the delete, the dataset cannot be found
       await lockGroupMarkingPackages(tx, id)
       const [purged] = await tx.delete(group).where(eq(group.id, id)).returning()
 
       if (!purged) throw new NotFoundError('Group', id)
+      await writeAudit(tx, actor, {
+        entityType: 'group',
+        entityId: id,
+        action: 'purge',
+        changes: {},
+      })
       return purged
     })
   }
 
   /** Restore a soft-deleted group back to active state. */
-  async restore(id: string) {
+  async restore(id: string, actor: AuditActor) {
     return await this.db.transaction(async (tx) => {
       await lockGroupMarkingPackages(tx, id)
       const [restored] = await tx
         .update(group)
         .set({ state: 'active', updated: new Date() })
-        .where(eq(group.id, id))
+        .where(and(eq(group.id, id), eq(group.state, 'deleted')))
         .returning()
 
       if (!restored) throw new NotFoundError('Group', id)
+      await writeAudit(tx, actor, {
+        entityType: 'group',
+        entityId: id,
+        action: 'restore',
+        changes: {},
+      })
       return restored
     })
   }

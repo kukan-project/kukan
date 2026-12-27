@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { AnnouncementService } from '../../services/announcement-service'
 import { createMockDb } from '../test-helpers/mock-db'
-import { createAnnouncementFixture } from '../test-helpers/fixtures'
+import { createAnnouncementFixture, TEST_ACTOR } from '../test-helpers/fixtures'
 
 describe('AnnouncementService', () => {
   let service: AnnouncementService
@@ -54,7 +54,7 @@ describe('AnnouncementService', () => {
       const created = createAnnouncementFixture({ title: 'New' })
       mock.addResult([created])
 
-      const result = await service.create({ title: 'New', category: 'info' })
+      const result = await service.create({ title: 'New', category: 'info' }, TEST_ACTOR)
       expect(result.title).toBe('New')
     })
 
@@ -63,11 +63,14 @@ describe('AnnouncementService', () => {
       const created = createAnnouncementFixture({ title: 'Scheduled', publishedAt })
       mock.addResult([created])
 
-      const result = await service.create({
-        title: 'Scheduled',
-        category: 'release',
-        publishedAt,
-      })
+      const result = await service.create(
+        {
+          title: 'Scheduled',
+          category: 'release',
+          publishedAt,
+        },
+        TEST_ACTOR
+      )
       expect(result.publishedAt).toEqual(publishedAt)
     })
   })
@@ -78,18 +81,22 @@ describe('AnnouncementService', () => {
       mock.addResult([existing]) // getById
       mock.addResult([{ ...existing, title: 'Updated' }]) // update returning
 
-      const result = await service.update(existing.id as string, {
-        title: 'Updated',
-        category: 'important',
-      })
+      const result = await service.update(
+        existing.id as string,
+        {
+          title: 'Updated',
+          category: 'important',
+        },
+        TEST_ACTOR
+      )
       expect(result.title).toBe('Updated')
     })
 
     it('should throw NotFoundError if not found', async () => {
       mock.addResult([]) // getById returns nothing
-      await expect(service.update('nonexistent', { title: 'X', category: 'info' })).rejects.toThrow(
-        'Announcement not found: nonexistent'
-      )
+      await expect(
+        service.update('nonexistent', { title: 'X', category: 'info' }, TEST_ACTOR)
+      ).rejects.toThrow('Announcement not found: nonexistent')
     })
   })
 
@@ -98,13 +105,13 @@ describe('AnnouncementService', () => {
       const existing = createAnnouncementFixture()
       mock.addResult([existing]) // delete returning
 
-      const result = await service.delete(existing.id as string)
+      const result = await service.delete(existing.id as string, TEST_ACTOR)
       expect(result).toEqual({ success: true })
     })
 
     it('should throw NotFoundError if not found', async () => {
       mock.addResult([]) // delete returns nothing
-      await expect(service.delete('nonexistent')).rejects.toThrow(
+      await expect(service.delete('nonexistent', TEST_ACTOR)).rejects.toThrow(
         'Announcement not found: nonexistent'
       )
     })

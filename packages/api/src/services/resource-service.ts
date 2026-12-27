@@ -30,7 +30,7 @@ import {
   PURGE_RESOURCE_JOB_TYPE,
 } from '@kukan/shared'
 import type { JobQueue } from '@kukan/queue'
-import { writeAudit, type AuditActor } from './audit'
+import { changedFields, writeAudit, type AuditActor } from './audit'
 import { PURGE_RESOURCE_DELAY_S } from './resource-purge'
 import type {
   CreateResourceInput,
@@ -57,6 +57,19 @@ import {
   packageVisibilitySql,
   type AuthUser,
 } from '../auth/permissions'
+
+/** What an update can change */
+const UPDATABLE_KEYS = [
+  'url',
+  'urlType',
+  'name',
+  'description',
+  'format',
+  'mimetype',
+  'resourceType',
+  'section',
+  'extras',
+] as const
 
 // Package states whose resources are reachable — drafts hold resources before publish (ADR-039)
 const RESOURCE_PARENT_STATES: PackageDbState[] = ['active', 'draft']
@@ -479,7 +492,7 @@ export class ResourceService {
    * Create a new resource
    * Automatically assigns position as max(position) + 1 within the package
    */
-  async create(input: CreateResourceInput) {
+  async create(input: CreateResourceInput, actor: AuditActor) {
     return await this.db.transaction(async (tx) => {
       await this.lockResourcePositions(tx, input.packageId)
 
@@ -510,6 +523,7 @@ export class ResourceService {
         .insert(resource)
         .values(this.toRow(input.packageId, input, nextPosition))
         .returning(publicResourceColumns)
+      await this.audit(tx, actor, 'create', newResource)
 
       return newResource
     })
@@ -521,6 +535,7 @@ export class ResourceService {
    * One statement, on the caller's transaction: the package is new, so there
    * is no arrangement to lock or read and nothing for a position to follow —
    * the index is the position, and the section check runs once over the list.
+   * The package's own audit row names them.
    */
   async createMany(
     tx: Transaction,
@@ -565,13 +580,13 @@ export class ResourceService {
    * Update resource
    */
   /**
-   * Returns the row as written and the source it had just before — read under
+   * Returns the row as written and the row it had just before — read under
    * the row's lock in the same transaction, so the caller's "did the source
    * change" is about this write. A read taken earlier can be from before another
    * save landed: then a save that puts the source back looks like no change,
    * and the run the new source needs is never queued (ADR-072 decision 6).
    */
-  async update(id: string, input: UpdateResourceInput) {
+  async update(id: string, input: UpdateResourceInput, actor: AuditActor) {
     const url = input.url ?? null
     const urlType = input.urlType ?? null
     // The health columns describe the URL they were recorded against, so they
@@ -625,9 +640,9 @@ export class ResourceService {
       return updated
     }
 
-    const previousSource = async (tx: Pick<Database, 'select'>) => {
+    const previousRow = async (tx: Pick<Database, 'select'>) => {
       const [row] = await tx
-        .select({ url: resource.url, urlType: resource.urlType, format: resource.format })
+        .select(publicResourceColumns)
         .from(resource)
         .where(eq(resource.id, id))
         .for('update')
@@ -653,8 +668,11 @@ export class ResourceService {
         const rows = await this.activeSections(tx, row.packageId)
         this.assertUnsplit(rows.map((r) => (r.id === id ? section : r.section)))
       }
-      const previous = await previousSource(tx)
-      return { updated: await write(tx), previous }
+      const previous = await previousRow(tx)
+      const updated = await write(tx)
+      const fields = changedFields(previous, updated, UPDATABLE_KEYS)
+      if (fields.length > 0) await this.audit(tx, actor, 'update', updated, { fields })
+      return { updated, previous }
     })
   }
 
@@ -663,7 +681,12 @@ export class ResourceService {
    * arrangement changed (ADR-050).
    * Requires the complete list of active resource IDs in the desired order.
    */
-  async reorder(packageId: string, resourceIds: string[], sections?: ResourceSectionAssignment[]) {
+  async reorder(
+    packageId: string,
+    resourceIds: string[],
+    sections: ResourceSectionAssignment[] | undefined,
+    actor: AuditActor
+  ) {
     return await this.db.transaction(async (tx) => {
       await this.lockResourcePositions(tx, packageId)
 
@@ -696,12 +719,14 @@ export class ResourceService {
       this.assertUnsplit(resourceIds.map((id) => labelOf.get(id) ?? null))
 
       const sectionNow = new Map(existing.map((r) => [r.id, r.section ?? null]))
+      let relabelledAny = false
       for (let i = 0; i < resourceIds.length; i++) {
         const id = resourceIds[i]
         const section = sectionOf && (sectionOf.get(id) ?? null)
         // A label is in the search document and the vector, the position in
         // neither — so only a label that moved leaves them stale (see `update`)
         const relabelled = sectionOf !== undefined && section !== sectionNow.get(id)
+        relabelledAny ||= relabelled
         await tx
           .update(resource)
           .set({
@@ -711,6 +736,18 @@ export class ResourceService {
             updated: sql`NOW()`,
           })
           .where(eq(resource.id, id))
+      }
+      const fields = [
+        ...(existing.some((r, i) => r.id !== resourceIds[i]) ? ['resourceOrder'] : []),
+        ...(relabelledAny ? ['resourceSections'] : []),
+      ]
+      if (fields.length > 0) {
+        await writeAudit(tx, actor, {
+          entityType: 'package',
+          entityId: packageId,
+          action: 'update',
+          changes: { fields },
+        })
       }
 
       return await tx
@@ -756,14 +793,15 @@ export class ResourceService {
   private audit(
     tx: Transaction,
     actor: AuditActor,
-    action: 'delete' | 'restore' | 'purge',
-    { id, packageId }: { id: string; packageId: string }
+    action: 'create' | 'update' | 'delete' | 'restore' | 'purge',
+    { id, packageId }: { id: string; packageId: string },
+    changes: { fields?: string[] } = {}
   ) {
     return writeAudit(tx, actor, {
       entityType: 'resource',
       entityId: id,
       action,
-      changes: { packageId },
+      changes: { packageId, ...changes },
     })
   }
 
@@ -968,11 +1006,12 @@ export class ResourceService {
   async promoteUpload(
     id: string,
     expectedPendingKey: string,
-    input: { size: number; key: string }
+    input: { size: number; key: string },
+    actor: AuditActor
   ): Promise<boolean> {
     const { key } = input
     const copied = key !== expectedPendingKey
-    const result = await this.db.execute(sql`
+    const promotion = sql`
       WITH before AS (
         SELECT id, storage_key, pending_storage_key, pending_metadata
         FROM resource
@@ -1011,7 +1050,7 @@ export class ResourceService {
             updated = NOW()
         FROM before b
         WHERE r.id = b.id
-        RETURNING b.storage_key AS previous_key
+        RETURNING b.storage_key AS previous_key, r.package_id
       ),
       parked AS (
         INSERT INTO orphaned_object (key, expires_at)
@@ -1033,10 +1072,15 @@ export class ResourceService {
       released AS (
         DELETE FROM orphaned_object o USING promoted WHERE o.key = ${key}::text
       )
-      SELECT 1 FROM promoted
-    `)
+      SELECT package_id AS "packageId" FROM promoted
+    `
 
-    return result.rows.length > 0
+    return this.db.transaction(async (tx) => {
+      const { rows } = await tx.execute<{ packageId: string }>(promotion)
+      if (rows.length === 0) return false
+      await this.audit(tx, actor, 'update', { id, ...rows[0] }, { fields: ['file'] })
+      return true
+    })
   }
 
   /**
@@ -1061,6 +1105,7 @@ export class ResourceService {
   async completeUpload(
     id: string,
     storage: Pick<StorageAdapter, 'head' | 'copy' | 'delete' | 'deleteMany'>,
+    actor: AuditActor,
     existing?: Awaited<ReturnType<ResourceService['getById']>>
   ): Promise<boolean> {
     existing ??= await this.getById(id)
@@ -1093,6 +1138,6 @@ export class ResourceService {
       await storage.deleteMany([key, pendingKey])
       throw new PayloadTooLargeError(UPLOAD_TOO_LARGE)
     }
-    return this.promoteUpload(id, pendingKey, { size: copied.size, key })
+    return this.promoteUpload(id, pendingKey, { size: copied.size, key }, actor)
   }
 }

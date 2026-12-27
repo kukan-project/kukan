@@ -12,7 +12,8 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { ResourceService } from '../../services/resource-service'
-import { getTestDb, cleanDatabase, closeTestDb } from '../test-helpers/test-db'
+import { getTestDb, cleanDatabase, ensureTestUser, closeTestDb } from '../test-helpers/test-db'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 const service = new ResourceService(db)
@@ -21,6 +22,7 @@ let packageId: string
 
 beforeEach(async () => {
   await cleanDatabase()
+  await ensureTestUser()
   const pkgResult = await db.execute(sql`
     INSERT INTO package (name, state) VALUES ('test-pkg-positions', 'active') RETURNING id
   `)
@@ -35,7 +37,9 @@ describe('concurrent resource creation', () => {
   it('assigns distinct sequential positions', async () => {
     const COUNT = 8
     const created = await Promise.all(
-      Array.from({ length: COUNT }, (_, i) => service.create({ packageId, name: `res-${i}` }))
+      Array.from({ length: COUNT }, (_, i) =>
+        service.create({ packageId, name: `res-${i}` }, TEST_ACTOR)
+      )
     )
 
     const positions = created.map((r) => r.position).sort((a, b) => a - b)
@@ -69,7 +73,7 @@ describe('concurrent resource creation', () => {
       // Package B's create must complete while A's lock is held — a lock
       // that is accidentally global would block it (fail fast, not time out)
       const b = (await Promise.race([
-        service.create({ packageId: otherId, name: 'res-b' }),
+        service.create({ packageId: otherId, name: 'res-b' }, TEST_ACTOR),
         new Promise<never>((_, reject) =>
           setTimeout(
             () => reject(new Error('create on package B was blocked by package A lock')),
@@ -81,7 +85,7 @@ describe('concurrent resource creation', () => {
 
       // ...while a create on package A itself stays blocked on the lock
       let aSettled = false
-      const aPromise = service.create({ packageId, name: 'res-a' }).then((resource) => {
+      const aPromise = service.create({ packageId, name: 'res-a' }, TEST_ACTOR).then((resource) => {
         aSettled = true
         return resource
       })

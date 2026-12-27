@@ -26,7 +26,7 @@ import {
 import type { ResourceColumnType } from '@kukan/shared'
 import { PostgresJobQueue } from '@kukan/queue'
 import { createTestApp, mockQueue, mockSearch, mockStorage } from '../test-helpers/test-app'
-import { mapStorage } from '../test-helpers/fixtures'
+import { mapStorage, TEST_ACTOR } from '../test-helpers/fixtures'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { CLAIM_STALE_AFTER_MS } from '../../services/pipeline/pipeline-claim'
 import { ResourceService } from '../../services/resource-service'
@@ -1356,7 +1356,7 @@ describe('Resources API Routes', () => {
               .update(resourceTable)
               .set({ url: 'https://example.com/v2.csv' })
               .where(eq(resourceTable.id, id))
-            return update.call(this, id, input)
+            return update.call(this, id, input, TEST_ACTOR)
           })
 
         await put(resource.id, { url, format: 'CSV' })

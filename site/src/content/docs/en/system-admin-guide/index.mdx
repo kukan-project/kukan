@@ -515,17 +515,37 @@ Listing users and their statistics, rebuilding the index, the other settings, jo
 
 ### Audit log
 
-Changes to who can do what are recorded in the audit log (the `audit_log` table), with who made them and whether they were signed in or used a token.
+Changes to permissions and settings, and to datasets and the rest of the catalog, are recorded in the audit log (the `audit_log` table), with who made them and whether they were signed in or used a token.
 
-- Creating a user (including with `pnpm db:create-user`), changing a role or an email address, resetting a password, deleting, restoring and purging a user
+- Creating a user (including with `pnpm db:create-user`), changing a role or an email address, resetting a password, deleting, restoring and purging a user, and a user changing their own password
 - Adding, re-roling and removing members of an organization or category
 - Issuing and revoking API tokens
 - Data reset
 - Changing a runtime setting
 - Deleting a version (with its reason)
-- Deleting, restoring and purging a resource, and purging a dataset (ids only, not names; one [purged automatically](#automatic-purge-of-the-trash) has no user)
+- Creating, editing, publishing, deleting, restoring and purging a dataset
+- Adding and editing a resource, replacing its file, changing its table settings, going back to an earlier version, and deleting, restoring and purging it
+- Creating, editing, deleting, restoring and purging an organization or category
+- Creating, editing and deleting an announcement
+
+For the catalog:
+
+- The target is recorded by ID, not by name. An edit records only the names of the fields that changed (`fields`), not what changed into what, so that purged content does not live on in the audit log
+- The exceptions are a dataset's organization and whether it is private, and when an announcement is published: these keep the values before and after
+- Something [purged automatically](#automatic-purge-of-the-trash) has no user. For an organization, whoever asked for the purge is in `purge_request`, and the datasets and organization actually erased are in `purge` rows with no user
+- Resources registered together with a dataset are listed in `resourceIds` of the dataset's `create` row
+- What was done on versions before this was introduced is not recorded
 
 Token values and passwords are never recorded. A data reset leaves the audit log in place. There is no screen for the audit log yet; read it from the database.
+
+```sql
+-- Who did what to a dataset and its resources (replace <ID> with the dataset's ID)
+SELECT l.created_at, u.email, l.entity_type, l.action, l.changes
+FROM audit_log l LEFT JOIN "user" u ON u.id = l.user_id
+WHERE (l.entity_type = 'package' AND l.entity_id = '<ID>')
+   OR (l.entity_type = 'resource' AND l.changes->>'packageId' = '<ID>')
+ORDER BY l.id;
+```
 
 ### Sign-in log
 

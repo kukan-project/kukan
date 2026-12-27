@@ -16,6 +16,7 @@ import { SsoProviderService } from '../services/sso-provider-service'
 import { SsoLinkService } from '../services/sso-link-service'
 import { adapterDatabase, authAwareDb, idpVerifiedInTransaction } from './auth-transaction'
 import { writeAudit } from '../services/audit'
+import { auditPasswordChange } from './password-change'
 import { PASSWORD_SIGN_IN_PATH, refusePasswordForNonSysadmins } from './password-sign-in'
 import { recordFailedSignIn, recordSignIn, recordSignOut } from './sign-in-log'
 import { withRefusalNotes } from './sign-in-refusal'
@@ -78,7 +79,10 @@ export function createAuth(
         }
         return undefined
       }),
-      after: createAuthMiddleware((ctx) => recordFailedSignIn(db, ctx)),
+      after: createAuthMiddleware(async (ctx) => {
+        await recordFailedSignIn(db, ctx)
+        await auditPasswordChange(db, ctx)
+      }),
     },
     user: {
       additionalFields: {

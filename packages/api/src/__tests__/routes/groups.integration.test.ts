@@ -12,6 +12,7 @@ import {
   OUTSIDER_USER_ID,
 } from '../test-helpers/test-db'
 import { GroupService } from '../../services/group-service'
+import { TEST_ACTOR } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 const app = createTestApp(db)
@@ -312,10 +313,10 @@ describe('Groups API Routes', () => {
         .returning()
       const [named] = await db.insert(groupTable).values({ name: gone.id }).returning()
 
-      await expect(service.update(gone.id, { name: 'taken-over', extras: {} })).rejects.toThrow(
-        'Group not found'
-      )
-      await expect(service.delete(gone.id)).rejects.toThrow('Group not found')
+      await expect(
+        service.update(gone.id, { name: 'taken-over', extras: {} }, TEST_ACTOR)
+      ).rejects.toThrow('Group not found')
+      await expect(service.delete(gone.id, TEST_ACTOR)).rejects.toThrow('Group not found')
 
       const rows = await db.select().from(groupTable)
       expect(rows.find((r) => r.id === named.id)).toEqual(named)

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { NotFoundError } from '@kukan/shared'
 import { ResourceService } from '../../services/resource-service'
 import { createMockDb } from '../test-helpers/mock-db'
-import { createResourceFixture } from '../test-helpers/fixtures'
+import { createResourceFixture, TEST_ACTOR } from '../test-helpers/fixtures'
 
 describe('ResourceService upload methods', () => {
   let service: ResourceService
@@ -63,10 +63,15 @@ describe('ResourceService upload methods', () => {
       mock.addResult([{ '?column?': 1 }])
 
       expect(
-        await service.promoteUpload('res-1', 'resources/pkg-1/res-1.tok', {
-          size: 2048,
-          key: 'resources/pkg-1/res-1.tok',
-        })
+        await service.promoteUpload(
+          'res-1',
+          'resources/pkg-1/res-1.tok',
+          {
+            size: 2048,
+            key: 'resources/pkg-1/res-1.tok',
+          },
+          TEST_ACTOR
+        )
       ).toBe(true)
     })
 
@@ -76,10 +81,15 @@ describe('ResourceService upload methods', () => {
       mock.addResult([])
 
       expect(
-        await service.promoteUpload('res-1', 'resources/pkg-1/res-1.tok', {
-          size: 2048,
-          key: 'resources/pkg-1/res-1.copy',
-        })
+        await service.promoteUpload(
+          'res-1',
+          'resources/pkg-1/res-1.tok',
+          {
+            size: 2048,
+            key: 'resources/pkg-1/res-1.copy',
+          },
+          TEST_ACTOR
+        )
       ).toBe(false)
     })
   })

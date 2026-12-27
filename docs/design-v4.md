@@ -991,28 +991,37 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 （`packages/api/src/auth/sign-in-log.ts`）。書けなくてもログインは通す。該当者のいないアドレスは残さない。
 読むのは `GET /api/v1/admin/sign-in-log` と `/dashboard/admin/users/sign-in-log`（sysadmin だけ）。変える・消す API は無い。
 
-**監査ログ（`audit_log`）に書く操作**: 権限と全消去にかかわる操作を、その変更と同じトランザクションで 1 行書く
-（例外は管理 API からのユーザー作成で、Better Auth がユーザーを作り終えたあとに書く）。`user_id` は操作した人、
+**監査ログ（`audit_log`）に書く操作**: 権限・設定とカタログの操作（ADR-085）を、その変更と同じトランザクションで 1 行書く
+（例外はユーザー作成と本人のパスワード変更で、Better Auth が書き終えたあとに書く）。何も変わらない保存は書かない。
+編集は変わった項目の名前（`fields`）だけを残し、値は書かない。
+`user_id` は操作した人、
 `changes.authMethod` はその人の認証の方法（`session` / `token`。期限切れの自動の完全削除は `system` で `user_id` なし。`pnpm db:create-user` は `cli` で `user_id` なし。
 初回ユーザーの昇格と `resource_version` の行には無い）。
 ユーザーの id は text なので `entity_id` には入らず、`changes.userId` に置く（`entity_id` は乱数）。
 トークンの値やパスワードは書かない。書き込みは `packages/api/src/services/audit.ts` の `writeAudit` を通す。
 
-| `entity_type`      | `action`                                         | `entity_id`       | `changes`                                                                               |
-| ------------------ | ------------------------------------------------ | ----------------- | --------------------------------------------------------------------------------------- |
-| `user`             | `create`                                         | 乱数              | `userId`、`role`（初回ユーザーの昇格は `bootstrap: true`、ADR-038）                     |
-| `user`             | `update`（役割が変わったときだけ）               | 乱数              | `userId`、`previousRole`、`role`                                                        |
-| `user`             | `delete` / `restore`                             | 乱数              | `userId`                                                                                |
-| `user`             | `purge`                                          | 乱数              | `purgedUserId`、`purgedEmail`、`purgedName`                                             |
-| `organization`     | `member_add` / `member_update` / `member_remove` | 組織の id         | `userId`、`role`（`member_update` は `previousRole` も。同じ役割での追加は書かない）    |
-| `group`            | 同上                                             | グループの id     | 同上                                                                                    |
-| `api_token`        | `create` / `revoke`                              | トークンの id     | `userId`（持ち主）、`name`（`create` は `expiresAt` も）                                |
-| `catalog`          | `delete_all`（`DELETE /admin/data`）             | 乱数              | 消した件数（`packages`、`organizations`、`groups`、`tags`）。`audit_log` 自体は消さない |
-| `system_setting`   | `update`                                         | 設定の id         | `key`、`value`、`previous`                                                              |
-| `resource`         | `delete` / `restore` / `purge`                   | リソースの id     | `packageId`（名前は書かない）                                                           |
-| `package`          | `purge`                                          | データセットの id | `ownerOrg`（名前は書かない）                                                            |
-| `resource_version` | `purge_request` / `purge`                        | リソースの id     | `version`、`reason`（`purge` は `rolledBack` も）                                       |
-| `resource_version` | `type_review`                                    | リソースの id     | `version`、`choices`（列ごとの選択、Versioning ii-c §8.4）                              |
+| `entity_type`            | `action`                                             | `entity_id`         | `changes`                                                                                                                                                                 |
+| ------------------------ | ---------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`                   | `create`                                             | 乱数                | `userId`、`role`（初回ユーザーの昇格は `bootstrap: true`、ADR-038）                                                                                                       |
+| `user`                   | `update`（役割が変わったときだけ）                   | 乱数                | `userId`、`previousRole`、`role`                                                                                                                                          |
+| `user`                   | `delete` / `restore`                                 | 乱数                | `userId`                                                                                                                                                                  |
+| `user`                   | `change-password`（本人）                            | 乱数                | `userId`                                                                                                                                                                  |
+| `user`                   | `purge`                                              | 乱数                | `purgedUserId`、`purgedEmail`、`purgedName`                                                                                                                               |
+| `organization`           | `member_add` / `member_update` / `member_remove`     | 組織の id           | `userId`、`role`（`member_update` は `previousRole` も。同じ役割での追加は書かない）                                                                                      |
+| `group`                  | 同上                                                 | グループの id       | 同上                                                                                                                                                                      |
+| `organization` / `group` | `create` / `update` / `delete` / `restore` / `purge` | 組織・グループの id | `update` は `fields`。組織の `purge` は worker が書き、`packages`（消したデータセットの数）                                                                               |
+| `organization`           | `purge_request`                                      | 組織の id           | なし（完全削除を頼んだ人）                                                                                                                                                |
+| `announcement`           | `create` / `update` / `delete`                       | お知らせの id       | `create` は `publishedAt`。`update` は `fields` と、変わったときだけ `previousPublishedAt`・`publishedAt`                                                                 |
+| `api_token`              | `create` / `revoke`                                  | トークンの id       | `userId`（持ち主）、`name`（`create` は `expiresAt` も）                                                                                                                  |
+| `catalog`                | `delete_all`（`DELETE /admin/data`）                 | 乱数                | 消した件数（`packages`、`organizations`、`groups`、`tags`）。`audit_log` 自体は消さない                                                                                   |
+| `system_setting`         | `update`                                             | 設定の id           | `key`、`value`、`previous`                                                                                                                                                |
+| `resource`               | `create` / `update` / `delete` / `restore` / `purge` | リソースの id       | `packageId`（名前は書かない）。`update` は `fields`（ファイルの差し替えは `file`、表の設定は `primaryKey`・`columnRoles`・`columnTypes`、抄録の非表示は `summaryHidden`） |
+| `resource`               | `revert`                                             | リソースの id       | `packageId`、`restoredFrom`（戻した版。空にしたときは null）、`version`（作った版）                                                                                       |
+| `package`                | `create` / `publish` / `delete` / `restore`          | データセットの id   | `ownerOrg`、`private`。`create` は `state` と、一緒に登録した `resourceIds` も                                                                                            |
+| `package`                | `update`                                             | データセットの id   | `fields`（並べ替えは `resourceOrder`、区切りは `resourceSections`）。`private`・`ownerOrg` は変わったときだけ、前の値（`previousPrivate`・`previousOwnerOrg`）と          |
+| `package`                | `purge`                                              | データセットの id   | `ownerOrg`（名前は書かない）。下書きは `draft: true`                                                                                                                      |
+| `resource_version`       | `purge_request` / `purge`                            | リソースの id       | `version`、`reason`（`purge` は `rolledBack` も）                                                                                                                         |
+| `resource_version`       | `type_review`                                        | リソースの id       | `version`、`choices`（列ごとの選択、Versioning ii-c §8.4）                                                                                                                |
 
 ### 6.4 計画中の表（未実装）
 

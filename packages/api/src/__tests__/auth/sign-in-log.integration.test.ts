@@ -6,7 +6,7 @@
 import { inspect } from 'node:util'
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { asc, DrizzleQueryError, eq } from 'drizzle-orm'
-import { session, signInLog, user } from '@kukan/db'
+import { auditLog, session, signInLog, user } from '@kukan/db'
 import { EDGE_CLIENT_IP_HEADER } from '@kukan/shared'
 import { getTestDb, cleanDatabase, cleanUsers, closeTestDb } from '../test-helpers/test-db'
 import { cookieOf, createPasswordUser } from '../test-helpers/auth-user'
@@ -164,6 +164,18 @@ describe('sign-in log', () => {
     )
     expect(changed.status).toBe(200)
     expect(await log()).toHaveLength(1)
+    // It is a change, so the audit log's (ADR-085); a refused one is nobody's
+    const refused = await post(
+      '/change-password',
+      { currentPassword: 'not-the-password-1', newPassword: 'meadow-copper-lattice-58' },
+      { cookie: cookieOf(changed.headers) }
+    )
+    expect(refused.status).toBe(400)
+    expect(
+      await db.select().from(auditLog).where(eq(auditLog.action, 'change-password'))
+    ).toMatchObject([
+      { entityType: 'user', userId: taroId, changes: { userId: taroId, authMethod: 'session' } },
+    ])
 
     // Signing out with no session, and with one already expired
     await post('/sign-out', {})
