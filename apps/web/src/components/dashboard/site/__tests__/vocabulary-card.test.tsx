@@ -13,10 +13,8 @@ function respond(data: unknown) {
   return { ok: true, status: 200, json: async () => data } as Response
 }
 
-async function renderLoaded(packs: string[]) {
-  mockClientFetch.mockResolvedValueOnce(respond({ 'vocabulary-packs': packs }))
-  render(<VocabularyCard />)
-  await screen.findByText('Column vocabulary')
+function renderLoaded(packs: string[]) {
+  render(<VocabularyCard settings={{ 'vocabulary-packs': packs }} />)
 }
 
 function putBody() {
@@ -30,13 +28,13 @@ describe('VocabularyCard', () => {
   })
 
   it('lists the packs the product ships, none checked by default', async () => {
-    await renderLoaded([])
+    renderLoaded([])
     expect(screen.getByLabelText('Japan (standard area codes for statistics)')).not.toBeChecked()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('saves the packs checked', async () => {
-    await renderLoaded([])
+    renderLoaded([])
     fireEvent.click(screen.getByLabelText('Japan (standard area codes for statistics)'))
     mockClientFetch.mockResolvedValueOnce(respond({ value: ['JP'] }))
 
@@ -48,7 +46,7 @@ describe('VocabularyCard', () => {
   })
 
   it('keeps a pack a newer release wrote when one listed is unchecked', async () => {
-    await renderLoaded(['JP', 'TW'])
+    renderLoaded(['JP', 'TW'])
     fireEvent.click(screen.getByLabelText('Japan (standard area codes for statistics)'))
     mockClientFetch.mockResolvedValueOnce(respond({ value: ['TW'] }))
 

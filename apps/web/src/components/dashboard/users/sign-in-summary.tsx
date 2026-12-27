@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { History, KeyRound } from 'lucide-react'
-import { useSiteSettings } from '@/hooks/use-site-settings'
+import type { SiteSettingsView } from '@/hooks/use-site-settings'
 import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
 
 /**
@@ -11,9 +11,9 @@ import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
  * page that changes it and to the record of sign-ins. Nothing is said of the
  * methods until they are known.
  */
-export function SignInSummary() {
+export function SignInSummary({ site }: { site: SiteSettingsView }) {
   const t = useTranslations('dashboard.adminUsers')
-  const { ssoSignIn, passwordSignIn, loading, error } = useSiteSettings()
+  const { ssoSignIn, passwordSignIn, loading, error } = site
   const known = !loading && !error
 
   const methods = [

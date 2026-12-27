@@ -19,10 +19,8 @@ const stored = [
   { key: 'tagline', type: 'text', value: { ja: '探す', en: 'Find' } },
 ]
 
-async function renderLoaded(entries: unknown[] = stored) {
-  mockClientFetch.mockResolvedValueOnce(respond({ 'site-metadata': entries }))
-  render(<SiteMetadataCard />)
-  await screen.findByText('Site Metadata')
+function renderLoaded(entries: unknown[] = stored) {
+  render(<SiteMetadataCard settings={{ 'site-metadata': entries }} />)
 }
 
 function putBody() {
@@ -37,7 +35,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should show each stored entry with an input fitting its type', async () => {
-    await renderLoaded()
+    renderLoaded()
 
     const keys = screen.getAllByLabelText('Key').map((input) => (input as HTMLInputElement).value)
     expect(keys).toEqual(['population', 'population-as-of', 'tagline'])
@@ -49,7 +47,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should save the rows in their new order', async () => {
-    await renderLoaded()
+    renderLoaded()
     mockClientFetch.mockResolvedValueOnce(respond({ value: [stored[1], stored[0], stored[2]] }))
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Move down' })[0])
@@ -65,7 +63,7 @@ describe('SiteMetadataCard', () => {
       { key: 'tagline', type: 'text', value: { ja: '', en: ' Find ' } },
       { key: 'blank', type: 'text', value: { ja: '', en: '' } },
     ]
-    await renderLoaded(entries)
+    renderLoaded(entries)
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     mockClientFetch.mockResolvedValueOnce(respond({ value: entries }))
 
@@ -78,7 +76,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should drop a language whose field is cleared', async () => {
-    await renderLoaded([{ key: 'tagline', type: 'text', value: { ja: '探す', en: 'Find' } }])
+    renderLoaded([{ key: 'tagline', type: 'text', value: { ja: '探す', en: 'Find' } }])
     mockClientFetch.mockResolvedValueOnce(respond({ value: [] }))
 
     fireEvent.change(screen.getByLabelText('Value (Japanese)'), { target: { value: '' } })
@@ -89,7 +87,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should send a number as a number', async () => {
-    await renderLoaded([])
+    renderLoaded([])
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }))
     fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'households' } })
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: '-12' } })
@@ -103,7 +101,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should hold the save back while a key is repeated or malformed', async () => {
-    await renderLoaded()
+    renderLoaded()
     const [, second] = screen.getAllByLabelText('Key')
 
     fireEvent.change(second, { target: { value: 'population' } })
@@ -118,7 +116,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should freeze the rows while a save is in flight', async () => {
-    await renderLoaded()
+    renderLoaded()
     let finish!: (res: Response) => void
     mockClientFetch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
 
@@ -137,7 +135,7 @@ describe('SiteMetadataCard', () => {
   })
 
   it('should show why the server refused the save', async () => {
-    await renderLoaded()
+    renderLoaded()
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove row' })[0])
     mockClientFetch.mockResolvedValueOnce(
       respond({ detail: 'Duplicate key: tagline', status: 400 }, false, 400)

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useEffect } from 'react'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 
@@ -103,5 +104,26 @@ describe('DatasetEditorLayout', () => {
 
     fireEvent.click(screen.getByText('hand over'))
     expect(await screen.findByText('present')).toBeInTheDocument()
+  })
+
+  it('leaves the read to the dataset page while that page is open', async () => {
+    serve('editor')
+    function DatasetPage() {
+      const register = useDatasetEditor()?.setPageReloader
+      useEffect(() => register?.(async () => true), [register])
+      return null
+    }
+    render(
+      <DatasetEditorLayout>
+        <DatasetPage />
+        <Page />
+      </DatasetEditorLayout>
+    )
+    fireEvent.click(screen.getByText('hand over'))
+
+    expect(await screen.findByText('writable')).toBeInTheDocument()
+    expect(vi.mocked(clientFetch).mock.calls.map(([path]) => path)).toEqual([
+      '/api/v1/users/me/organizations',
+    ])
   })
 })

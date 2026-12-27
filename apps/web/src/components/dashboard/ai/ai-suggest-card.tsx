@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Loader2, PlugZap } from 'lucide-react'
 import {
@@ -25,7 +25,8 @@ import { isLocalAIProvider } from '@kukan/shared/ai'
 import { SwitchField } from '@/components/switch-field'
 import { clientFetch } from '@/lib/client-api'
 
-interface AiSuggestSettings {
+/** What `GET /api/v1/admin/settings/ai-suggest` answers (ADR-040) */
+export interface AiSuggestSettings {
   enabled: boolean
   provider: string | null
   defaultModel: string | null
@@ -59,35 +60,19 @@ const HINT_KEYS: Record<string, string> = {
  *  connection test. The one AI use whose model is chosen at runtime — the
  *  embedding and abstract models are fixed by the deployment. Renders nothing
  *  when the AI adapter cannot generate (AI_TYPE=none). */
-export function AiSuggestCard() {
+export function AiSuggestCard({ initial }: { initial: AiSuggestSettings }) {
   const t = useTranslations('dashboard.adminAi')
   const tc = useTranslations('common')
 
-  const [settings, setSettings] = useState<AiSuggestSettings | null>(null)
-  const [selectedModel, setSelectedModel] = useState('')
-  const [selectedEnabled, setSelectedEnabled] = useState(true)
+  const [settings, setSettings] = useState(initial)
+  const [selectedModel, setSelectedModel] = useState(initial.model)
+  const [selectedEnabled, setSelectedEnabled] = useState(initial.suggestEnabled)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<TestResult | null>(null)
 
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const res = await clientFetch('/api/v1/admin/settings/ai-suggest')
-        if (res.ok) {
-          const data: AiSuggestSettings = await res.json()
-          setSettings(data)
-          setSelectedModel(data.model)
-          setSelectedEnabled(data.suggestEnabled)
-        }
-      } catch {
-        // ignore — card stays hidden
-      }
-    })()
-  }, [])
-
-  if (!settings?.enabled) return null
+  if (!settings.enabled) return null
 
   const dirty =
     selectedModel.trim() !== settings.model || selectedEnabled !== settings.suggestEnabled
@@ -99,7 +84,6 @@ export function AiSuggestCard() {
       : settings.availableModels
 
   async function handleSave() {
-    if (!settings) return
     setSaving(true)
     setSaved(false)
     try {

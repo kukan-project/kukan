@@ -13,10 +13,8 @@ function respond(data: unknown) {
   return { ok: true, status: 200, json: async () => data } as Response
 }
 
-async function renderLoaded(queries: string[] = ['shelters', 'free wifi']) {
-  mockClientFetch.mockResolvedValueOnce(respond({ 'search-example-queries': queries }))
-  render(<SearchExamplesCard />)
-  await screen.findByText('Example Search Queries')
+function renderLoaded(queries: string[] = ['shelters', 'free wifi']) {
+  render(<SearchExamplesCard settings={{ 'search-example-queries': queries }} />)
 }
 
 function putBody() {
@@ -31,14 +29,14 @@ describe('SearchExamplesCard', () => {
   })
 
   it('should show one row per stored query, in order', async () => {
-    await renderLoaded()
+    renderLoaded()
     expect(screen.getByLabelText('Example query 1')).toHaveValue('shelters')
     expect(screen.getByLabelText('Example query 2')).toHaveValue('free wifi')
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('should save the rows reordered, trimmed and without blank ones', async () => {
-    await renderLoaded()
+    renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }))
     fireEvent.change(screen.getByLabelText('Example query 4'), { target: { value: ' parks ' } })
@@ -54,13 +52,13 @@ describe('SearchExamplesCard', () => {
   })
 
   it('should not count a blank row as a change', async () => {
-    await renderLoaded()
+    renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }))
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('should save an empty list to hide the chips', async () => {
-    await renderLoaded(['shelters'])
+    renderLoaded(['shelters'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove row' }))
     expect(screen.getByText(/No example queries/)).toBeInTheDocument()
     mockClientFetch.mockResolvedValueOnce(respond({ value: [] }))
@@ -72,12 +70,12 @@ describe('SearchExamplesCard', () => {
   })
 
   it('should stop adding rows at the limit', async () => {
-    await renderLoaded(Array.from({ length: 10 }, (_, i) => `query ${i}`))
+    renderLoaded(Array.from({ length: 10 }, (_, i) => `query ${i}`))
     expect(screen.getByRole('button', { name: 'Add row' })).toBeDisabled()
   })
 
   it('should freeze the rows while a save is in flight', async () => {
-    await renderLoaded()
+    renderLoaded()
     let finish!: (res: Response) => void
     mockClientFetch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
     fireEvent.change(screen.getByLabelText('Example query 1'), { target: { value: 'parks' } })

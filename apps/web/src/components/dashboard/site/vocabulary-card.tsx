@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Label } from '@kukan/ui'
 import { ExperimentalMark } from '@/components/experimental-mark'
@@ -15,35 +15,17 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((id)
  * Which packs the site reads table columns against (ADR-073 §決定 8). None by
  * default: which country's codes a site reads is the site's to say.
  */
-export function VocabularyCard() {
+export function VocabularyCard({ settings }: { settings: Record<string, unknown> }) {
   const t = useTranslations('dashboard.adminSite')
   const tc = useTranslations('common')
   const idPrefix = useId()
 
-  const [loaded, setLoaded] = useState(false)
-  const [stored, setStored] = useState<string[]>([])
-  const [selected, setSelected] = useState<string[]>([])
+  const [stored, setStored] = useState<string[]>(() =>
+    Array.isArray(settings[SETTING_KEY]) ? (settings[SETTING_KEY] as string[]) : []
+  )
+  const [selected, setSelected] = useState(stored)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const res = await clientFetch('/api/v1/admin/settings')
-        if (res.ok) {
-          const data: Record<string, unknown> = await res.json()
-          const value = Array.isArray(data[SETTING_KEY]) ? (data[SETTING_KEY] as string[]) : []
-          setStored(value)
-          setSelected(value)
-          setLoaded(true)
-        }
-      } catch {
-        // ignore — card stays hidden
-      }
-    })()
-  }, [])
-
-  if (!loaded) return null
 
   async function save() {
     setSaving(true)

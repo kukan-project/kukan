@@ -31,8 +31,9 @@ vi.mock('@/components/dashboard/ai/ai-usage-card', () => ({
 }))
 
 describe('AdminAiPage', () => {
-  it('puts what AI consumed first, then a card per use', () => {
+  it('puts what AI consumed first, then a card per use', async () => {
     const { container } = render(<AdminAiPage />)
+    await screen.findByText('suggestions')
 
     expect(screen.getByText('AI Management')).toBeInTheDocument()
     expect([...container.querySelectorAll('section')].map((s) => s.textContent)).toEqual([

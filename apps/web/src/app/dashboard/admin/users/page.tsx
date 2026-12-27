@@ -501,7 +501,7 @@ export default function AdminUsersPage() {
       </PageHeader>
 
       {/* How people sign in (ADR-038, ADR-076), changed on a page of its own */}
-      <SignInSummary />
+      <SignInSummary site={site} />
 
       <div className="flex flex-col gap-3">
         <CountTabs

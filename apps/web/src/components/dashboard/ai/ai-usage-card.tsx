@@ -128,15 +128,19 @@ export function AiUsageCard({
       <CardContent className="flex flex-col gap-6">
         {error && <p className="text-sm text-destructive">{t('usageLoadFailed')}</p>}
 
-        {data && (
+        {/* In place from the start, so the figures do not push the page down */}
+        {(data || !error) && (
           <div className="grid gap-4 sm:grid-cols-3">
-            <Stat label={t('usageMonthCost')} value={usd(data.month.costUsd)} />
+            <Stat label={t('usageMonthCost')} value={data ? usd(data.month.costUsd) : '—'} />
             <Stat
               label={t('usageProjected')}
-              value={data.month.projectedUsd === null ? '—' : usd(data.month.projectedUsd)}
-              hint={data.month.projectedUsd === null ? t('usageProjectedPending') : undefined}
+              value={data?.month.projectedUsd == null ? '—' : usd(data.month.projectedUsd)}
+              hint={data?.month.projectedUsd === null ? t('usageProjectedPending') : undefined}
             />
-            <Stat label={t('usageMonthCalls')} value={count.format(data.month.calls)} />
+            <Stat
+              label={t('usageMonthCalls')}
+              value={data ? count.format(data.month.calls) : '—'}
+            />
           </div>
         )}
         {data && data.month.unpricedCalls > 0 && (

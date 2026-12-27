@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Plus } from 'lucide-react'
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from '@kukan/ui'
@@ -17,14 +17,14 @@ interface Row {
 }
 
 /** Example-query chips shown under the search box, one row each (ADR-036) */
-export function SearchExamplesCard() {
+export function SearchExamplesCard({ settings }: { settings: Record<string, unknown> }) {
   const t = useTranslations('dashboard.adminSite')
   const tc = useTranslations('common')
 
-  const nextId = useRef(0)
-  const [loaded, setLoaded] = useState(false)
-  const [rows, setRows] = useState<Row[]>([])
-  const [original, setOriginal] = useState('')
+  const stored = (settings[SETTING_KEY] as string[] | undefined) ?? []
+  const nextId = useRef(stored.length)
+  const [rows, setRows] = useState<Row[]>(() => stored.map((query, id) => ({ id, query })))
+  const [original, setOriginal] = useState(() => JSON.stringify(stored))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
@@ -32,23 +32,6 @@ export function SearchExamplesCard() {
     setRows(queries.map((query) => ({ id: nextId.current++, query })))
     setOriginal(JSON.stringify(queries))
   }
-
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const res = await clientFetch('/api/v1/admin/settings')
-        if (res.ok) {
-          const data: Record<string, unknown> = await res.json()
-          load((data[SETTING_KEY] as string[]) ?? [])
-          setLoaded(true)
-        }
-      } catch {
-        // ignore — card stays hidden
-      }
-    })()
-  }, [])
-
-  if (!loaded) return null
 
   // Trimmed and without the rows left blank (the server trims too)
   const queries = rows.map((row) => row.query.trim()).filter(Boolean)

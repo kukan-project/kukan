@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Plus } from 'lucide-react'
 import {
@@ -97,45 +97,32 @@ function toEntry(row: Row): SiteMetadataEntry | null {
   }
 }
 
+/** Through the rows and back, so a stored map's key order reads as unchanged */
+function comparable(entries: SiteMetadataEntry[]): string {
+  return JSON.stringify(entries.map((entry, i) => toEntry(toRow(entry, i))))
+}
+
 /**
  * Site-wide values brands and pages read by key (ADR-064). The core gives the
  * keys no meaning, so the card checks only what the server checks: the key's
  * form, its uniqueness, and that each value fits its type.
  */
-export function SiteMetadataCard() {
+export function SiteMetadataCard({ settings }: { settings: Record<string, unknown> }) {
   const t = useTranslations('dashboard.adminSite')
   const tc = useTranslations('common')
 
-  const nextId = useRef(0)
-  const [loaded, setLoaded] = useState(false)
-  const [rows, setRows] = useState<Row[]>([])
-  const [original, setOriginal] = useState('')
+  const stored = (settings[SETTING_KEY] as SiteMetadataEntry[] | undefined) ?? []
+  const nextId = useRef(stored.length)
+  const [rows, setRows] = useState<Row[]>(() => stored.map(toRow))
+  const [original, setOriginal] = useState(() => comparable(stored))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   function load(entries: SiteMetadataEntry[]) {
     setRows(entries.map((entry) => toRow(entry, nextId.current++)))
-    // Through the rows and back, so a stored map's key order reads as unchanged
-    setOriginal(JSON.stringify(entries.map((entry, i) => toEntry(toRow(entry, i)))))
+    setOriginal(comparable(entries))
   }
-
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const res = await clientFetch('/api/v1/admin/settings')
-        if (res.ok) {
-          const data: Record<string, unknown> = await res.json()
-          load((data[SETTING_KEY] as SiteMetadataEntry[]) ?? [])
-          setLoaded(true)
-        }
-      } catch {
-        // ignore — card stays hidden
-      }
-    })()
-  }, [])
-
-  if (!loaded) return null
 
   const entries = rows.map(toEntry)
   const keyCounts = new Map<string, number>()

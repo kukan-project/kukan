@@ -328,7 +328,8 @@ export default function EditDatasetPage() {
 
   if (loading || orgsLoading) {
     return (
-      <div className="flex flex-col gap-6">
+      // A screen tall, so the footer is not in view to be pushed out of it
+      <div className="flex min-h-svh flex-col gap-6">
         <PageHeader title={t('editDataset')} />
         <p className="py-12 text-center text-muted-foreground">{tc('loading')}</p>
       </div>

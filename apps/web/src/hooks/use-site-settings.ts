@@ -44,3 +44,6 @@ export function useSiteSettings() {
     error,
   }
 }
+
+/** The settings as the hook gives them, for a component handed what its page read */
+export type SiteSettingsView = ReturnType<typeof useSiteSettings>

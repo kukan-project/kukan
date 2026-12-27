@@ -112,6 +112,9 @@ export default function DatasetEditorLayout({ children }: { children: React.Reac
   // Held here, above the resource pages, so it outlives a move between them
   const [resourceTab, setResourceTab] = useState('basic')
   useEffect(() => {
+    // The dataset page, when open, reads the same dataset and hands it over
+    // through `publish`. Its effects run before this one, so it is known here
+    if (pageReloader.current) return
     void reload().then((ok) => setMissing(!ok))
   }, [reload])
 

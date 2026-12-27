@@ -2,10 +2,8 @@ import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { DataResetCard } from '@/components/dashboard/site/data-reset-card'
-import { SearchExamplesCard } from '@/components/dashboard/site/search-examples-card'
-import { SiteMetadataCard } from '@/components/dashboard/site/site-metadata-card'
+import { SiteSettingCards } from '@/components/dashboard/site/site-setting-cards'
 import { SystemInfoCard } from '@/components/dashboard/site/system-info-card'
-import { VocabularyCard } from '@/components/dashboard/site/vocabulary-card'
 import { buildInfo } from '@/lib/build-info'
 import { getCurrentUser } from '@/lib/server-api'
 
@@ -30,14 +28,7 @@ export default async function AdminSitePage() {
       {/* What this deployment is running — read, not set, so it comes first */}
       <SystemInfoCard build={build} />
 
-      {/* Site-wide values brands read by key (ADR-064) */}
-      <SiteMetadataCard />
-
-      {/* Which country's codes table columns are read against (ADR-073) */}
-      <VocabularyCard />
-
-      {/* Example Query Chips */}
-      <SearchExamplesCard />
+      <SiteSettingCards />
 
       <DataResetCard />
     </div>
