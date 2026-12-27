@@ -620,9 +620,10 @@ export class PackageService {
     if (ids.length === 0) return new Set()
     const versionAgg = latestLiveVersionAgg(this.db)
     const rows = await this.db
-      .select({ id: versionAgg.resourceId })
-      .from(versionAgg)
-      .where(and(inArray(versionAgg.resourceId, ids), eq(versionAgg.hasTable, true)))
+      .select({ id: resource.id })
+      .from(resource)
+      .innerJoinLateral(versionAgg, eq(versionAgg.hasTable, true))
+      .where(inArray(resource.id, ids))
     return new Set(rows.map((r) => r.id))
   }
 
@@ -644,7 +645,7 @@ export class PackageService {
         })
         .from(resource)
         .leftJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
-        .leftJoin(versionAgg, eq(versionAgg.resourceId, resource.id))
+        .leftJoinLateral(versionAgg, sql`true`)
         .where(and(inArray(resource.packageId, ids), eq(resource.state, 'active')))
         .orderBy(resource.position),
       this.db

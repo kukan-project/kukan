@@ -343,6 +343,20 @@ describe('emitted SQL shape', () => {
     })
   })
 
+  describe('latestLiveVersionAgg', () => {
+    it("reads the versions of the dataset's resources, not every resource's", async () => {
+      const [pkg] = await db
+        .insert(packageTable)
+        .values({ name: 'shape-version-agg', state: 'active' })
+        .returning()
+      await new PackageService(recorder).getDetailByNameOrId(pkg.id, undefined)
+      const read = recorded().find((q) => q.includes('from "resource"'))
+      expect(read).toContain('left join lateral (select')
+      expect(read).toContain('"resource_version"."resource_id" = "resource"."id"')
+      expect(read).not.toContain('group by')
+    })
+  })
+
   // Asserted rather than snapshotted: what has to hold is the one correlation,
   // in the predicate, to the row being read. Lost, the subquery compares a job
   // to itself, finds no job behind any mark, and queues a run beside every one

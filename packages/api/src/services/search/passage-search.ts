@@ -9,7 +9,7 @@
  * and headings of the document's text artifact.
  */
 
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { packageTable, resource, type Database } from '@kukan/db'
 import type { SearchFilters } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
@@ -151,7 +151,7 @@ async function loadSources(
       })
       .from(resource)
       .innerJoin(packageTable, eq(packageTable.id, resource.packageId))
-      .leftJoin(versionAgg, eq(versionAgg.resourceId, resource.id))
+      .leftJoinLateral(versionAgg, sql`true`)
       .where(inArray(resource.id, readable)),
     new PipelineService(db).getDocumentTexts(readable),
   ])

@@ -176,8 +176,12 @@ export const resourceDocColumns = {
 }
 
 /**
- * Latest version number a resource still serves, per resource (ADR-043); absent
- * until the first create.
+ * Latest version number a resource still serves (ADR-043); null until the first
+ * create.
+ *
+ * To be joined laterally to `resource`, whose row it reads the versions of. As
+ * a grouped subquery joined by id it was right and slow: the planner summarises
+ * every resource's versions before the join takes the few a dataset has.
  *
  * Shared with the package detail read, which reports the same number on the
  * same rows — stated twice, the two screens can disagree about a resource the
@@ -192,7 +196,6 @@ export const resourceDocColumns = {
 export function latestLiveVersionAgg(db: Database) {
   return db
     .select({
-      resourceId: resourceVersion.resourceId,
       maxVersion: sql<number>`MAX(${resourceVersion.version})`.as('max_version'),
       // A version whose reading waits on a person (ii-c §8.4): the list's dot
       typeReviewDue:
@@ -208,8 +211,12 @@ export function latestLiveVersionAgg(db: Database) {
         ),
     })
     .from(resourceVersion)
-    .where(notInArray(resourceVersion.state, ['purged', 'superseded']))
-    .groupBy(resourceVersion.resourceId)
+    .where(
+      and(
+        eq(resourceVersion.resourceId, resource.id),
+        notInArray(resourceVersion.state, ['purged', 'superseded'])
+      )
+    )
     .as('version_agg')
 }
 
@@ -264,7 +271,7 @@ export class ResourceService {
         latestVersion: versionAgg.maxVersion,
       })
       .from(resource)
-      .leftJoin(versionAgg, eq(versionAgg.resourceId, resource.id))
+      .leftJoinLateral(versionAgg, sql`true`)
       .where(and(eq(resource.packageId, packageId), eq(resource.state, 'active')))
       .orderBy(resource.position)
 
@@ -356,7 +363,7 @@ export class ResourceService {
       })
       .from(resource)
       .innerJoin(packageTable, eq(packageTable.id, resource.packageId))
-      .leftJoin(versionAgg, eq(versionAgg.resourceId, resource.id))
+      .leftJoinLateral(versionAgg, sql`true`)
       .where(
         and(
           eq(resource.id, id),
