@@ -55,8 +55,9 @@ Write CSS variables in `brands/default/theme.css` to change colors and sizes acr
 ```css
 /* apps/web/brands/default/theme.css */
 :root {
-  --primary: 142 64% 32%; /* Main color (HSL) */
+  --primary: 142 64% 30%; /* Main color (HSL) */
   --primary-foreground: 0 0% 100%; /* Text color on main color */
+  --ring: 142 64% 30%; /* Focus ring (match --primary) */
   --kukan-header-height: 72px; /* Header height */
   --kukan-container-max-width: 1400px;
 }
@@ -95,9 +96,17 @@ Each variable carries an **override rating** to make the go/no-go decision easie
 Follow these rules to swap colors safely:
 
 1. **Override raw tokens only** — redeclare variables like `--primary` as-is. Never touch the `--color-*` mappings in `globals.css` (they wire tokens into Tailwind and are managed upstream).
-2. **Keep the bare HSL triplet format** — write `--primary: 142 64% 32%;` with no commas and no `hsl()` wrapper. Hex values or `hsl(...)`-wrapped values will not work.
+2. **Keep the bare HSL triplet format** — write `--primary: 142 64% 30%;` with no commas and no `hsl()` wrapper. Hex values or `hsl(...)`-wrapped values will not work.
 3. **Do not bake in opacity** — transparency is applied at usage sites (e.g. `bg-success/10`). Tokens must hold fully opaque base colors.
-4. **Update paired tokens together and check contrast** — when changing `--primary`, also update `--primary-foreground` and keep a contrast ratio of at least 4.5:1 (WCAG AA). When changing `--success` / `--warning`, set the matching `-tint-foreground` to a **dark shade of the same hue** and verify at least 4.5:1 on the `/15` tinted surface (unlike `-foreground` tokens, these are not meant for solid fills).
+4. **Update paired tokens together and check contrast** — when changing `--primary`, also update `--primary-foreground` and keep a contrast ratio of at least 4.5:1 (WCAG AA). `--primary` colors link text as well as button fills, so check all three pairs:
+   - `--primary-foreground` text on `--primary` (buttons)
+   - `--primary` text on `--background` (links)
+   - `--primary` text on `--muted` (links on a tinted surface)
+
+   With a bright color such as yellow or light blue, links stay hard to read even if you darken the button text; pick a darker shade of the same hue. The button's hover color is derived automatically as a slightly darker `--primary`, so there is nothing to set. `--ring` (the focus ring) does not follow `--primary`; change it together.
+
+   When changing `--success` / `--warning`, set the matching `-tint-foreground` to a **dark shade of the same hue** and verify at least 4.5:1 on the `/15` tinted surface (unlike `-foreground` tokens, these are not meant for solid fills).
+
 5. **Do not introduce `dark:` classes** — KUKAN's theme tokens are light-only. Adding `dark:` in override components breaks the display only for users whose OS prefers dark mode.
 6. **Avoid raw palette colors in override components too** — use semantic classes like `text-success` instead of `text-green-600`, so a future recoloring only takes edits to `theme.css`.
 

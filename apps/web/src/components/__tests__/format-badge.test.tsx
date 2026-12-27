@@ -11,7 +11,7 @@ describe('FormatBadge', () => {
   it('should apply color class for known format', () => {
     render(<FormatBadge format="csv" />)
     const badge = screen.getByText('csv')
-    expect(badge).toHaveClass('bg-green-600')
+    expect(badge).toHaveClass('bg-green-700')
   })
 
   it('should apply default color class for unknown format', () => {

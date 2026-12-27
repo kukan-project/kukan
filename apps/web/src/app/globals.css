@@ -7,14 +7,15 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* KUKAN brand colors — aligned with landing page */
+  /* KUKAN brand colors — the landing page's hue. --primary and --destructive
+     are both fills under white text and text on light surfaces: keep 4.5:1 */
   --background: 0 0% 100%;
   --foreground: 214 44% 18%;
   --card: 0 0% 100%;
   --card-foreground: 214 44% 18%;
   --popover: 0 0% 100%;
   --popover-foreground: 214 44% 18%;
-  --primary: 214 81% 54%;
+  --primary: 214 81% 47%;
   --primary-foreground: 0 0% 100%;
   --secondary: 210 40% 96%;
   --secondary-foreground: 214 44% 18%;
@@ -22,7 +23,7 @@
   --muted-foreground: 213 27% 40%;
   --accent: 210 40% 96%;
   --accent-foreground: 214 44% 18%;
-  --destructive: 0 84.2% 60.2%;
+  --destructive: 0 84.2% 45%;
   --destructive-foreground: 0 0% 100%;
   --success: 142 71% 45%;
   --warning: 38 92% 50%;
@@ -51,7 +52,7 @@
   --viz-other: #a3a29c;
   --border: 214 32% 91%;
   --input: 214 32% 91%;
-  --ring: 214 81% 54%;
+  --ring: 214 81% 47%;
   --radius: 0.5rem;
 
   /* KUKAN-specific */
@@ -68,6 +69,8 @@
   --color-popover: hsl(var(--popover));
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-primary: hsl(var(--primary));
+  /* Darker, not see-through: a lighter fill costs the white text its contrast */
+  --color-primary-hover: color-mix(in oklab, hsl(var(--primary)) 90%, black);
   --color-primary-foreground: hsl(var(--primary-foreground));
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
@@ -78,6 +81,7 @@
   --color-ai: hsl(var(--ai));
   --color-ai-tint-foreground: hsl(var(--ai-tint-foreground));
   --color-destructive: hsl(var(--destructive));
+  --color-destructive-hover: color-mix(in oklab, hsl(var(--destructive)) 90%, black);
   --color-destructive-foreground: hsl(var(--destructive-foreground));
   --color-success: hsl(var(--success));
   --color-warning: hsl(var(--warning));

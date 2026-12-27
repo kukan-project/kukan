@@ -10,22 +10,22 @@ describe('getFormatColorClass', () => {
   })
 
   it('should return correct color for tabular data formats', () => {
-    expect(getFormatColorClass('csv')).toBe('bg-green-600 text-white')
-    expect(getFormatColorClass('tsv')).toBe('bg-green-600 text-white')
+    expect(getFormatColorClass('csv')).toBe('bg-green-700 text-white')
+    expect(getFormatColorClass('tsv')).toBe('bg-green-700 text-white')
   })
 
   it('should return correct color for structured data formats', () => {
     expect(getFormatColorClass('json')).toBe('bg-violet-600 text-white')
     expect(getFormatColorClass('geojson')).toBe('bg-indigo-600 text-white')
-    expect(getFormatColorClass('xml')).toBe('bg-teal-600 text-white')
+    expect(getFormatColorClass('xml')).toBe('bg-teal-700 text-white')
     expect(getFormatColorClass('rdf')).toBe('bg-cyan-700 text-white')
   })
 
   it('should return correct color for text and markup formats', () => {
     expect(getFormatColorClass('txt')).toBe('bg-slate-500 text-white')
     expect(getFormatColorClass('md')).toBe('bg-blue-900 text-white')
-    expect(getFormatColorClass('html')).toBe('bg-orange-500 text-white')
-    expect(getFormatColorClass('htm')).toBe('bg-orange-500 text-white')
+    expect(getFormatColorClass('html')).toBe('bg-orange-700 text-white')
+    expect(getFormatColorClass('htm')).toBe('bg-orange-700 text-white')
   })
 
   it('should return correct color for Office formats', () => {
@@ -75,7 +75,7 @@ describe('getFormatColorClass', () => {
   })
 
   it('should be case-insensitive', () => {
-    expect(getFormatColorClass('CSV')).toBe('bg-green-600 text-white')
+    expect(getFormatColorClass('CSV')).toBe('bg-green-700 text-white')
     expect(getFormatColorClass('Pdf')).toBe('bg-red-600 text-white')
     expect(getFormatColorClass('JSON')).toBe('bg-violet-600 text-white')
     expect(getFormatColorClass('JPEG')).toBe('bg-fuchsia-600 text-white')

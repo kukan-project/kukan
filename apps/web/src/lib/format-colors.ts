@@ -2,13 +2,13 @@
 // theme tokens: they distinguish formats and don't follow brand overrides.
 const FORMAT_COLORS: Record<string, string> = {
   // Tabular data — green
-  csv: 'bg-green-600 text-white',
-  tsv: 'bg-green-600 text-white',
+  csv: 'bg-green-700 text-white',
+  tsv: 'bg-green-700 text-white',
 
   // Structured data
   json: 'bg-violet-600 text-white',
   geojson: 'bg-indigo-600 text-white',
-  xml: 'bg-teal-600 text-white',
+  xml: 'bg-teal-700 text-white',
   rdf: 'bg-cyan-700 text-white',
 
   // Plain text — slate
@@ -18,8 +18,8 @@ const FORMAT_COLORS: Record<string, string> = {
   md: 'bg-blue-900 text-white',
 
   // Web markup — orange
-  html: 'bg-orange-500 text-white',
-  htm: 'bg-orange-500 text-white',
+  html: 'bg-orange-700 text-white',
+  htm: 'bg-orange-700 text-white',
 
   // Excel / Spreadsheet — emerald
   xlsx: 'bg-emerald-700 text-white',

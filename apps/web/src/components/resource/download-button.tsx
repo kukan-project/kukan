@@ -38,9 +38,7 @@ export function DownloadButton({
       <a href={href} onClick={handleClick}>
         <Download className="h-4 w-4" />
         {label}
-        {size != null && size > 0 && (
-          <span className="text-xs opacity-75">({formatBytes(size)})</span>
-        )}
+        {size != null && size > 0 && <span className="text-xs">({formatBytes(size)})</span>}
       </a>
     </Button>
   )

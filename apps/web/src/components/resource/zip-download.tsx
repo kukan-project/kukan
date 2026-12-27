@@ -189,7 +189,7 @@ export function ZipSelectionBar({
     <>
       <FolderDown className="h-4 w-4" />
       {t('zipSelected', { count: picked.length })}
-      {size > 0 && <span className="text-xs opacity-75">({formatBytes(size)})</span>}
+      {size > 0 && <span className="text-xs">({formatBytes(size)})</span>}
     </>
   )
 
