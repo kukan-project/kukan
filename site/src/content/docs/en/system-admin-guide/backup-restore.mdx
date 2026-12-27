@@ -1,0 +1,313 @@
+---
+title: Backup and restore
+description: How to back up and restore the database and the files on Docker Compose and AWS, and how to run on a database account with fewer rights
+sidebar:
+  order: 8
+---
+
+Three things need protecting.
+
+| What                                                     | Holds                                                                                   | If lost                                         |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| PostgreSQL                                               | The catalog, users, permissions, site settings, records, AI descriptions and embeddings | Gone                                            |
+| Storage (MinIO, S3)                                      | Registered files and their past versions, and derived data such as previews             | Registered files are gone                       |
+| Settings (`.env` and the like; `environments.ts` on AWS) | Passwords, secrets, the site's URL                                                      | Can be made again, but the restore takes longer |
+
+The search index (OpenSearch) needs no backup. It is rebuilt from the database and the files after a restore.
+
+:::caution[Backups hold what is not public, too]
+They contain private datasets, users' names and email addresses, password hashes and SSO secrets. Limit who can reach them, and encrypt where they are kept. Data purged from the site also stays in a backup until the backup is deleted.
+:::
+
+## Docker Compose
+
+### Taking a backup
+
+Run the script in the repository as root. The site can stay up. The arguments are the `--env-file` ones you start the site with. It backs up the bundled PostgreSQL and MinIO. Where `POSTGRES_HOST` or `S3_ENDPOINT` points at a service outside, the script stops without doing anything; back up that service on its own side.
+
+```bash
+sudo BACKUP_DIR=/srv/kukan-backup scripts/backup.sh --env-file .env --env-file .env.prod
+```
+
+On a multi-site host, name the shared stack. The databases and files of every site are backed up together.
+
+```bash
+sudo BACKUP_DIR=/srv/kukan-backup scripts/backup.sh -f docker/multi-site/compose.shared.yml
+```
+
+It saves:
+
+```
+/srv/kukan-backup/202701/
+  kukan-20270115030000.dump      the databases (every one on the server, each run)
+  files/<bucket>/...             the files (only new ones are added)
+```
+
+- Each new month starts with a fresh copy of every file. This month and the previous one are kept; older months are deleted once the backup has succeeded. `KEEP_MONTHS` (2 by default) changes how many. **This is also when files purged from KUKAN leave the backup**
+- Allow about three times the size of your files (three months exist side by side early in a month)
+- If anything fails, the script exits with a non-zero status and deletes no older backup
+
+For a backup at 3:00 every day, put this in root's crontab. Check where its output goes, so that a failure is noticed.
+
+```
+0 3 * * * cd /opt/kukan && BACKUP_DIR=/srv/kukan-backup scripts/backup.sh --env-file .env --env-file .env.prod
+```
+
+**Two things are left to you:**
+
+- **Copy the backups to another machine.** On the same host, a hardware failure or ransomware takes them along
+- **Keep the settings.** `.env` and `.env.prod` (`docker/multi-site/.env` and `sites/*.env` on multi-site), a `Caddyfile` or `compose.override.yml` you changed, and the KUKAN version you run. They hold passwords and secrets, so keep them somewhere safe, apart from the data
+
+### Restoring
+
+Restore the database and the files from the same backup. On a new host, first put in place the KUKAN version the backup was taken with, and the settings you kept. A newer version works too, since the worker upgrades the database when it starts. An older one does not.
+
+:::danger[The current database is deleted]
+If it can still be read, take another backup before step 1. It lets you look up what was done after the backup you restore, audit log included.
+:::
+
+Run the following as root in the repository's directory.
+
+```bash
+dc() { docker compose --env-file .env --env-file .env.prod --profile prod "$@"; }
+b=/srv/kukan-backup/202701             # the month to restore from
+dump=$b/kukan-20270115030000.dump      # the database to restore
+```
+
+1. Stop the site if it is running.
+
+   ```bash
+   dc stop caddy web worker
+   ```
+
+2. Start only the database and the storage.
+
+   ```bash
+   dc up -d --wait postgres minio
+   dc up minio-init
+   ```
+
+3. Restore the database. This deletes the existing one and creates it again.
+
+   ```bash
+   dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d template1 \
+     --clean --if-exists --create --exit-on-error' < "$dump"
+   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
+   ```
+
+   If you use [an account with fewer rights](#a-database-account-with-fewer-rights) and are restoring to a new host, create that account first.
+
+   ```bash
+   password=$(sed -n 's/^APP_POSTGRES_PASSWORD=//p' .env.prod)
+   dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v password="$0" -f -' "$password" \
+     <<< "CREATE ROLE kukan_app LOGIN PASSWORD :'password'"
+   ```
+
+4. Restore the files. Files already in the storage are kept, and missing ones are added.
+
+   ```bash
+   dc run --rm --no-deps -T -v "$b/files:/backup:ro" --entrypoint sh minio-init -c '
+     mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+     mc mirror --quiet "/backup/$S3_BUCKET" "local/$S3_BUCKET"' > /dev/null
+   ```
+
+5. Delete the search index, so that nothing from before the restore stays in search. `<project>` is normally `kukan`.
+
+   ```bash
+   dc rm -sf opensearch
+   docker volume rm <project>_opensearch-data   # on a new host it may say there is none
+   ```
+
+6. Start it on the host only, not open to the outside: on the restored site, [what was made private or revoked after the backup](#what-was-done-after-the-backup-is-undone) is open again.
+
+   ```bash
+   HTTP_PORT=127.0.0.1:8080 HTTPS_PORT=127.0.0.1:8443 BETTER_AUTH_URL=http://localhost:8080 \
+     dc up -d --build
+   ```
+
+   Connect from your machine with `ssh -L 8080:localhost:8080 <host>` and open `http://localhost:8080`. If you changed the `Caddyfile` to a TLS or host-name block, put the repository's original one back for the time being.
+
+   Within about a minute the worker notices the empty index and starts indexing every resource again. Until then, the dataset list and search show nothing. Background Job Status in the admin pages shows the progress.
+
+To restore **one site of a multi-site host**, change the following.
+
+- Do steps 1 and 6 on the web and the worker of that site's stack (the shared Caddy keeps running). Before starting them, limit the site to the administrators' addresses in the shared `Caddyfile` (see "IP restriction" in `docker/Caddyfile`), apply it with `docker exec kukan-shared-caddy caddy reload -c /etc/caddy/Caddyfile`, and make sure another machine gets a 403. After checking the site, lift the limit and reload again
+- Skip step 5, because the index is shared with the other sites. Instead, once the site is up, run the search index rebuild on Index Management with the switch for the content of files on
+- Make `dc` run `docker compose -f docker/multi-site/compose.shared.yml "$@"`. The dump is `kukan_<site>-<time>.dump`, and the bucket in step 4 is `kukan-<site>`
+- On a new host, the account's name is `kukan_<site>` and its password is `SITE_DB_PASSWORD` in the site's env file
+- In the commands under "Checking after a restore", put the site's database and bucket in place of `$POSTGRES_DB` and `$S3_BUCKET`
+
+7. Once you have [checked the site](#checking-after-a-restore) and [done again what was undone](#what-was-done-after-the-backup-is-undone), open it.
+
+   ```bash
+   dc up -d
+   ```
+
+### Checking after a restore
+
+- The number of datasets, downloading a file, search, signing in
+- Whether every registered file and past version is in the storage. No output means they all are (previews and the like, which can be made again, are not checked)
+
+  ```bash
+  dc exec -T postgres sh -c 'psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
+    SELECT storage_key FROM resource WHERE storage_key IS NOT NULL
+    UNION SELECT storage_key FROM resource_version WHERE state = '"'active'"'"' | LC_ALL=C sort > /tmp/db.txt
+  dc run --rm --no-deps -T --entrypoint sh minio-init -c '
+    mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+    mc find "local/$S3_BUCKET/resources"' | sed 's|^local/[^/]*/||' | LC_ALL=C sort > /tmp/files.txt
+  LC_ALL=C comm -23 /tmp/db.txt /tmp/files.txt
+  ```
+
+- [What was done after the backup](#what-was-done-after-the-backup-is-undone) and has to be done again
+
+Rehearse this at least once a year on a host other than production. The time it takes tells you how long a real recovery will.
+
+## When the two are from different moments
+
+The database and the files are copied one after the other, so they differ slightly. The script takes the database first, which keeps the difference harmless.
+
+| Difference                                     | What happens                                                                   | What to do                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| The files are newer                            | Files nothing uses remain. They show nowhere and do no harm                    | To remove them, use the reconciliation tool under [Reclaiming storage](/en/system-admin-guide/#reclaiming-storage)  |
+| The database is newer (a file is missing)      | Downloading that resource gives a 404. It may still show in lists and previews | Add the file from another backup (step 4 can be run any number of times). If there is none, register the file again |
+| Only derived data such as a preview is missing | The preview does not show                                                      | Reprocess all resources, on Resource Processing in the admin pages                                                  |
+
+### What was done after the backup is undone
+
+An older database knows nothing of what came after it. Forgetting the following can expose information, so do them again **before opening the site**. If you took a backup just before restoring, its audit log, restored elsewhere, shows what to do again.
+
+- Datasets, resources and versions that were purged are back
+- Datasets that were made private are public again
+- Disabled users, revoked API tokens and removed permissions work again
+- Changed passwords are the old ones again
+
+## AWS
+
+Backups are taken automatically, according to the environment's `scale` ([Backups and data protection](/en/system-admin-guide/#backups-and-data-protection)). This section is about restoring them.
+
+:::caution[Rehearse in a test environment first]
+The steps in this section are written from the AWS documentation and KUKAN's configuration. They have not been run end to end on a KUKAN environment. Try them in a test environment before you need them in production, and measure how long they take.
+:::
+
+### Bringing back a file
+
+With S3 versioning on (the default for `medium` and `large`), a deleted file stays as a noncurrent version for 30 days. KUKAN never overwrites a file under the same name, so only deletions have to be undone. In the S3 console, turn on "Show versions" and delete the file's delete marker.
+
+If the bucket itself is lost, or the 30 days have passed, restore into the original bucket from AWS Backup (the default for `large`). A restore neither overwrites nor deletes the files that are there.
+
+### Taking the database back to a point in time
+
+Restoring RDS or Aurora always **creates a new database**. The current one is not rewound. You then give the restored one the original name: with the same name it has the same endpoint, and it stays under CDK's management.
+
+1. Put a `basicAuth` that only the administrators know in the site's settings, take out `allowedIpRanges` if there is one (keep a note of it; meeting either lets a visitor in), and deploy, so that nobody outside sees the restored site before you have checked it: [what was made private or revoked after the backup](#what-was-done-after-the-backup-is-undone) is open again. After this deployment, do not deploy KUKAN until step 10.
+2. Note the current database's settings (subnet group, security groups, parameter group, class, CA, backup retention).
+
+   ```bash
+   aws rds describe-db-instances --db-instance-identifier <identifier>   # RDS
+   aws rds describe-db-clusters --db-cluster-identifier <cluster>        # Aurora (the writer with the command above)
+   ```
+
+3. Restore under a new name. Groups you leave out become the default ones, and KUKAN cannot connect.
+
+   ```bash
+   # RDS
+   aws rds restore-db-instance-to-point-in-time \
+     --source-db-instance-identifier <identifier> --target-db-instance-identifier <identifier>-restored \
+     --restore-time 2027-01-15T03:00:00+09:00 \
+     --db-subnet-group-name <subnet group> --vpc-security-group-ids <security groups> \
+     --db-parameter-group-name <parameter group> --no-publicly-accessible
+
+   # Aurora: the cluster, then its writer. With a reader (the default for large), run the last command for the reader too
+   aws rds restore-db-cluster-to-point-in-time \
+     --source-db-cluster-identifier <cluster> --db-cluster-identifier <cluster>-restored \
+     --restore-to-time 2027-01-15T03:00:00+09:00 \
+     --db-subnet-group-name <subnet group> --vpc-security-group-ids <security groups> \
+     --db-cluster-parameter-group-name <parameter group> \
+     --serverless-v2-scaling-configuration MinCapacity=<min>,MaxCapacity=<max>
+   aws rds create-db-instance --db-instance-identifier <writer>-restored \
+     --db-cluster-identifier <cluster>-restored --engine aurora-postgresql --db-instance-class db.serverless
+   ```
+
+4. Connect to the restored database and check that it holds the moment you want.
+5. Swap the names. **The site is down from here.** The original stays as `-old`. Wait for `available` after each change.
+
+   ```bash
+   # RDS
+   aws rds modify-db-instance --db-instance-identifier <identifier> \
+     --new-db-instance-identifier <identifier>-old --apply-immediately
+   aws rds modify-db-instance --db-instance-identifier <identifier>-restored \
+     --new-db-instance-identifier <identifier> --apply-immediately
+   ```
+
+   On Aurora, rename the cluster (`--new-db-cluster-identifier` of `modify-db-cluster`) and its writer and reader (the command above). A new name takes about 10 minutes to work.
+
+6. Compare with the settings from step 2, and correct what differs with `modify-db-instance` and `modify-db-cluster` (deletion protection, backup retention, Multi-AZ, CA and so on).
+7. Replace the web and the worker (force a new deployment of the ECS services).
+8. On Index Management in the admin pages, rebuild the search index with the switch for the content of files on.
+9. Bring back files that give a 404 as in "Bringing back a file" above. Go through [what was done after the backup](#what-was-done-after-the-backup-is-undone) too.
+10. When all is well, put `basicAuth` and `allowedIpRanges` back as they were and deploy, then turn off deletion protection on `-old` and delete it.
+
+On multi-site, all sites share one database server, so the steps above **take every site back**. For one site only:
+
+1. Do steps 1 to 4 (with `basicAuth` on that site only).
+2. Stop that site's web and worker.
+3. Take `kukan_<site>` out of the restored server with `pg_dump`, and restore it into the database of the same name on the original server.
+4. Start the web and the worker, and do steps 8 to 10. What you delete is the `-restored` server, not an `-old` one.
+
+### Rehearsing
+
+Where `awsBackup` is on, AWS Backup's [restore testing](https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing.html) checks regularly that backups can be restored, and deletes what it restored afterwards. That shows the data comes back; to know that the site runs on it, go through the steps above in a test environment.
+
+## A database account with fewer rights
+
+On Docker Compose, the web and the worker connect as PostgreSQL's superuser by default. With an account that owns only its own database, a weakness in the app no longer reaches operations on the whole server or files of the operating system.
+
+Multi-site on Compose, and AWS environments that use `sites`, have an account per site from the start and need none of this.
+
+The steps are the same for a new installation and a running one. On a running one, the site is down while its data is copied into a new database.
+
+```bash
+dc() { docker compose --env-file .env --env-file .env.prod --profile prod "$@"; }
+```
+
+1. Create the account (`kukan_app`) and a database of the same name. This also creates the `vector` extension, which only a superuser can.
+
+   ```bash
+   dc stop web worker
+   dc up -d --wait postgres
+   password=$(openssl rand -hex 24)
+   dc exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+     -v db=kukan_app -v password="$0" -f -' "$password" < docker/multi-site/init-site-db.sql.example
+   ```
+
+2. On a running installation, copy the data. Skip this on a new one.
+
+   ```bash
+   dc exec -T postgres bash -o pipefail -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" |
+     pg_restore -U "$POSTGRES_USER" -d kukan_app --no-owner --no-comments --role=kukan_app --exit-on-error'
+   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" -d kukan_app --analyze-only --quiet'
+   ```
+
+3. Add these to `.env.prod`. `POSTGRES_USER` and `POSTGRES_PASSWORD` stay, as the superuser's (with `POSTGRES_PASSWORD` empty nothing starts; if it is still the default `kukan`, change it first).
+
+   ```bash
+   cat >> .env.prod <<EOF
+   POSTGRES_DB=kukan_app
+   APP_POSTGRES_USER=kukan_app
+   APP_POSTGRES_PASSWORD=$password
+   EOF
+   ```
+
+4. Start.
+
+   ```bash
+   dc up -d --build
+   ```
+
+The original database (`kukan`) is still there. To go back, remove the three lines and start again. Once the new one has proved itself, delete the original (`dc exec postgres sh -c 'dropdb -U "$POSTGRES_USER" kukan'`).
+
+The migrations at startup run with this account's rights. Only when a newer PostgreSQL image brings a newer version of an extension does the worker log `vector … is older than the available …`. Update it as the superuser.
+
+```bash
+dc exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER EXTENSION vector UPDATE" -c "ALTER EXTENSION pg_trgm UPDATE"'
+```

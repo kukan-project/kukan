@@ -11,9 +11,14 @@
 -- :"db" doubles as the role name (one concept, kukan_<site>). Idempotence:
 -- CREATE ROLE/DATABASE fail if the object exists — safe to treat "already
 -- exists" as success. Schema migrations are NOT run here; each site's app
--- containers migrate their own database at startup (advisory lock).
+-- containers migrate their own database at startup (advisory lock). The vector
+-- extension is made here because only a superuser may; pg_trgm the site's role
+-- can make itself.
 
 CREATE ROLE :"db" WITH LOGIN PASSWORD :'password';
 CREATE DATABASE :"db" OWNER :"db";
 REVOKE CONNECT ON DATABASE :"db" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"db" TO :"db";
+
+\connect :"db"
+CREATE EXTENSION IF NOT EXISTS vector;

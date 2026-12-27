@@ -121,6 +121,15 @@ docker compose -f docker/multi-site/compose.site.yml \
 5. 共有スタックを `up -d` し、続けて各サイトを `up -d --build` する。その間、サイトはファイルを
    読み書きできない
 
+### バックアップ
+
+全サイトの DB とファイルをまとめて取る(root で定期的に実行する)。復元の手順は管理者ガイドの
+「バックアップと復元」(https://kukan.dev/ja/system-admin-guide/backup-restore/)にある。
+
+```bash
+BACKUP_DIR=/srv/kukan-backup scripts/backup.sh -f docker/multi-site/compose.shared.yml
+```
+
 ## セキュリティ境界(重要)
 
 この構成は**同一運用主体が全サイトを運用する前提**であり、サイト間の

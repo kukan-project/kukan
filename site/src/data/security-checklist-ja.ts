@@ -105,7 +105,7 @@ const ipa: Checklist = {
       answer:
         'AWS で複数のサイトを置く構成（sites）では、サイトごとにデータベースと接続用のアカウントを分けます。sites を使わない AWS の構成と Docker Compose の既定では、データベースの管理者アカウントで接続します。',
       remaining:
-        'AWS では sites を使う構成にします。Docker Compose では、必要に応じて権限を絞ったアカウントを用意して設定します。',
+        'AWS では sites を使う構成にします。Docker Compose では、管理者ガイドの手順で、権限を絞ったアカウントに切り替えます。',
       evidence: [
         'infra/lib/constructs/site-database.ts',
         'infra/lib/constructs/database.ts',
@@ -647,9 +647,9 @@ const sbd: Checklist = {
       requirement: 'システムの可用性確保',
       status: 'config',
       answer:
-        'AWS の標準構成では、規模の設定に応じて、データベースの自動バックアップ（7・14・35 日）、ファイルの旧版の保持、データベースの冗長化を使えます。Docker Compose は 1 台のホストで動く構成で、冗長化と自動バックアップは含みません。',
-      remaining: '目標とする復旧時間を決め、復元の手順を試します。',
-      evidence: [SCALE, 'docs/adr/jp/037-backup-strategy.md'],
+        'AWS の標準構成では、規模の設定に応じて、データベースの自動バックアップ（7・14・35 日）、ファイルの旧版の保持、データベースの冗長化を使えます。Docker Compose は 1 台のホストで動く構成で、冗長化は含みません。バックアップのスクリプトを同梱しており、定期的な実行は運用者が設定します。',
+      remaining: '目標とする復旧時間を決め、管理者ガイドの手順で復元を試します。',
+      evidence: [SCALE, 'docs/adr/jp/037-backup-strategy.md', 'scripts/backup.sh'],
     },
     {
       id: 'SC-1-1',

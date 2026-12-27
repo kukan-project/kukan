@@ -32,9 +32,7 @@ PostgreSQL と MinIO のパスワードは必須です。既定の値のまま�
 
 PostgreSQL・MinIO・OpenSearch のポートは、ホストに開きません。DB のバックアップなどは、コンテナの中で実行します。
 
-```bash
-docker compose --env-file .env --env-file .env.prod exec -T postgres pg_dump -U kukan kukan > backup.sql
-```
+自動のバックアップは含まれません。同梱のスクリプトを定期的に実行するように設定してください（[バックアップと復元](/ja/system-admin-guide/backup-restore/)）。
 
 :::caution[公開は Caddy 経由のみ]
 サポートするのは、同梱の Caddy（`caddy` サービス）を通して公開する構成だけです。web コンテナ（ポート 3000）を直接公開したり、Caddy を外して別のプロキシに置き換えたりしないでください。
@@ -222,7 +220,7 @@ aws secretsmanager put-secret-value --secret-id <取得した ARN> \
 | DB 自動バックアップ保持（任意時点復元） |  7日  |  14日  | 35日                  |
 | AWS Backup（隔離保管・長期世代）        |   —   |   —    | 日次35日 + 月次12ヶ月 |
 
-アップロードファイルは S3 に保存され、リージョン内の複数アベイラビリティゾーンへ自動複製されます（設計耐久性 99.999999999%）。バージョニング有効時は誤削除・上書きからの復旧も可能です。AWS Backup は S3 と DB のバックアップを独立した Backup Vault に隔離保管し、リソース本体ごと失われる事故や 35 日を超える長期世代に備えます。環境ごとの調整は `environments.ts` の `overrides.backup` で行います（`awsBackup` の有効化には `s3Versioning: true` が必要）。
+アップロードファイルは S3 に保存され、リージョン内の複数アベイラビリティゾーンへ自動複製されます（設計耐久性 99.999999999%）。バージョニング有効時は誤削除・上書きからの復旧も可能です。AWS Backup は S3 と DB のバックアップを独立した Backup Vault に隔離保管し、リソース本体ごと失われる事故や 35 日を超える長期世代に備えます。環境ごとの調整は `environments.ts` の `overrides.backup` で行います（`awsBackup` の有効化には `s3Versioning: true` が必要）。戻し方は[バックアップと復元](/ja/system-admin-guide/backup-restore/#aws)にあります。
 
 ストレージ内のオブジェクトは、書かれ方ごとにプレフィックスで分かれています。すべて同じバケットに
 入るため、バックアップ設定は共通です。

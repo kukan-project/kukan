@@ -1,0 +1,313 @@
+---
+title: バックアップと復元
+description: Docker Compose と AWS での、データベースとファイルのバックアップ・復元の手順と、権限を絞ったデータベースのアカウントの使い方
+sidebar:
+  order: 8
+---
+
+守る必要があるのは、次の 3 つです。
+
+| 対象                                          | 中身                                                            | 失うと                     |
+| --------------------------------------------- | --------------------------------------------------------------- | -------------------------- |
+| PostgreSQL                                    | カタログ、利用者、権限、サイトの設定、記録、AI の説明と埋め込み | 戻せない                   |
+| ストレージ（MinIO・S3）                       | 登録したファイルと過去の版、プレビューなどの派生データ          | 登録したファイルは戻せない |
+| 設定（`.env` など。AWS は `environments.ts`） | パスワード、秘密鍵、サイトの URL                                | 作り直せるが、復元が遅れる |
+
+検索の索引（OpenSearch）は、バックアップが要りません。復元の後に、データベースとファイルから作り直します。
+
+:::caution[バックアップには、公開していない情報も入ります]
+非公開のデータセット、利用者の氏名とメールアドレス、パスワードのハッシュ、SSO のシークレットが含まれます。触れられる人を限り、保管先を暗号化してください。完全に削除したデータも、バックアップを消すまで残ります。
+:::
+
+## Docker Compose
+
+### バックアップを取る
+
+リポジトリのスクリプトを、root で実行します。サイトは動かしたままでかまいません。引数は、ふだんの起動と同じ `--env-file` です。取るのは、同梱の PostgreSQL と MinIO です。`POSTGRES_HOST` や `S3_ENDPOINT` で外のサービスにつないでいる環境では、スクリプトは何もせずに止まるので、そのサービスの側で取ってください。
+
+```bash
+sudo BACKUP_DIR=/srv/kukan-backup scripts/backup.sh --env-file .env --env-file .env.prod
+```
+
+マルチサイトでは、共有スタックを指定します。全サイトのデータベースとファイルをまとめて取ります。
+
+```bash
+sudo BACKUP_DIR=/srv/kukan-backup scripts/backup.sh -f docker/multi-site/compose.shared.yml
+```
+
+次のように保存されます。
+
+```
+/srv/kukan-backup/202701/
+  kukan-20270115030000.dump      データベース（実行のたびに、サーバーにあるものをすべて）
+  files/<バケット>/...            ファイル（増えた分だけを足す）
+```
+
+- 月が替わると、ファイルをすべて新しく複写します。残すのは今月と前月で、それより前の月は、成功した後に消します。月数は `KEEP_MONTHS`（既定 2）で変えられます。**KUKAN で完全に削除したファイルがバックアップから消えるのも、このときです**
+- 置き場所には、ファイルの量の 3 倍ほどの空きを見込んでください（月の初めに 3 か月分が並びます）
+- 途中で失敗すると、0 以外で終了します。古いバックアップは消しません
+
+毎日 3 時に取るなら、root の crontab に次のように書きます。失敗に気付けるよう、出力の送り先を確かめてください。
+
+```
+0 3 * * * cd /opt/kukan && BACKUP_DIR=/srv/kukan-backup scripts/backup.sh --env-file .env --env-file .env.prod
+```
+
+**次の 2 つは、スクリプトの外で行ってください。**
+
+- **別の機器へ写す。** 同じホストに置いたままだと、ホストの故障やランサムウェアで一緒に失います
+- **設定を控える。** `.env`・`.env.prod`（マルチサイトは `docker/multi-site/.env` と `sites/*.env`）、書き換えた `Caddyfile` や `compose.override.yml`、使っている KUKAN の版。パスワードと秘密鍵が入っているので、データのバックアップとは別の安全な場所に置きます
+
+### 復元する
+
+データベースとファイルを、同じバックアップから戻します。新しいホストに戻すときは、先に、バックアップを取ったときと同じ版の KUKAN と、控えた設定を置いてください。版が新しくても、worker の起動時にデータベースが更新されるので動きます。古い版には戻せません。
+
+:::danger[今のデータベースは消えます]
+今のデータベースが読めるなら、手順 1 の前に、もう一度バックアップを取ってください。バックアップの後の操作や監査ログを、後から確かめられます。
+:::
+
+以下は、リポジトリのディレクトリで root で実行します。
+
+```bash
+dc() { docker compose --env-file .env --env-file .env.prod --profile prod "$@"; }
+b=/srv/kukan-backup/202701             # 戻すバックアップの月
+dump=$b/kukan-20270115030000.dump      # 戻すデータベース
+```
+
+1. 動いていれば、サイトを止める。
+
+   ```bash
+   dc stop caddy web worker
+   ```
+
+2. データベースとストレージだけを起動する。
+
+   ```bash
+   dc up -d --wait postgres minio
+   dc up minio-init
+   ```
+
+3. データベースを戻す。今あるデータベースを消して、作り直します。
+
+   ```bash
+   dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d template1 \
+     --clean --if-exists --create --exit-on-error' < "$dump"
+   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
+   ```
+
+   [権限を絞ったアカウント](#権限を絞ったデータベースのアカウント)を使っていて、新しいホストに戻すときは、先にそのアカウントを作ります。
+
+   ```bash
+   password=$(sed -n 's/^APP_POSTGRES_PASSWORD=//p' .env.prod)
+   dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v password="$0" -f -' "$password" \
+     <<< "CREATE ROLE kukan_app LOGIN PASSWORD :'password'"
+   ```
+
+4. ファイルを戻す。ストレージにあるファイルは消さず、足りないものを足します。
+
+   ```bash
+   dc run --rm --no-deps -T -v "$b/files:/backup:ro" --entrypoint sh minio-init -c '
+     mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+     mc mirror --quiet "/backup/$S3_BUCKET" "local/$S3_BUCKET"' > /dev/null
+   ```
+
+5. 検索の索引を消す。戻す前の内容が、検索に残らないようにするためです。`<プロジェクト名>` は、ふつう `kukan` です。
+
+   ```bash
+   dc rm -sf opensearch
+   docker volume rm <プロジェクト名>_opensearch-data   # 新しいホストでは「無い」と出てよい
+   ```
+
+6. 外には公開せず、ホストの中だけで起動する。復元したサイトでは、[バックアップの後に取り消した公開や権限](#バックアップの後の操作は元に戻ります)が元に戻っているためです。
+
+   ```bash
+   HTTP_PORT=127.0.0.1:8080 HTTPS_PORT=127.0.0.1:8443 BETTER_AUTH_URL=http://localhost:8080 \
+     dc up -d --build
+   ```
+
+   手元の端末から `ssh -L 8080:localhost:8080 <ホスト>` でつなぎ、`http://localhost:8080` を開きます。`Caddyfile` を TLS やホスト名のブロックに書き換えているときは、この間だけリポジトリの元の `Caddyfile` に戻してください。
+
+   1 分ほどで、worker が空の索引に気付き、全リソースの索引を作り直し始めます。それまで、データセットの一覧と検索は 0 件になります。進み具合は、管理画面の「バックグラウンド処理状況」で見られます。
+
+**マルチサイト**で 1 つのサイトだけを戻すときは、次を読み替えます。
+
+- 手順 1 と 6 は、そのサイトのスタックの web と worker で行う（共有の Caddy は止めない）。起動する前に、共有の `Caddyfile` でそのサイトに IP 制限を入れて管理者だけに絞る（書き方は `docker/Caddyfile` の「IP restriction」）。`docker exec kukan-shared-caddy caddy reload -c /etc/caddy/Caddyfile` で反映し、ほかの端末から 403 になることを確かめてから起動する。確かめ終えたら、制限を外してもう一度反映する
+- 手順 5 は行わず、起動した後に管理画面「インデックス管理」の「検索インデックスの再構築」を、「ファイルの本文の索引も作り直す」を入れて実行する（索引はほかのサイトと共有しているため）
+- `dc` は `docker compose -f docker/multi-site/compose.shared.yml "$@"` とする。ダンプは `kukan_<サイト>-<日時>.dump`、手順 4 のバケットは `kukan-<サイト>` と書く
+- 新しいホストに戻すときは、アカウントの名前を `kukan_<サイト>`、パスワードをサイトの env の `SITE_DB_PASSWORD` にする
+- 「復元した後に確かめること」のコマンドでは、`$POSTGRES_DB` と `$S3_BUCKET` を、そのサイトのデータベースとバケットの名前にする
+
+7. [確かめること](#復元した後に確かめること)と、[やり直すこと](#バックアップの後の操作は元に戻ります)を済ませてから、公開する。
+
+   ```bash
+   dc up -d
+   ```
+
+### 復元した後に確かめること
+
+- データセットの件数、ファイルのダウンロード、検索、ログイン
+- 登録したファイルと過去の版が、すべてストレージにあるか。何も出なければ、そろっています（作り直せるプレビューなどは調べません）
+
+  ```bash
+  dc exec -T postgres sh -c 'psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
+    SELECT storage_key FROM resource WHERE storage_key IS NOT NULL
+    UNION SELECT storage_key FROM resource_version WHERE state = '"'active'"'"' | LC_ALL=C sort > /tmp/db.txt
+  dc run --rm --no-deps -T --entrypoint sh minio-init -c '
+    mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
+    mc find "local/$S3_BUCKET/resources"' | sed 's|^local/[^/]*/||' | LC_ALL=C sort > /tmp/files.txt
+  LC_ALL=C comm -23 /tmp/db.txt /tmp/files.txt
+  ```
+
+- [バックアップの後の操作](#バックアップの後の操作は元に戻ります)のうち、やり直すもの
+
+復元の試験は、本番とは別のホストで、年に 1 回はこの手順を通してください。かかった時間が、実際の復旧時間の目安になります。
+
+## 時点がずれたときに起きること
+
+データベースとファイルは別々に取るので、わずかにずれます。スクリプトは、データベースを先に取ってずれの害を小さくしています。
+
+| ずれ方                                       | 起きること                                                                  | 直し方                                                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| ファイルのほうが新しい                       | どこからも使われないファイルが残る。画面には出ず、害はない                  | 気になるときは[ストレージの回収](/ja/system-admin-guide/#ストレージの回収)の照合ツールで消す          |
+| データベースのほうが新しい（ファイルが無い） | そのリソースのダウンロードが 404 になる。一覧とプレビューには出ることがある | 別のバックアップからそのファイルを足す（手順 4 は何度実行してもよい）。無ければ、ファイルを登録し直す |
+| プレビューなどの派生データだけが無い         | プレビューが表示されない                                                    | 管理画面「リソース処理状況」の「全リソースの再処理」                                                  |
+
+### バックアップの後の操作は元に戻ります
+
+古いデータベースに戻すと、その後の操作はすべて無かったことになります。次のものは、忘れると情報の漏えいにつながります。**サイトを公開する前に**やり直してください。復元の前に取ったバックアップがあれば、別の環境に戻して監査ログを見ると、何をやり直すかが分かります。
+
+- 完全に削除したデータセット・リソース・版が、再び現れる
+- 非公開に戻したデータセットが、公開に戻る
+- 無効にした利用者、失効させた API トークン、外した権限が、再び使えるようになる
+- 変更したパスワードが、前のものに戻る
+
+## AWS
+
+バックアップは、環境の `scale` に応じて自動で取られます（[バックアップとデータ保護](/ja/system-admin-guide/#バックアップとデータ保護)）。ここでは、戻し方を説明します。
+
+:::caution[先に検証環境で通してください]
+この節の手順は、AWS の文書と KUKAN の構成をもとに書いたもので、KUKAN の環境で通しては確かめていません。本番で要るようになる前に、検証環境で一度試し、かかる時間も測ってください。
+:::
+
+### ファイルを 1 つ戻す
+
+S3 のバージョニングが有効なら（`medium`・`large` の既定）、消えたファイルは 30 日の間、旧版として残っています。KUKAN は同じ名前のファイルを上書きしないので、戻すのは「消されたもの」だけです。S3 のコンソールで「バージョンを表示」を入れ、そのファイルの削除マーカーを消すと戻ります。
+
+バケットごと失ったときや 30 日を過ぎたものは、AWS Backup（`large` の既定）から元のバケットへ復元します。復元は今あるファイルを上書きも削除もしません。
+
+### データベースを過去の時点に戻す
+
+RDS と Aurora の復元は、いつも**新しいデータベースを作ります**。今のデータベースが巻き戻るわけではありません。復元したものを、元の名前に付け替えます。名前が同じならエンドポイントも元と同じになり、CDK の管理からも外れません。
+
+1. 復元したサイトを確かめるまで外から見えないように、サイトの設定に、管理者だけが知る `basicAuth` を入れてデプロイする。`allowedIpRanges` があるときは、控えてから外す（どちらかに当てはまれば通れるため）。[バックアップの後に取り消した公開や権限](#バックアップの後の操作は元に戻ります)が元に戻るためです。このデプロイの後は、手順 10 まで KUKAN をデプロイしないでください。
+2. 今のデータベースの設定を控える（サブネットグループ、セキュリティグループ、パラメータグループ、クラス、CA、バックアップの保持日数）。
+
+   ```bash
+   aws rds describe-db-instances --db-instance-identifier <識別子>     # RDS
+   aws rds describe-db-clusters --db-cluster-identifier <クラスター>    # Aurora（ライターは上のコマンドで）
+   ```
+
+3. 新しい名前で復元する。グループを指定しないと既定のものになり、KUKAN からつながりません。
+
+   ```bash
+   # RDS
+   aws rds restore-db-instance-to-point-in-time \
+     --source-db-instance-identifier <識別子> --target-db-instance-identifier <識別子>-restored \
+     --restore-time 2027-01-15T03:00:00+09:00 \
+     --db-subnet-group-name <サブネットグループ> --vpc-security-group-ids <セキュリティグループ> \
+     --db-parameter-group-name <パラメータグループ> --no-publicly-accessible
+
+   # Aurora。クラスターの後に、ライターも作る。リーダーがある環境（large の既定）では、最後のコマンドをリーダーの分も実行する
+   aws rds restore-db-cluster-to-point-in-time \
+     --source-db-cluster-identifier <クラスター> --db-cluster-identifier <クラスター>-restored \
+     --restore-to-time 2027-01-15T03:00:00+09:00 \
+     --db-subnet-group-name <サブネットグループ> --vpc-security-group-ids <セキュリティグループ> \
+     --db-cluster-parameter-group-name <パラメータグループ> \
+     --serverless-v2-scaling-configuration MinCapacity=<最小>,MaxCapacity=<最大>
+   aws rds create-db-instance --db-instance-identifier <ライター>-restored \
+     --db-cluster-identifier <クラスター>-restored --engine aurora-postgresql --db-instance-class db.serverless
+   ```
+
+4. 復元したデータベースにつないで、中身が目的の時点のものかを確かめる。
+5. 名前を付け替える。**ここからサイトが止まります。** 元のデータベースは `-old` として残します。付け替えのたびに `available` になるのを待ってください。
+
+   ```bash
+   # RDS
+   aws rds modify-db-instance --db-instance-identifier <識別子> \
+     --new-db-instance-identifier <識別子>-old --apply-immediately
+   aws rds modify-db-instance --db-instance-identifier <識別子>-restored \
+     --new-db-instance-identifier <識別子> --apply-immediately
+   ```
+
+   Aurora では、クラスター（`modify-db-cluster` の `--new-db-cluster-identifier`）と、ライター・リーダー（上のコマンド）のすべてを付け替えます。新しい名前が使えるようになるまで、10 分ほどかかります。
+
+6. 手順 2 で控えた設定と見比べて、違うものを `modify-db-instance`・`modify-db-cluster` で直す（削除保護、バックアップの保持日数、マルチ AZ、CA など）。
+7. web と worker を入れ替える（ECS のサービスで「新しいデプロイの強制」）。
+8. 管理画面「インデックス管理」の「検索インデックスの再構築」を、「ファイルの本文の索引も作り直す」を入れて実行する。
+9. 指しているファイルが消えていて 404 になるものは、上の「ファイルを 1 つ戻す」で戻す。[バックアップの後の操作](#バックアップの後の操作は元に戻ります)も確かめる。
+10. 問題がなければ、`basicAuth` と `allowedIpRanges` を元の設定に戻してデプロイし、`-old` の削除保護を外して消す。
+
+マルチサイトでは、1 つのデータベースサーバーを全サイトで共有しています。上の手順は**全サイトを巻き戻します**。1 つのサイトだけを戻すときは、次のようにします。
+
+1. 手順 1〜4 を行う（`basicAuth` はそのサイトにだけ入れる）。
+2. そのサイトの web と worker を止める。
+3. 復元したほうから `kukan_<サイト>` を `pg_dump` で取り出し、元のサーバーの同じ名前のデータベースに戻す。
+4. web と worker を起動し、手順 8〜10 を行う。消すのは `-old` ではなく、復元で作った `-restored` のほうです。
+
+### 復元の試験
+
+`awsBackup` が有効な環境では、AWS Backup の[復元テスト](https://docs.aws.amazon.com/ja_jp/aws-backup/latest/devguide/restore-testing.html)で、定期的に復元できるかを確かめられます。確かめた後の資源は自動で消えます。これで分かるのはデータを戻せることまでなので、サイトとして動くところまでは、上の手順を検証環境で通して確かめてください。
+
+## 権限を絞ったデータベースのアカウント
+
+Docker Compose の既定では、web と worker は、PostgreSQL の管理者（superuser）のアカウントで接続します。自分のデータベースだけを持つアカウントに替えると、アプリに弱点があったときに、サーバー全体の操作や OS のファイルの読み書きまでは届かなくなります。
+
+マルチサイトの Compose と、AWS の `sites` を使う構成は、初めからサイトごとの専用のアカウントを使います。この作業は要りません。
+
+新しく作る環境でも、動いている環境でも、手順は同じです。動いている環境では、データを新しいデータベースへ写す間、サイトが止まります。
+
+```bash
+dc() { docker compose --env-file .env --env-file .env.prod --profile prod "$@"; }
+```
+
+1. アカウント（`kukan_app`）と、同じ名前のデータベースを作る。管理者でないと作れない拡張機能 `vector` も、ここで作られます。
+
+   ```bash
+   dc stop web worker
+   dc up -d --wait postgres
+   password=$(openssl rand -hex 24)
+   dc exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+     -v db=kukan_app -v password="$0" -f -' "$password" < docker/multi-site/init-site-db.sql.example
+   ```
+
+2. 動いている環境では、データを写す。新しい環境では飛ばします。
+
+   ```bash
+   dc exec -T postgres bash -o pipefail -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" |
+     pg_restore -U "$POSTGRES_USER" -d kukan_app --no-owner --no-comments --role=kukan_app --exit-on-error'
+   dc exec -T postgres sh -c 'vacuumdb -U "$POSTGRES_USER" -d kukan_app --analyze-only --quiet'
+   ```
+
+3. `.env.prod` に書く。`POSTGRES_USER` と `POSTGRES_PASSWORD` は、管理者のものとしてそのまま残します（`POSTGRES_PASSWORD` が空だと起動しません。既定の `kukan` のままなら、先に変えてください）。
+
+   ```bash
+   cat >> .env.prod <<EOF
+   POSTGRES_DB=kukan_app
+   APP_POSTGRES_USER=kukan_app
+   APP_POSTGRES_PASSWORD=$password
+   EOF
+   ```
+
+4. 起動する。
+
+   ```bash
+   dc up -d --build
+   ```
+
+元のデータベース（`kukan`）は残っています。戻すときは、足した 3 行を消して起動し直します。新しいほうで問題がなければ、元のデータベースを消してください（`dc exec postgres sh -c 'dropdb -U "$POSTGRES_USER" kukan'`）。
+
+起動時のマイグレーションは、このアカウントの権限で動きます。PostgreSQL のイメージが新しくなり、拡張機能の新しい版が入ったときだけは、worker のログに `vector … is older than the available …` と出ます。管理者のアカウントで更新してください。
+
+```bash
+dc exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER EXTENSION vector UPDATE" -c "ALTER EXTENSION pg_trgm UPDATE"'
+```

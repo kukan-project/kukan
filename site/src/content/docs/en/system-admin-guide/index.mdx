@@ -30,11 +30,9 @@ docker compose --env-file .env --env-file .env.prod --profile prod up -d --build
 
 The passwords of PostgreSQL and MinIO are required: with the default ones, the web and the worker do not start.
 
-PostgreSQL, MinIO and OpenSearch open no port on the host. Run a database backup, for one, inside the container:
+PostgreSQL, MinIO and OpenSearch open no port on the host. Run a database backup, for one, inside the container.
 
-```bash
-docker compose --env-file .env --env-file .env.prod exec -T postgres pg_dump -U kukan kukan > backup.sql
-```
+Nothing is backed up automatically. Schedule the bundled script ([Backup and restore](/en/system-admin-guide/backup-restore/)).
 
 :::caution[Expose it through Caddy only]
 Only the setup that serves through the bundled Caddy (the `caddy` service) is supported. Don't publish the web container (port 3000) directly, or replace Caddy with another proxy.
@@ -232,7 +230,7 @@ Data-protection settings are integrated into the `scale` presets:
 | DB automated backup retention (point-in-time)     |  7d   |  14d   | 35d                      |
 | AWS Backup (isolated custody, long-term)          |   —   |   —    | daily 35d + monthly 12mo |
 
-Uploaded files are stored in S3 and automatically replicated across multiple availability zones in the region (11-nines design durability). With versioning enabled, accidental deletes and overwrites are also recoverable. AWS Backup keeps copies of S3 and the database in an isolated Backup Vault, covering incidents that take out the resource itself and generations beyond 35 days. Tune per environment via `overrides.backup` in `environments.ts` (enabling `awsBackup` requires `s3Versioning: true`).
+Uploaded files are stored in S3 and automatically replicated across multiple availability zones in the region (11-nines design durability). With versioning enabled, accidental deletes and overwrites are also recoverable. AWS Backup keeps copies of S3 and the database in an isolated Backup Vault, covering incidents that take out the resource itself and generations beyond 35 days. Tune per environment via `overrides.backup` in `environments.ts` (enabling `awsBackup` requires `s3Versioning: true`). [Backup and restore](/en/system-admin-guide/backup-restore/#aws) has the way back.
 
 Objects in storage are separated by prefix according to how they are written. They all live in
 the same bucket, so one backup configuration covers them.

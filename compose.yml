@@ -10,8 +10,9 @@ x-app-environment: &app-environment
   TIME_ZONE: ${TIME_ZONE:-Asia/Tokyo}
   POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
   POSTGRES_DB: ${POSTGRES_DB:-kukan}
-  POSTGRES_USER: ${POSTGRES_USER:-kukan}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kukan}
+  # APP_POSTGRES_* = a role of the app's own, in place of the server's superuser
+  POSTGRES_USER: ${APP_POSTGRES_USER:-${POSTGRES_USER:-kukan}}
+  POSTGRES_PASSWORD: ${APP_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:-kukan}}
   POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
   # CA for verify-full: mount it (`volumes` on web and worker); empty = Node's trust store
   POSTGRES_SSLROOTCERT: ${POSTGRES_SSLROOTCERT:-}
@@ -85,6 +86,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-kukan}
       POSTGRES_USER: ${POSTGRES_USER:-kukan}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kukan}
+      # Only a check: the app refuses to start on the default password, but with a
+      # role of its own it no longer sees the superuser's
+      SUPERUSER_PASSWORD_CHECK: ${APP_POSTGRES_USER:+${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD, the superuser password, when APP_POSTGRES_USER is set}}
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
       interval: 10s
