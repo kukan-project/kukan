@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
-import Link from 'next/link'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useLocale, useTranslations } from 'next-intl'
 import { useForm, useWatch, type Control } from 'react-hook-form'
@@ -49,6 +48,7 @@ import {
 } from '@kukan/ui'
 import { rowActivateProps } from '@/lib/row-activate'
 import { signInLogHref } from '@/lib/sign-in-log'
+import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { SignInSummary } from '@/components/dashboard/users/sign-in-summary'
 import { SsoLinkDialog, type SsoLinkTarget } from '@/components/dashboard/users/sso-link-dialog'
@@ -802,12 +802,12 @@ export default function AdminUsersPage() {
             <DialogDescription>
               {t('editUserDescription')}{' '}
               {editTarget && (
-                <Link
+                <DashboardLink
                   href={signInLogHref(editTarget.name)}
                   className="text-foreground underline underline-offset-4"
                 >
                   {t('userSignInLogLink')}
-                </Link>
+                </DashboardLink>
               )}
             </DialogDescription>
           </DialogHeader>

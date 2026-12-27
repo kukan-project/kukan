@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Button, Card, CardContent, CardHeader, CardTitle, Badge } from '@kukan/ui'
 import { clientFetch } from '@/lib/client-api'
+import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { StatCard } from '@/components/dashboard/stat-card'
 import { FormatBadges } from '@/components/format-badges'
@@ -74,7 +74,7 @@ export default function DashboardPage() {
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>{t('recentDatasets')}</CardTitle>
           <Button variant="outline" size="sm" asChild>
-            <Link href="/dashboard/datasets">{tc('showAll')}</Link>
+            <DashboardLink href="/dashboard/datasets">{tc('showAll')}</DashboardLink>
           </Button>
         </CardHeader>
         <CardContent>
@@ -84,7 +84,7 @@ export default function DashboardPage() {
             <div className="flex flex-col items-center gap-3 py-8">
               <p className="text-muted-foreground">{t('noDatasets')}</p>
               <Button asChild>
-                <Link href="/dashboard/datasets/new">{t('createDataset')}</Link>
+                <DashboardLink href="/dashboard/datasets/new">{t('createDataset')}</DashboardLink>
               </Button>
             </div>
           ) : (
@@ -92,9 +92,12 @@ export default function DashboardPage() {
               {items.map((pkg) => (
                 <div key={pkg.id} className="flex items-center justify-between py-3">
                   <div className="flex items-center gap-2">
-                    <Link href={datasetEditPath(pkg.id)} className="font-medium hover:underline">
+                    <DashboardLink
+                      href={datasetEditPath(pkg.id)}
+                      className="font-medium hover:underline"
+                    >
                       {pkg.title || pkg.name}
-                    </Link>
+                    </DashboardLink>
                     {pkg.private && <Badge variant="secondary">{tc('private')}</Badge>}
                   </div>
                   <FormatBadges formats={pkg.formats} />

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { X } from 'lucide-react'
@@ -27,6 +26,7 @@ import {
   type SignInFailureReason,
   type SignInMethod,
 } from '@kukan/shared'
+import { DashboardLink } from '@/components/dashboard-link'
 import { StackedDateTime } from '@/components/date-time'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
@@ -128,9 +128,13 @@ export default function AdminSignInLogPage() {
         {userName ? (
           <Badge variant="secondary" className="gap-1 py-1 text-sm">
             {t('filteredUser', { name: userName })}
-            <Link href={SIGN_IN_LOG_PATH} aria-label={t('clearUser')} title={t('clearUser')}>
+            <DashboardLink
+              href={SIGN_IN_LOG_PATH}
+              aria-label={t('clearUser')}
+              title={t('clearUser')}
+            >
               <X className="h-3.5 w-3.5" />
-            </Link>
+            </DashboardLink>
           </Badge>
         ) : (
           <Input
@@ -211,13 +215,13 @@ export default function AdminSignInLogPage() {
                   <TableCell>
                     {entry.userName ? (
                       <>
-                        <Link
+                        <DashboardLink
                           href={signInLogHref(entry.userName)}
                           title={t('showUser', { name: entry.userName })}
                           className="block truncate font-medium hover:underline"
                         >
                           {entry.userName}
-                        </Link>
+                        </DashboardLink>
                         <div
                           className="truncate text-sm text-muted-foreground"
                           title={entry.userEmail ?? undefined}

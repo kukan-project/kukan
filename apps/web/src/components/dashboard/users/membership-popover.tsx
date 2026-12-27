@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { Popover, PopoverContent, PopoverTrigger } from '@kukan/ui'
 import { useFetch } from '@/hooks/use-fetch'
+import { DashboardLink } from '@/components/dashboard-link'
 
 interface Membership {
   id: string
@@ -107,9 +107,9 @@ function MembershipList({
       <ul className="flex flex-col gap-1">
         {items.map((m) => (
           <li key={m.id} className="flex items-baseline justify-between gap-2">
-            <Link href={href(m)} className="min-w-0 truncate hover:underline">
+            <DashboardLink href={href(m)} className="min-w-0 truncate hover:underline">
               {m.title || m.name}
-            </Link>
+            </DashboardLink>
             <span className="shrink-0 text-xs text-muted-foreground">
               {ROLE_KEYS[m.role] ? tm(ROLE_KEYS[m.role]) : m.role}
             </span>

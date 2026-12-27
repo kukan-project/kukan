@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { Globe, Menu } from 'lucide-react'
 import { Button, cn, Separator, Sheet, SheetContent, SheetHeader, SheetTitle } from '@kukan/ui'
 import { resolveBrandConfig } from '@/lib/resolved-brand'
+import { DashboardLink } from '@/components/dashboard-link'
 
 interface MobileNavProps {
   user: { name: string; email: string } | null
@@ -69,13 +70,13 @@ export function MobileNav({ user }: MobileNavProps) {
             ))}
             <Separator className="my-2" />
             {user ? (
-              <Link
+              <DashboardLink
                 href="/dashboard"
                 onClick={() => setOpen(false)}
                 className="rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 {t('dashboard')}
-              </Link>
+              </DashboardLink>
             ) : (
               <Link
                 href="/auth/sign-in"

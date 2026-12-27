@@ -1,7 +1,6 @@
 'use client'
 
 import { Fragment } from 'react'
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import {
@@ -23,6 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn, Separator } from '@kukan/ui'
+import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
 
@@ -93,7 +93,7 @@ export function Sidebar() {
     )
 
   const renderLink = (item: SidebarItem, nested = false) => (
-    <Link
+    <DashboardLink
       key={item.href}
       href={item.href}
       className={linkClass(item, nested)}
@@ -101,7 +101,7 @@ export function Sidebar() {
     >
       <item.icon aria-hidden className="h-4 w-4 shrink-0" />
       {item.label}
-    </Link>
+    </DashboardLink>
   )
 
   const renderItem = (item: SidebarItem) => (

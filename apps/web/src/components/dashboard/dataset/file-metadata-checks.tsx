@@ -1,12 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { carriesFileMetadata, isRunActive, type FileMetadataCheck } from '@kukan/shared'
 import { Alert, AlertDescription } from '@kukan/ui'
 import { useFetch } from '@/hooks/use-fetch'
 import { editorStateQuery, resourceEditPath } from '@/lib/paths'
 import { useDatasetEditor } from './dataset-editor-context'
+import { DashboardLink } from '@/components/dashboard-link'
 
 /**
  * Beside the button that saves or publishes a dataset: which of its files hold
@@ -91,14 +91,14 @@ function CheckedResource({
   const editor = useDatasetEditor()
   return (
     <li className="wrap-anywhere">
-      <Link
+      <DashboardLink
         href={href}
         className="underline underline-offset-2"
         // The metadata is on that tab, whichever was open last
         onClick={() => editor?.setResourceTab?.('basic')}
       >
         {name || td('untitled')}
-      </Link>
+      </DashboardLink>
       {item.kinds.length > 0 && (
         <span className="text-muted-foreground">
           {t('kindList', {

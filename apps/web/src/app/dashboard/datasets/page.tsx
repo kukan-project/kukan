@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
-import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   Button,
@@ -28,6 +27,7 @@ import { SEARCH_QUERY_MAX_CHARS, type PackageDbState } from '@kukan/shared'
 import { clientFetch } from '@/lib/client-api'
 import { parseGroups } from '@/lib/parse-groups'
 import { rowActivateProps } from '@/lib/row-activate'
+import { DashboardLink } from '@/components/dashboard-link'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
 import { StatCard } from '@/components/dashboard/stat-card'
@@ -296,7 +296,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
     <div className="flex flex-col gap-6">
       <PageHeader title={t('manageTitle')}>
         <Button asChild>
-          <Link href="/dashboard/datasets/new">{tc('new')}</Link>
+          <DashboardLink href="/dashboard/datasets/new">{tc('new')}</DashboardLink>
         </Button>
       </PageHeader>
 

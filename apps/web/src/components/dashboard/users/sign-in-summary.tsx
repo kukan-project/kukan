@@ -1,10 +1,10 @@
 'use client'
 
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import { History, KeyRound } from 'lucide-react'
 import type { SiteSettingsView } from '@/hooks/use-site-settings'
 import { SIGN_IN_LOG_PATH } from '@/lib/sign-in-log'
+import { DashboardLink } from '@/components/dashboard-link'
 
 /**
  * How people sign in to the site, in a line above the users, leading to the
@@ -26,20 +26,20 @@ export function SignInSummary({ site }: { site: SiteSettingsView }) {
       {known && (
         <span>{t('summaryMethods', { methods: methods.join(t('summarySeparator')) })}</span>
       )}
-      <Link
+      <DashboardLink
         href="/dashboard/admin/users/sign-in"
         className="inline-flex items-center gap-1 text-foreground hover:underline"
       >
         <KeyRound className="h-3.5 w-3.5" />
         {t('signInSettingsLink')}
-      </Link>
-      <Link
+      </DashboardLink>
+      <DashboardLink
         href={SIGN_IN_LOG_PATH}
         className="inline-flex items-center gap-1 text-foreground hover:underline"
       >
         <History className="h-3.5 w-3.5" />
         {t('signInLogLink')}
-      </Link>
+      </DashboardLink>
     </div>
   )
 }

@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
@@ -15,6 +14,7 @@ import {
 } from '@/lib/paths'
 import type { EditorPackage } from './dataset-editor-context'
 import { ResourceList } from './resource-list'
+import { DashboardLink } from '@/components/dashboard-link'
 
 /**
  * The dataset's contents, in place of the dashboard sidebar while the dataset
@@ -66,13 +66,13 @@ export function DatasetEditorNav({
   return (
     <aside className="w-full shrink-0 md:w-72" aria-label={t('contents')}>
       <nav className="flex flex-col gap-1 md:py-4 md:pr-2">
-        <Link
+        <DashboardLink
           href={listHref}
           className="flex items-center gap-1 px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden className="size-3.5" />
           {t('allDatasets')}
-        </Link>
+        </DashboardLink>
         {pkg && (
           <button
             type="button"
@@ -93,7 +93,7 @@ export function DatasetEditorNav({
         )}
         {pkg && datasetHref && (
           <div id="dataset-editor-contents" className={cn(open ? 'block' : 'hidden', 'md:block')}>
-            <Link
+            <DashboardLink
               href={`${datasetHref}${query}`}
               aria-current={pathname === datasetHref ? 'page' : undefined}
               className={cn(
@@ -105,7 +105,7 @@ export function DatasetEditorNav({
                 {pkg.title || pkg.name}
               </span>
               <span className="block text-xs text-muted-foreground">{t('datasetDetails')}</span>
-            </Link>
+            </DashboardLink>
             <div className="mt-2">
               <ResourceList
                 packageId={pkg.id}

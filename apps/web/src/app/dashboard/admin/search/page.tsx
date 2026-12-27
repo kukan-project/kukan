@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import Link from 'next/link'
+import { DashboardLink } from '@/components/dashboard-link'
 import { SwitchField } from '@/components/switch-field'
 import { requestReindex } from '@/lib/request-reindex'
 import { MAX_CONTENT_CHUNK_SIZE } from '@kukan/shared'
@@ -258,12 +258,12 @@ export default function AdminSearchPage() {
             )}
           </div>
           <div className="flex flex-col gap-1 pt-2 text-sm text-muted-foreground">
-            <Link href="/dashboard/admin/jobs" className="hover:underline">
+            <DashboardLink href="/dashboard/admin/jobs" className="hover:underline">
               {t('contentMoved')}
-            </Link>
-            <Link href="/dashboard/admin/ai" className="hover:underline">
+            </DashboardLink>
+            <DashboardLink href="/dashboard/admin/ai" className="hover:underline">
               {t('embeddingsMoved')}
-            </Link>
+            </DashboardLink>
           </div>
         </CardContent>
       </Card>

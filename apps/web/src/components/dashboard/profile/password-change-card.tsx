@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -19,6 +18,7 @@ import {
 import { passwordLengthSchema } from '@kukan/shared'
 import { PASSWORD_LENGTH_KEYS, passwordLengthArgs } from '@/lib/password-messages'
 import { changePassword } from '@/lib/auth-client'
+import { DashboardLink } from '@/components/dashboard-link'
 import { NewPasswordField, PasswordField } from '@/components/auth/password-field'
 import { PasswordStrengthMeter } from '@/components/auth/password-strength-meter'
 import { useUser } from '@/components/dashboard/user-provider'
@@ -118,9 +118,12 @@ export function PasswordChangeCard() {
                 {/* Not revoked with the sessions: integrations run on them */}
                 <p>
                   {t('apiTokensRemain')}{' '}
-                  <Link href="/dashboard/api-tokens" className="underline underline-offset-4">
+                  <DashboardLink
+                    href="/dashboard/api-tokens"
+                    className="underline underline-offset-4"
+                  >
                     {t('reviewApiTokens')}
-                  </Link>
+                  </DashboardLink>
                 </p>
               </AlertDescription>
             </Alert>

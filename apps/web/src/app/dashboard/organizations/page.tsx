@@ -7,6 +7,7 @@ import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow }
 import { useTranslations } from 'next-intl'
 import { clientFetch } from '@/lib/client-api'
 import { rowActivateProps } from '@/lib/row-activate'
+import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
@@ -77,7 +78,7 @@ export default function OrganizationsManagePage() {
       <PageHeader title={t('manageTitle')}>
         {user.sysadmin && (
           <Button asChild>
-            <Link href="/dashboard/organizations/new">{tc('new')}</Link>
+            <DashboardLink href="/dashboard/organizations/new">{tc('new')}</DashboardLink>
           </Button>
         )}
       </PageHeader>
@@ -162,11 +163,11 @@ export default function OrganizationsManagePage() {
                       <div className="flex justify-end gap-1">
                         {!showDeleted && can(org.id, 'member') && (
                           <Button variant="ghost" size="sm" asChild>
-                            <Link href={`/dashboard/organizations/${org.id}/members`}>
+                            <DashboardLink href={`/dashboard/organizations/${org.id}/members`}>
                               {typeof org.memberCount === 'number'
                                 ? tc('membersWithCount', { count: org.memberCount })
                                 : tc('members')}
-                            </Link>
+                            </DashboardLink>
                           </Button>
                         )}
                         <Button variant="ghost" size="sm" asChild>

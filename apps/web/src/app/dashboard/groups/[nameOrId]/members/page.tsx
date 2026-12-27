@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
-import Link from 'next/link'
 import {
   Alert,
   AlertDescription,
@@ -23,6 +22,7 @@ import {
 } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
 import { clientFetch, readProblem } from '@/lib/client-api'
+import { DashboardLink } from '@/components/dashboard-link'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { useFetch } from '@/hooks/use-fetch'
 import { useMyRoles } from '@/hooks/use-my-roles'
@@ -165,7 +165,7 @@ export default function GroupMembersPage() {
     <div className="flex flex-col gap-6">
       <PageHeader title={tg('categoryMembers', { name: grp.title || grp.name })}>
         <Button variant="outline" asChild>
-          <Link href="/dashboard/groups">{tc('back')}</Link>
+          <DashboardLink href="/dashboard/groups">{tc('back')}</DashboardLink>
         </Button>
       </PageHeader>
 

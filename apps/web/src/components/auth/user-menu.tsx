@@ -1,7 +1,6 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import {
   Avatar,
   AvatarFallback,
@@ -16,6 +15,7 @@ import {
 } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
 import { signOut } from '@/lib/auth-client'
+import { DashboardLink } from '@/components/dashboard-link'
 
 interface UserMenuProps {
   user: {
@@ -62,13 +62,13 @@ export function UserMenu({ user }: UserMenuProps) {
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuItem asChild>
-            <Link href="/dashboard">{t('dashboard')}</Link>
+            <DashboardLink href="/dashboard">{t('dashboard')}</DashboardLink>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/dashboard/profile">{t('profile')}</Link>
+            <DashboardLink href="/dashboard/profile">{t('profile')}</DashboardLink>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/dashboard/api-tokens">{t('apiTokens')}</Link>
+            <DashboardLink href="/dashboard/api-tokens">{t('apiTokens')}</DashboardLink>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

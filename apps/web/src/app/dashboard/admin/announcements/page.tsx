@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   Badge,
@@ -13,6 +12,7 @@ import {
   TableRow,
 } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
+import { DashboardLink } from '@/components/dashboard-link'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
@@ -56,7 +56,7 @@ export default function AnnouncementsManagePage() {
     <div className="flex flex-col gap-6">
       <PageHeader title={t('announcements')}>
         <Button asChild>
-          <Link href="/dashboard/admin/announcements/new">{tc('new')}</Link>
+          <DashboardLink href="/dashboard/admin/announcements/new">{tc('new')}</DashboardLink>
         </Button>
       </PageHeader>
 

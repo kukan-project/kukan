@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
+import { DashboardLink } from '@/components/dashboard-link'
 
 interface PageHeaderProps {
   title: string
@@ -14,12 +14,12 @@ export function PageHeader({ title, parent, children }: PageHeaderProps) {
       <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
         {parent && (
           <>
-            <Link
+            <DashboardLink
               href={parent.href}
               className="text-muted-foreground transition-colors hover:text-foreground"
             >
               {parent.label}
-            </Link>
+            </DashboardLink>
             <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />
           </>
         )}

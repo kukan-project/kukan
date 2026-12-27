@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
 import { rowActivateProps } from '@/lib/row-activate'
+import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
@@ -35,7 +36,7 @@ export default function GroupsManagePage() {
         {/* Creating a category is sysadmin-only, same as organizations */}
         {user.sysadmin && (
           <Button asChild>
-            <Link href="/dashboard/groups/new">{tc('new')}</Link>
+            <DashboardLink href="/dashboard/groups/new">{tc('new')}</DashboardLink>
           </Button>
         )}
       </PageHeader>
@@ -89,11 +90,11 @@ export default function GroupsManagePage() {
                     <div className="flex justify-end gap-1">
                       {can(grp.id, 'member') && (
                         <Button variant="ghost" size="sm" asChild>
-                          <Link href={`/dashboard/groups/${grp.id}/members`}>
+                          <DashboardLink href={`/dashboard/groups/${grp.id}/members`}>
                             {typeof grp.memberCount === 'number'
                               ? tc('membersWithCount', { count: grp.memberCount })
                               : tc('members')}
-                          </Link>
+                          </DashboardLink>
                         </Button>
                       )}
                       <Button variant="ghost" size="sm" asChild>

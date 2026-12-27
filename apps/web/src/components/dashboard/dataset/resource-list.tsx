@@ -14,7 +14,6 @@ import {
   cn,
 } from '@kukan/ui'
 import { X, Plus, GripVertical, Pencil } from 'lucide-react'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import {
   detectFormat,
@@ -62,6 +61,7 @@ import {
   isPendingDragId,
 } from '@/lib/resource-sections'
 import { useFileDrop } from '@/hooks/use-file-drop'
+import { DashboardLink } from '@/components/dashboard-link'
 import { FormatBadge, TableBadge } from '@/components/format-badge'
 import { PipelineStatusBadge } from './pipeline-status-badge'
 import { DropFilesZone } from './drop-files-zone'
@@ -347,14 +347,14 @@ function SortableResourceRow({
           {tableBadge}
         </span>
       ) : (
-        <Link
+        <DashboardLink
           href={href}
           aria-current={isActive ? 'page' : undefined}
           className="flex min-w-0 flex-1 items-center gap-2 py-1.5"
         >
           {body}
           {tableBadge}
-        </Link>
+        </DashboardLink>
       )}
       {r.pipelineStatus && (
         <PipelineStatusBadge
