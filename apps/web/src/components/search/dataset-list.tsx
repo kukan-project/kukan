@@ -18,7 +18,6 @@ import { DatasetFilters } from './dataset-filters'
 import { DatasetSort } from './dataset-sort'
 import { ExampleQueries } from './example-queries'
 import { SemanticToggle } from './semantic-toggle'
-import { useSiteSettings } from '@/hooks/use-site-settings'
 import { PaginationNav } from '@/components/pagination-nav'
 import { SearchForm } from './search-form'
 import { foldMatched } from '@/lib/matched-resources'
@@ -37,12 +36,14 @@ const orUndefined = (values: string[]) => (values.length > 0 ? values : undefine
 interface Props {
   /** SSR-fetched initial data (only when no query and initial page load) */
   initialData: DatasetData | null
+  /** False hides what offers semantic search (ADR-036) */
+  semanticSearchEnabled: boolean
+  exampleQueries: string[]
 }
 
-export function DatasetList({ initialData }: Props) {
+export function DatasetList({ initialData, semanticSearchEnabled, exampleQueries }: Props) {
   const t = useTranslations()
   const locale = useLocale()
-  const { semanticSearchEnabled, searchExampleQueries } = useSiteSettings()
   const searchParams = useSearchParams()
   const paramsKey = searchParams.toString()
 
@@ -231,11 +232,9 @@ export function DatasetList({ initialData }: Props) {
         action="/dataset"
         defaultValue={q}
         hiddenParams={filterParams}
-        placeholder={
-          semanticSearchEnabled === false ? t('dataset.searchPlaceholderKeyword') : undefined
-        }
+        placeholder={semanticSearchEnabled ? undefined : t('dataset.searchPlaceholderKeyword')}
       />
-      {!q && <ExampleQueries queries={searchExampleQueries ?? []} />}
+      {!q && <ExampleQueries queries={exampleQueries} />}
 
       <Separator />
 

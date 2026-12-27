@@ -4,8 +4,7 @@ import { Sparkles } from 'lucide-react'
 import { Badge } from '@kukan/ui'
 
 /** Example-query chips, managed from the admin UI (ADR-036); empty = hidden.
- *  Presentational — callers supply the queries (SSR on the top page, the
- *  shared site-settings fetch on the search page). */
+ *  Presentational — the pages supply the queries, from the server. */
 export function ExampleQueries({ queries, className }: { queries: string[]; className?: string }) {
   const t = useTranslations('search')
   if (queries.length === 0) return null

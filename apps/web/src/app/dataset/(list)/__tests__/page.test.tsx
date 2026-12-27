@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { redirect } from 'next/navigation'
-import { serverFetch } from '@/lib/server-api'
+import { getSiteSettings, serverFetch } from '@/lib/server-api'
 import DatasetsPage from '../page'
 
 vi.mock('@/lib/server-api', () => ({
   serverFetch: vi.fn(),
+  getSiteSettings: vi.fn(),
 }))
 
 function mockResponse(data: unknown, ok = true) {
@@ -64,6 +65,8 @@ function makeSearchParams(params: Record<string, string> = {}) {
 describe('DatasetsPage', () => {
   beforeEach(() => {
     vi.mocked(serverFetch).mockReset()
+    // As when the API is unavailable
+    vi.mocked(getSiteSettings).mockReset().mockResolvedValue(null)
   })
 
   it('should display dataset cards', async () => {
@@ -122,6 +125,21 @@ describe('DatasetsPage', () => {
     render(jsx)
 
     expect(screen.getByText('No datasets')).toBeInTheDocument()
+  })
+
+  it('should render the example queries and the keyword-only placeholder from the site settings', async () => {
+    vi.mocked(serverFetch).mockResolvedValue(
+      mockResponse({ items: sampleItems, total: 2, offset: 0, limit: 20, facets: sampleFacets })
+    )
+    vi.mocked(getSiteSettings).mockResolvedValue({
+      semanticSearchEnabled: false,
+      searchExampleQueries: ['parks in the city'],
+      metadata: {},
+    })
+    render(await DatasetsPage(makeSearchParams()))
+
+    expect(screen.getByText('parks in the city')).toBeInTheDocument()
+    expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search by keyword...')
   })
 
   it('should use CSR when query is present (no serverFetch)', async () => {

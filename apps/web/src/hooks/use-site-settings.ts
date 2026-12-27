@@ -3,9 +3,6 @@ import { useFetch } from './use-fetch'
 interface SiteSettings {
   /** Only while the site has no user: the first becomes its sysadmin (ADR-038, ADR-079) */
   registrationEnabled: boolean
-  semanticSearchEnabled: boolean
-  /** Example-query chips managed in the admin UI; empty = hidden */
-  searchExampleQueries: string[]
   /** AI metadata suggestions are available (ADR-040) */
   metadataSuggestEnabled: boolean
   /** Suggestions run on a local model — edit UIs show a quality caveat */
@@ -27,10 +24,6 @@ export function useSiteSettings() {
 
   return {
     registrationEnabled: error ? false : (data?.registrationEnabled ?? null),
-    // null while loading; consumers should only hide UI on an explicit false
-    semanticSearchEnabled: error ? true : (data?.semanticSearchEnabled ?? null),
-    // null while loading/on error — consumers render nothing until known
-    searchExampleQueries: data?.searchExampleQueries ?? null,
     // Conservative on error: the button triggers paid LLM calls, so hide it
     metadataSuggestEnabled: error ? false : (data?.metadataSuggestEnabled ?? null),
     metadataSuggestLocalModel: data?.metadataSuggestLocalModel ?? false,

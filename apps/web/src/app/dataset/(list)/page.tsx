@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getLocale, getTranslations } from 'next-intl/server'
-import { serverFetch } from '@/lib/server-api'
+import { getSiteSettings, serverFetch } from '@/lib/server-api'
 import { queryRobots } from '@/lib/page-metadata'
 import { meaningConcepts } from '@kukan/shared'
 import { toArray } from '@/lib/query'
@@ -50,6 +50,10 @@ export default async function DatasetsPage({ searchParams }: Props) {
   // SSR: fetch initial data only when no query (listing page, SEO-relevant)
   // With query: DatasetList fetches client-side (avoids OpenSearch blocking SSR)
   let initialData: DatasetData | null = null
+  // With a query too: besides the example queries, the settings decide the
+  // semantic switch and the placeholder. Read in the browser, they would change
+  // the page after it is on screen
+  const settingsPromise = getSiteSettings()
 
   if (!q) {
     try {
@@ -80,11 +84,16 @@ export default async function DatasetsPage({ searchParams }: Props) {
       // API unavailable
     }
   }
+  const settings = await settingsPromise
 
   return (
     <div className="mx-auto max-w-[var(--kukan-container-max-width)] px-4 py-8">
       <Suspense>
-        <DatasetList initialData={initialData} />
+        <DatasetList
+          initialData={initialData}
+          semanticSearchEnabled={settings?.semanticSearchEnabled !== false}
+          exampleQueries={settings?.searchExampleQueries ?? []}
+        />
       </Suspense>
     </div>
   )

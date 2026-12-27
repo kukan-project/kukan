@@ -38,12 +38,6 @@ describe('SemanticToggle', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('should keep the toggle visible while settings are still loading', () => {
-    mockSearchParams.mockReturnValue(new URLSearchParams('q=test'))
-    render(<SemanticToggle semanticEnabled={null} />)
-    expect(screen.getByRole('switch')).toBeInTheDocument()
-  })
-
   it('should reflect semantic=false as unchecked', () => {
     mockSearchParams.mockReturnValue(new URLSearchParams('q=test&semantic=false'))
     render(<SemanticToggle semanticEnabled={true} />)
