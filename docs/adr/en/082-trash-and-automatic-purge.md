@@ -62,5 +62,5 @@ before an admin noticed.
   it sets `TRASH_RETENTION_DAYS` before upgrading
 - Going from `0` to a number of days purges, on the next pass, what is already past them: the time is
   recorded under `0` too
-- Deleting, restoring and purging a resource, and purging a dataset, are in the audit log, without the
-  name, which could repeat what was meant to be erased. An automatic purge has no user
+- Deleting, restoring and purging a resource, and purging a dataset, are in the audit log. An automatic
+  purge has no user. The row of a purge keeps the name of what was erased (ADR-085)

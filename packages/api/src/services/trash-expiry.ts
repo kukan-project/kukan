@@ -10,7 +10,7 @@ import type { JobQueue } from '@kukan/queue'
 import type { SearchAdapter } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { ConflictError, PURGE_RESOURCE_JOB_TYPE, type Logger } from '@kukan/shared'
-import { SYSTEM_ACTOR, writeAudit } from './audit'
+import { SYSTEM_ACTOR, purgedName, writeAudit } from './audit'
 import { PackageService } from './package-service'
 
 /** How much one pass takes on; the rest waits for the next */
@@ -54,13 +54,18 @@ async function purgeExpiredResources(db: Database, queue: JobQueue, days: number
       .update(resource)
       .set({ state: 'purging', updated: sql`NOW()` })
       .where(inArray(resource.id, expired))
-      .returning({ id: resource.id, packageId: resource.packageId })
-    for (const { id, packageId } of purging) {
+      .returning({
+        id: resource.id,
+        packageId: resource.packageId,
+        name: resource.name,
+        url: resource.url,
+      })
+    for (const { id, packageId, ...named } of purging) {
       await writeAudit(tx, SYSTEM_ACTOR, {
         entityType: 'resource',
         entityId: id,
         action: 'purge',
-        changes: { packageId },
+        changes: { packageId, ...purgedName(named) },
       })
     }
     await queue.enqueueMany(
@@ -79,13 +84,17 @@ async function takeExpiredPackage(db: Database, id: string, expired: SQL): Promi
       .update(packageTable)
       .set({ state: 'purging' })
       .where(and(eq(packageTable.id, id), expired))
-      .returning({ ownerOrg: packageTable.ownerOrg })
+      .returning({
+        ownerOrg: packageTable.ownerOrg,
+        title: packageTable.title,
+        name: packageTable.name,
+      })
     if (!taken) return false
     await writeAudit(tx, SYSTEM_ACTOR, {
       entityType: 'package',
       entityId: id,
       action: 'purge',
-      changes: { ownerOrg: taken.ownerOrg },
+      changes: { ownerOrg: taken.ownerOrg, ...purgedName(taken) },
     })
     return true
   })

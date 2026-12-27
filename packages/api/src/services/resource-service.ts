@@ -30,7 +30,7 @@ import {
   PURGE_RESOURCE_JOB_TYPE,
 } from '@kukan/shared'
 import type { JobQueue } from '@kukan/queue'
-import { changedFields, writeAudit, type AuditActor } from './audit'
+import { changedFields, purgedName, writeAudit, type AuditActor } from './audit'
 import { PURGE_RESOURCE_DELAY_S } from './resource-purge'
 import type {
   CreateResourceInput,
@@ -768,7 +768,7 @@ export class ResourceService {
   /**
    * Put a resource in its dataset's trash: off the list and the site, with its
    * content kept for {@link restore} until {@link purge} erases it. The log
-   * takes ids only — a name could repeat what a purge is meant to erase.
+   * takes the id only: its name is looked up, and kept once it is purged.
    */
   async delete(id: string, actor: AuditActor) {
     const existing = await this.getById(id)
@@ -802,7 +802,7 @@ export class ResourceService {
     actor: AuditActor,
     action: 'create' | 'update' | 'delete' | 'restore' | 'purge',
     { id, packageId }: { id: string; packageId: string },
-    changes: { fields?: string[] } = {}
+    changes: { fields?: string[]; purgedName?: string | null } = {}
   ) {
     return writeAudit(tx, actor, {
       entityType: 'resource',
@@ -887,13 +887,20 @@ export class ResourceService {
    */
   async purge(id: string, { actor, queue }: { actor: AuditActor; queue: JobQueue }) {
     return queue.transaction(this.db, async (tx) => {
-      const [purging] = await tx
+      const [row] = await tx
         .update(resource)
         .set({ state: 'purging', updated: sql`NOW()` })
         .where(and(eq(resource.id, id), eq(resource.state, 'deleted')))
-        .returning({ id: resource.id, packageId: resource.packageId, state: resource.state })
-      if (!purging) throw new NotFoundError('Resource', id)
-      await this.audit(tx, actor, 'purge', purging)
+        .returning({
+          id: resource.id,
+          packageId: resource.packageId,
+          state: resource.state,
+          name: resource.name,
+          url: resource.url,
+        })
+      if (!row) throw new NotFoundError('Resource', id)
+      const { name, url, ...purging } = row
+      await this.audit(tx, actor, 'purge', purging, purgedName({ name, url }))
       await queue.enqueue(
         PURGE_RESOURCE_JOB_TYPE,
         // As the database spells it: the keys and documents are matched by it

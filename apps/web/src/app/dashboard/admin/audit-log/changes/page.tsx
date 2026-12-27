@@ -111,7 +111,7 @@ export default function AdminAuditChangesPage() {
         {target ? (
           <FilterBadge
             label={t('filteredTarget', {
-              name: items.find((entry) => entry.names[target])?.names[target] ?? target,
+              name: nameOf(target, items) ?? target,
             })}
             clearHref={auditChangesHref({ user: userName })}
             clearLabel={t('clearTarget')}
@@ -230,6 +230,16 @@ function Actor({ entry, target }: { entry: AuditLogItem; target: string | null }
       )}
     </>
   )
+}
+
+/** What these entries call an id: its name today, or the one its purge kept */
+function nameOf(id: string, items: AuditLogItem[]): string | null {
+  for (const entry of items) {
+    const about = auditTarget(entry)
+    const name = entry.names[id] ?? (about.id === id ? about.name : null)
+    if (name) return name
+  }
+  return null
 }
 
 function Target({ entry, user }: { entry: AuditLogItem; user: string | null }) {

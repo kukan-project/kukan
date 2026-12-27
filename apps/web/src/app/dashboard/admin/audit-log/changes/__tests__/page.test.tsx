@@ -112,6 +112,22 @@ describe('AdminAuditChangesPage', () => {
     expect(row().getByRole('link', { name: 'p1' })).toBeInTheDocument()
   })
 
+  it('names what was purged by what its row kept, once', () => {
+    show({ ...entry, action: 'purge', changes: { purgedName: 'Old survey' }, names: {} })
+    expect(row().getByRole('link', { name: 'Old survey' })).toHaveAttribute(
+      'href',
+      '/dashboard/admin/audit-log/changes?target=p1'
+    )
+    expect(row().getAllByText(/Old survey|purgedName/)).toHaveLength(1)
+  })
+
+  it('names a purged target in its filter too', () => {
+    nav.search = 'target=p1'
+    const purged = { ...entry, action: 'purge' as const, changes: { purgedName: 'Old survey' } }
+    show({ ...entry, id: 2, names: {} }, { ...purged, names: {} })
+    expect(screen.getByText('Target: Old survey')).toBeInTheDocument()
+  })
+
   it('tells what the site did itself from a purged user', () => {
     const nobody = { ...entry, userId: null, userName: null, userEmail: null }
     show({ ...nobody, changes: { authMethod: 'system' } }, { ...nobody, id: 2, changes: null })

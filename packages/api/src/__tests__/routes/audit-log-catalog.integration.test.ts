@@ -165,7 +165,25 @@ describe('datasets', () => {
     const failed = await app.request(`/api/v1/packages/${draft.id}`, { method: 'DELETE' })
     expect(failed.status).toBe(500)
     await send('DELETE', `/packages/${draft.id}`)
-    expect(brief(await logged())).toEqual([['package', 'purge', { ownerOrg: orgId, draft: true }]])
+    expect(brief(await logged())).toEqual([
+      ['package', 'purge', { ownerOrg: orgId, draft: true, purgedName: 'First title' }],
+    ])
+  })
+
+  it('names what was purged in the row of the purge alone', async () => {
+    const pkg = await send('POST', '/packages', dataset({ title: undefined }))
+    await send('DELETE', `/packages/${pkg.id}`)
+    await logged()
+    await send('POST', `/packages/${pkg.id}/purge`)
+    expect(brief(await logged())).toEqual([
+      ['package', 'purge', { ownerOrg: orgId, purgedName: 'logged' }],
+    ])
+    const { items } = await send('GET', `/admin/audit-log?target=${pkg.id}`)
+    expect(items.map((i: { changes: object }) => 'purgedName' in i.changes)).toEqual([
+      true,
+      false,
+      false,
+    ])
   })
 
   it('records nothing for a change that is refused', async () => {
@@ -293,7 +311,9 @@ describe('organizations and groups', () => {
     await send('DELETE', '/groups/gone')
     await logged()
     await send('POST', '/groups/gone/purge')
-    expect(await logged()).toMatchObject([{ entityType: 'group', entityId: id, action: 'purge' }])
+    expect(await logged()).toMatchObject([
+      { entityType: 'group', entityId: id, action: 'purge', changes: { purgedName: 'Gone' } },
+    ])
   })
 
   it('records who asked for an organization to be purged, and what the job then erased', async () => {
@@ -328,8 +348,8 @@ describe('organizations and groups', () => {
     const purged = rows.filter((r) => r.entityType === 'package')
     expect(purged.every((r) => r.action === 'purge' && r.userId === null)).toBe(true)
     expect(Object.fromEntries(purged.map((r) => [r.entityId, r.changes]))).toEqual({
-      [pkg.id]: system,
-      [draft.id]: { ...system, draft: true },
+      [pkg.id]: { ...system, purgedName: 'First title' },
+      [draft.id]: { ...system, draft: true, purgedName: 'First title' },
     })
     expect(rows.slice(purged.length)).toMatchObject([
       {
@@ -337,7 +357,7 @@ describe('organizations and groups', () => {
         entityId: orgId,
         action: 'purge',
         userId: null,
-        changes: { packages: 3, authMethod: 'system' },
+        changes: { packages: 3, purgedName: 'Log Org', authMethod: 'system' },
       },
     ])
   })

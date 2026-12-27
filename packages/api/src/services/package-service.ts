@@ -67,7 +67,7 @@ import {
   publicPackageSql,
   type AuthUser,
 } from '../auth/permissions'
-import { changedFields, writeAudit, type AuditActor } from './audit'
+import { changedFields, purgedName, writeAudit, type AuditActor } from './audit'
 import { deleteOrphanFreeTags } from './tag-service'
 import {
   latestLiveVersionAgg,
@@ -1042,7 +1042,7 @@ export class PackageService {
           entityType: 'package',
           entityId: deleted.id,
           action: 'purge',
-          changes: { ownerOrg: deleted.ownerOrg },
+          changes: { ownerOrg: deleted.ownerOrg, ...purgedName(deleted) },
         })
         await deleteOrphanFreeTags(tx)
         await queueResourceLakesDeletion(deps.queue, tx, resourceIds)
@@ -1306,7 +1306,7 @@ export class PackageService {
           entityType: 'package',
           entityId: claimed.id,
           action: 'purge',
-          changes: { ownerOrg: claimed.ownerOrg, draft: true },
+          changes: { ownerOrg: claimed.ownerOrg, draft: true, ...purgedName(claimed) },
         })
       }
       return claimed

@@ -86,7 +86,7 @@ export class AuditLogService {
 
   /**
    * What each of these is called today, the log itself keeping ids only. One
-   * that has been purged has no name any more.
+   * that has been purged is named by the row of its purge alone.
    */
   private async currentNames(ids: string[]): Promise<Map<string, string>> {
     // A user's id is not a uuid; the others' columns refuse one that is not

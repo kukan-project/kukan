@@ -52,6 +52,26 @@ export function changedFields<K extends string>(
   return keys.filter((key) => !isDeepStrictEqual(before[key], after[key]))
 }
 
+/**
+ * What a purge's row calls the thing erased, its id leading nowhere afterwards.
+ * Only a purge's: elsewhere the name is looked up when the log is read.
+ */
+export function purgedName(row: {
+  title?: string | null
+  name: string | null
+  url?: string | null
+}) {
+  return { purgedName: row.title || row.name || (row.url ? withoutSecrets(row.url) : null) }
+}
+
+/** An address less the parts that can hold a key. An uploaded file's is its name, left as it is. */
+function withoutSecrets(address: string): string {
+  // The parser takes one with spaces around it, so registration does too
+  if (!/^\s*https?:/i.test(address) || !URL.canParse(address)) return address
+  const { origin, pathname } = new URL(address)
+  return origin + pathname
+}
+
 /** Never put a secret in `changes`: the log is read by every sysadmin and kept for years. */
 export async function writeAudit(
   db: Database | Transaction,

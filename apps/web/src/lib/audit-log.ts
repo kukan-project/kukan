@@ -54,6 +54,6 @@ export function auditTarget(entry: AuditLogItem): { id: string | null; name: str
     case 'sso_provider':
       return { id: entry.entityId, name: text('label') }
     default:
-      return { id: entry.entityId, name: entry.names[entry.entityId] ?? null }
+      return { id: entry.entityId, name: entry.names[entry.entityId] ?? text('purgedName') }
   }
 }

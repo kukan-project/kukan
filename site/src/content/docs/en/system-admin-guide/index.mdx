@@ -532,7 +532,7 @@ Changes to permissions and settings, and to datasets and the rest of the catalog
 For the catalog:
 
 - The target is recorded by ID, not by name. An edit records only the names of the fields that changed (`fields`), not what changed into what, so that purged content does not live on in the audit log
-- The exceptions are a dataset's organization and whether it is private, and when an announcement is published: these keep the values before and after
+- The exceptions are a dataset's organization and whether it is private, and when an announcement is published: these keep the values before and after. The row of a purge keeps the name of what was erased (for a resource with no name, its URL up to any `?`)
 - Something [purged automatically](#automatic-purge-of-the-trash) has no user. For an organization, whoever asked for the purge is in `purge_request`, and the datasets and organization actually erased are in `purge` rows with no user
 - Resources registered together with a dataset are listed in `resourceIds` of the dataset's `create` row
 - What was done on versions before this was introduced is not recorded
@@ -543,7 +543,7 @@ Token values and passwords are never recorded. A data reset leaves the audit log
 
 - A target is given by its ID, by the name in its URL (datasets, organizations and categories), or by a username. Selecting a target's name in the list narrows to it too
 - Narrowing to a dataset includes what was done to its resources and their versions
-- Targets are shown by their current names, and by ID once purged (only the row of a user's purge keeps their name)
+- Targets are shown by their current names, and by ID once purged; only the row of the purge keeps the name. If a name holds something that must not remain, change it before deleting; restore it first if it is in the trash (the record of an edit does not keep the old name)
 
 Records are kept for three years (1095 days), then deleted automatically. To change the days, set `AUDIT_LOG_RETENTION_DAYS` on the worker (on AWS, the site's `auditLogRetentionDays`); `0` never deletes. An organization that must be able to tell who did what for longer should set it to match its rules.
 

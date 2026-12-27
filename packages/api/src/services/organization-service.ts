@@ -18,7 +18,7 @@ import {
 import type { Database } from '@kukan/db'
 import { organization, userOrgMembership, user, packageTable } from '@kukan/db'
 import { orderTerms } from './list-order'
-import { SYSTEM_ACTOR, changedFields, writeAudit, type AuditActor } from './audit'
+import { SYSTEM_ACTOR, changedFields, purgedName, writeAudit, type AuditActor } from './audit'
 import { matchesNameOrId } from './name-or-id'
 import {
   NotFoundError,
@@ -425,31 +425,37 @@ export class OrganizationService {
 
       await this.db.transaction(async (tx) => {
         // Those this run deleted: another run of the job may have been first
-        const gone = await tx
-          .delete(packageTable)
-          .where(eq(packageTable.ownerOrg, id))
-          .returning({ id: packageTable.id, state: packageTable.state })
+        const gone = await tx.delete(packageTable).where(eq(packageTable.ownerOrg, id)).returning({
+          id: packageTable.id,
+          state: packageTable.state,
+          title: packageTable.title,
+          name: packageTable.name,
+        })
         if (gone.length > 0) await deleteOrphanFreeTags(tx)
-        for (const { id: packageId, state } of gone) {
+        for (const { id: packageId, state, ...named } of gone) {
           // Logged when its own purge began, which never finished
           if (state === 'purging') continue
           await writeAudit(tx, SYSTEM_ACTOR, {
             entityType: 'package',
             entityId: packageId,
             action: 'purge',
-            changes: { ownerOrg: id, ...(state === 'draft' && { draft: true }) },
+            changes: {
+              ownerOrg: id,
+              ...(state === 'draft' && { draft: true }),
+              ...purgedName(named),
+            },
           })
         }
-        const erased = await tx
+        const [erased] = await tx
           .delete(organization)
           .where(eq(organization.id, id))
-          .returning({ id: organization.id })
-        if (erased.length > 0) {
+          .returning({ title: organization.title, name: organization.name })
+        if (erased) {
           await writeAudit(tx, SYSTEM_ACTOR, {
             entityType: 'organization',
             entityId: id,
             action: 'purge',
-            changes: { packages: gone.length },
+            changes: { packages: gone.length, ...purgedName(erased) },
           })
         }
       })

@@ -33,12 +33,14 @@ Security reviews before adoption tend to ask for this, and the security document
 
 ### 2. For an edit, only the names of the fields that changed
 
-`changes.fields` lists names such as `title` and `tags`, without values. A value would stay in the audit log after the dataset is purged, which would then not have been erased. Purge rows already leave names out for the same reason.
+`changes.fields` lists names such as `title` and `tags`, without values. A value would stay in the audit log after the dataset is purged, which would then not have been erased.
 
 Only these values are kept. None is content, and all are needed to tell later who could see something.
 
 - The ID of the owning organization and whether the dataset is private, with the previous value when an edit changed it
 - When an announcement is published, with the previous value when an edit changed it
+
+The name of a purged dataset, resource, organization or category is kept too (`purgedName`; for a resource with no name, its URL without credentials or query), in the row of the purge alone. An ID by itself cannot explain later what was erased. The name stays until the retention period ends, and only system administrators can read it. To erase the name itself, change it before deleting: the row of an edit does not keep the old name.
 
 ### 3. In the existing `audit_log`, kept for three years by default
 
@@ -58,7 +60,7 @@ Asking for reprocessing or stopping a run is not written either: it does not dec
 
 The dashboard gets an "Audit log" with two pages under it, "Sign-in activity" (ADR-084) and "Changes". There is one way in, but the lists stay apart: their columns and filters differ, and a run of failed sign-ins would bury the changes. Changes are filtered by user, target and period. Neither the screen nor the API can change or delete a record.
 
-Targets are recorded by ID, so their current names are looked up for display; something purged is shown by its ID. Narrowing to a dataset includes what was done to its resources and their versions. API tokens cannot read the log, because it holds the email addresses of purged users.
+Targets are recorded by ID, so their current names are looked up for display; for something purged, the row of its purge shows its name and the others its ID. Narrowing to a dataset includes what was done to its resources and their versions. API tokens cannot read the log, because it holds the email addresses of purged users.
 
 ### Order of implementation
 

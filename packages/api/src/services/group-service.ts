@@ -16,7 +16,7 @@ import type {
 import { markPackageDocs } from './search/doc-marks'
 import { orderTerms } from './list-order'
 import { groupMemberCountSql, packageVisibilitySql, type AuthUser } from '../auth/permissions'
-import { changedFields, writeAudit, type AuditActor } from './audit'
+import { changedFields, purgedName, writeAudit, type AuditActor } from './audit'
 import { matchesNameOrId } from './name-or-id'
 
 /** Mark a group's datasets for the sync: their search documents carry its name */
@@ -265,7 +265,7 @@ export class GroupService {
         entityType: 'group',
         entityId: id,
         action: 'purge',
-        changes: {},
+        changes: purgedName(purged),
       })
       return purged
     })

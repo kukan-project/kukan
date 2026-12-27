@@ -175,7 +175,7 @@ describe('ResourceService trash', () => {
     await expect(service.purge(resourceId, { actor, queue })).rejects.toThrow(/not found/i)
   })
 
-  it('queues the purge and records it, without the name', async () => {
+  it('queues the purge and records it, with the name on the purge alone', async () => {
     await trashAndPurge(resourceId)
 
     expect((await rowOf(resourceId))[0].state).toBe('purging')
@@ -186,8 +186,19 @@ describe('ResourceService trash', () => {
     expect(entries.map((e) => e.action)).toEqual(['delete', 'purge'])
     for (const entry of entries) {
       expect(entry).toMatchObject({ entityType: 'resource', userId: TEST_USER_ID })
-      expect(entry.changes).toEqual({ packageId, authMethod: 'session' })
     }
+    const about = { packageId, authMethod: 'session' }
+    expect(entries.map((e) => e.changes)).toEqual([about, { ...about, purgedName: 'r' }])
+  })
+
+  it.each([
+    ['https://user:secret@example.com/a.csv?key=secret#secret', 'https://example.com/a.csv'],
+    [' https://example.com/a.csv?key=secret', 'https://example.com/a.csv'],
+    ['調査 #1?.csv', '調査 #1?.csv'],
+  ])('records the address of one with no name, less any key: %s', async (url, kept) => {
+    await db.update(resource).set({ name: null, url }).where(eq(resource.id, resourceId))
+    await trashAndPurge(resourceId)
+    expect((await auditOf(resourceId)).at(-1)!.changes).toMatchObject({ purgedName: kept })
   })
 })
 

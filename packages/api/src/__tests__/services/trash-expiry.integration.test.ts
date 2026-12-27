@@ -24,14 +24,14 @@ const ago = (days: number | null) =>
 async function addPackage(state: State, days: number | null) {
   const [row] = await db
     .insert(packageTable)
-    .values({ name: `p-${randomUUID()}`, state, deletedAt: ago(days) })
+    .values({ name: `p-${randomUUID()}`, title: 'An old survey', state, deletedAt: ago(days) })
     .returning({ id: packageTable.id })
   return row.id
 }
 async function addResource(packageId: string, state: State, days: number | null) {
   const [row] = await db
     .insert(resource)
-    .values({ packageId, state, deletedAt: ago(days) })
+    .values({ name: 'A table', packageId, state, deletedAt: ago(days) })
     .returning({ id: resource.id })
   return row.id
 }
@@ -87,7 +87,7 @@ describe('purgeExpiredTrash', () => {
       entityType: 'package',
       action: 'purge',
       userId: null,
-      changes: { authMethod: 'system' },
+      changes: { authMethod: 'system', purgedName: 'An old survey' },
     })
   })
 
@@ -107,7 +107,12 @@ describe('purgeExpiredTrash', () => {
     ])
     const entries = await db.select().from(auditLog)
     expect(entries).toEqual([
-      expect.objectContaining({ entityId: expired, action: 'purge', userId: null }),
+      expect.objectContaining({
+        entityId: expired,
+        action: 'purge',
+        userId: null,
+        changes: { packageId: pkg, authMethod: 'system', purgedName: 'A table' },
+      }),
     ])
   })
 
