@@ -38,13 +38,13 @@
  *   - Environment entry ONLY (the shared boxes + CI/CD):
  *       account, region, scale, dbEngine, postgresVersion, postgresMinorVersion,
  *       postgresLogicalReplication, enableOpenSearch, cpuArchitecture, rdsCaCertificate, bedrock,
- *       waf, githubRepo, deployBranch
+ *       waf, mailDomains, githubRepo, deployBranch
  *   - Site entries ONLY (rejected on the environment entry):
  *       name, brand, domainName, hostedZoneId, hostedZoneName, certificateArn,
  *       webAclArn, enableWaf, allowedIpRanges, basicAuth, enableIpv6Dns,
  *       bucketName, enableGa4DataApi, nameSiteInUserAgent, generatorMeta,
  *       officePreviewViewer, cspMode, hstsIncludeSubDomains, timeZone,
- *       trashRetentionDays, signInLogRetentionDays, auditLogRetentionDays
+ *       trashRetentionDays, signInLogRetentionDays, auditLogRetentionDays, mail
  *       (the type still accepts these on the environment entry, but ONLY as
  *       the legacy single-site shape without `sites`. Mixing the shapes —
  *       `sites` plus env-level site fields — is invalid and rejected at synth)
@@ -195,6 +195,17 @@ export const environments = {
     // },
     // Sites adjust this per site — see sites[].bedrock below.
 
+    // --- Mail (Amazon SES, ADR-083; docs/specs/en/phase4-deploy.md) ---
+    // The domains the sites may send mail from. Each becomes one SES identity here, its
+    // DKIM records put in hostedZoneId's zone, or given as stack outputs without one.
+    // SES holds a domain once per account and Region: where another environment (or
+    // someone by hand) has made it, mark it existing. Each site then names its sender
+    // (sites[].mail). Until AWS grants production access, only verified recipients get mail.
+    // mailDomains: [
+    //   { name: 'example.com', hostedZoneId: 'Z0123456789' },
+    //   { name: 'example.jp', existing: true },
+    // ],
+
     // --- CI/CD (pipeline mode) ---
     githubRepo: 'kukan-project/your-repo', // CodeConnections source repo (owner/repo)
     deployBranch: 'develop', // branch that deploys this env
@@ -242,6 +253,8 @@ export const environments = {
         // timeZone: 'Asia/Tokyo', // IANA zone times are prerendered in (env TIME_ZONE); omit → Asia/Tokyo
         // trashRetentionDays: 30, // days a deleted dataset or resource stays in the trash before it is purged; 0 = for good (TRASH_RETENTION_DAYS, ADR-082)
         // signInLogRetentionDays: 365, // days the record of sign-ins is kept; 0 = for good (SIGN_IN_LOG_RETENTION_DAYS, ADR-084)
+        // mail: { from: 'Open Data Catalog <noreply@example.com>', replyTo: 'opendata@example.com' }, // at one of
+        //                          // mailDomains above; omit → the site sends no mail (MAIL_FROM, MAIL_REPLY_TO, ADR-083)
         // auditLogRetentionDays: 1095, // days the audit log is kept; 0 = for good (AUDIT_LOG_RETENTION_DAYS, ADR-085)
         // overrides: { web: { maxSize: 2 }, dbPool: { webMax: 5 } }, // site-owned sections only
         // Per-site AI over the environment's `bedrock` above: an object deep-merges

@@ -89,6 +89,29 @@ export interface WafConfig {
   logging?: false | { retentionDays?: number }
 }
 
+/** Who a site's mail is from; presence turns mail on, through SES (ADR-083). */
+export interface MailConfig {
+  /** MAIL_FROM: `a@example.jp` or `Name <a@example.jp>`, at one of `mailDomains` */
+  from: string
+  /** MAIL_REPLY_TO, in either form */
+  replyTo?: string
+}
+
+/** A domain the sites send mail from: one identity in SES per account and Region. */
+export interface MailDomain {
+  name: string
+  /**
+   * The Route 53 zone to put its DKIM records in. Omit → the records are stack
+   * outputs, to be entered in the domain's DNS by hand.
+   */
+  hostedZoneId?: string
+  /**
+   * The identity exists already, made by hand or by another environment of the
+   * account, and is left alone.
+   */
+  existing?: boolean
+}
+
 /** Sections computed from `scale`. These are overridable per environment via `overrides`. */
 export interface ScaleComputed {
   web: {
@@ -258,6 +281,11 @@ export interface EnvironmentConfig {
    * so turn it off again once the upgrade is done.
    */
   postgresLogicalReplication?: boolean
+  /**
+   * The domains the sites may send mail from (ADR-083). They belong to the
+   * environment, since sites that shared one would each try to create it.
+   */
+  mailDomains?: MailDomain[]
   // --- Site-scoped fields, enableWaf through timeZone (ADR-041) ---
   // Legacy single-site placement, kept for compatibility: without `sites` they
   // apply to the environment's one site; with `sites` declared they are
@@ -295,6 +323,8 @@ export interface EnvironmentConfig {
    * Omit → 365; 0 keeps it for good.
    */
   signInLogRetentionDays?: number
+  /** Mail through SES (ADR-083). Omit → the site sends none. */
+  mail?: MailConfig
   /** Days the audit log is kept (AUDIT_LOG_RETENTION_DAYS, ADR-085). Omit → 1095; 0 = for good. */
   auditLogRetentionDays?: number
   /**
@@ -470,6 +500,8 @@ export interface SiteConfig {
   trashRetentionDays?: number
   /** Days the record of sign-ins is kept (SIGN_IN_LOG_RETENTION_DAYS, ADR-084). Omit → 365; 0 = for good. */
   signInLogRetentionDays?: number
+  /** Mail through SES, from one of the environment's `mailDomains` (ADR-083). Omit → none. */
+  mail?: MailConfig
   /** Days the audit log is kept (AUDIT_LOG_RETENTION_DAYS, ADR-085). Omit → 1095; 0 = for good. */
   auditLogRetentionDays?: number
   /**
@@ -612,6 +644,10 @@ export interface KukanConfig extends ScaleComputed {
   trashRetentionDays: number
   /** Days the record of sign-ins is kept; 0 = for good. */
   signInLogRetentionDays: number
+  /** undefined → the site sends no mail. `address` is the bare one within `from`. */
+  mail?: MailConfig & { address: string }
+  /** The domains mail is sent from; [] when none. */
+  mailDomains: MailDomain[]
   /** Days the audit log is kept; 0 = for good. */
   auditLogRetentionDays: number
   /** undefined → CDK auto-naming (globally unique). */

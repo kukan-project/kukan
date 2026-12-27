@@ -85,6 +85,7 @@ const SITE_SCOPED_FIELDS = Object.keys({
   timeZone: true,
   trashRetentionDays: true,
   signInLogRetentionDays: true,
+  mail: true,
   auditLogRetentionDays: true,
 } satisfies Record<SiteScopedKey, true>) as SiteScopedKey[]
 

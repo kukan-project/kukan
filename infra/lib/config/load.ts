@@ -16,6 +16,7 @@ import {
   trashRetentionDaysSchema,
   OFFICE_PREVIEW_VIEWERS,
   isTimeZone,
+  mailboxSchema,
   type CspMode,
   type OfficePreviewViewer,
 } from '@kukan/shared/env'
@@ -26,6 +27,7 @@ import type {
   DbEngine,
   EnvironmentConfig,
   KukanConfig,
+  MailDomain,
   PostgresVersion,
   RdsCaCertificate,
   Scale,
@@ -33,7 +35,7 @@ import type {
   WebCompute,
 } from './types.js'
 import { computeScaled } from './scale.js'
-import { isEdgeGated, resolveAdditionalDomainNames } from './edge.js'
+import { DOMAIN_NAME, isEdgeGated, resolveAdditionalDomainNames } from './edge.js'
 import { pascal } from '../naming.js'
 
 /** Default region when an environment does not specify one. */
@@ -495,6 +497,48 @@ export function pipelinesInAccount<T extends { placement: PipelinePlacement }>(
   return { here, elsewhere: pipelines.filter((p) => !isHere(p)) }
 }
 
+/** Validated `mailDomains`: names lowercased, each once ([] when omitted). */
+function resolveMailDomains(env: Partial<EnvironmentConfig>): MailDomain[] {
+  const domains = (env.mailDomains ?? []).map((d) => ({ ...d, name: d.name.toLowerCase() }))
+  const seen = new Set<string>()
+  for (const { name, hostedZoneId, existing } of domains) {
+    if (!DOMAIN_NAME.test(name)) {
+      throw new Error(`mailDomains: "${name}" is not a domain name`)
+    }
+    if (seen.has(name)) throw new Error(`mailDomains lists "${name}" twice`)
+    seen.add(name)
+    if (existing && hostedZoneId) {
+      throw new Error(
+        `mailDomains: "${name}" is existing, so its records are not made here — drop hostedZoneId`
+      )
+    }
+  }
+  return domains
+}
+
+/** Validated `mail`, whose sender must be at one of the environment's domains. */
+function resolveMail(mail: EnvironmentConfig['mail'], domains: MailDomain[]): KukanConfig['mail'] {
+  if (!mail) return undefined
+  const read = (key: 'from' | 'replyTo', value: string) => {
+    const mailbox = mailboxSchema.safeParse(value)
+    if (!mailbox.success) {
+      throw new Error(`mail.${key} "${value}" must be \`address\` or \`Name <address>\``)
+    }
+    return mailbox.data.address
+  }
+  const address = read('from', mail.from)
+  if (mail.replyTo !== undefined) read('replyTo', mail.replyTo)
+  // A subdomain of a verified domain can send too, but the domain is asked for
+  // by its own name so that a typo stops here rather than in SES
+  const domain = address.slice(address.lastIndexOf('@') + 1)
+  if (!domains.some(({ name }) => name === domain)) {
+    throw new Error(
+      `mail.from is at "${domain}", which the environment's mailDomains does not list (ADR-083)`
+    )
+  }
+  return { ...mail, address }
+}
+
 /**
  * Resolve the effective configuration.
  * Precedence: CLI `-c` context > environment entry > scale defaults > built-in defaults.
@@ -660,6 +704,10 @@ export function loadConfig(
     throw new Error('auditLogRetentionDays must be a whole number of days, 0 or more')
   }
 
+  // env-only (no ctx), both: a -c would send mail for one deploy
+  const mailDomains = resolveMailDomains(env)
+  const mail = resolveMail(env.mail, mailDomains)
+
   return {
     scale,
     dbEngine: db.engine,
@@ -686,6 +734,8 @@ export function loadConfig(
     timeZone,
     trashRetentionDays: trash.data,
     signInLogRetentionDays: signInLog.data,
+    mail,
+    mailDomains,
     auditLogRetentionDays: auditLog.data,
     hostedZoneId,
     hostedZoneName,

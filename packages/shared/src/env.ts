@@ -114,9 +114,11 @@ const postgresSchema = z.object({
 
 /**
  * `a@example.jp` or `Name <a@example.jp>`, read into its parts here: left to a
- * mail library, a comma in the name would make two senders of it.
+ * mail library, a comma in the name would make two senders of it. Shared with
+ * infra, which refuses a bad one at synth and allows sending as this address
+ * alone: the domain is lowercased because IAM compares case.
  */
-const mailboxSchema = z.string().transform((value, ctx) => {
+export const mailboxSchema = z.string().transform((value, ctx) => {
   const named = value.match(/^([^<>\r\n]*)<([^<>]*)>\s*$/)
   const address = z.email().safeParse((named?.[2] ?? value).trim())
   if (!address.success) {
@@ -124,7 +126,8 @@ const mailboxSchema = z.string().transform((value, ctx) => {
     return z.NEVER
   }
   const name = (named?.[1] ?? '').trim().replace(/^"(.*)"$/, '$1')
-  return { name, address: address.data }
+  const at = address.data.lastIndexOf('@')
+  return { name, address: address.data.slice(0, at) + address.data.slice(at).toLowerCase() }
 })
 
 const optionalMailbox = z.preprocess(emptyAsUndefined, mailboxSchema.optional())

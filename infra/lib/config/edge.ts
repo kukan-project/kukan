@@ -47,8 +47,8 @@ export function isInZone(name: string, zone: string): boolean {
   return n === z || n.endsWith(`.${z}`)
 }
 
-/** A DNS name as CloudFront and ACM take it: labels of letters, digits and hyphens. */
-const DOMAIN_NAME =
+/** A DNS name as CloudFront, ACM and SES take it: labels of letters, digits and hyphens. */
+export const DOMAIN_NAME =
   /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i
 
 /**

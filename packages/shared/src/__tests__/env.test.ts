@@ -437,6 +437,7 @@ describe('mail settings', () => {
       address: 'noreply@example.jp',
     })
     expect(from('"公開データ" <noreply@example.jp>')?.name).toBe('公開データ')
+    expect(from('A.b@Example.JP')?.address).toBe('A.b@example.jp')
     expect(refused({ ...SMTP, MAIL_FROM: 'City <not-an-address>' })).toEqual(['MAIL_FROM'])
     expect(refused({ ...SMTP, MAIL_FROM: 'a@example.jp, b@example.jp' })).toEqual(['MAIL_FROM'])
   })

@@ -35,6 +35,7 @@ import { athenaWorkGroupName, envPrefix } from '../naming.js'
 import { NetworkConstruct } from '../constructs/network.js'
 import { EcrAssetRetentionConstruct } from '../constructs/ecr-asset-retention.js'
 import { DatabaseConstruct, type DbAccess } from '../constructs/database.js'
+import { grantSendMail, MailDomainsConstruct, mailEnvironment } from '../constructs/mail.js'
 import { StorageConstruct } from '../constructs/storage.js'
 import { SearchConstruct, type SearchDomainRef, type SearchTenant } from '../constructs/search.js'
 import { BedrockProfilesConstruct } from '../constructs/ai.js'
@@ -140,6 +141,8 @@ export function composeShared(
   // Not a box: an account/region-wide side effect (lifecycle policy on the
   // bootstrap container-assets repository), applied once per environment.
   new EcrAssetRetentionConstruct(scope, 'EcrAssetRetention', { keep: config.ecrImageRetention })
+
+  new MailDomainsConstruct(scope, 'MailDomains', config.mailDomains)
 
   // Where the sites' access log tables are queried from (CdnConstruct makes the
   // tables under the same region condition)
@@ -335,6 +338,16 @@ export function composeSite(
   }
   if (config.auditLogRetentionDays !== DEFAULT_AUDIT_LOG_RETENTION_DAYS) {
     workerService.addEnvironment('AUDIT_LOG_RETENTION_DAYS', String(config.auditLogRetentionDays))
+  }
+
+  if (config.mail) {
+    // The web has to know that mail is on; only the worker sends it (ADR-083)
+    const environment = mailEnvironment(config.mail, cdk.Stack.of(scope).region)
+    for (const [key, value] of Object.entries(environment)) {
+      web.addEnvironment(key, value)
+      workerService.addEnvironment(key, value)
+    }
+    grantSendMail(workerService.service.taskDefinition.taskRole, config.mail.address)
   }
 
   if (config.nameSiteInUserAgent) {

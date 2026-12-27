@@ -694,6 +694,48 @@ logical IDs, and the deploy fails trying to create a record with the same name f
 so nothing breaks). In that case, keep the order of the names in the zone. A certificate the global
 stack created is recreated, because the primary name changes (the steps in "Replacing the certificate" above).
 
+## Sending mail (Amazon SES, ADR-083)
+
+Nothing is sent unless configured. To use it, name the sending domain on the environment and the sender on the
+site.
+
+```typescript
+prd: {
+  // ...
+  mailDomains: [{ name: 'example.jp', hostedZoneId: 'Z0123456789' }],
+  sites: [
+    {
+      name: 'citya',
+      // ...
+      mail: { from: 'City A Open Data <noreply@example.jp>', replyTo: 'opendata@city-a.example.jp' },
+    },
+  ],
+}
+```
+
+- **`mailDomains`** are the domains registered in SES, made once per environment (on the shared stack where there
+  are several sites)
+  - With `hostedZoneId`, the three DKIM CNAMEs are put in Route 53. Without it they are stack outputs, to be
+    entered in the domain's DNS by hand; until they are, nothing can be sent from that domain
+  - SES holds a domain once per account and Region. To use one made by another environment of the account, or by
+    hand, set `existing: true`
+  - Removing a domain this environment made, or changing it to `existing: true`, deletes it from SES. Any other
+    environment using it can no longer send either
+- **`mail.from`** must be at a domain named in `mailDomains` exactly (a subdomain is registered under its own
+  name). It need not be the site's `domainName`. Anything else stops the synth
+- Only the role of that site's worker may send, and only as the address in `mail.from`
+
+### Before using it
+
+1. **Production access**: SES in a new account sends only to verified recipients (the sandbox). Request access from
+   the account dashboard of the SES console. It is granted per Region, with an initial response promised within
+   96 hours, and need not wait for the domain or the deploy
+2. **DMARC**: if the sending domain has no DMARC record (a TXT at `_dmarc.example.jp`), ask whoever runs the domain
+   for one. KUKAN does not create it, since it is a policy for the whole domain
+3. **Mail that does not arrive**: SES sends the bounce notice to the sender's address, so make `mail.from` one that
+   can receive. A recipient that bounced goes on the account's suppression list and is not sent to again until it
+   is taken off in the SES console
+
 ## Security
 
 ### IP restriction (CloudFront Function)
