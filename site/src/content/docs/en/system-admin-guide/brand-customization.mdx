@@ -234,6 +234,7 @@ You can override UI translation text for your organization. Specify only the key
 - Only specified keys are overridden; all others use the defaults from `apps/web/messages/{locale}.json`
 - Nested objects are merged recursively — you don't need to repeat sibling keys
 - See `apps/web/messages/en.json` for the full list of available keys
+- If you add a namespace of your own, read it in a server component with `getTranslations`. Public pages send the browser only the namespaces they use, so pass a client component its text as props
 
 ### Choosing Between `brandConfig` and Messages
 

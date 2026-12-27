@@ -4,6 +4,7 @@ import { DM_Sans, Noto_Sans_JP } from 'next/font/google'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages } from 'next-intl/server'
 import { brandConfig } from '@/brand'
+import { publicMessages } from '@/i18n/client-messages'
 import { siteOrigin } from '@/lib/site-origin'
 import { resolveBrandConfig } from '@/lib/resolved-brand'
 import { generator, siteTitle } from '@/lib/page-metadata'
@@ -50,7 +51,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale()
-  const messages = await getMessages()
+  const messages = publicMessages(await getMessages())
 
   return (
     <html lang={locale} className={`${dmSans.variable} ${notoSansJP.variable}`}>
