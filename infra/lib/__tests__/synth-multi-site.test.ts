@@ -1736,8 +1736,17 @@ describe('web on Lambda Web Functions (ADR-068)', () => {
 
     // Uploaded before the function takes pages that name them, and never pruned
     const deployments = Object.values(site.findResources('Custom::CDKBucketDeployment'))
-    expect(deployments).toHaveLength(2)
+    expect(deployments).toHaveLength(3)
     for (const d of deployments) expect(d.Properties.Prune).toBe(false)
+
+    // The .wasm files are compressed in the asset, so S3 has to say so; nothing else is
+    const encoded = deployments.filter((d) => d.Properties.SystemMetadata['content-encoding'])
+    expect(encoded).toHaveLength(1)
+    expect(encoded[0].Properties.SystemMetadata).toEqual({
+      'content-encoding': 'br',
+      'content-type': 'application/wasm',
+      'cache-control': 'public, max-age=31536000, immutable',
+    })
   })
 
   it('runs the web as a Web Function with no ECS web service, ALB rule or target group', () => {

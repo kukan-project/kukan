@@ -300,6 +300,9 @@ Better Auth の回数制限は既定でプロセスのメモリに記録する�
     ブラウザに残ったページは、前のデプロイのハッシュを指しているため。
   - Cache-Control は `next.config.ts` と同じく分ける。ハッシュの付いたファイルと ibisOffice の
     `pkg`・`assets` は immutable、起動ページなどは `max-age=0`。
+  - `.wasm` は brotli で圧縮して別のターゲット（`web-function-static-wasm`）から上げ、
+    `Content-Encoding: br` を付ける（2026-12-27 補足）。CloudFront は 10 MB を超えるファイルを圧縮しない。
+    ibisOffice は 99 MB が 26 MB、DuckDB は 34 MB が 7 MB になる。
   - web が付けていたヘッダー（`next.config.ts` のセキュリティヘッダー、ibisOffice のディレクトリの
     CORS と proxy の CSP）は、CloudFront のレスポンスヘッダーポリシーで付ける。CSP の組み立ては
     `@kukan/shared` の `ibisOfficeBootPolicy` を web と共用し、サイトの名前はデプロイの時点で決まる。

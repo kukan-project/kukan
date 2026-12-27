@@ -121,27 +121,37 @@ export class WebFunctionConstruct extends Construct {
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     })
-    const staticFiles = s3deploy.Source.asset(
-      REPO_ROOT,
-      dockerTargetAsset(this, 'web-function-static', props.imageBuildArgs ?? {})
-    )
+    const staticSource = (target: WebFunctionTarget) =>
+      s3deploy.Source.asset(REPO_ROOT, dockerTargetAsset(this, target, props.imageBuildArgs ?? {}))
+    const staticFiles = staticSource('web-function-static')
+    const upload = {
+      destinationBucket: this.staticBucket,
+      prune: false,
+      ...STATIC_DEPLOYMENT_SIZE,
+    }
     const deployments = [
       new s3deploy.BucketDeployment(this, 'StaticImmutable', {
+        ...upload,
         sources: [staticFiles],
-        destinationBucket: this.staticBucket,
         exclude: ['*'],
         include: IMMUTABLE_FILES,
         cacheControl: [s3deploy.CacheControl.fromString(IMMUTABLE)],
-        prune: false,
-        ...STATIC_DEPLOYMENT_SIZE,
       }),
       new s3deploy.BucketDeployment(this, 'StaticRevalidated', {
+        ...upload,
         sources: [staticFiles],
-        destinationBucket: this.staticBucket,
         exclude: IMMUTABLE_FILES,
         cacheControl: [s3deploy.CacheControl.fromString('public, max-age=0')],
-        prune: false,
-        ...STATIC_DEPLOYMENT_SIZE,
+      }),
+      // Stored as brotli, since CloudFront compresses nothing over 10 MB; every
+      // browser that runs the app takes it. An asset of its own: BucketDeployment
+      // applies `include` after `exclude`, so StaticImmutable could not leave it out
+      new s3deploy.BucketDeployment(this, 'StaticWasm', {
+        ...upload,
+        sources: [staticSource('web-function-static-wasm')],
+        contentType: 'application/wasm',
+        contentEncoding: 'br',
+        cacheControl: [s3deploy.CacheControl.fromString(IMMUTABLE)],
       }),
     ]
 
@@ -185,8 +195,9 @@ export class WebFunctionConstruct extends Construct {
 }
 
 /**
- * The upload of the static files: about 200 MB unpacked, past what the
- * deployment's default handler (128 MB of memory, 512 MB of disk) holds.
+ * The upload of the static files: about 50 MB unpacked and 33 MB of compressed
+ * .wasm. Above the deployment's default handler (128 MB of memory, 512 MB of
+ * disk) to leave room.
  */
 const STATIC_DEPLOYMENT_SIZE = {
   memoryLimit: 1024,
@@ -194,10 +205,11 @@ const STATIC_DEPLOYMENT_SIZE = {
 }
 
 /**
- * The output of one of the Dockerfile's targets — `web-function` (the zip) or
- * `web-function-static` (its static files) — built with the site's brand.
+ * The output of one of the Dockerfile's targets — `web-function` (the zip),
+ * `web-function-static` (its static files) or `web-function-static-wasm` (the
+ * .wasm files among them, compressed) — built with the site's brand.
  * Hashed on the same sources as the images (.dockerignore), so an unchanged
- * tree reuses the staged output instead of building again; and the two
+ * tree reuses the staged output instead of building again; and the
  * targets share the build in Docker's cache. With every brand's builds planned
  * (web-function-builds.ts), the first bundling builds them all at once.
  */

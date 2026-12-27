@@ -15559,6 +15559,8 @@ function expandV6(addr) {
         "WebFunctionStaticImmutableCustomResource1024MiB2048MiBBAA87240",
         "WebFunctionStaticRevalidatedAwsCliLayerB031052A",
         "WebFunctionStaticRevalidatedCustomResource1024MiB2048MiB5C568239",
+        "WebFunctionStaticWasmAwsCliLayer56C1C3AA",
+        "WebFunctionStaticWasmCustomResource1024MiB2048MiB1A055C72",
       ],
       "Properties": {
         "FunctionName": "DevKukanSiteStacCityaWebFunctionB8F38504",
@@ -15588,6 +15590,8 @@ function expandV6(addr) {
         "WebFunctionStaticImmutableCustomResource1024MiB2048MiBBAA87240",
         "WebFunctionStaticRevalidatedAwsCliLayerB031052A",
         "WebFunctionStaticRevalidatedCustomResource1024MiB2048MiB5C568239",
+        "WebFunctionStaticWasmAwsCliLayer56C1C3AA",
+        "WebFunctionStaticWasmCustomResource1024MiB2048MiB1A055C72",
       ],
       "Properties": {
         "Configuration": {
@@ -15867,6 +15871,8 @@ function expandV6(addr) {
         "WebFunctionStaticImmutableCustomResource1024MiB2048MiBBAA87240",
         "WebFunctionStaticRevalidatedAwsCliLayerB031052A",
         "WebFunctionStaticRevalidatedCustomResource1024MiB2048MiB5C568239",
+        "WebFunctionStaticWasmAwsCliLayer56C1C3AA",
+        "WebFunctionStaticWasmCustomResource1024MiB2048MiB1A055C72",
       ],
       "Properties": {
         "AuthType": "IamAuth",
@@ -16216,6 +16222,8 @@ function expandV6(addr) {
         "WebFunctionStaticImmutableCustomResource1024MiB2048MiBBAA87240",
         "WebFunctionStaticRevalidatedAwsCliLayerB031052A",
         "WebFunctionStaticRevalidatedCustomResource1024MiB2048MiB5C568239",
+        "WebFunctionStaticWasmAwsCliLayer56C1C3AA",
+        "WebFunctionStaticWasmCustomResource1024MiB2048MiB1A055C72",
       ],
       "Properties": {
         "PolicyDocument": {
@@ -16274,6 +16282,8 @@ function expandV6(addr) {
         "WebFunctionStaticImmutableCustomResource1024MiB2048MiBBAA87240",
         "WebFunctionStaticRevalidatedAwsCliLayerB031052A",
         "WebFunctionStaticRevalidatedCustomResource1024MiB2048MiB5C568239",
+        "WebFunctionStaticWasmAwsCliLayer56C1C3AA",
+        "WebFunctionStaticWasmCustomResource1024MiB2048MiB1A055C72",
       ],
       "Properties": {
         "BuildConfig": {
@@ -16460,6 +16470,10 @@ function expandV6(addr) {
           },
           {
             "Key": "aws-cdk:cr-owned:c96f4f5e",
+            "Value": "true",
+          },
+          {
+            "Key": "aws-cdk:cr-owned:e65a25af",
             "Value": "true",
           },
           {
@@ -16668,6 +16682,52 @@ function expandV6(addr) {
         ],
         "SystemMetadata": {
           "cache-control": "public, max-age=0",
+        },
+        "WaitForDistributionInvalidation": true,
+      },
+      "Type": "Custom::CDKBucketDeployment",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "WebFunctionStaticWasmAwsCliLayer56C1C3AA": {
+      "DependsOn": [
+        "SiteDatabase0F0CACF6",
+      ],
+      "Properties": {
+        "Content": {
+          "S3Bucket": "cdk-hnb659fds-assets-123456789012-ap-northeast-1",
+          "S3Key": "ASSET_HASH.zip",
+        },
+        "Description": "/opt/awscli/aws",
+      },
+      "Type": "AWS::Lambda::LayerVersion",
+    },
+    "WebFunctionStaticWasmCustomResource1024MiB2048MiB1A055C72": {
+      "DeletionPolicy": "Delete",
+      "DependsOn": [
+        "SiteDatabase0F0CACF6",
+      ],
+      "Properties": {
+        "DestinationBucketName": {
+          "Ref": "WebFunctionStaticBucketCB2034D2",
+        },
+        "OutputObjectKeys": true,
+        "Prune": false,
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C1024MiB2048MiB98A3C176",
+            "Arn",
+          ],
+        },
+        "SourceBucketNames": [
+          "cdk-hnb659fds-assets-123456789012-ap-northeast-1",
+        ],
+        "SourceObjectKeys": [
+          "ASSET_HASH.zip",
+        ],
+        "SystemMetadata": {
+          "cache-control": "public, max-age=31536000, immutable",
+          "content-encoding": "br",
+          "content-type": "application/wasm",
         },
         "WaitForDistributionInvalidation": true,
       },

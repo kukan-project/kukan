@@ -310,6 +310,9 @@ split the record, so store it in the DB.
     (`prune: false`): a page left at the edge or in a browser names the last deploy's hashes.
   - Cache-Control is split as `next.config.ts` splits it: the hashed files and ibisOffice's `pkg`
     and `assets` immutable, its boot page and the rest `max-age=0`.
+  - The `.wasm` files are compressed with brotli and uploaded from a target of their own
+    (`web-function-static-wasm`) with `Content-Encoding: br` (added 2026-12-27): CloudFront does not
+    compress a file over 10 MB. ibisOffice goes from 99 MB to 26 MB, DuckDB from 34 MB to 7 MB.
   - The headers the web gave them (`next.config.ts`'s security headers, and under the ibisOffice
     directory CORS and the proxy's CSP) come from CloudFront response headers policies. The CSP is
     built by `ibisOfficeBootPolicy` in `@kukan/shared`, shared with the web, with the site's names

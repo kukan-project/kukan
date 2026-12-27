@@ -122,7 +122,7 @@ describe('planned Web Function builds', () => {
     expect(takePlannedBuild(scope, 'web-function', { KUKAN_BRAND: 'a' }, zipA)).toBe(true)
     expect(readdirSync(zipA)).toEqual(['web-function'])
     const builds = readFileSync(log, 'utf8').trim().split('\n')
-    // The shared stages first, then both targets of each distinct brand
+    // The shared stages first, then every target of each distinct brand
     expect(builds[0]).toMatch(/^build --target web-function-deps /)
     expect(
       builds
@@ -137,6 +137,9 @@ describe('planned Web Function builds', () => {
         'build --target web-function-static --build-arg KUKAN_BRAND=a',
         'build --target web-function-static --build-arg KUKAN_BRAND=b',
         'build --target web-function-static',
+        'build --target web-function-static-wasm --build-arg KUKAN_BRAND=a',
+        'build --target web-function-static-wasm --build-arg KUKAN_BRAND=b',
+        'build --target web-function-static-wasm',
       ].sort()
     )
 

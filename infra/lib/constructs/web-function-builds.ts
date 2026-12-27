@@ -28,8 +28,12 @@ import type { Job } from '../run-jobs.js'
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
-/** The Dockerfile's targets an asset is built from: the static files and the zip. */
-export const WEB_FUNCTION_TARGETS = ['web-function-static', 'web-function'] as const
+/** The Dockerfile's targets an asset is built from: the static files, their .wasm files and the zip. */
+export const WEB_FUNCTION_TARGETS = [
+  'web-function-static',
+  'web-function-static-wasm',
+  'web-function',
+] as const
 export type WebFunctionTarget = (typeof WEB_FUNCTION_TARGETS)[number]
 
 /** How many brands are built at once; read when the builds are planned. */
@@ -110,7 +114,7 @@ class Builds {
     execFileSync(docker, deps, { stdio: 'inherit', env: dockerEnv() })
     const jobs: Job[] = [...this.brands.values()].map(({ buildArgs, subdir }) => ({
       label: buildArgs.KUKAN_BRAND ?? 'default',
-      // One target after the other: the second takes the app's build from the cache
+      // One target after the other: the later ones take the app's build from the cache
       commands: WEB_FUNCTION_TARGETS.map((target) =>
         dockerBuild(target, buildArgs, path.join(dir, subdir, target))
       ),

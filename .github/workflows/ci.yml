@@ -906,6 +906,13 @@ jobs:
           name: web-function-static
           options: --target web-function-static --output type=local,dest=/tmp/web-function-static
 
+      - name: Build the static files' compressed .wasm
+        if: steps.changes.outputs.code == 'true'
+        uses: ./.github/actions/build-image
+        with:
+          name: web-function-static-wasm
+          options: --target web-function-static-wasm --output type=local,dest=/tmp/web-function-static-wasm
+
       - name: Unpack the zip
         if: steps.changes.outputs.code == 'true'
         run: |
@@ -924,6 +931,20 @@ jobs:
           build_id=$(cat "$task/.next/BUILD_ID")
           [ -d "$out/_next/static/$build_id" ] || { echo "web-function: no static files for build $build_id" >&2; exit 1; }
           echo "web-function: static files for build $build_id, $(du -sm "$out" | cut -f1) MB"
+          # CloudFront compresses nothing over 10 MB, so such a file has to be compressed here
+          large=$(find "$out" -type f -size +10000000c)
+          [ -z "$large" ] || { echo "web-function: over 10 MB and not compressed: $large" >&2; exit 1; }
+          # Both .wasm files are only in the compressed output, and decompress to valid WebAssembly
+          wasm=/tmp/web-function-static-wasm
+          for file in "$wasm"/_next/static/media/duckdb-*.wasm "$wasm"/vendor/ibis-office/*/pkg/*.wasm; do
+            [ ! -e "$out/${file#"$wasm"/}" ] || { echo "web-function: $file is in both outputs" >&2; exit 1; }
+            node -e '
+              const { brotliDecompressSync } = require("node:zlib")
+              const { readFileSync } = require("node:fs")
+              if (!WebAssembly.validate(brotliDecompressSync(readFileSync(process.argv[1])))) process.exit(1)
+            ' "$file" || { echo "web-function: $file is not a compressed .wasm" >&2; exit 1; }
+          done
+          echo "web-function: compressed .wasm, $(du -sm "$wasm" | cut -f1) MB"
 
       # The zip runs on another libc than the images and loads DuckDB from its
       # own paths, so it gets the same two proofs: its DuckDB loads every

@@ -277,10 +277,32 @@ RUN size=$(du -sm /out | cut -f1) \
 FROM scratch AS web-function
 COPY --from=web-function-zip /web-function.zip /
 
+# Takes nothing that differs by brand, so the brands share it in Docker's cache.
+FROM build-base AS web-function-wasm
+RUN apk add --no-cache brotli
+COPY --from=web-function-build /app/apps/web/.next/static/media/*.wasm /wasm/_next/static/media/
+COPY --from=web-function-build /app/apps/web/public/vendor/ibis-office /wasm/vendor/ibis-office
+RUN cd /wasm \
+  && find . -type f ! -name '*.wasm' -delete \
+  && find . -type f | xargs -P 2 -I{} sh -c 'brotli -q 9 -w 24 -o "$1.br" "$1" && mv "$1.br" "$1"' _ {}
+
 # What a Web Function site's CloudFront serves from S3 rather than from the
 # function, at the paths it is requested under: Next's hashed files and the
 # ibisOffice build, versioned by directory (ADR-065). The same build as the
 # zip's, so the hashes are the ones its pages name.
+FROM build-base AS web-function-static-files
+COPY --from=web-function-build /app/apps/web/.next/static /out/_next/static
+COPY --from=web-function-build /app/apps/web/public/vendor/ibis-office /out/vendor/ibis-office
+COPY --from=web-function-wasm /wasm /wasm
+# Only what is compressed: any other .wasm still ships, as it is
+RUN cd /wasm && find . -type f | while read -r file; do rm "/out/$file" || exit 1; done
+
 FROM scratch AS web-function-static
-COPY --from=web-function-build /app/apps/web/.next/static /_next/static
-COPY --from=web-function-build /app/apps/web/public/vendor/ibis-office /vendor/ibis-office
+COPY --from=web-function-static-files /out /
+
+# The .wasm files among them, compressed under their own names, for S3 to hold
+# with `Content-Encoding: br`: CloudFront compresses nothing over 10 MB, and
+# these are 99 MB (ibisOffice) and 34 MB (DuckDB) as they are, a quarter of it
+# compressed.
+FROM scratch AS web-function-static-wasm
+COPY --from=web-function-wasm /wasm /
