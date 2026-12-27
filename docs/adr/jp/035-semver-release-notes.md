@@ -68,6 +68,10 @@ bump は前回タグ以降のコミット件名（Conventional Commits）から�
   見出し）。リポジトリ内で履歴が完結し、GitHub Release はその写しとなる。
 - GitHub Release の本文は CHANGELOG の該当バージョンのセクションから自動抽出する。
   プレリリース（`v1.0.0-rc.1` 等、`-` を含むタグ）は prerelease フラグ付きで作成する。
+- GitHub Release には、ソースの書庫、SBOM（SPDX と CycloneDX）、それらの出どころを示す署名付きの証明
+  （SLSA の build provenance）を付ける。範囲は lockfile にある npm の依存だけで、ビルド済みのイメージは
+  配っていないため、OS のパッケージは含めない。証明が公開リポジトリのコミットを指すように、
+  公開側のワークフロー（`release-assets.yml`）で作る。
 
 ## 検討した代替案
 

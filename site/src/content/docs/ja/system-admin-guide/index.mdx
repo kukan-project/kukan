@@ -427,6 +427,29 @@ AWS・Docker Compose・開発（`pnpm dev`）のいずれも同じ値を表示�
 
 版が見えるのはここだけです。未認証で届く応答（ページ、API、CKAN 互換 API、MCP、ヘッダー）と、worker が外部へ名乗る User-Agent には版を出しません。ページの `<meta name="generator" content="KUKAN">` は製品名だけで、`GENERATOR_META_ENABLED=false`（AWS はサイトの `generatorMeta: false`）で外せます（ADR-070）。
 
+## リリースのファイルの確認
+
+[GitHub のリリース](https://github.com/kukan-project/kukan/releases)には、次のファイルを付けています。付いていない版は、この仕組みを入れる前のものです。
+
+| ファイル                    | 内容                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `kukan-X.Y.Z.tar.gz`        | その版のソースコード                                                              |
+| `kukan-X.Y.Z.spdx.json`     | SBOM（ソフトウェア部品表）。SPDX 2.3 形式                                         |
+| `kukan-X.Y.Z.cdx.json`      | 同じ内容の CycloneDX 1.7 形式                                                     |
+| `kukan-X.Y.Z.sigstore.json` | 上の 3 つが、公開リポジトリのどのコミットからどう作られたかを示す、署名付きの証明 |
+
+ダウンロードしたファイルが KUKAN のリポジトリで作られ、その後変わっていないことは、[GitHub CLI](https://cli.github.com/)（ログインが必要）で確かめられます。閉域網へ持ち込むときは、持ち込む前にインターネットにつながる端末で確かめてください。
+
+```bash
+gh attestation verify kukan-X.Y.Z.tar.gz --repo kukan-project/kukan \
+  --signer-workflow kukan-project/kukan/.github/workflows/release-assets.yml \
+  --source-ref refs/tags/vX.Y.Z
+```
+
+SBOM も、ファイル名を替えて同じように確かめられます。「Source code」と書かれたファイルは GitHub が自動で作るもので、この方法では確かめられません。
+
+SBOM に載るのは、`pnpm-lock.yaml` にある npm のパッケージです。開発だけに使うものも含みます。コンテナイメージの OS のパッケージは含みません。それも必要なときは、構築したイメージを、SBOM を作るツールで調べてください。
+
 ## ユーザー管理
 
 システム管理者（sysadmin）は管理画面からユーザーを管理できます。

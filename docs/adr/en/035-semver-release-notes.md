@@ -75,6 +75,12 @@ Release PR (version bump + CHANGELOG.md update, targeting develop)
 - The GitHub Release body is extracted automatically from the matching
   CHANGELOG section. Tags containing `-` (e.g. `v1.0.0-rc.1`) are created
   with the prerelease flag.
+- The GitHub Release carries a source archive, an SBOM (SPDX and CycloneDX), and
+  a signed statement of where they came from (SLSA build provenance). The SBOM
+  covers the npm dependencies in the lockfile only: no prebuilt images are
+  distributed, so operating system packages are left out. A workflow on the
+  public repository (`release-assets.yml`) makes them, so that the statement
+  names a public commit.
 
 ## Alternatives considered
 

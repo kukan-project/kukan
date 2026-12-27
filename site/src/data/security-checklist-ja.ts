@@ -756,10 +756,11 @@ const cyberInfra: Checklist = {
       id: 'S(2)-2',
       group: 'ライフサイクル管理、透明性の確保',
       requirement: 'リリースファイルやデータのセキュアなアーカイブ',
-      status: 'partial',
+      status: 'done',
       answer:
-        'リリースごとのソースコードと変更点を GitHub で公開しています。リリースへの電子署名はありません。',
-      evidence: ['CHANGELOG.md'],
+        'リリースごとのソースコードと変更点を GitHub で公開しています。ソースコードと SBOM には、公開リポジトリのどのコミットから作ったかを示す署名付きの証明を付けており、改ざんされていないことを確かめられます。',
+      remaining: '入手したファイルは、管理者ガイドの手順で確かめます。',
+      evidence: ['CHANGELOG.md', '.github/workflows/release-assets.yml'],
     },
     {
       id: 'S(2)-3',
@@ -775,9 +776,9 @@ const cyberInfra: Checklist = {
       requirement: '利用者への適切な情報提供',
       status: 'partial',
       answer:
-        '導入・設定・更新の手順、変更点、既知の制約を公開しています。SBOM（ソフトウェア部品表）は配布していません。',
-      remaining: 'SBOM が必要なときは、ソースコードの lockfile から作れます。',
-      evidence: ['CHANGELOG.md', 'pnpm-lock.yaml'],
+        '導入・設定・更新の手順、変更点、既知の制約を公開しています。SBOM（ソフトウェア部品表）は、npm の依存パッケージについて、SPDX と CycloneDX の形式でリリースに付けています。コンテナイメージの OS のパッケージは含みません。',
+      remaining: 'OS のパッケージの一覧が必要なときは、構築したイメージから作ります。',
+      evidence: ['CHANGELOG.md', 'pnpm-lock.yaml', '.github/workflows/release-assets.yml'],
     },
     {
       id: 'S(3)-1',
