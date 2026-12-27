@@ -13,6 +13,7 @@ import {
   ValidationError,
   isCsvFormat,
   isLinkedInPackage,
+  isTextFormat,
   type Logger,
 } from '@kukan/shared'
 import type { StorageAdapter } from '@kukan/storage-adapter'
@@ -36,6 +37,8 @@ interface ZipEntry {
   path: string
   storageKey: string
   size: number
+  /** Text only: most other formats are compressed already */
+  compress: boolean
   modified: Date
 }
 
@@ -60,8 +63,8 @@ function isSelected(
  * What a download of `pkg` holds, settled before a byte is sent — everything
  * that can be refused is refused here. `pkg` has passed the caller's access check.
  *
- * Sizes are asked of storage, not read from the rows: the ZIP's length is
- * announced from them, and a wrong one would break the download every time.
+ * Sizes are asked of storage, not read from the rows: yazl checks each file
+ * against its own, and a wrong one would break the download every time.
  */
 export async function planPackageDownload(
   db: Database,
@@ -114,6 +117,7 @@ export async function planPackageDownload(
     path: paths[i]!,
     storageKey,
     size,
+    compress: isTextFormat(row.format),
     modified: row.lastModified ?? row.updated,
   }))
   const packed = new Map(files.map(({ row }, i) => [row.id, entries[i]!]))
@@ -139,16 +143,13 @@ export async function planPackageDownload(
 }
 
 /**
- * The ZIP itself, and its length. Files are stored uncompressed: most are
- * compressed already, and the length is then known before they are read, so a
- * download cut short is one the client can tell from a finished one.
- *
- * A read that fails destroys the stream; so does the caller, to stop early.
+ * The ZIP itself. A read that fails destroys the stream; so does the caller, to
+ * stop early.
  */
 export function openPackageZip(
   storage: Pick<StorageAdapter, 'download'>,
   { descriptor, entries }: Pick<PackageDownload, 'descriptor' | 'entries'>
-): { stream: Readable; size: number } {
+): Readable {
   const zip = new ZipFile()
   const stream = zip.outputStream as Readable
   let reading: Readable | undefined
@@ -162,28 +163,20 @@ export function openPackageZip(
   zip.addBuffer(Buffer.from(`${JSON.stringify(descriptor, null, 2)}\n`), DATAPACKAGE_FILENAME, {
     compress: false,
   })
-  for (const { path, storageKey, size, modified } of entries) {
-    zip.addReadStreamLazy(path, { compress: false, size, mtime: modified }, (cb) => {
-      // yazl asks for the first file at once; a caller after the length alone
-      // destroys the stream before this runs
-      setImmediate(() => {
-        if (stream.destroyed) return
-        storage.download(storageKey).then((source) => {
-          reading = source
-          // `pipe` does not pass a source's failure on
-          source.once('error', fail)
-          if (stream.destroyed) source.destroy()
-          else cb(null, source)
-        }, fail)
-      })
+  for (const { path, storageKey, size, compress, modified } of entries) {
+    // Level 1: a CSV comes out within a fifth of level 6's size, for a third of its CPU
+    const options = { compressionLevel: compress ? 1 : 0, size, mtime: modified }
+    zip.addReadStreamLazy(path, options, (cb) => {
+      if (stream.destroyed) return
+      storage.download(storageKey).then((source) => {
+        reading = source
+        // `pipe` does not pass a source's failure on
+        source.once('error', fail)
+        if (stream.destroyed) source.destroy()
+        else cb(null, source)
+      }, fail)
     })
   }
-
-  let size = -1
-  // Called before `end` returns, as every size is known; @types/yazl omits its argument
-  const end = zip.end.bind(zip) as unknown as (onSize: (total: number) => void) => void
-  end((total) => {
-    size = total
-  })
-  return { stream, size }
+  zip.end()
+  return stream
 }

@@ -497,9 +497,17 @@ packagesRouter.get(
         publicOrigin(c.get('env'))
       )
 
-      const { stream, size } = openPackageZip(storage, plan)
+      // No length: Next.js drops it, and it is not known before compressing
+      const headers = downloadHeaders(plan.filename, 'application/zip', null)
+      // Hono answers HEAD through here
+      if (c.req.method === 'HEAD') {
+        release()
+        return new Response(null, { headers })
+      }
+
+      const stream = openPackageZip(storage, plan)
       stream.once('close', release)
-      // The status is sent by now: the client sees a transfer shorter than announced
+      // The status is sent by now: the client sees a transfer that never ends as it should
       const packageId = pkg.id
       const { signal } = c.req.raw
       stream.on('error', (err) => {
@@ -507,12 +515,6 @@ packagesRouter.get(
         if (signal.aborted) logger.info({ packageId }, 'ZIP download cut short')
         else logger.error({ err, packageId }, 'ZIP download failed')
       })
-      const headers = downloadHeaders(plan.filename, 'application/zip', size)
-      // Hono answers HEAD through here and drops the body unread
-      if (c.req.method === 'HEAD') {
-        stream.destroy()
-        return new Response(null, { headers })
-      }
       return new Response(Readable.toWeb(stream) as ReadableStream, { headers })
     } catch (err) {
       release()

@@ -94,7 +94,6 @@ function watchedLogger() {
 /** Every entry by path, read as an extractor does: from the central directory, checking CRCs' sizes. */
 async function unzip(res: Response): Promise<Map<string, string>> {
   const body = Buffer.from(await res.arrayBuffer())
-  expect(res.headers.get('content-length')).toBe(String(body.length))
   const zip = await yauzl.fromBufferPromise(body)
   const out = new Map<string, string>()
   for await (const entry of zip.eachEntry()) {
@@ -299,15 +298,33 @@ describe('GET /api/v1/packages/:nameOrId/download', () => {
     expect(download).not.toHaveBeenCalled()
   })
 
-  it('answers HEAD with the length and reads no file', async () => {
+  it('answers HEAD without reading a file', async () => {
     const pkg = await createPackage()
     await addUpload(pkg.id, 'a.csv', 'a')
     const download = vi.fn(storage.download)
     const watched = createTestApp(db, { storage: { ...storage, download } })
     const res = await watched.request('/api/v1/packages/monthly/download', { method: 'HEAD' })
-    expect(Number(res.headers.get('content-length'))).toBeGreaterThan(0)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(res.headers.get('content-type')).toBe('application/zip')
     expect(download).not.toHaveBeenCalled()
+  })
+
+  it('compresses text and stores the rest as it is', async () => {
+    const pkg = await createPackage()
+    const text = 'a,b\n'.repeat(1000)
+    await addUpload(pkg.id, 'a.csv', text)
+    await addUpload(pkg.id, 'b.pdf', text, { format: 'PDF' })
+    const res = await anonymous.request('/api/v1/packages/monthly/download')
+    const body = Buffer.from(await res.clone().arrayBuffer())
+
+    const stored: Record<string, number> = {}
+    for await (const entry of (await yauzl.fromBufferPromise(body)).eachEntry()) {
+      stored[entry.fileName] = entry.compressedSize
+    }
+    expect(stored['a.csv']).toBeLessThan(text.length / 10)
+    expect(stored['b.pdf']).toBe(text.length)
+    const files = await unzip(res)
+    expect(files.get('a.csv')).toBe(text)
+    expect(files.get('b.pdf')).toBe(text)
   })
 
   it.each([

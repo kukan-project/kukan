@@ -6,17 +6,22 @@ import { openPackageZip } from '../../../services/download/package-download'
 
 describe('openPackageZip', () => {
   it('writes the CRC-32 of a file that arrives in pieces', async () => {
-    const { stream, size } = openPackageZip(
+    const stream = openPackageZip(
       { download: async () => Readable.from([Buffer.from('1234'), Buffer.from('56789')]) },
       {
         descriptor: { resources: [] },
         entries: [
-          { path: 'digits.txt', storageKey: 'key', size: 9, modified: new Date(2026, 0, 1) },
+          {
+            path: 'digits.txt',
+            storageKey: 'key',
+            size: 9,
+            compress: true,
+            modified: new Date(2026, 0, 1),
+          },
         ],
       } as unknown as Parameters<typeof openPackageZip>[1]
     )
     const body = await buffer(stream)
-    expect(body.length).toBe(size)
 
     const crc: Record<string, number> = {}
     for await (const entry of (await yauzl.fromBufferPromise(body)).eachEntry()) {

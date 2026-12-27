@@ -59,15 +59,22 @@ asks for one at least).
   common rules block a query string over 2,048 bytes
 - Who may see it is decided as for the dataset's details
 
-### 4. Store without compression, and announce the length
+### 4. Compress the text formats only (revised 2026-12-27)
 
 - Files are read from storage one at a time as they are sent. The whole is never held in memory or on disk
-- Nothing is compressed. PDF and XLSX already are, and being able to send `Content-Length` is worth more
-  than smaller CSVs
-- If a read fails after sending has begun, the connection is cut. What arrived is shorter than
-  `Content-Length`, so the browser knows it failed
-- Sizes are asked of storage, not taken from the database: a wrong one there would break the length, and
-  the download, every time
+- CSV, TSV, JSON, XML, HTML, plain text and Markdown are compressed, and other formats are stored as they
+  are; a ZIP chooses file by file. PDF, XLSX, images and videos are compressed already, and would take CPU
+  without getting smaller
+- Compression favors speed (level 1). A CSV came out less than a fifth larger than at the standard level 6,
+  for about a third of the CPU
+- If a read fails after sending has begun, the connection is cut. The response does not end as it should,
+  so the browser knows it failed
+- Sizes are asked of storage, not taken from the database: a file whose length differs from its size is a
+  failure, so a wrong one in the database would break the download every time
+
+At first nothing was compressed, so that `Content-Length` could be sent ahead. But Next.js removes
+`Content-Length` from the response, so it never reached the reader. There is no reason to give up smaller
+CSVs for an advantage that does not arrive.
 
 ### 5. File names that extract on Windows, macOS and Linux alike
 
