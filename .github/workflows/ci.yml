@@ -630,6 +630,12 @@ jobs:
           fi
           echo 'standalone check: no Turbopack warnings, nothing beyond the server'
 
+      # Reads the build above and builds nothing, so it costs this job a second
+      # or two; the script says what it is for.
+      - name: Check the public pages' JavaScript
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm check:bundle
+
       # A build that succeeds can still produce a server that cannot start —
       # Next 16.3.1's standalone output missed @swc/helpers' esm files and every
       # image built from it crashed on boot. Booting the output catches that

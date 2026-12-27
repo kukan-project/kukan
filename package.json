@@ -25,6 +25,7 @@
     "test:e2e:ui": "playwright test --ui",
     "lint": "turbo run lint",
     "check:overrides": "node scripts/check-overrides.mjs",
+    "check:bundle": "node scripts/check-public-bundle.mjs",
     "typecheck": "turbo run typecheck",
     "clean": "turbo run clean && rm -rf node_modules",
     "db:create-user": "pnpm --filter @kukan/db db:create-user --",

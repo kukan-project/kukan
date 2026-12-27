@@ -1,11 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import {
-  evaluatePassword,
-  passwordUserInputs,
-  PASSWORD_MIN_LENGTH,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_SCORE,
-} from '../password-strength'
+import { evaluatePassword, passwordUserInputs, PASSWORD_MIN_SCORE } from '../password-strength'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../password-limits'
 
 describe('evaluatePassword', () => {
   it('rejects a common password', async () => {

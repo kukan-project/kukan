@@ -1,19 +1,4 @@
-import { z } from 'zod'
-
-/**
- * The dialect a CSV was read under, as DuckDB sniffed it (`reject_scans`).
- *
- * Anything but a single character means the file has none of that kind — the
- * sniffer reports absence as sentinels like `(empty)`. One shape for the three
- * places that pass it around: the worker persists it on the schema, the API
- * serves it, and the gutter counts records under it.
- */
-export const csvDialectSchema = z.object({
-  delimiter: z.string(),
-  quote: z.string().nullable(),
-  escape: z.string().nullable(),
-})
-export type CsvDialect = z.infer<typeof csvDialectSchema>
+import type { CsvDialect } from './csv-schemas'
 
 /** The dialect to assume of a schema written before the sniffed one was kept. */
 export const RFC4180_DIALECT: CsvDialect = { delimiter: ',', quote: '"', escape: '"' }
@@ -41,7 +26,7 @@ export function charOf(value: string | null | undefined): string | null {
  * A gutter label per physical line: the record number where a record starts,
  * blank where a quoted newline continues one.
  *
- * This is the display half of `droppedLines` (`pipeline-types.ts`): the schema
+ * This is the display half of `droppedLines` (`pipeline-schemas.ts`): the schema
  * carries record numbers as DuckDB counts them, and a text view that wants its
  * gutter to land on those numbers has to fold quoted newlines the same way —
  * under the file's own dialect, not RFC 4180's. Matches DuckDB's

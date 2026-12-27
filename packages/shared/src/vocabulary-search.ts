@@ -4,12 +4,8 @@
  */
 
 import type { z } from 'zod'
-import {
-  columnVocabularySchema,
-  isLocationVocabulary,
-  type ColumnVocabulary,
-  type vocabularySearchSchema,
-} from './pipeline-types'
+import { columnVocabularySchema, type vocabularySearchSchema } from './pipeline-schemas'
+import { isLocationVocabulary, type ColumnVocabulary } from './pipeline-types'
 
 /**
  * Top-level places a table has to cover to be nationwide: indexed as such, not

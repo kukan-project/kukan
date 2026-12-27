@@ -17,18 +17,8 @@
 
 import { z } from 'zod'
 import type { ZxcvbnFactory } from '@zxcvbn-ts/core'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password-limits'
 
-/** Hard floor, in code points. Anything shorter is rejected whatever it scores. */
-export const PASSWORD_MIN_LENGTH = 15
-/**
- * Ceiling, passed to Better Auth as `maxPasswordLength` so the two agree, and
- * refused here too — a password the meter passed and the endpoint then rejected
- * on length would surface as an unexplained failure. Counted in UTF-16 units
- * rather than code points, because that is what Better Auth counts and the
- * looser of the two readings would let through what it then refuses.
- * Scoring stops well before it — see {@link SCORED_LENGTH}.
- */
-export const PASSWORD_MAX_LENGTH = 128
 /**
  * The form the password is stored in. Better Auth normalizes NFKC before
  * hashing, so a policy that reads the raw string is not describing the secret
