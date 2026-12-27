@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
-import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import { Play, RefreshCw } from 'lucide-react'
 import {
@@ -20,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@kukan/ui'
+import { ResourceLinks } from '@/components/dashboard/resource-links'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { RefreshButton } from '@/components/dashboard/refresh-button'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
@@ -360,20 +360,12 @@ export default function AdminJobsPage() {
                     <Badge variant={statusBadgeVariant(job.status)}>{t(job.status)}</Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-col gap-0.5">
-                      <Link
-                        href={`/dataset/${job.packageName}`}
-                        className="truncate text-xs text-muted-foreground hover:underline"
-                      >
-                        {job.packageTitle || job.packageName}
-                      </Link>
-                      <Link
-                        href={`/dataset/${job.packageName}/resource/${job.resourceId}`}
-                        className="truncate hover:underline"
-                      >
-                        {job.resourceName || job.resourceId.slice(0, 8)}
-                      </Link>
-                    </div>
+                    <ResourceLinks
+                      packageName={job.packageName}
+                      packageTitle={job.packageTitle}
+                      resourceId={job.resourceId}
+                      resourceName={job.resourceName}
+                    />
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">
                     {formatBytes(job.resourceSize) ?? '—'}

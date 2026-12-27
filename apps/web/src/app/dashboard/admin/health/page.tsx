@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, useMemo, useCallback } from 'react'
-import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   Badge,
@@ -13,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@kukan/ui'
+import { ResourceLinks } from '@/components/dashboard/resource-links'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { useAutoRefresh } from '@/hooks/use-auto-refresh'
 import { RefreshButton } from '@/components/dashboard/refresh-button'
@@ -157,20 +157,12 @@ export default function AdminHealthPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <Link
-                          href={`/dataset/${item.packageName}`}
-                          className="truncate text-xs text-muted-foreground hover:underline"
-                        >
-                          {item.packageTitle || item.packageName}
-                        </Link>
-                        <Link
-                          href={`/dataset/${item.packageName}/resource/${item.id}`}
-                          className="truncate hover:underline"
-                        >
-                          {item.name || item.id.slice(0, 8)}
-                        </Link>
-                      </div>
+                      <ResourceLinks
+                        packageName={item.packageName}
+                        packageTitle={item.packageTitle}
+                        resourceId={item.id}
+                        resourceName={item.name}
+                      />
                     </TableCell>
                     <TableCell
                       className="truncate text-sm text-muted-foreground"
