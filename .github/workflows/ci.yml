@@ -631,8 +631,8 @@ jobs:
           echo 'standalone check: no Turbopack warnings, nothing beyond the server'
 
       # Reads the build above and builds nothing, so it costs this job a second
-      # or two; the script says what it is for.
-      - name: Check the public pages' JavaScript
+      # or two; the two scripts say what they are for.
+      - name: Check the pages' JavaScript
         if: steps.changes.outputs.code == 'true'
         run: pnpm check:bundle
 
