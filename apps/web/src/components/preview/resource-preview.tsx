@@ -22,6 +22,7 @@ import {
   isAudioFormat,
   isVideoFormat,
   isMarkdownFormat,
+  isHtmlFormat,
   OFFICE_PREVIEW_LIMIT,
   OFFICE_PREVIEW_LIMIT_MB,
   TEXT_PREVIEW_LIMIT_MB,
@@ -35,6 +36,7 @@ import { JsonPreview } from './json-preview'
 import { ZipPreview } from './zip-preview'
 import { ImagePreview } from './image-preview'
 import { MediaPreview } from './media-preview'
+import { HtmlDocument, WholeHtmlDocument } from './html-document'
 import { DocumentTextPreview } from './document-text-preview'
 import { IbisOfficePreview } from './ibis-office-preview'
 import { crashedBefore } from '@/lib/original-draw-marks'
@@ -48,7 +50,7 @@ const MarkdownDocument = dynamic(() => import('./markdown-document'), {
 interface ResourcePreviewProps {
   resourceId: string
   format?: string | null
-  /** Original URL for external URL resources (used by Office Online Viewer) */
+  /** Original URL for external URL resources (Office Online Viewer); none for an upload */
   url?: string | null
   /** File size in bytes (checked against OFFICE_PREVIEW_LIMIT) */
   size?: number | null
@@ -273,6 +275,9 @@ function PreviewOf({
     )
   }
   if (isMarkdownFormat(f)) return <MarkdownPreview key={resourceId} resourceId={resourceId} />
+  // An upload alone: of a page fetched from its own site, KUKAN holds no image
+  // or stylesheet, and drawn without them it is not the page it was
+  if (isHtmlFormat(f) && !url) return <HtmlPreview key={resourceId} resourceId={resourceId} />
   if (isTextFormat(f)) return <TextOnlyPreview resourceId={resourceId} />
   if (isDocumentFormat(f)) return <DocumentTextPreview resourceId={resourceId} />
   return <PreviewNotAvailable />
@@ -478,7 +483,7 @@ function TextOnlyPreview({ resourceId }: { resourceId: string }) {
 }
 
 /**
- * A Markdown file as the document it writes, as the text it is, or as the
+ * A Markdown file as the text it is, as the document it writes, or as the
  * text extracted from it under its headings — what search and AI see of it.
  * One read serves the first two: the file is the same, only the drawing
  * differs; the third is its own artifact, loaded when first shown.
@@ -493,6 +498,13 @@ function MarkdownPreview({ resourceId }: { resourceId: string }) {
       initial="formatted"
       views={[
         {
+          key: 'original',
+          label: t('previewSourceOriginal', { format: 'MD' }),
+          node: drawn((text) => (
+            <RawTextView text={text} encoding={loaded.encoding} truncated={loaded.truncated} />
+          )),
+        },
+        {
           key: 'formatted',
           label: t('previewSourceFormatted'),
           node: drawn((text) => (
@@ -504,16 +516,58 @@ function MarkdownPreview({ resourceId }: { resourceId: string }) {
           )),
         },
         {
-          key: 'raw',
-          label: t('previewSourceMarkdownSource'),
-          node: drawn((text) => (
-            <RawTextView text={text} encoding={loaded.encoding} truncated={loaded.truncated} />
-          )),
-        },
-        {
           key: 'extracted',
           label: t('previewSourceExtractedText'),
           node: <DocumentTextPreview resourceId={resourceId} />,
+        },
+      ]}
+    />
+  )
+}
+
+/**
+ * An uploaded HTML file as the text it is, or as the page it writes, which it
+ * opens on: the original first, as a CSV or a GeoJSON has it. One read
+ * serves both, but for a file past the text preview's cut, whose page is drawn
+ * from the whole of it.
+ */
+function HtmlPreview({ resourceId }: { resourceId: string }) {
+  const t = useTranslations('resource')
+  const loaded = useResourceText(resourceId)
+
+  return (
+    <KeptViews
+      initial="formatted"
+      views={[
+        {
+          key: 'original',
+          label: t('previewSourceOriginal', { format: 'HTML' }),
+          node: (
+            <LoadedText
+              loaded={loaded}
+              draw={(text) => (
+                <RawTextView text={text} encoding={loaded.encoding} truncated={loaded.truncated} />
+              )}
+            />
+          ),
+        },
+        {
+          key: 'formatted',
+          label: t('previewSourceFormatted'),
+          node: (
+            <LoadedText
+              loaded={loaded}
+              draw={(text) => (
+                <TextFrame encoding={loaded.encoding} truncated={false}>
+                  {loaded.truncated ? (
+                    <WholeHtmlDocument resourceId={resourceId} charset={loaded.charset} />
+                  ) : (
+                    <HtmlDocument html={text} />
+                  )}
+                </TextFrame>
+              )}
+            />
+          ),
         },
       ]}
     />
@@ -654,6 +708,8 @@ function DroppedRowsNote({ schema }: { schema?: ResourceSchema | null }) {
 interface ResourceText {
   text: string | null
   encoding: string
+  /** What the text was decoded as, for {@link TextDecoder} */
+  charset: string
   truncated: boolean
   loading: boolean
   error: boolean
@@ -663,6 +719,7 @@ interface ResourceText {
 function useResourceText(resourceId: string): ResourceText {
   const [text, setText] = useState<string | null>(null)
   const [encoding, setEncoding] = useState<string>('')
+  const [charset, setCharset] = useState('utf-8')
   const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -681,6 +738,7 @@ function useResourceText(resourceId: string): ResourceText {
         const ct = res.headers.get('Content-Type') || ''
         const charsetMatch = ct.match(/charset=([^\s;]+)/)
         const charset = charsetMatch?.[1] || 'utf-8'
+        setCharset(charset)
         const buf = await res.arrayBuffer()
         const decoded = new TextDecoder(charset).decode(buf)
         // Remove trailing replacement chars from truncated multi-byte sequences
@@ -697,7 +755,7 @@ function useResourceText(resourceId: string): ResourceText {
     }
   }, [resourceId])
 
-  return { text, encoding, truncated, loading, error }
+  return { text, encoding, charset, truncated, loading, error }
 }
 
 function RawTextPreview({

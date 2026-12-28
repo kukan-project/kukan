@@ -523,6 +523,11 @@ export function isGeoJsonFormat(format: string | null): boolean {
   return format.toLowerCase() === 'geojson'
 }
 
+/** Check if a format is HTML (an upload is drawn as a page on the resource page) */
+export function isHtmlFormat(format: string | null): boolean {
+  return ['html', 'htm'].includes(format?.toLowerCase() ?? '')
+}
+
 /** Check if a format is Markdown (drawn as a document on the resource page) */
 export function isMarkdownFormat(format: string | null): boolean {
   if (!format) return false

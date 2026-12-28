@@ -7,7 +7,11 @@ export class TooLarge extends Error {}
  */
 export async function readUpTo(res: Response, limit: number): Promise<ArrayBuffer> {
   if (!res.body) throw new Error('no body')
-  if (Number(res.headers.get('content-length')) > limit) throw new TooLarge()
+  if (Number(res.headers.get('content-length')) > limit) {
+    // Else the rest goes on arriving
+    await res.body.cancel()
+    throw new TooLarge()
+  }
   const chunks: Uint8Array<ArrayBuffer>[] = []
   let total = 0
   const reader = res.body.getReader()

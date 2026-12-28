@@ -72,12 +72,12 @@ describe('Markdown preview', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  it('switches to the source of the file, which is the Markdown as written', async () => {
+  it('switches to the original of the file, which is the Markdown as written', async () => {
     textResponse(DOCUMENT)
     render(<ResourcePreview resourceId="r1" format="MD" />)
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument())
 
-    fireEvent.click(screen.getByText('Source'))
+    fireEvent.click(screen.getByText('Original (MD)'))
 
     expect(screen.getByRole('heading', { level: 1, hidden: true })).not.toBeVisible()
     expect(screen.getByText(/# Terms of use/)).toBeVisible()

@@ -67,21 +67,22 @@ shown on each dataset in search results. An organization or category name likewi
 
 The resource page provides format-specific previews:
 
-| Format                                     | Preview                                                                                                                             |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| CSV / TSV                                  | Original (text) + table view (and a map view where the table has a pair of latitude and longitude columns)                          |
-| JSON                                       | Original (JSON view) + table view (where its records read as a table; otherwise the original alone)                                 |
-| XML / TXT / HTML                           | Text view                                                                                                                           |
-| Markdown                                   | Formatted (headings, tables, links) + source + extracted text; its text is searched under its headings                              |
-| GeoJSON                                    | Original (JSON view) + map view + table of attributes and shapes (opens on the map)                                                 |
-| PDF                                        | PDF viewer + extracted text                                                                                                         |
-| Excel                                      | Original (by default, drawn in the browser) + table view (for a [plain table](/en/data-admin-guide/#excel-tables)) + extracted text |
-| Word / PowerPoint                          | Original (by default, drawn in the browser) + extracted text                                                                        |
-| Ichitaro (JTD / JTT)                       | Original (drawn in the browser) + extracted text                                                                                    |
-| PNG / JPEG / GIF / WebP / SVG / BMP / TIFF | Image viewer                                                                                                                        |
-| MP3 / M4A / AAC / WAV / FLAC / OGG / OPUS  | Audio player (other audio formats are offered for download)                                                                         |
-| MP4 / M4V / MOV / WebM                     | Video player (depending on the codec inside, some browsers cannot play it, or play the sound alone; download it then)               |
-| ZIP                                        | File list                                                                                                                           |
+| Format                                     | Preview                                                                                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CSV / TSV                                  | Original (text) + table view (and a map view where the table has a pair of latitude and longitude columns)                                         |
+| JSON                                       | Original (JSON view) + table view (where its records read as a table; otherwise the original alone)                                                |
+| XML / TXT                                  | Text view                                                                                                                                          |
+| HTML                                       | Uploaded files: original (text) + formatted (scripts do not run, and images and styles outside the file are not loaded). External links: text view |
+| Markdown                                   | Original (text) + formatted (headings, tables, links) + extracted text; its text is searched under its headings                                    |
+| GeoJSON                                    | Original (JSON view) + map view + table of attributes and shapes (opens on the map)                                                                |
+| PDF                                        | PDF viewer + extracted text                                                                                                                        |
+| Excel                                      | Original (by default, drawn in the browser) + table view (for a [plain table](/en/data-admin-guide/#excel-tables)) + extracted text                |
+| Word / PowerPoint                          | Original (by default, drawn in the browser) + extracted text                                                                                       |
+| Ichitaro (JTD / JTT)                       | Original (drawn in the browser) + extracted text                                                                                                   |
+| PNG / JPEG / GIF / WebP / SVG / BMP / TIFF | Image viewer                                                                                                                                       |
+| MP3 / M4A / AAC / WAV / FLAC / OGG / OPUS  | Audio player (other audio formats are offered for download)                                                                                        |
+| MP4 / M4V / MOV / WebM                     | Video player (depending on the codec inside, some browsers cannot play it, or play the sound alone; download it then)                              |
+| ZIP                                        | File list                                                                                                                                          |
 
 A table with a pair of latitude and longitude columns (CSV, TSV, JSON, Excel) gets a "Map" tab between the original and the table view, drawing each row as a point (clicking a point shows that row's values). It opens on the same view as it would without the map. A table over 100,000 rows or 2,000,000 cells (rows × columns) is not drawn on the map; the tab points to the table view instead.
 

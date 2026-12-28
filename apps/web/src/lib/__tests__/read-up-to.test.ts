@@ -10,8 +10,15 @@ describe('readUpTo', () => {
   })
 
   it('does not read a body that declares more', async () => {
-    const res = new Response(bytes(1), { headers: { 'content-length': '11' } })
+    let cancelled = false
+    const stream = new ReadableStream({
+      cancel() {
+        cancelled = true
+      },
+    })
+    const res = new Response(stream, { headers: { 'content-length': '11' } })
     await expect(readUpTo(res, 10)).rejects.toThrow(TooLarge)
+    expect(cancelled).toBe(true)
   })
 
   it('stops reading a body that turns out to be more', async () => {
