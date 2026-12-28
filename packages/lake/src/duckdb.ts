@@ -23,8 +23,8 @@ export interface OpenDuckdbOptions {
   threads?: number
   /**
    * A spill directory of the instance's own, under this tag — or `null` for an
-   * instance that will be forbidden the local filesystem, and so could not
-   * spill anyway.
+   * instance that does not spill: one left with DuckDB's default directory is
+   * let into it even with external access off.
    */
   spill: string | null
   /** How much it may spill, at most. DuckDB's default is 90% of the free disk. */
@@ -73,7 +73,8 @@ export async function openDuckdb(opts: OpenDuckdbOptions): Promise<DuckdbHandle>
     if (opts.maxSpillBytes !== undefined) {
       await conn.run(`SET max_temp_directory_size = '${Math.trunc(opts.maxSpillBytes)}B'`)
     }
-    if (opts.spill !== null) dropTempDir = await useOwnTempDirectory(conn, opts.spill)
+    if (opts.spill === null) await conn.run(`SET temp_directory = ''`)
+    else dropTempDir = await useOwnTempDirectory(conn, opts.spill)
   } catch (err) {
     // A failed `useOwnTempDirectory` removed its own directory; the instance
     // is ours to close.

@@ -389,10 +389,9 @@ export const ODATA_INSTANCE_IDLE_MS = 60_000
  * How long after it was prepared a feed's DuckDB instance is retired even
  * under steady traffic, which would otherwise keep it for good (ms).
  *
- * A backstop for its credentials: the secret is told to refresh itself, but
- * the lake found that a lapsed task-role credential can still surface as a
- * plain ExpiredToken, and a feed page that hits one fails a BI tool's whole
- * refresh. A fresh instance resolves the chain again.
+ * What keeps its credentials fresh: closed as it is (`prepareFeedInstance`), an
+ * instance cannot refresh a task role's, and a feed page that hits a lapsed one
+ * fails a BI tool's whole refresh. A fresh instance resolves the chain again.
  */
 export const ODATA_INSTANCE_MAX_AGE_MS = 15 * 60_000
 

@@ -8,9 +8,10 @@
  * the length of the response — and everything else is closed instead.
  *
  * What the closure is worth, measured against a live session: a local file read
- * is refused, a plain `http://` URL is refused before a socket is opened
- * (the instance metadata service among them), a write is refused, another
- * extension cannot be installed, and none of it can be set back.
+ * is refused, another bucket is refused, a plain `http://` URL is refused
+ * before a socket is opened (the instance metadata service among them), a
+ * local write is refused, another extension cannot be installed, and none of it
+ * can be set back.
  */
 
 import type { Env } from '@kukan/shared'
@@ -25,6 +26,18 @@ import {
   usesCredentialChain,
 } from '@kukan/lake'
 import { WEB_DUCKDB_MAX_SPILL_BYTES } from '../../config'
+
+/**
+ * Where httpfs looks for the CA bundle it verifies S3's certificate with, in
+ * its order: Alpine and Debian (the images), then Amazon Linux (Web Functions).
+ */
+const CA_BUNDLES = [
+  '/etc/ssl/certs/ca-certificates.crt',
+  '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
+  '/etc/pki/tls/certs/ca-bundle.crt',
+  '/etc/ssl/ca-bundle.pem',
+  '/etc/ssl/cert.pem',
+]
 
 /** Whether the location is read over S3 rather than from this filesystem. */
 export function isS3Location(location: string): boolean {
@@ -51,25 +64,23 @@ export interface SessionOptions {
  * between pages (`feed-pool.ts`).
  */
 export async function prepareFeedInstance(opts: SessionOptions): Promise<DuckdbHandle> {
-  const overS3 = isS3Location(opts.location)
+  /** The one bucket this may read; `null` for a file on this filesystem */
+  const bucket = isS3Location(opts.location) ? new URL(opts.location).host : null
   const handle = await openDuckdb({
     memoryLimitBytes: opts.memoryLimitBytes,
     threads: 1,
-    spill: overS3 ? null : 'odata',
+    spill: bucket === null ? 'odata' : null,
     maxSpillBytes: WEB_DUCKDB_MAX_SPILL_BYTES,
   })
   const { conn } = handle
   try {
-    if (overS3) {
+    if (bucket !== null) {
       const s3 = s3SettingsFromEnv(opts.env)
       // `aws` only backs the credential chain, so a deployment with static
       // keys would spend ~12 ms a page loading what its secret never calls.
       await loadDuckdbExtensions(conn, usesCredentialChain(s3) ? ['httpfs', 'aws'] : ['httpfs'])
       // Scoped to the bucket the location names: the credentials are offered
-      // for it and nothing else. The body is the lake's, so the
-      // credential-chain refresh that a production incident put there holds
-      // here too.
-      const bucket = new URL(opts.location).host
+      // for it and nothing else.
       await conn.run(`CREATE OR REPLACE SECRET feed_s3 (${s3SecretBody(s3, `s3://${bucket}`)})`)
       // **The caller's deadline does not stop a stalled request.** Measured
       // against an endpoint that accepts and never replies, `interrupt()` one
@@ -97,14 +108,19 @@ export async function prepareFeedInstance(opts: SessionOptions): Promise<DuckdbH
     await conn.run('SET GLOBAL enable_external_file_cache = false')
     await conn.run('SET GLOBAL parquet_metadata_cache = false')
 
-    // A local read keeps the local filesystem, which is where its Parquet is;
-    // an S3 read keeps neither it nor plain HTTP, which is what closes the
-    // path to the instance metadata service and to anything else on the
-    // network. S3FileSystem is separate from HTTPFileSystem, so the feed's own
-    // reads go on working — checked both ways. After the extensions, because
-    // loading one is itself a local file read.
-    const disabled = overS3 ? 'LocalFileSystem,HTTPFileSystem' : 'HTTPFileSystem'
-    await conn.run(`SET disabled_filesystems = ${sqlLiteral(disabled)}`)
+    // Neither a local nor an S3 session keeps plain HTTP, which is what closes
+    // the path to the instance metadata service. S3FileSystem is separate from HTTPFileSystem, so the
+    // feed's own reads go on working — checked both ways.
+    await conn.run(`SET disabled_filesystems = 'HTTPFileSystem'`)
+    // An S3 session keeps its bucket and the CA bundles only. LocalFileSystem
+    // cannot simply be disabled: DuckDB 2 reads the CA bundle through it. After
+    // the extensions, because loading one is itself a local file read. This also
+    // stops the secret refreshing itself (`ODATA_INSTANCE_MAX_AGE_MS`).
+    if (bucket !== null) {
+      await conn.run(`SET allowed_directories = [${sqlLiteral(`s3://${bucket}/`)}]`)
+      await conn.run(`SET allowed_paths = [${CA_BUNDLES.map(sqlLiteral).join(', ')}]`)
+      await conn.run('SET enable_external_access = false')
+    }
     await sealDuckdb(conn)
     return handle
   } catch (err) {

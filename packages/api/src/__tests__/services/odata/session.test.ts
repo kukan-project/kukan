@@ -17,10 +17,10 @@ const env = {
  * A connection on an instance prepared for `location`: the one it was prepared
  * on, or — what every page after the first gets from the pool — a later one.
  */
-async function connect(location: string, later: boolean) {
+async function connect(location: string, later: boolean, storeEnv: Env) {
   const handle = await prepareFeedInstance({
     location,
-    env,
+    env: storeEnv,
     memoryLimitBytes: 64_000_000,
     readTimeoutMs: 15_000,
   })
@@ -36,8 +36,8 @@ async function connect(location: string, later: boolean) {
 }
 
 /** The rows of `sql` on a connection opened for `location`. */
-async function rows(location: string, sql: string, later = false) {
-  const { conn, close } = await connect(location, later)
+async function rows(location: string, sql: string, later = false, storeEnv = env) {
+  const { conn, close } = await connect(location, later, storeEnv)
   try {
     return (await conn.runAndReadAll(sql)).getRowObjectsJson()
   } finally {
@@ -46,9 +46,14 @@ async function rows(location: string, sql: string, later = false) {
 }
 
 /** Run `sql` on a connection opened for `location`, and report how it ended. */
-async function attempt(location: string, sql: string, later = false): Promise<string> {
+async function attempt(
+  location: string,
+  sql: string,
+  later = false,
+  storeEnv = env
+): Promise<string> {
   try {
-    await rows(location, sql, later)
+    await rows(location, sql, later, storeEnv)
     return 'allowed'
   } catch (err) {
     return String(err).split('\n')[0]
@@ -86,7 +91,7 @@ describe.each([
 ])('an instance prepared for S3, %s', (_, later) => {
   it('refuses to read a local file', async () => {
     expect(await attempt(S3, `SELECT * FROM read_csv('/etc/hostname')`, later)).toMatch(
-      /LocalFileSystem has been disabled/
+      /file system operations are disabled/
     )
   })
 
@@ -100,8 +105,27 @@ describe.each([
 
   it('refuses to write', async () => {
     expect(await attempt(S3, `COPY (SELECT 1) TO '/tmp/kukan-odata-escape.csv'`, later)).toMatch(
-      /has been disabled/
+      /file system operations are disabled/
     )
+  })
+
+  it('refuses another bucket, one whose name starts the same included', async () => {
+    for (const bucket of ['other', 'kukan-test-other']) {
+      expect(
+        await attempt(S3, `SELECT * FROM read_parquet('s3://${bucket}/x.parquet')`, later)
+      ).toMatch(/file system operations are disabled/)
+    }
+  })
+
+  it('is let into its bucket alone, and spills nowhere', async () => {
+    expect(
+      await rows(
+        S3,
+        `SELECT current_setting('allowed_directories') AS dirs, ` +
+          `current_setting('temp_directory') AS temp`,
+        later
+      )
+    ).toEqual([{ dirs: ['s3://kukan-test/'], temp: '' }])
   })
 
   it('refuses to be set back', async () => {
@@ -111,7 +135,7 @@ describe.each([
   })
 
   it('refuses another extension', async () => {
-    expect(await attempt(S3, `INSTALL spatial`, later)).toMatch(/has been disabled|Cannot change/)
+    expect(await attempt(S3, `INSTALL spatial`, later)).toMatch(/Permission Error/)
   })
 
   it('bounds a stalled request', async () => {
@@ -141,6 +165,17 @@ describe.each([
       { name: 'feed_s3', scope: ['s3://kukan-test'] },
     ])
   })
+})
+
+// The other tests' store is plain HTTP, as MinIO is in development, and so never
+// needs the CA bundle that a read from AWS S3 does.
+describe('an instance prepared for S3 over HTTPS', () => {
+  it('gets as far as the store, the CA bundle being readable', async () => {
+    const overTls = { ...env, S3_ENDPOINT: 'https://127.0.0.1:1' } as Env
+    expect(await attempt(S3, `SELECT * FROM read_parquet('${S3}')`, false, overTls)).toMatch(
+      /IO Error: .*https:\/\/127\.0\.0\.1:1\//
+    )
+  }, 30_000)
 })
 
 describe('a session opened for a local file', () => {

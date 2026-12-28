@@ -322,9 +322,10 @@ Keeping the work per request small is a design constraint.
 - **Do not build a DuckDB instance per page** (improved after implementation). Preparing one —
   loading extensions, creating the secret, locking it down — cost about 18 ms per page with static
   keys. Prepared instances are now kept per bucket, and a page starts at `connect()`. An instance
-  unused for 60 s is closed, and one in steady use is rebuilt 15 minutes after it was prepared, as a
-  backstop for a lapsed credential that the secret's `REFRESH auto` missed. No more are in use at once than there are slots. Measured locally
-  (MinIO, medians):
+  unused for 60 s is closed, and one in steady use is rebuilt 15 minutes after it was prepared: once
+  locked down it cannot refresh its secret (`REFRESH auto` has no effect), so the rebuild is what
+  renews the credentials. No more are in use at once than there are slots. Measured locally (MinIO,
+  medians):
 
   | Case                           | Built each time | Kept   |
   | ------------------------------ | --------------- | ------ |
@@ -495,11 +496,13 @@ site (60%) and 2,114 of 2,913 on another test site (73%). Open question 1 is clo
   B-3), while the feed has **DuckDB read `s3://` directly and fetch only the byte ranges a page
   needs**. Measured against MinIO over a million rows in 8.9 MB: **0.11–0.18 MB per
   page**, first page and last alike, and nothing written to disk. The web image already ships `httpfs`
-  and `aws`, and the credentials are passed the way the lake passes them (`credential_chain` plus
-  `REFRESH auto` on AWS). **It does mean external access stays open while a page is read**, so
-  everything else is closed instead (`disabled_filesystems` for LocalFileSystem and HTTPFileSystem,
-  then `lock_configuration`). Where ADR-032 can materialize and then shut everything off, this reads
-  as it writes and keeps only the object store
+  and `aws`, and the credentials are passed the way the lake passes them (`credential_chain` on
+  AWS). **The object store does have to stay reachable while a page is read**, so everything but the
+  bucket is closed (`allowed_directories` for the bucket alone, `allowed_paths` for the CA bundles
+  alone, `enable_external_access = false`; HTTPFileSystem is disabled too, then `lock_configuration`).
+  LocalFileSystem is no longer disabled: DuckDB 2 reads the CA bundle through it, so no S3 over HTTPS
+  could be read. Where ADR-032 can materialize and then shut everything off, this reads as it writes
+  and keeps only the object store
 - **The concurrency budget has to be separate from ADR-032's.** `withDuckdbSlot()` allows
   `QUERY_MEMORY_LIMIT_MB = 256` times one, and a BI tool's full extract running through it would lock
   agents out with 429s

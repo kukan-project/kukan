@@ -312,7 +312,8 @@ Tableau の接続ダイアログは「ユーザー名/パスワード」か「�
 - **DuckDB インスタンスをページごとに作らない**（実装後の改善）。準備（拡張のロード・secret・
   閉じ込め）は静的キー構成で 1 ページ約 18ms かかっていた。準備済みのインスタンスをバケット単位で
   保持し、ページは `connect()` から始める。60 秒使われなければ閉じる。使われ続けても準備から 15 分で
-  作り直す — secret の `REFRESH auto` が失効を取りこぼしたときの保険である。同時に使われる数は
+  作り直す — 閉じ込めたインスタンスは secret を自分で更新できない（`REFRESH auto` が効かない）ので、
+  資格情報はこの作り直しで新しくする。同時に使われる数は
   スロット数のままである。ローカル（MinIO）での実測（中央値）:
 
   | ケース                          | 毎回作成 | 保持   |
@@ -474,9 +475,11 @@ Step 1 は見出しが EDM 識別子にならない表を丸ごと断ってい�
   必要なバイト範囲だけを取る**。実測（MinIO・100 万行・8.9MB）で 1 ページあたりの取得は
   **0.11〜0.18MB**、先頭ページでも最終ページでも同じで、一時ファイルは書かない。
   web イメージには `httpfs` / `aws` が同梱済みで、資格情報の渡し方は lake と同じ
-  （AWS は `credential_chain` + `REFRESH auto`）。**ただし外部アクセスを開けたままに
-  なるため、読み出し中は S3 以外を閉じる**（`disabled_filesystems` で LocalFileSystem と
-  HTTPFileSystem を無効化、`lock_configuration`）。ADR-032 が「実体化してから全閉じ」
+  （AWS は `credential_chain`）。**ただし読み出し中はオブジェクトストレージに
+  届く必要があるため、そのバケット以外を閉じる**（`allowed_directories` をバケットだけ、
+  `allowed_paths` を CA 証明書だけにして `enable_external_access = false`。HTTPFileSystem も無効化し、
+  `lock_configuration`）。LocalFileSystem の無効化はやめた。DuckDB 2 は CA 証明書をそこから読むので、
+  HTTPS の S3 がすべて読めなくなる。ADR-032 が「実体化してから全閉じ」
   できるのに対し、こちらは「読みながら開けたまま、他を閉じる」になる
 - **同時実行の枠を ADR-032 と分ける必要がある。** `withDuckdbSlot()` の枠は
   `QUERY_MEMORY_LIMIT_MB = 256` × 1 であり、ここに BI の全件抽出を流すと
