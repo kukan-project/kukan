@@ -7,7 +7,7 @@
  * checked the answers again.
  */
 
-export const REVIEW = { version: '0.66.0', date: '2026-12-27', edition: '第 2 版' }
+export const REVIEW = { version: '0.66.1', date: '2026-12-28', edition: '第 2 版' }
 
 export const STATUSES = {
   done: '対応',

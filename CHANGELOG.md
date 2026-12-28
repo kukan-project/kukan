@@ -6,6 +6,38 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.66.1] - 2026-12-28
+
+**Highlights**
+
+- **Excel and BI tools can read tables over OData again on AWS.** Since 0.48.0, every request for a table's rows over OData failed with a 500 error on sites whose storage is reached over HTTPS, which includes every site on AWS. Update if your users connect Excel or a BI tool to KUKAN (#1680).
+
+**Bug Fixes**
+
+- OData: the database engine that reads the tables, DuckDB, was kept from every local file, and from version 2.0 that included the certificates it checks the storage's HTTPS connection with. It may now read those certificates and the site's own storage bucket, and nothing else. Until now it was not kept from other buckets (#1680).
+
+**Upgrade Notes** (for system administrators)
+
+- There is no migration and no setting to change. No reprocessing is needed.
+- **Who is affected**: sites on AWS, and Docker Compose sites whose `S3_ENDPOINT` is `https://`. Sites that use the bundled storage over `http://` worked, and work as before. Table previews, SQL queries, the REST API and MCP were not affected.
+- If you are updating from 0.65.0 or earlier, read the Upgrade Notes of 0.66.0 first.
+
+---
+
+**ハイライト**
+
+- **AWS のサイトで、Excel や BI ツールから OData で表を読めるようになりました。** 0.48.0 から、ストレージに HTTPS で接続するサイト（AWS のサイトはすべて該当）では、OData で表の行を読むと必ずエラー（500）になっていました。利用者が Excel や BI ツールを KUKAN につないでいるサイトは、更新してください（#1680）。
+
+**バグ修正**
+
+- OData：表を読むデータベースエンジンの DuckDB に、サーバー内のファイルを一切読ませない設定にしていました。DuckDB 2.0 からは、ストレージとの HTTPS 接続を確かめる証明書も、この設定で読めなくなっていました。読めるものを、この証明書とそのサイトのストレージのバケットだけに改めました。これまで制限していなかった、ほかのバケットも読めなくなります（#1680）。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションも、変える設定もありません。再処理も要りません。
+- **影響のあったサイト**：AWS のサイトと、`S3_ENDPOINT` が `https://` の Docker Compose のサイトです。同梱のストレージを `http://` で使うサイトは、これまでも動いていて、変わりません。表のプレビュー、SQL での集計、REST API、MCP には影響していません。
+- 0.65.0 以前から上げる場合は、先に 0.66.0 の「更新時の注意」を読んでください。
+
 ## [0.66.0] - 2026-12-27
 
 **Highlights**
