@@ -161,7 +161,7 @@ services:
     # Embedding model server (ADR-034). Same configuration for dev and on-prem;
     # the model is pulled automatically by ollama-init when AI_TYPE=ollama, and
     # closed networks pre-distribute the ollama-models volume instead.
-    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:latest@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     container_name: kukan-ollama
     environment:
       # Keep models loaded. The default (5m) unloads the embedding model on
@@ -181,7 +181,7 @@ services:
     # what the app uses. AI_COMPLETION_MODELS is the deployment's approved model
     # list (= the admin picker); every entry is pulled here so each option is
     # actually runnable. The first entry is the default.
-    image: ollama/ollama:latest@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:latest@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     container_name: kukan-ollama-init
     depends_on:
       ollama:
