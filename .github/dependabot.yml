@@ -21,6 +21,11 @@ updates:
       # 3.10.0 still does. Lift this once a release restores them.
       - dependency-name: '@opensearch-project/opensearch'
         versions: ['>=3.9.0']
+      # 1.10 adds 7 to 11 kB gzipped to the JavaScript every page starts with,
+      # past the limits of scripts/check-bundle-size.mjs. Lift this once it
+      # shrinks, or once what it fixes is worth raising them.
+      - dependency-name: 'radix-ui'
+        versions: ['>=1.10.0']
       # The types follow the runtime's major, which moves with the base image
       # and .node-version in one change (docs/node-version.md). A lone bump
       # leaves two majors in the lock; vitest then loaded both and broke.

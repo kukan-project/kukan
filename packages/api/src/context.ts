@@ -3,6 +3,8 @@
  * Extends Hono context with custom properties
  */
 
+// Without this, the types of `requestId` can replace the ones declared below (honojs/hono#5839)
+import type {} from 'hono/request-id'
 import type { Database } from '@kukan/db'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import type { SearchAdapter } from '@kukan/search-adapter'

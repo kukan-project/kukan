@@ -24,7 +24,7 @@
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1197.0",
     "@kukan/shared": "workspace:*",
-    "nodemailer": "^11.2.0"
+    "nodemailer": "^11.3.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12"

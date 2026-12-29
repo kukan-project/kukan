@@ -44,16 +44,16 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "5.1.2",
     "esbuild": "^0.28.2",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.99.0",
     "pg": "^8.23.1",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "semver": "^7.8.6",
     "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.15",
-    "turbo": "^2.11.14",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "tsx": "^4.23.16",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "pnpm": {
@@ -71,7 +71,7 @@
     "patchedDependencies": {
       "pdfjs-dist@6.2.108": "patches/pdfjs-dist@6.2.108.patch",
       "officeparser@8.1.0": "patches/officeparser@8.1.0.patch",
-      "@better-auth/sso@1.7.30": "patches/@better-auth__sso@1.7.30.patch",
+      "@better-auth/sso@1.7.32": "patches/@better-auth__sso@1.7.32.patch",
       "yazl@3.3.1": "patches/yazl@3.3.1.patch"
     },
     "overrides": {

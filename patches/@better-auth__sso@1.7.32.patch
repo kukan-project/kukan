@@ -15,10 +15,10 @@ index f81f3bac4368d1c6b9a5360fd54994f0b7e0831c..eb07e2db0a9196019974457215fb1db5
     * Guards updates and deletion of an exact persisted SSO provider.
     *
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 1f2e532b493bc5243d908e93b6cf8c9887337bf9..c59ffcfcec893122080fd9e611558aa93f4c1b30 100644
+index 1984a3cc75b067c33b97b6e5f17ebb4fa3e1351e..c4beda9f6d7cb0c17b0b96a684729e0fa6c36e30 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -3948,6 +3948,7 @@ async function handleOIDCCallback(ctx, options, providerId, stateData, parsedPro
+@@ -3949,6 +3949,7 @@ async function handleOIDCCallback(ctx, options, providerId, stateData, parsedPro
  			image: readStringClaim(idToken, mapping.image || "picture")
  		};
  	} else return redirectOIDCError("invalid_provider", "user_info_endpoint_not_found");

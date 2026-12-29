@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -82,8 +82,8 @@ describe.each(Object.keys(FIXTURES))('%s reader', (format) => {
     await expect(readThrough(valid, format)).resolves.toBeUndefined()
   })
 
-  it('settles on any damage, in its own words', () => {
-    fc.assert(
+  it('settles on any damage, in its own words', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.record({ at: fc.nat({ max: valid.length - 1 }), byte: fc.nat({ max: 255 }) }), {
           minLength: 1,

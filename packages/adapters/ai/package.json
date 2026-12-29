@@ -22,9 +22,9 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1197.0",
     "@kukan/shared": "workspace:*",
-    "openai": "^7.74.0"
+    "openai": "^7.82.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12"

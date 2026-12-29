@@ -26,6 +26,6 @@
   "devDependencies": {
     "@duckdb/node-api": "2.0.1-r.2",
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }

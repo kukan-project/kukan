@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { COMPOUND_FILE_SIGNATURE } from '@kukan/shared'
 import { readCompoundFile } from '../../../../../pipeline/interpret/document/legacy/compound-file'
 import { compoundFile } from '../../../../test-helpers/legacy-office'
@@ -48,8 +48,8 @@ describe('readCompoundFile, on any bytes', () => {
     for (const [path, data] of Object.entries(STREAMS)) expect(file.stream(path)).toEqual(data)
   })
 
-  it('settles on random bytes behind a valid signature and sector size', () => {
-    fc.assert(
+  it('settles on random bytes behind a valid signature and sector size', async () => {
+    await fc.assert(
       fc.property(fc.uint8Array({ minLength: 512, maxLength: 8192 }), (raw) => {
         const bytes = Buffer.from(raw)
         bytes.write(COMPOUND_FILE_SIGNATURE, 0, 'latin1')
@@ -61,8 +61,8 @@ describe('readCompoundFile, on any bytes', () => {
     )
   })
 
-  it('settles on a valid file with any of its bytes changed', () => {
-    fc.assert(
+  it('settles on a valid file with any of its bytes changed', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({
@@ -82,8 +82,8 @@ describe('readCompoundFile, on any bytes', () => {
     )
   })
 
-  it('settles on a valid file with its 32-bit fields set to edge values, and cut short', () => {
-    fc.assert(
+  it('settles on a valid file with its 32-bit fields set to edge values, and cut short', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({
