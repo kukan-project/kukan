@@ -79,6 +79,8 @@ export interface PipelineContext {
    * @returns whether this run's object became the live content.
    */
   publishContent(id: string, content: PublishedContent): Promise<boolean>
+  /** Record whether the page at `url` may be framed (ADR-086), if that is still the resource's URL. */
+  recordFramable(id: string, url: string, framable: boolean): Promise<void>
   /**
    * Write an object, recording the key first (ADR-045).
    *

@@ -587,26 +587,26 @@ schema に残った書式と桁で読み直し**、決め直さない — 再処
 
 Interpret だけがフォーマットで処理を分ける（流れは §1）。
 
-| フォーマット                   | isTextFormat | エンコーディング検出                         |                 Parquet 生成                 |                                プレビュー表示                                 |
-| ------------------------------ | :----------: | -------------------------------------------- | :------------------------------------------: | :---------------------------------------------------------------------------: |
-| CSV                            |     Yes      | chardet（+ 日本語再検証）                    |                     Yes                      |                             テーブル+テキスト切替                             |
-| TSV                            |     Yes      | chardet（+ 日本語再検証）                    |                     Yes                      |                             テーブル+テキスト切替                             |
-| TXT                            |     Yes      | chardet（+ 日本語再検証）                    |                      -                       |                                   テキスト                                    |
-| HTML/HTM                       |     Yes      | chardet（+ 日本語再検証）                    |                      -                       | 原本+整形表示（sandbox の iframe、アップロードのみ）切替。外部 URL はテキスト |
-| XML                            |     Yes      | `<?xml encoding>` 宣言パース、fallback UTF-8 |                      -                       |                                   テキスト                                    |
-| JSON                           |     Yes      | UTF-8 固定（RFC 8259）                       |                レコードの配列                |                         テーブル+JSON 切替（表なら）                          |
-| GeoJSON                        |     Yes      | UTF-8 固定（RFC 7946）                       | properties+図形の列（GeoParquet）+Point 座標 |                          地図+属性テーブル+JSON 切替                          |
-| MD                             |     Yes      | UTF-8 固定（見出し付き文書テキスト成果物も） |                      -                       |                        原本+整形表示+抽出テキスト切替                         |
-| RDF                            |      No      | スキップ                                     |                      -                       |                                    非対応                                     |
-| PDF                            |      No      | スキップ                                     |                      -                       |                        iframe（本体）+抽出テキスト切替                        |
-| XLSX/XLS                       |      No      | スキップ                                     |                 素直な表なら                 |                      原本（ibisOffice）+抽出テキスト切替                      |
-| DOC/DOCX                       |      No      | スキップ                                     |                      -                       |                      原本（ibisOffice）+抽出テキスト切替                      |
-| PPT/PPTX                       |      No      | スキップ                                     |                      -                       |                      原本（ibisOffice）+抽出テキスト切替                      |
-| JTD/JTT（一太郎）              |      No      | スキップ                                     |                      -                       |                      原本（ibisOffice）+抽出テキスト切替                      |
-| ZIP                            |      No      | JSONマニフェスト生成（yauzl）                |                      -                       |                                 ファイル一覧                                  |
-| PNG/JPEG/GIF/WebP/SVG/BMP/TIFF |      No      | スキップ                                     |                      -                       |                                  img（本体）                                  |
-| MP3/M4A/AAC/WAV/FLAC/OGG/OPUS  |      No      | スキップ                                     |                      -                       |                                 audio（本体）                                 |
-| MP4/M4V/MOV/WebM               |      No      | スキップ                                     |                      -                       |                                 video（本体）                                 |
+| フォーマット                   | isTextFormat | エンコーディング検出                         |                 Parquet 生成                 |                                                         プレビュー表示                                                          |
+| ------------------------------ | :----------: | -------------------------------------------- | :------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------: |
+| CSV                            |     Yes      | chardet（+ 日本語再検証）                    |                     Yes                      |                                                      テーブル+テキスト切替                                                      |
+| TSV                            |     Yes      | chardet（+ 日本語再検証）                    |                     Yes                      |                                                      テーブル+テキスト切替                                                      |
+| TXT                            |     Yes      | chardet（+ 日本語再検証）                    |                      -                       |                                                            テキスト                                                             |
+| HTML/HTM                       |     Yes      | chardet（+ 日本語再検証）                    |                      -                       | 原本+ウェブ表示（sandbox の iframe、アップロードのみ）切替。外部 URL は原本+ウェブ表示（相手のサイトが許すとき。既定、ADR-086） |
+| XML                            |     Yes      | `<?xml encoding>` 宣言パース、fallback UTF-8 |                      -                       |                                                            テキスト                                                             |
+| JSON                           |     Yes      | UTF-8 固定（RFC 8259）                       |                レコードの配列                |                                                  テーブル+JSON 切替（表なら）                                                   |
+| GeoJSON                        |     Yes      | UTF-8 固定（RFC 7946）                       | properties+図形の列（GeoParquet）+Point 座標 |                                                   地図+属性テーブル+JSON 切替                                                   |
+| MD                             |     Yes      | UTF-8 固定（見出し付き文書テキスト成果物も） |                      -                       |                                                 原本+整形表示+抽出テキスト切替                                                  |
+| RDF                            |      No      | スキップ                                     |                      -                       |                                                             非対応                                                              |
+| PDF                            |      No      | スキップ                                     |                      -                       |                                                 iframe（本体）+抽出テキスト切替                                                 |
+| XLSX/XLS                       |      No      | スキップ                                     |                 素直な表なら                 |                                               原本（ibisOffice）+抽出テキスト切替                                               |
+| DOC/DOCX                       |      No      | スキップ                                     |                      -                       |                                               原本（ibisOffice）+抽出テキスト切替                                               |
+| PPT/PPTX                       |      No      | スキップ                                     |                      -                       |                                               原本（ibisOffice）+抽出テキスト切替                                               |
+| JTD/JTT（一太郎）              |      No      | スキップ                                     |                      -                       |                                               原本（ibisOffice）+抽出テキスト切替                                               |
+| ZIP                            |      No      | JSONマニフェスト生成（yauzl）                |                      -                       |                                                          ファイル一覧                                                           |
+| PNG/JPEG/GIF/WebP/SVG/BMP/TIFF |      No      | スキップ                                     |                      -                       |                                                           img（本体）                                                           |
+| MP3/M4A/AAC/WAV/FLAC/OGG/OPUS  |      No      | スキップ                                     |                      -                       |                                                          audio（本体）                                                          |
+| MP4/M4V/MOV/WebM               |      No      | スキップ                                     |                      -                       |                                                          video（本体）                                                          |
 
 **緯度と経度の列の組を持つ表**（CSV・TSV・JSON・Excel）は、プレビュー Parquet に型 `geometry` の点の列を足し、
 プレビューに地図のタブが出る（ADR-073 §10、`docs/specs/jp/phase-vocabulary-location.md`）。束の有無によらず
@@ -676,7 +676,7 @@ heavy の子プロセス（`interpret-workbook`）でセルの格子を読み、
 | JSON（1 オブジェクト）                | 32 MB      | `apps/worker/src/config.ts`                               |
 | JSON（入れ子の深さ）                  | 64 段      | `apps/worker/src/config.ts`                               |
 | JSON・GeoJSON のプレビュー（地図）    | 32 MB      | `packages/shared/src/formats.ts`                          |
-| HTML の整形表示                       | 16 MB      | `apps/web/src/components/preview/html-document.tsx`       |
+| HTML のウェブ表示                     | 16 MB      | `apps/web/src/components/preview/html-document.tsx`       |
 | JSON の原本の表示（整形して見せる分） | 1 MB       | `packages/shared/src/formats.ts`                          |
 | XLSX（展開後の合計）                  | 1 GB       | `apps/worker/src/config.ts`                               |
 | XLSX の読み直し（展開後）             | 4 MB       | `apps/worker/src/config.ts`                               |
@@ -729,6 +729,7 @@ ZIP マニフェストはどちらかの上限に達したところで一覧を�
 - GeoJSON 地図プレビュー: `apps/web/src/components/preview/geojson-preview.tsx`, `geojson-map.tsx`（Leaflet + OSM/国土地理院切替）
 - 表の地図（位置の点の列）: `apps/web/src/components/preview/table-map.tsx`、組の判定は `packages/vocabulary/src/location.ts`
 - HTML のプレビュー（アップロードのみ）: `apps/web/src/components/preview/html-document.tsx`、枠の守りは `apps/web/src/lib/html-frame.ts`
+- 外部 URL の HTML の元のページ: 可否の判定は `apps/worker/src/framing.ts`、中継ページは `packages/api/src/routes/resources.ts` の `/:id/original-page`
 - 画像プレビュー: `apps/web/src/components/preview/image-preview.tsx`
 - 音声・動画プレビュー: `apps/web/src/components/preview/media-preview.tsx`
 - Office の原本（ibisOffice）: `apps/web/src/components/preview/ibis-office-preview.tsx`、起動ページは `apps/web/vendor/ibis-office/boot/`、CSP は `apps/web/src/proxy.ts`

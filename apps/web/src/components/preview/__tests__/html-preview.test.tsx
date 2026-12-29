@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The default environment does not read a selector that names any namespace
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { stubObservers } from '@/__tests__/stub-observers'
 import { ResourcePreview } from '../resource-preview'
 
 vi.mock('@/lib/client-api', () => ({
@@ -50,12 +51,55 @@ describe('HTML preview', () => {
     expect(mockClientFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('leaves an external link as text', async () => {
+  it('leaves an external link as text where its site refuses a frame, and says so', async () => {
     textResponse('<h1>Report</h1>')
-    render(<ResourcePreview resourceId="r1" format="HTML" url="https://example.com/a.html" />)
+    const linked = { resourceId: 'r1', format: 'HTML', url: 'https://example.com/a.html' }
+    const { rerender } = render(<ResourcePreview {...linked} />)
+    // Not before the server has answered
+    expect(screen.queryByText(/cannot be shown here/)).not.toBeInTheDocument()
+    rerender(<ResourcePreview {...linked} hasOriginalPage={false} />)
+    expect(screen.getByText(/cannot be shown here/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Open the original page/ })).toHaveAttribute(
+      'href',
+      linked.url
+    )
 
     await waitFor(() => expect(screen.getByText(/<h1>Report<\/h1>/)).toBeInTheDocument())
-    expect(screen.queryByTitle('Preview')).not.toBeInTheDocument()
+    expect(screen.queryByText('Web view')).not.toBeInTheDocument()
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  it('opens an external link on the page from its own site, once scrolled to', async () => {
+    const view = stubObservers({ scrolledTo: false })
+    textResponse('<h1>Report</h1>')
+    render(
+      <ResourcePreview
+        resourceId="r1"
+        format="HTML"
+        url="https://example.com/a.html"
+        hasOriginalPage
+      />
+    )
+
+    expect(screen.getByRole('button', { name: 'Web view', pressed: true })).toBeVisible()
+    expect(document.querySelector('iframe')).toBeNull()
+
+    act(() => view.show())
+    expect(document.querySelector('iframe')?.getAttribute('src')).toBe(
+      '/api/v1/resources/r1/original-page'
+    )
+    expect(screen.getByText(/external site \(example\.com\)/)).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Open the original page in a new tab' })
+    ).toHaveAttribute('href', 'https://example.com/a.html')
+
+    fireEvent.click(screen.getByText('Original (HTML)'))
+    await waitFor(() => expect(screen.getByText(/<h1>Report<\/h1>/)).toBeVisible())
+
+    // Not left loaded under another resource, whose document could post to it
+    act(() => view.hide())
+    expect(document.querySelector('iframe')).toBeNull()
+    vi.unstubAllGlobals()
   })
 
   it('draws a file past the text cut from the whole of it, decoded the same', async () => {

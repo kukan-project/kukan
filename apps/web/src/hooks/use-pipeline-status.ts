@@ -28,6 +28,8 @@ export interface PipelineStatusData {
   live_revision?: string | null
   /** Whether the resource holds a file a reprocess can rebuild from */
   has_content?: boolean
+  /** Whether the page it links to can be shown in a frame here (`GET /:id/original-page`) */
+  has_original_page?: boolean
   steps: PipelineStep[]
 }
 

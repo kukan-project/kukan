@@ -5,6 +5,7 @@
 
 import { Hono } from 'hono'
 import { receiveMultipartFile } from '../streams/multipart-file'
+import { html } from 'hono/html'
 import { zValidator } from '../middleware/validator'
 import { z } from 'zod'
 import { webLakeConfig } from '../services/query/lake-scan'
@@ -689,6 +690,67 @@ resourcesRouter.get('/:id/preview', async (c) => {
   })
 })
 
+/**
+ * What the page a resource links to may do in its frame. It has an origin of
+ * its own to be itself in, and none of these reaches ours; what is left out is
+ * taking the whole tab elsewhere, and dialogs that would look like this site's.
+ */
+const ORIGINAL_PAGE_SANDBOX =
+  'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads'
+
+// GET /api/v1/resources/:id/original-page - The page an external HTML resource links to,
+// in a frame (ADR-086). A page of its own so that its policy, not the site's, is what lets
+// another host in: the site's `frame-src` keeps an Office document from leaving its frame
+// (ADR-065 decision 2). For the same reason it takes nothing from the request but the id,
+// and answers no frame but one a page of ours opened.
+resourcesRouter.get('/:id/original-page', async (c) => {
+  const id = c.req.param('id')
+  const { framedUrl } = await new ResourceService(c.get('db')).getByIdWithOwnership(
+    id,
+    c.get('user')
+  )
+  if (!framedUrl) throw new NotFoundError('Original page', id)
+  c.header('Cache-Control', 'private, no-store')
+  // Any other way in goes to the site itself. Opened as a page, this would show it under our
+  // address. A document's sandboxed frame that navigated itself here is of another origin,
+  // and its sibling could post to the window this would open; the site's `frame-src` stops
+  // the redirect.
+  if (
+    c.req.header('sec-fetch-site') !== 'same-origin' ||
+    c.req.header('sec-fetch-dest') !== 'iframe'
+  )
+    return c.redirect(framedUrl, 302)
+
+  c.header('X-Content-Type-Options', 'nosniff')
+  c.header(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'unsafe-inline'; frame-src https:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+  )
+  const { href, host } = new URL(framedUrl)
+  return c.html(
+    html`<!doctype html>
+      <meta charset="utf-8" />
+      <title>${host}</title>
+      <style>
+        body {
+          margin: 0;
+        }
+        iframe {
+          display: block;
+          width: 100%;
+          height: 100vh;
+          border: 0;
+        }
+      </style>
+      <iframe
+        src="${href}"
+        title="${host}"
+        sandbox="${ORIGINAL_PAGE_SANDBOX}"
+        referrerpolicy="no-referrer"
+      ></iframe>`
+  )
+})
+
 // GET /api/v1/resources/:id/file-metadata - What is embedded in the file served now
 // (ADR-081): names and locations, so for those who may edit the dataset only.
 resourcesRouter.get('/:id/file-metadata', async (c) => {
@@ -708,7 +770,7 @@ resourcesRouter.get('/:id/pipeline-status', async (c) => {
   const db = c.get('db')
   const user = c.get('user')
   // Same visibility check as download/preview/schema — draft/private resources stay hidden
-  const { pkg } = await new ResourceService(db).getByIdWithOwnership(id, user)
+  const { pkg, framedUrl } = await new ResourceService(db).getByIdWithOwnership(id, user)
   const pipelineService = new PipelineService(db)
   // Where a revert would put the content, and the generation it would be acting
   // on. Served with the status because the revert control lives on it and
@@ -719,14 +781,17 @@ resourcesRouter.get('/:id/pipeline-status', async (c) => {
     pipelineService.getStatus(id),
     new ResourceVersionService(db).revertContext(id),
   ])
-  const revertFields = {
+  const resourceFields = {
     revert_target: revert.revertTarget,
     live_revision: revert.liveRevision,
     has_content: revert.hasContent,
+    // Whether `GET /:id/original-page` has a page to show. It tells its callers apart by
+    // Fetch Metadata, which a browser does not send to a site served over plain http
+    has_original_page: framedUrl !== null && c.req.header('sec-fetch-site') !== undefined,
   }
 
   if (!status) {
-    return c.json({ id, pipeline_status: null, steps: [], ...revertFields })
+    return c.json({ id, pipeline_status: null, steps: [], ...resourceFields })
   }
 
   // Whoever can edit the resource entered the URL, so they get to see why it
@@ -743,7 +808,7 @@ resourcesRouter.get('/:id/pipeline-status', async (c) => {
     pipeline_status: status.status,
     error: sanitizeError(status.error),
     updated: status.updated,
-    ...revertFields,
+    ...resourceFields,
     steps: status.steps.map((s) => ({
       id: s.id,
       step_name: s.stepName,

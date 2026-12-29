@@ -26,6 +26,8 @@ export interface HeadCheckResult {
   lastModified: string | null
   /** Whether the resource content appears to have changed */
   changed: boolean
+  /** Whether the page may be shown in a frame here; null where no page answered */
+  framable: boolean | null
   /** Error message if request failed */
   errorMessage: string | null
   /** The transport reason behind it, for the log rather than the row */

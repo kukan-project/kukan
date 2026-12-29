@@ -22,6 +22,7 @@ import {
   MAX_ACTIVE_RESOURCES,
   MAX_UPLOAD_SIZE,
   MAX_UPLOAD_SIZE_MB,
+  isHtmlFormat,
   normalizeFormat,
   splitSection,
   detectFormat,
@@ -330,6 +331,8 @@ export class ResourceService {
    * As {@link getByIdWithAccessCheck}, but also returns the parent's ownership,
    * which the visibility check has already read, and its name and title. Kept off the plain getter so
    * the fields stay out of the responses that serialize a resource directly.
+   * `framedUrl` likewise: the page the resource links to, where its preview may
+   * show it in a frame (ADR-086), else null.
    *
    * `states` is for the trash's own operations: everything else sees only a live one.
    */
@@ -360,6 +363,7 @@ export class ResourceService {
         pkgCreatorUserId: packageTable.creatorUserId,
         pkgName: packageTable.name,
         pkgTitle: packageTable.title,
+        framable: sql<boolean>`coalesce((${resource.healthCheckState}->>'framable')::boolean, false)`,
       })
       .from(resource)
       .innerJoin(packageTable, eq(packageTable.id, resource.packageId))
@@ -386,19 +390,23 @@ export class ResourceService {
       title: row.pkgTitle,
     }
 
+    const { url, urlType, format } = row.resource
+    const framedUrl =
+      row.framable && !urlType && isHtmlFormat(format) && url?.startsWith('https:') ? url : null
+
     // Draft resources (incl. download/preview, ADR-017/039): draft editors only
     if (row.pkgState === 'draft') {
       if (!(await hasDraftAccess(this.db, pkg, viewer))) {
         throw new NotFoundError('Resource', id)
       }
-      return { resource: row.resource, pkg }
+      return { resource: row.resource, pkg, framedUrl }
     }
 
     if (row.pkgPrivate && !(await hasOrgMembership(this.db, row.pkgOwnerOrg, viewer))) {
       throw new NotFoundError('Resource', id)
     }
 
-    return { resource: row.resource, pkg }
+    return { resource: row.resource, pkg, framedUrl }
   }
 
   /** Which of `ids` are active resources of active datasets `viewer` may see —

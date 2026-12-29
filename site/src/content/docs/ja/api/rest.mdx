@@ -228,6 +228,7 @@ curl -X POST https://your-kukan-site/api/v1/packages/drafts \
 | GET    | `/resources/{id}/json`                  | JSON/GeoJSON を最小化して返す（JSON 以外は 415、上限超過は 413）                                                                                    | 公開        |
 | GET    | `/resources/{id}/download`              | ファイルダウンロード（外部 URL は 302 リダイレクト）                                                                                                | 公開        |
 | GET    | `/resources/{id}/preview`               | サーバー経由プレビュー（Range 対応）。Excel は原本を返し、`?as=table` で表のプレビュー（Parquet）を返す                                             | 公開        |
+| GET    | `/resources/{id}/original-page`         | 外部 URL の HTML の元のページを枠に表示する HTML（相手のサイトが許さないときは 404）                                                                | 公開        |
 | GET    | `/resources/{id}/pipeline-status`       | パイプライン処理状態                                                                                                                                | 公開        |
 | GET    | `/resources/{id}/schema`                | 列スキーマ（列名・型・行数・数値統計）。表形式と、表として読めた Excel                                                                              | 公開        |
 | POST   | `/resources/{id}/query`                 | サーバーサイド DuckDB クエリ（SELECT 限定）。表形式のみ                                                                                             | 公開        |

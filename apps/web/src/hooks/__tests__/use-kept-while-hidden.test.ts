@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { useKeptWhileHidden } from '../use-kept-while-hidden'
+import { useKeptWhileHidden, useNoneKept } from '../use-kept-while-hidden'
 
 /**
  * A viewer whose visibility the test sets: shown is scrolled to while selected,
@@ -92,5 +92,29 @@ describe('useKeptWhileHidden', () => {
     a.show()
     a.hide()
     expect(a.kept()).toBe(false)
+  })
+})
+
+describe('useNoneKept', () => {
+  const alone = () =>
+    renderHook(({ active }) => useNoneKept(active), { initialProps: { active: true } })
+
+  it('ends the viewer kept, and lets none be kept until it is over', () => {
+    const a = viewer()
+    a.show()
+    a.hide()
+    const page = alone()
+    expect(a.kept()).toBe(false)
+
+    // Hidden as the page came up
+    a.show()
+    a.hide()
+    expect(a.kept()).toBe(false)
+
+    page.rerender({ active: false })
+    a.show()
+    a.hide()
+    expect(a.kept()).toBe(true)
+    a.unmount()
   })
 })

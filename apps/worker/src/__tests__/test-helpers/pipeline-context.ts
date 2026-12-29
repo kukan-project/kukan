@@ -24,6 +24,7 @@ export function createPipelineContextMock(): PipelineContextMock {
     getResource: vi.fn(),
     getPackageState: vi.fn(),
     publishContent: vi.fn().mockResolvedValue(true),
+    recordFramable: vi.fn(),
     putObject: vi.fn(),
     acquireFetchSlot: vi.fn().mockResolvedValue(0),
     reserveFetchTurn: vi.fn().mockResolvedValue(0),

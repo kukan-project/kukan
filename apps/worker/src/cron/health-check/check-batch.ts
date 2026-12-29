@@ -378,6 +378,7 @@ export async function checkBatch(
       if (result.lastModified !== null) state.lastModified = result.lastModified
       state.error = result.errorMessage
       if (result.httpStatus !== null) state.httpStatus = result.httpStatus
+      if (result.framable !== null) state.framable = result.framable
 
       const hasHeaders = result.etag !== null || result.lastModified !== null
 

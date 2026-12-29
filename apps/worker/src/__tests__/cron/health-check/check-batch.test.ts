@@ -30,6 +30,7 @@ function makeHeadResult(overrides: Partial<HeadCheckResult> = {}): HeadCheckResu
     etag: '"v1"',
     lastModified: null,
     changed: false,
+    framable: null,
     errorMessage: null,
     errorDetail: null,
     ...overrides,

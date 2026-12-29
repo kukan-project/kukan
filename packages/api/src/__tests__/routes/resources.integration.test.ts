@@ -2512,6 +2512,94 @@ describe('Resources API Routes', () => {
     })
   })
 
+  describe('GET /api/v1/resources/:id/original-page', () => {
+    const URL_OF_PAGE = 'https://www.example.jp/a.html?q="><script>&copy;=1'
+    const framable = { healthCheckState: { framable: true } }
+
+    async function linkedPage(name: string, data: Record<string, unknown> = {}) {
+      const pkg = await createPackage(name)
+      const created = await createResource(pkg.id, { format: 'HTML', url: URL_OF_PAGE, ...data })
+      await seedHealth(created.id, framable)
+      return created.id as string
+    }
+    const FRAMED = { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-origin' }
+    const ask = (id: string, headers: Record<string, string> = FRAMED) =>
+      unauthApp.request(`/api/v1/resources/${id}/original-page`, { headers })
+    const announced = async (id: string, headers: Record<string, string> = FRAMED) =>
+      (
+        await (
+          await unauthApp.request(`/api/v1/resources/${id}/pipeline-status`, { headers })
+        ).json()
+      ).has_original_page
+
+    it('frames the page the resource links to, and nothing the request names', async () => {
+      const id = await linkedPage('original-page')
+
+      expect(await announced(id)).toBe(true)
+      const res = await ask(id)
+      expect(res.status).toBe(200)
+      const csp = res.headers.get('content-security-policy')
+      expect(csp).toContain("default-src 'none'")
+      expect(csp).toContain('frame-src https:')
+      expect(csp).toContain("frame-ancestors 'self'")
+      const body = await res.text()
+      expect(body).toContain('src="https://www.example.jp/a.html?q=%22%3E%3Cscript%3E&amp;copy;=1"')
+      expect(body).not.toContain('<script')
+      expect(body).not.toContain('allow-top-navigation')
+    })
+
+    it.each([
+      ['opened as a page', { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' }],
+      // What a sandboxed document viewer is
+      ['a frame of another origin', { ...FRAMED, 'sec-fetch-site': 'cross-site' }],
+      ['a browser that does not say', {}],
+    ])('sends to the site itself: %s', async (_, headers) => {
+      const res = await ask(await linkedPage('original-page-elsewhere'), headers)
+      expect(res.status).toBe(302)
+      expect(new URL(res.headers.get('location')!).host).toBe('www.example.jp')
+    })
+
+    it('is not offered to a browser that does not say where a request is from', async () => {
+      expect(await announced(await linkedPage('original-page-http'), {})).toBe(false)
+    })
+
+    it.each([
+      ['another format', { format: 'CSV' }],
+      ['http', { url: 'http://www.example.jp/a.html' }],
+      ['an upload', { urlType: 'upload' }],
+    ])('has none for %s', async (_, data) => {
+      const id = await linkedPage('original-page-none', data)
+      expect(await announced(id)).toBe(false)
+      expect((await ask(id)).status).toBe(404)
+    })
+
+    it('has none until the site is known to allow it, nor once the URL changes', async () => {
+      const id = await linkedPage('original-page-unknown')
+      await seedHealth(id, { healthCheckState: {} })
+      expect((await ask(id)).status).toBe(404)
+
+      await seedHealth(id, framable)
+      expect((await ask(id)).status).toBe(200)
+      await app.request(`/api/v1/resources/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'a', format: 'HTML', url: 'https://other.example/' }),
+      })
+      expect((await ask(id)).status).toBe(404)
+    })
+
+    it('keeps a private dataset its own', async () => {
+      const pkg = await createPackage('original-page-private', { private: true })
+      const created = await createResource(pkg.id, { format: 'HTML', url: URL_OF_PAGE })
+      await seedHealth(created.id, framable)
+      expect((await ask(created.id)).status).toBe(404)
+      expect(
+        (await app.request(`/api/v1/resources/${created.id}/original-page`, { headers: FRAMED }))
+          .status
+      ).toBe(200)
+    })
+  })
+
   describe('GET /api/v1/resources/:id/pipeline-status', () => {
     it('should return null status when no pipeline exists', async () => {
       const pkg = await createPackage('pipeline-status-pkg')

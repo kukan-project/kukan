@@ -53,9 +53,9 @@ export interface PendingResourceMetadata {
  * resource, and the column it was moved out of — `extras`, which CKAN defines
  * as caller-supplied metadata — is rendered whole on the public dataset page.
  *
- * `error` and `httpStatus` are read by the sysadmin health screen; the rest is
- * the checker talking to itself. Neither is public, so both live here and the
- * column stays off the public projection.
+ * `error` and `httpStatus` are read by the sysadmin health screen, `framable` by
+ * the preview; the rest is the checker talking to itself. The column stays off
+ * the public projection.
  */
 export interface HealthCheckState {
   etag?: string
@@ -67,6 +67,12 @@ export interface HealthCheckState {
   lastFullFetchAt?: number
   /** Epoch ms of the last check that reached no verdict. Only orders the batch. */
   lastNoVerdictAt?: number
+  /**
+   * Whether the page at the URL may be shown in a frame here, as its headers
+   * last said (ADR-086). Written by the pipeline's fetch too, so a new resource
+   * need not wait for its first check.
+   */
+  framable?: boolean
 }
 
 export const resource = pgTable(

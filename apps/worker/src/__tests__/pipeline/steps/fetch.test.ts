@@ -225,6 +225,32 @@ describe('executeFetch', () => {
     fetchSpy.mockRestore()
   })
 
+  it.each([
+    ['HTML', {}, true],
+    ['HTML', { 'x-frame-options': 'SAMEORIGIN' }, false],
+    ['CSV', {}, undefined],
+  ])('records whether a page may be framed: %s %o', async (format, headers, framable) => {
+    const url = 'https://example.com/a.html'
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        Object.defineProperty(
+          new Response('<p>', { headers: { 'content-type': 'text/html', ...headers } }),
+          'url',
+          { value: url }
+        )
+      )
+    const ctx = createMockCtx()
+    vi.mocked(ctx.getResource).mockResolvedValue(makeResource({ url, format }))
+
+    await executeFetch('res-1', ctx)
+
+    expect(ctx.recordFramable.mock.calls).toEqual(
+      framable === undefined ? [] : [['res-1', url, framable]]
+    )
+    fetchSpy.mockRestore()
+  })
+
   it('leaves the previous object in place until the new bytes are complete', async () => {
     // The write targets a fresh key, so a resource that has content keeps
     // serving it whatever happens to this run (ADR-043).

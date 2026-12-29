@@ -61,6 +61,7 @@ beforeEach(async () => {
           etag: '"v1"',
           lastModified: null,
           changed: false,
+          framable: true,
           errorMessage: null,
           errorDetail: null,
         }

@@ -70,6 +70,18 @@ describe('executeHeadCheck', () => {
     expect(result.errorMessage).toBeNull()
   })
 
+  it('says whether the page may be framed, of a page that answered', async () => {
+    const answer = (status: number) =>
+      Object.defineProperty(new Response(null, { status }), 'url', {
+        value: 'https://example.com/a.html',
+      })
+    fetchSpy.mockResolvedValueOnce(answer(200))
+    expect((await check(makeResource())).framable).toBe(true)
+
+    fetchSpy.mockResolvedValueOnce(answer(404))
+    expect((await check(makeResource())).framable).toBeNull()
+  })
+
   it('detects change when ETag differs', async () => {
     fetchSpy.mockResolvedValue(new Response(null, { status: 200, headers: { etag: '"v2"' } }))
 

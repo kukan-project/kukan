@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 
 /** Ends the one viewer left running while hidden, if there is one */
 let dropKept: (() => void) | null = null
+/** How many views on the page want none left running */
+let alone = 0
 
 /**
  * Whether a viewer hidden after it was shown keeps running (ADR-065 decision 3).
@@ -24,6 +26,7 @@ export function useKeptWhileHidden(shown: boolean, displayed: boolean, keep = tr
   useEffect(() => {
     if (!holds) return
     const drop = () => setKept(false)
+    if (alone > 0) return drop()
     dropKept?.()
     dropKept = drop
     return () => {
@@ -32,4 +35,20 @@ export function useKeptWhileHidden(shown: boolean, displayed: boolean, keep = tr
   }, [holds])
 
   return kept && keep
+}
+
+/**
+ * Leaves no hidden viewer running while `active`: for a view that lets another
+ * site's page in, which a document's frame could otherwise post to (ADR-086
+ * decision 2).
+ */
+export function useNoneKept(active: boolean): void {
+  useEffect(() => {
+    if (!active) return
+    alone++
+    dropKept?.()
+    return () => {
+      alone--
+    }
+  }, [active])
 }

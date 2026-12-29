@@ -133,6 +133,15 @@ export function buildPipelineContext(
       return publishLiveContent(db, id, content)
     },
 
+    async recordFramable(id, url, framable) {
+      await db
+        .update(resource)
+        .set({
+          healthCheckState: sql`COALESCE(${resource.healthCheckState}, '{}'::jsonb) || ${JSON.stringify({ framable })}::jsonb`,
+        })
+        .where(and(eq(resource.id, id), eq(resource.url, url), isNull(resource.urlType)))
+    },
+
     async putObject(key, body, meta) {
       // Recorded before the write, so an object created by a run that then dies
       // is still reachable — nothing else would ever name it (ADR-045).

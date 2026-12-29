@@ -13,12 +13,14 @@ import {
   ValidationError,
   createLogger,
   getStorageKey,
+  isHtmlFormat,
   normalizeHostname,
   rootCauseMessage,
   urlForLog,
 } from '@kukan/shared'
 import { HopRefusedError, NoResponseError, discardBody, safeFetch } from '@/safe-fetch'
 import { HASH_PREFIX, digestStream } from '@kukan/shared/hash-node'
+import { mayBeFramed } from '@/framing'
 import type { PipelineContext } from '../run/types'
 import {
   FETCH_TIMEOUT_MS,
@@ -90,6 +92,7 @@ export async function executeFetch(
 
   let key: string
   let measured: { hash: string; size: number }
+  let framable: boolean | undefined
 
   // A rebuild reads the object the resource already holds, whatever its type.
   // Re-fetching an external URL would publish whatever it serves now — and a
@@ -153,7 +156,7 @@ export async function executeFetch(
       return hopTurnIn === 0
     }
     try {
-      measured = await downloadToStorage(res.url, key, ctx, onHost)
+      ;({ framable, ...measured } = await downloadToStorage(res.url, key, ctx, onHost))
     } catch (err) {
       if (err instanceof NoResponseError) {
         log.warn(
@@ -193,6 +196,9 @@ export async function executeFetch(
     previousHash: res.hash,
   })
   if (!published) return { status: 'superseded' }
+  if (framable !== undefined && isHtmlFormat(res.format)) {
+    await ctx.recordFramable(resourceId, res.url!, framable)
+  }
 
   return {
     storageKey: key,
@@ -208,7 +214,7 @@ async function downloadToStorage(
   storageKey: string,
   ctx: PipelineContext,
   onHost: (hostname: string) => Promise<boolean>
-): Promise<{ hash: string; size: number }> {
+): Promise<{ hash: string; size: number; framable: boolean }> {
   const response = await safeFetch(
     url,
     { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
@@ -264,5 +270,6 @@ async function downloadToStorage(
   return {
     hash: `${HASH_PREFIX}${hashDigest.digest('hex')}`,
     size: totalSize,
+    framable: mayBeFramed(response),
   }
 }

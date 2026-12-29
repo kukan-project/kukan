@@ -81,7 +81,7 @@ export function ResourcePipelinePreview({
   const [open, setOpen] = useState(false)
 
   // previewKey in path triggers re-fetch after reprocess
-  const { data: pipelineData } = useFetch<PipelineStatusData>(
+  const { data: pipelineData, error: pipelineFailed } = useFetch<PipelineStatusData>(
     `/api/v1/resources/${encodeURIComponent(resourceId)}/pipeline-status?_k=${previewKey}`
   )
 
@@ -186,6 +186,7 @@ export function ResourcePipelinePreview({
         {...opening}
         url={url}
         size={size}
+        hasOriginalPage={pipelineFailed ? false : pipelineData?.has_original_page}
         view={view}
         onViewChange={setView}
         primaryKey={keyShown !== undefined ? keyShown : schemaData?.primaryKey}

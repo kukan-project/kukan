@@ -6,6 +6,7 @@
 import { rootCauseMessage } from '@kukan/shared'
 import { HopRefusedError, discardBody, safeFetch } from '@/safe-fetch'
 import type { SafeFetchHooks } from '@/safe-fetch'
+import { mayBeFramed } from '@/framing'
 import { HEALTH_CHECK_TIMEOUT_MS } from '@/config'
 import type { HeadCheckResult, ResourceForHealthCheck } from './types'
 
@@ -43,6 +44,7 @@ export async function executeHeadCheck(
         etag,
         lastModified,
         changed: false,
+        framable: null,
         // The server's own words, and jsonb refuses a NUL: the write would fail
         errorMessage: `HTTP ${response.status} ${response.statusText}`.replaceAll('\0', ''),
         errorDetail: null,
@@ -66,6 +68,7 @@ export async function executeHeadCheck(
       etag,
       lastModified,
       changed,
+      framable: mayBeFramed(response),
       errorMessage: null,
       errorDetail: null,
     }
@@ -86,6 +89,7 @@ export async function executeHeadCheck(
       etag: null,
       lastModified: null,
       changed: false,
+      framable: null,
       errorMessage: message,
       errorDetail: detail === message ? null : detail,
     }

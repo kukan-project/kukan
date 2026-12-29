@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { Card, CardContent, Skeleton, Badge } from '@kukan/ui'
+import { Card, CardContent, Skeleton, Badge, badgeVariants, cn } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
 import type { CsvDialect, OfficePreviewViewer, ResourceSchema } from '@kukan/shared'
 import {
@@ -29,6 +29,9 @@ import {
   trimTrailing,
 } from '@kukan/shared'
 import { clientFetch } from '@/lib/client-api'
+import { useNoneKept } from '@/hooks/use-kept-while-hidden'
+import { useSight } from '@/hooks/use-shown'
+import { safeExternalHref } from '@/lib/safe-url'
 import { DataExplorer } from '@/components/data-explorer/data-explorer'
 import { GeoJsonPreview } from './geojson-preview'
 import { TableMap, locationColumn } from './table-map'
@@ -52,6 +55,8 @@ interface ResourcePreviewProps {
   format?: string | null
   /** Original URL for external URL resources (Office Online Viewer); none for an upload */
   url?: string | null
+  /** Whether the page at `url` can be shown in a frame here, as the server reported it; undefined until it has */
+  hasOriginalPage?: boolean
   /** File size in bytes (checked against OFFICE_PREVIEW_LIMIT) */
   size?: number | null
   /**
@@ -187,6 +192,7 @@ function PreviewOf({
   resourceId,
   format,
   url,
+  hasOriginalPage,
   size,
   notPublic,
   officePreviewViewer = 'ibis-office',
@@ -277,7 +283,17 @@ function PreviewOf({
   if (isMarkdownFormat(f)) return <MarkdownPreview key={resourceId} resourceId={resourceId} />
   // An upload alone: of a page fetched from its own site, KUKAN holds no image
   // or stylesheet, and drawn without them it is not the page it was
-  if (isHtmlFormat(f) && !url) return <HtmlPreview key={resourceId} resourceId={resourceId} />
+  if (isHtmlFormat(f))
+    return url ? (
+      <LinkedHtmlPreview
+        key={resourceId}
+        resourceId={resourceId}
+        url={url}
+        hasOriginalPage={hasOriginalPage}
+      />
+    ) : (
+      <HtmlPreview key={resourceId} resourceId={resourceId} />
+    )
   if (isTextFormat(f)) return <TextOnlyPreview resourceId={resourceId} />
   if (isDocumentFormat(f)) return <DocumentTextPreview resourceId={resourceId} />
   return <PreviewNotAvailable />
@@ -454,14 +470,18 @@ export function SourceToggle<K extends string>({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex gap-2">
         {sources.map((s) => (
-          <Badge
+          <button
             key={s.key}
-            variant={value === s.key ? 'default' : 'outline'}
-            className="cursor-pointer"
+            type="button"
+            aria-pressed={value === s.key}
             onClick={() => onChange(s.key)}
+            className={cn(
+              badgeVariants({ variant: value === s.key ? 'default' : 'outline' }),
+              'cursor-pointer'
+            )}
           >
             {s.label}
-          </Badge>
+          </button>
         ))}
       </div>
       {aside}
@@ -537,7 +557,7 @@ function HtmlPreview({ resourceId }: { resourceId: string }) {
 
   return (
     <KeptViews
-      initial="formatted"
+      initial="web"
       views={[
         {
           key: 'original',
@@ -552,8 +572,8 @@ function HtmlPreview({ resourceId }: { resourceId: string }) {
           ),
         },
         {
-          key: 'formatted',
-          label: t('previewSourceFormatted'),
+          key: 'web',
+          label: t('previewSourceWeb'),
           node: (
             <LoadedText
               loaded={loaded}
@@ -571,6 +591,94 @@ function HtmlPreview({ resourceId }: { resourceId: string }) {
         },
       ]}
     />
+  )
+}
+
+/**
+ * An HTML file on another site: the text KUKAN fetched, and the page itself
+ * from its own site where that allows it, which it then opens on.
+ */
+function LinkedHtmlPreview({
+  resourceId,
+  url,
+  hasOriginalPage,
+}: {
+  resourceId: string
+  url: string
+  hasOriginalPage?: boolean
+}) {
+  const t = useTranslations('resource')
+  // Which view to open on is not known yet
+  if (hasOriginalPage === undefined) return <PreviewSkeleton />
+  return (
+    <KeptViews
+      initial={hasOriginalPage ? 'page' : 'original'}
+      views={[
+        {
+          key: 'original',
+          label: t('previewSourceOriginal', { format: 'HTML' }),
+          node: (
+            <div className="flex flex-col gap-2">
+              {!hasOriginalPage && (
+                <p className="text-xs text-muted-foreground">
+                  {t('previewOriginalPageUnavailable')} <OpenOriginalPage url={url} />
+                </p>
+              )}
+              <RawTextPreview resourceId={resourceId} />
+            </div>
+          ),
+        },
+        ...(hasOriginalPage
+          ? [
+              {
+                key: 'page',
+                label: t('previewSourceWeb'),
+                node: <OriginalPage resourceId={resourceId} url={url} />,
+              },
+            ]
+          : []),
+      ]}
+    />
+  )
+}
+
+function OpenOriginalPage({ url }: { url: string }) {
+  const t = useTranslations('resource')
+  return (
+    <a href={safeExternalHref(url)} target="_blank" rel="noopener noreferrer" className="underline">
+      {t('previewOriginalPageOpen')}
+    </a>
+  )
+}
+
+/**
+ * Loaded once scrolled to, so opening the resource alone does not tell the other
+ * site of the visit, and only while displayed, with no Office document's frame
+ * left running beside it (ADR-086 decisions 2 and 3).
+ */
+function OriginalPage({ resourceId, url }: { resourceId: string; url: string }) {
+  const t = useTranslations('resource')
+  const box = useRef<HTMLDivElement>(null)
+  const { shown, displayed } = useSight(box)
+  useNoneKept(displayed)
+  return (
+    <Card className="overflow-hidden py-0">
+      <CardContent className="p-0">
+        <p className="border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+          {t('previewOriginalPageNote', { host: new URL(url).host })} <OpenOriginalPage url={url} />
+        </p>
+        <div ref={box} className="h-[700px] w-full bg-white">
+          {shown && (
+            <iframe
+              src={`/api/v1/resources/${encodeURIComponent(resourceId)}/original-page`}
+              title={t('previewSourceWeb')}
+              className="block h-full w-full"
+              style={{ border: 'none', colorScheme: 'light' }}
+            />
+          )}
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
