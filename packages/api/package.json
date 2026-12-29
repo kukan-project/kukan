@@ -60,7 +60,7 @@
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1189.0",
     "@better-auth/sso": "1.7.30",
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@google-analytics/data": "^7.4.0",
     "@hono/node-server": "^2.1.11",
     "@hono/zod-validator": "^0.9.1",

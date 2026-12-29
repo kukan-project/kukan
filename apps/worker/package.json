@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
-    "@duckdb/node-api": "2.0.1-r.1",
+    "@duckdb/node-api": "2.0.1-r.2",
     "@hono/node-server": "^2.1.11",
     "@kukan/ai-adapter": "workspace:*",
     "@kukan/api": "workspace:*",
