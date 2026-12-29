@@ -95,8 +95,8 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.1)
       '@duckdb/duckdb-wasm':
-        specifier: 1.33.1-dev129.0
-        version: 1.33.1-dev129.0
+        specifier: 1.33.1-dev136.0
+        version: 1.33.1-dev136.0
       '@hookform/resolvers':
         specifier: ^7.0.14
         version: 7.0.14(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
@@ -640,8 +640,8 @@ importers:
         version: link:../shared
     devDependencies:
       '@duckdb/duckdb-wasm':
-        specifier: 1.33.1-dev129.0
-        version: 1.33.1-dev129.0
+        specifier: 1.33.1-dev136.0
+        version: 1.33.1-dev136.0
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -1431,8 +1431,8 @@ packages:
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
 
-  '@duckdb/duckdb-wasm@1.33.1-dev129.0':
-    resolution: {integrity: sha512-seRBu01D3qfiz+QIqeohEBQejKUvBPZHgrwVTnm+ktVmbQcPRx+I3DoCaDZZZ1DnGVAjf6HROArjalBZOqqZTQ==}
+  '@duckdb/duckdb-wasm@1.33.1-dev136.0':
+    resolution: {integrity: sha512-5VSLC5oCiFzR9lxZqU7v8OTlDX4p4srTJGFxzKsK7VbyuKiEfjzwL40Qpu3NFBTCQak+maiy1Y+4UZ63u0q09A==}
 
   '@duckdb/node-api@2.0.1-r.2':
     resolution: {integrity: sha512-Lb562DaIMbktPRGk0nUpRyG5OxNh4AAx9SHYipWKx8qXE/LwlpQL3KJgwNvRHoLeUnIKm34/ZqWJw4MF0l9psQ==}
@@ -8092,7 +8092,7 @@ snapshots:
 
   '@drizzle-team/brocli@0.10.2': {}
 
-  '@duckdb/duckdb-wasm@1.33.1-dev129.0':
+  '@duckdb/duckdb-wasm@1.33.1-dev136.0':
     dependencies:
       apache-arrow: 17.0.0
 

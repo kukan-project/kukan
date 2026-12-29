@@ -27,7 +27,7 @@
     "@kukan/shared": "workspace:*"
   },
   "devDependencies": {
-    "@duckdb/duckdb-wasm": "1.33.1-dev129.0",
+    "@duckdb/duckdb-wasm": "1.33.1-dev136.0",
     "@types/node": "^26.6.12",
     "tsx": "^4.23.15"
   }
