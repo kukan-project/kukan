@@ -121,6 +121,13 @@ describe('AdminAuditChangesPage', () => {
     expect(row().getAllByText(/Old survey|purgedName/)).toHaveLength(1)
   })
 
+  it("shows a named webhook endpoint's host too, as only that says where it sends", () => {
+    const changes = { label: 'Chat', host: 'hooks.example.com', urlChanged: true }
+    show({ ...entry, entityType: 'webhook_endpoint', changes, names: {} })
+    expect(row().getByText('hooks.example.com')).toBeInTheDocument()
+    expect(row().getByText('Chat')).toBeInTheDocument()
+  })
+
   it('names a purged target in its filter too', () => {
     nav.search = 'target=p1'
     const purged = { ...entry, action: 'purge' as const, changes: { purgedName: 'Old survey' } }

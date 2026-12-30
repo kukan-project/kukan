@@ -200,19 +200,15 @@ export function WebhookCard() {
                 className="flex flex-col gap-2 p-4"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-1">
-                    {endpoint.label && (
-                      <span className="text-sm font-medium break-words">{endpoint.label}</span>
-                    )}
-                    <span
-                      className={
-                        endpoint.label
-                          ? 'text-xs text-muted-foreground break-all'
-                          : 'text-sm font-medium break-all'
-                      }
-                    >
-                      {endpoint.url}
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-sm font-medium wrap-anywhere">
+                      {endpoint.label ?? endpoint.url}
                     </span>
+                    {endpoint.label && (
+                      <span className="text-xs text-muted-foreground break-all">
+                        {endpoint.url}
+                      </span>
+                    )}
                   </div>
                   <Badge variant={endpoint.enabled ? 'default' : 'secondary'}>
                     {t(endpoint.enabled ? 'webhookOn' : 'webhookOff')}
