@@ -111,7 +111,7 @@ alike:
   (`feat`, `fix`, `docs`, `test`, ...); a check enforces it. The
   title becomes the commit message.
 - **Before committing**, `pnpm lint`, `pnpm typecheck` and `pnpm format`
-  must pass.
+  must pass. A change to documents alone only needs `pnpm format`.
 
 プロジェクト自身の変更にも、コントリビューションにも、同じ規則を適用します。
 
@@ -123,6 +123,40 @@ alike:
   （`feat`・`fix`・`docs`・`test` など）。チェックで確かめます。
   タイトルがコミットメッセージになります。
 - **コミットの前に** `pnpm lint`・`pnpm typecheck`・`pnpm format` が通ること。
+  文書だけの変更は `pnpm format` だけでかまいません。
+
+## Recommended Workflow / 推奨する開発の流れ
+
+We develop KUKAN with [Claude Code](https://code.claude.com/docs/) (Opus),
+and have a different model check the result: Codex where it is available,
+otherwise Fable. We recommend the same to contributors. It is not required:
+other tools, or a review by another person, are fine as long as the pull
+request says what was checked.
+
+1. Implement, with tests, and pass the checks above.
+2. **Adversarial check**: have an agent that has not seen your reasoning look
+   for the cases where the change is wrong or breaks.
+3. **Simplify**: run `/simplify`.
+4. **Review by another model**, before opening the pull request:
+   `codex review --base upstream/main` (`upstream` being this repository,
+   freshly fetched), or Fable. Repeat until it finds nothing, or
+   say why you did not accept a finding.
+5. Open the pull request and fill in its "Verification record".
+
+The adversarial check and `/simplify` can be skipped for a minor change such
+as a typo. An ADR or a specification is not minor. On some plans Fable is
+billed on top of the plan's own limits. [AGENTS.md](AGENTS.md) points agents to this
+flow, so Claude Code follows it by itself; the details are in
+[docs/development-flow.md](docs/development-flow.md) (in Japanese).
+
+KUKAN は [Claude Code](https://code.claude.com/docs/)（Opus）で開発し、別の
+モデル（Codex、使えなければ Fable）で検証しています。コントリビューターの方にも
+同じ流れを推奨しますが、必須ではありません。何を確かめたかがプルリクエストの
+「検証の記録」に書かれていれば、ほかの道具や、ほかの人によるレビューでも
+かまいません。Fable は、プランによっては利用枠と別に課金されます。手順は
+[docs/development-flow.md](docs/development-flow.md) に
+あります。[AGENTS.md](AGENTS.md) がエージェントに案内するので、Claude Code は
+自動でこのとおりに進めます。
 
 ## Tests / テスト
 

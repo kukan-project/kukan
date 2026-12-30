@@ -49,6 +49,9 @@ pnpm-debug.log*
 *.swo
 *~
 
+# One person's own instructions to Claude Code
+CLAUDE.local.md
+
 # AI agent skills
 .agents/skills/
 skills-lock.json

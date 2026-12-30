@@ -13,3 +13,6 @@ apps/web/public/vendor/
 
 # Code tables a pack script generates (packages/vocabulary/scripts) — rewritten whole on each run.
 packages/vocabulary/src/packs/*/codes.json
+
+# Git worktrees of other agent sessions — the paths above do not match inside them.
+.claude/worktrees/
