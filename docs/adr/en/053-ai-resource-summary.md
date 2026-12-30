@@ -5,7 +5,8 @@
 ## Status
 
 **Accepted** — implemented 2026-09-16. Spikes Phase A and Phase B have both been run
-(Appendix). Revised 2026-10: the default model is Claude Haiku 5.5 (decision 6, Appendix 20). What remains is the before/after nDCG comparison (pass criterion 6), measured
+(Appendix). Revised 2026-10: the default model is Claude Haiku 5.5 (decision 6, Appendix 20). Revised 2026-12: two
+uses from ADR-087 were added to what may be used without human confirmation (decision 2). What remains is the before/after nDCG comparison (pass criterion 6), measured
 separately on local and on demo.
 
 Give each resource a short AI-generated **abstract** — in the bibliographic sense (JIS X 0813):
@@ -130,14 +131,21 @@ the model writes is **the contents, and everyday paraphrases** (decisions 3, 8).
 
 ### 2. AI inference is limited to generating summary prose
 
-> **The only AI output a machine uses without human confirmation is the description and its
-> embedding.**
+> **A machine uses AI output without human confirmation only in these three cases.**
+>
+> 1. The description and its embedding
+> 2. An answer that only reads within one resource and shows its basis beside it
+> 3. Reading within one resource to make a draft for staff to review
+
+At first there was only the first. ADR-087 added the second and third (2026-12-30), for asking
+questions of a resource. Both only read, and change no value in the catalog. The abstracts of
+this ADR use only the first.
 
 This phrasing does not negate ADR-040's existing proposal flow (where a person approves).
-What passes through approval continues as before; what does not is limited to prose.
+What passes through approval continues as before; what does not is limited to the three above.
 
 **Column types, primary keys, header-row positions and sheet structure are not generated
-here.** They belong to the spec's §14.1-4 (AI proposals for primary keys and types, an
+here.** ADR-087 does not change this. They belong to the spec's §14.1-4 (AI proposals for primary keys and types, an
 ADR-040 extension) and need a different skeleton: propose → human confirms → persist as a
 settled value.
 

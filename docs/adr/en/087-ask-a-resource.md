@@ -4,7 +4,9 @@
 
 ## Status
 
-**Proposed** — 2026-12-29. Not implemented. Only the section "Agreed direction" is agreed; everything under "Proposal" is still open. Builds on ADR-032 (the query layer). Accepting it changes the line drawn in decision 2 of ADR-053 (Proposal 7).
+**Accepted** — 2026-12-30, not implemented
+
+What is accepted is the direction and the shape of the design. Numbers such as the daily limits, the length of a question and how many days to keep things are only a guide, and are settled in the implementation issues along with the "Open questions". Builds on ADR-032 (the query layer) and widens the line drawn in decision 2 of ADR-053 (Decision 7).
 
 ## Context
 
@@ -47,7 +49,7 @@ When Opus was given only the column information, without the quirks and the data
 
 ## Decision
 
-### Agreed direction
+### Direction
 
 1. **The audience is residents; the first frequent users are expected to be staff**
 2. **Start with prepared questions, and open free questions after that.** The answer is a card for each question, not a chat
@@ -58,9 +60,9 @@ When Opus was given only the column information, without the quirks and the data
 7. **When the data is updated, a question on a table stays published with its table and chart updated automatically, and the conclusion is removed until staff have checked it.** A question on a document is taken down as a whole and waits for review
 8. **For the number of free questions a day, whoever deploys the site sets a maximum, and the site's administrator sets the limit within it**
 
-Everything below is a proposal and not yet decided, including the details that give shape to the direction above.
+What follows is the design that gives shape to this direction.
 
-### Proposal 1. Answer within one resource, from SQL results or quotations of the original
+### Decision 1. Answer within one resource, from SQL results or quotations of the original
 
 The URL decides the resource; the model does not choose it. Only the current version is read, and questions about past versions are not answered.
 
@@ -78,15 +80,15 @@ A program checks the basis; the prompt's instructions are not relied on alone.
 - **Where a quotation is** is not written by the model but found by a program from the quoted text. A PDF is given by page and a slide deck by slide. A DOCX has no pages, so it is given by heading. If the same text is in several places, all are shown
 - The model is given the table quirks and the data description along with the column information. The meaning of a code value is answered only where the data or its description says it
 
-The checks show only that a figure or quotation exists. They cannot tell whether the conditions of the aggregation fit the question, or whether conditions from another article were joined on. So the SQL and the original can always be opened, and prepared questions also go through a judgement by AI and a check by a person, in the order in Proposal 2.
+The checks show only that a figure or quotation exists. They cannot tell whether the conditions of the aggregation fit the question, or whether conditions from another article were joined on. So the SQL and the original can be opened (see Decision 5 for when the malware scan holds the original back), and prepared questions also go through a judgement by AI and a check by a person, in the order in Decision 2.
 
-### Proposal 2. Keep prepared questions in the database with their basis, version and review state
+### Decision 2. Keep prepared questions in the database with their basis, version and review state
 
 What is kept: the question, the conclusion and cautions, the basis (SQL or quotations), the SQL result, the version used, the model that made it, the language, the review state, and who checked it and when. The shape of the tables is decided at implementation.
 
 Prepared questions are checked in this order. **Staff decide what is published; the AI's judgement only helps them review.**
 
-1. **The program's checks** (Proposal 1). A draft that fails is made again
+1. **The program's checks** (Decision 1). A draft that fails is made again
 2. **A judgement by AI**, in a separate call from the draft, against the data description, the table quirks and the column information
 3. **A check by staff**
 
@@ -97,13 +99,13 @@ The judgement is not shown as pass or fail. The review screen lists "points to l
 - Staff write only the question; AI makes the answer. To change it, they ask in words. A question without a basis cannot be published
 - Free questions that could not be answered are kept for staff to see, without recording who asked. The text may still hold something personal, so only editors and above of the organization can see it, and it is deleted after a period (90 days is suggested). The input field says so
 
-### Proposal 3. Draft once, when the dataset is published and has been read
+### Decision 3. Draft once, when the dataset is published and has been read
 
 - Either can come first, so both publication and reading check whether the two are complete and then queue the job. It is separate from the pipeline, and its failure does not stop the data from being published. Each resource gets one to three questions
 - The contents of an unpublished dataset (`draft`) are not sent to AI unless a person asks. Once published, a private one (`private`) is drafted for as well. Both follow the abstracts (ADR-053, decision 5)
 - Existing resources are not all drafted at once. Staff start with the ones they choose
 
-### Proposal 4. When the version changes, do not show an old answer as the current one
+### Decision 4. When the version changes, do not show an old answer as the current one
 
 When a table gets a new version, the saved SQL is run again and one of the following happens. No AI is used to decide.
 
@@ -127,11 +129,11 @@ When a document gets a new version, the question stays published only if the ext
 
 When the meaning of a column or the data description changes, the question stays published, and staff are advised to look at it again.
 
-For a question waiting for review, the earlier conclusion is not reused. When staff open the review screen, the conclusion is made again from the current version and checked in the order in Proposal 2, so an update costs nothing in AI by itself. If another version arrives while the check is running, its result is not used.
+For a question waiting for review, the earlier conclusion is not reused. When staff open the review screen, the conclusion is made again from the current version and checked in the order in Decision 2, so an update costs nothing in AI by itself. If another version arrives while the check is running, its result is not used.
 
 Purging a version (ADR-043) deletes every question that was ever made from it: the question, SQL, quotations, result, conclusion, cautions and translations together, including one carried on to a later version and still published. The question and the conditions in its SQL can also hold values from the file, such as a person's name. Answers kept for reuse, described below, are deleted too where they are of that version.
 
-### Proposal 5. Check with the viewer's permissions every time
+### Decision 5. Check with the viewer's permissions every time
 
 - Asking a question and returning a saved answer both go through `getByIdWithAccessCheck` first, with the permissions of the person asking. So does reusing an answer. When a published dataset is made private, its saved answers stop being visible too
 - The SQL goes through ADR-032's read-only sandbox and concurrency limits as they are. For a document, only that resource's text is read. The entry point that the worker uses for drafts, which does not check permissions, stays out of reach of user requests
@@ -141,7 +143,7 @@ Purging a version (ADR-043) deletes every question that was ever made from it: t
 - **When the malware scan (ADR-088) keeps the original from being opened, the card says so.** While the file is being scanned, the card only shows "being scanned" and questions keep working. Answers are made from the table and the extracted text, which ADR-088 does not hold back either
 - **While the current version is withheld because it was found infected, prepared questions are not shown and free questions are not accepted.** The answers could not be checked against the original. The same goes for returning a saved answer. The confirmation status is not rewritten: whether serving is stopped is looked up every time. Once a new scan finds no problem, or a sysadmin resumes serving, the questions return to the state they were in, without waiting for staff to confirm them
 
-### Proposal 6. Choose the model for each use; have a language setting only for generating questions
+### Decision 6. Choose the model for each use; have a language setting only for generating questions
 
 **Model.** "Drafting questions" (with their answers and translations), "judging drafts" and "free questions" are chosen separately on the admin screen, only from the list set by whoever deploys the site (direction 6).
 
@@ -166,15 +168,15 @@ Purging a version (ADR-043) deletes every question that was ever made from it: t
 
 **Language.** There is one setting for the language questions are generated in, separate from the abstracts' (`ai-summary-locale`). It starts as Japanese, and staff review in this language. Other languages are machine-translated from answers that have been checked, saved, and marked "machine translation", with the original answer available. When the original changes, they are translated again. Free questions are answered in the language they are asked in. Figures, SQL, column values and quotations stay as in the original in every language.
 
-### Proposal 7. Who can ask free questions, and the limits
+### Decision 7. Who can ask free questions, and the limits
 
 There are three settings: closed, signed-in users only, and anyone. The default is closed. Only the demo site is set to "anyone" at first; other sites start with signed-in staff.
 
 **The limits on number and size apply whoever can ask.** Where the limit is for each source address, signed-in users are counted by user.
 
-- There are daily limits for each source address (30 suggested) and for the whole site (200 suggested). The web runs as several tasks, so the count is kept in the database rather than in memory. The prepared questions still work after a limit is reached
-- Whoever deploys the site sets the maximum for the whole-site limit in an environment variable (200 suggested as the default). The admin screen does not save a larger value. If the maximum is lowered later, the smaller of the two applies
-- A question is up to 200 characters, with up to 3 model calls, and one at a time per source address (all suggestions). Only the parts of a document close to the question are passed on, not the whole
+- There are daily limits for each source address (30 as a guide) and for the whole site (200 as a guide). The web runs as several tasks, so the count is kept in the database rather than in memory. The prepared questions still work after a limit is reached
+- Whoever deploys the site sets the maximum for the whole-site limit in an environment variable (200 as a guide for the default). The admin screen does not save a larger value. If the maximum is lowered later, the smaller of the two applies
+- A question is up to 200 characters, with up to 3 model calls, and one at a time per source address (all as a guide). Only the parts of a document close to the question are passed on, not the whole
 
 Opening to people who are not signed in also requires the following.
 
@@ -183,9 +185,9 @@ Opening to people who are not signed in also requires the following.
 
 Sites other than the demo open to anonymous users only once there is a shared rate limit for the public API and a monthly budget for AI.
 
-**The line in decision 2 of ADR-053.** The answer to a free question reaches residents without a person checking it. Decision 2 of ADR-053 says that "the only AI output a machine uses without human confirmation is the description and its embedding", and running SQL that a model wrote crosses that line. On acceptance the line is widened to include "**an answer that only reads within one resource and shows its basis beside it**". For prepared questions too, the SQL is run for the checks and the judgement before staff review it. So "**reading within one resource to make a draft for staff to review**" is added as well, and applies from the first stage. AI still does not decide column types or primary keys.
+**The line in decision 2 of ADR-053.** The answer to a free question reaches residents without a person checking it. Decision 2 of ADR-053 said that "the only AI output a machine uses without human confirmation is the description and its embedding", and running SQL that a model wrote crosses that line. So the line is widened, in decision 2 of ADR-053 itself, to include "**an answer that only reads within one resource and shows its basis beside it**". For prepared questions too, the SQL is run for the checks and the judgement before staff review it. So "**reading within one resource to make a draft for staff to review**" is added as well, and applies from the first stage. AI alone still does not settle column types, primary keys, header-row positions or sheet structure.
 
-### Order of work (proposed)
+### Order of work
 
 1. Prepared questions, the answer card and the review screen for staff (tables and documents)
 2. Free questions on the demo site only (tables and documents)
@@ -214,7 +216,7 @@ The current `complete()` of `AIAdapter` is expected to be enough, without adding
 
 ## Open questions
 
-- The numbers for the daily limits (including the default maximum), how many days to keep unanswered questions, and which resources to open on the demo site
+- The numbers, such as the daily limits (including the default maximum), the length of a question and the model calls for each; how many days to keep unanswered questions, and which resources to open on the demo site
 - Whether people agree with the grading in the measurements
 - Whether Haiku 5.5 is good enough for free questions, and what to look at on the demo site to decide
 - The quality of answers for PDFs that are scanned or heavy with columns, for Excel tables, and in languages other than Japanese and English (not measured)
