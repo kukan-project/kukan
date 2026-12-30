@@ -30,6 +30,7 @@
 | `embed-resources`             | 未反映フラグ     | 埋め込みをまとめて作る                     | 埋め込みの材料が変わった編集、毎時 52 分                           | 取らない                   |
 | `summarize-package`           | データセット     | 1 リソースずつ抄録を書く                   | `summarize-all`、自分自身（次のリソース）                          | 取る（1 リソースずつ）     |
 | `drop-lake-tables`            | データセット     | 完全削除したデータセットの層 2 を消す      | API（データセット・下書きの完全削除）、毎時 27 分の期限切れ        | 取らない                   |
+| `deliver-webhook`             | イベント         | webhook の送信先へイベントを 1 件送る      | API（データセットの公開・取り下げ、テスト送信）                    | 取らない                   |
 | `purge-organization`          | 組織             | 削除済みの組織を完全に消す                 | API（組織の完全削除）、毎時 17 分の回収                            | 取る（配下の全リソース）   |
 | `summarize-all`               | 全件             | `summarize-package` を積む                 | 管理画面                                                           | 取らない                   |
 | `reindex-metadata`            | 全件             | 検索索引を作り直す                         | 管理画面、索引が空になったときの自動復旧                           | 取らない                   |
@@ -56,6 +57,8 @@
   版の削除 / 組織の完全削除 ─────────────────────→ purge-resource-version / purge-organization
   リソースの完全削除 ───────────────────────────→ purge-resource（印を付けるのと同じトランザクション）
   データセット・下書きの完全削除 ─────────────────→ drop-lake-tables（全リソース、行の削除と同じトランザクション）
+  データセットの公開・取り下げ、webhook のテスト ──→ deliver-webhook（操作と同じトランザクション。そのイベントを選んだ、
+                                                        有効な送信先ごとに 1 つ）
   設定 vocabulary-packs の変更 ──────────────────→ refresh-vocabulary-profiles（同じものが待っていれば積まない）
   版の差分の取得が失敗 ─────────────────────────→ rebuild-lake-catalog（同じものが待っていれば積まない）
 
@@ -463,6 +466,15 @@ advisory lock は文書の書き手どうしの排他で、未反映フラグを
 4. 最後にリソースの行を消す（CASCADE で版と `resource_pipeline` も）。途中で失敗すると行が残り、再試行が
    最初からやり直す。アップロード用の URL は行が消えた後も有効なことがあるので、その書き込み先を回収予約に入れる。
 
+**`deliver-webhook`** `{ endpointId, event }` — webhook の送信先 1 つへイベントを 1 件送る（ADR-089）。`event` が
+そのまま送る本文で、操作と同じトランザクションで、送信先ごとに 1 つ積む。再試行しても本文と `webhook-id`（ジョブの ID）は変わらない。
+
+1. 送信先が無い、無効、またはそのイベントを選んでいなければ、送らずに終わる。
+2. データセットの今の公開の状態がイベントと合わなければ、送らずに終わる。
+3. 今の設定の URL と鍵で送り、結果を `webhook_endpoint` に書く。2xx 以外と応答なしは失敗で、キューが再試行する。
+
+`webhook.test`（テスト送信）は 1 と 2 を飛ばし（送信先が無いときだけ何もしない）、失敗しても再試行しない。
+
 **`purge-organization`** `{ organizationId }` — 削除済みの組織を完全に消す（ADR-028）。
 dead になっても、組織が `purging` のままなら毎時 17 分の回収が同じジョブを戻す。
 
@@ -652,6 +664,7 @@ dead になっても、組織が `purging` のままなら毎時 17 分の回収
 | `purge-resource-version`                                    | 取る（取れなければ Conflict）            | 版の状態 `purging`                                                                                                                                 |
 | `purge-organization`                                        | 取る（配下の全リソース）                 | 組織の状態 `purging`（ADR-028）                                                                                                                    |
 | `drop-lake-tables`                                          | 取らない                                 | リソースの行はもう無い。層 2 の書き手は claim の下で行を読んでから書くので、接頭辞に書き足す書き手がいない                                         |
+| `deliver-webhook`                                           | 取らない                                 | リソースに触れない。同じイベントが 2 回届きうるので、受け手が `webhook-id` で見分ける                                                              |
 | `sync-search-docs`                                          | 取らない                                 | 文書の書き手どうしは advisory lock で 1 つずつ。未反映フラグは CAS で下ろす                                                                        |
 | `embed-resources`                                           | 取らない                                 | ジョブを advisory lock で 1 本に。未反映フラグは CAS で下ろす                                                                                      |
 | `reindex-metadata` / `reanalyse-search-index`               | 取らない                                 | reanalyse はコピー中に書かれたものを後から直す                                                                                                     |

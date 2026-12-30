@@ -673,3 +673,8 @@ export const FILE_METADATA_MAX_PART_BYTES = 1024 * 1024
 /** Reading a legacy Office or Ichitaro file's properties, the file whole, or an
  *  Office file's custom properties. */
 export const HEAVY_PROPERTIES_TIMEOUT_MS = 60_000
+
+// ── Webhook (ADR-089) ──
+
+/** For the receiver to answer in; it is told to take the event and work later */
+export const WEBHOOK_TIMEOUT_MS = 10_000

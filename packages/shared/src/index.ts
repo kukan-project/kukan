@@ -80,6 +80,10 @@ export * from './logger'
 // Audit log (ADR-085)
 export * from './audit-log'
 
+// Webhook (ADR-089)
+export * from './webhook'
+export * from './webhook-schemas'
+
 // Record of sign-ins (ADR-084)
 export * from './sign-in-log'
 

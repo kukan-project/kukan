@@ -508,6 +508,7 @@ Even a sysadmin's API token cannot do the following (403). This keeps a leaked t
 - Create, change, delete, restore or purge users, or reset their passwords
 - Data reset (deleting all data)
 - Save or delete the SSO IdP settings, or reserve, withdraw or undo a link
+- See or change the [webhook endpoints](/en/system-admin-guide/webhook/)
 - Issue, list or revoke API tokens
 - Read the sign-in log, which lists everyone's IP addresses
 - Read the audit log, which holds the email addresses of purged users
@@ -523,6 +524,7 @@ Changes to permissions and settings, and to datasets and the rest of the catalog
 - Issuing and revoking API tokens
 - Data reset
 - Changing a runtime setting
+- Creating, changing and deleting a webhook endpoint, and making it a new signing secret (the name and only the host of the URL are recorded, and never the secret)
 - Deleting a version (with its reason)
 - Creating, editing, publishing, deleting, restoring and purging a dataset
 - Adding and editing a resource, replacing its file, changing its table settings, going back to an earlier version, and deleting, restoring and purging it
@@ -613,6 +615,10 @@ KUKAN works out what a table resource's columns stand for — a code or a name o
 ### Announcements
 
 **Announcements** (`/dashboard/admin/announcements`) is where you create, edit, and delete the announcements shown on the top page (the newest five). Each takes a category: Info, Maintenance, Release, or Important. Leave the publish date empty to save a draft; set a future date to schedule it.
+
+### Webhook
+
+KUKAN can tell an outside system when a dataset becomes public, or stops being public. See [Webhook for published and withdrawn datasets](/en/system-admin-guide/webhook/).
 
 ### AI and embedding model selection
 

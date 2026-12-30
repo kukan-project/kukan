@@ -48,7 +48,7 @@ import {
   holdInTransaction,
   packageDueAt,
 } from '../test-helpers/doc-sync'
-import { TEST_ACTOR } from '../test-helpers/fixtures'
+import { TEST_ACTOR, TEST_WEBHOOK } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 
@@ -541,8 +541,16 @@ describe('publish and restore', () => {
   }
 
   it.each([
-    ['publishes', 'draft', (id: string) => new PackageService(db).publish(id, TEST_ACTOR)],
-    ['restores', 'deleted', (id: string) => new PackageService(db).restore(id, {}, TEST_ACTOR)],
+    [
+      'publishes',
+      'draft',
+      (id: string) => new PackageService(db, TEST_WEBHOOK).publish(id, TEST_ACTOR),
+    ],
+    [
+      'restores',
+      'deleted',
+      (id: string) => new PackageService(db, TEST_WEBHOOK).restore(id, {}, TEST_ACTOR),
+    ],
   ] as const)(
     'marks the resources in the transaction that %s the dataset',
     async (_, state, go) => {
@@ -722,7 +730,7 @@ describe('what marks a dataset', () => {
       'an edit',
       async (id: string) => {
         const pkg = await new PackageService(db).getByNameOrId(id)
-        return new PackageService(db).update(
+        return new PackageService(db, TEST_WEBHOOK).update(
           id,
           {
             name: pkg.name,
@@ -733,7 +741,7 @@ describe('what marks a dataset', () => {
         )
       },
     ],
-    ['a delete', (id: string) => new PackageService(db).delete(id, TEST_ACTOR)],
+    ['a delete', (id: string) => new PackageService(db, TEST_WEBHOOK).delete(id, TEST_ACTOR)],
   ] as const)('marks it in the transaction of %s', async (_, go) => {
     const { packageId } = await seedDatasetDoc({ due: false })
 
@@ -896,7 +904,7 @@ describe('a rename beside a publish', () => {
 
     // The publish and the sync it runs, as the route does, while the rename is open
     const { search, bulkIndexPackages } = fakeSearch()
-    const publishing = new PackageService(db)
+    const publishing = new PackageService(db, TEST_WEBHOOK)
       .publish(packageId, TEST_ACTOR)
       .then(() => writeMarkedPackageDoc(db, deps(search).deps, packageId))
     await new Promise((r) => setTimeout(r, 100))

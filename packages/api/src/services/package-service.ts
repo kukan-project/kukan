@@ -68,6 +68,7 @@ import {
   type AuthUser,
 } from '../auth/permissions'
 import { changedFields, purgedName, writeAudit, type AuditActor } from './audit'
+import { queueVisibilityEvent, type VisibilityChange, type WebhookDeps } from './webhook-service'
 import { deleteOrphanFreeTags } from './tag-service'
 import {
   latestLiveVersionAgg,
@@ -205,7 +206,29 @@ async function markForSyncRetry(tx: Transaction, packageId: string): Promise<voi
 }
 
 export class PackageService {
-  constructor(private db: Database) {}
+  /**
+   * @param webhook what tells the outside a dataset was published or withdrawn
+   *   (ADR-089). Needed to create, edit, delete, restore or publish one: those
+   *   throw without it, rather than leave the outside untold.
+   */
+  constructor(
+    private db: Database,
+    private webhook?: WebhookDeps
+  ) {}
+
+  private webhookDeps(): WebhookDeps {
+    if (!this.webhook) throw new Error('This PackageService was made without its webhook deps')
+    return this.webhook
+  }
+
+  /** A transaction that can queue an event, and wakes the worker after it */
+  private async transaction<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.webhookDeps().queue.transaction(this.db, fn)
+  }
+
+  private tellVisibility(tx: Transaction, change: VisibilityChange): Promise<void> {
+    return queueVisibilityEvent(tx, this.webhookDeps(), change)
+  }
 
   /**
    * WHERE condition for one or more package states. 'purging' is a draft's purge
@@ -781,9 +804,15 @@ export class PackageService {
   }
 
   async create(input: CreatePackageInput, actor: AuditActor) {
-    return await this.db.transaction((tx) =>
-      this.insertPackage(tx, input, { name: input.name, state: 'active', actor })
-    )
+    return await this.transaction(async (tx) => {
+      const created = await this.insertPackage(tx, input, {
+        name: input.name,
+        state: 'active',
+        actor,
+      })
+      await this.tellVisibility(tx, { before: null, after: created, trigger: 'create', actor })
+      return created
+    })
   }
 
   /** Random 8-hex placeholder; retry the astronomically unlikely collision. */
@@ -817,7 +846,7 @@ export class PackageService {
     actor: AuditActor,
     authorize?: PackageAuthorize
   ) {
-    return await this.db.transaction(async (tx) => {
+    return await this.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, ['active', 'draft'], {
         tx,
         forUpdate: true,
@@ -945,13 +974,14 @@ export class PackageService {
           },
         })
       }
+      await this.tellVisibility(tx, { before: existing, after: updated, trigger: 'update', actor })
 
       return updated
     })
   }
 
   async delete(nameOrId: string, actor: AuditActor, authorize?: PackageAuthorize) {
-    return await this.db.transaction(async (tx) => {
+    return await this.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, 'active', { tx, forUpdate: true })
       if (authorize) await authorize(existing, tx)
 
@@ -975,6 +1005,7 @@ export class PackageService {
         action: 'delete',
         changes: ownership(deleted!),
       })
+      await this.tellVisibility(tx, { before: existing, after: deleted!, trigger: 'delete', actor })
 
       return deleted!
     })
@@ -1142,7 +1173,7 @@ export class PackageService {
     actor: AuditActor,
     authorize?: PackageAuthorize
   ) {
-    return await this.db.transaction(async (tx) => {
+    return await this.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, ['deleted', 'active'], {
         tx,
         forUpdate: true,
@@ -1191,6 +1222,12 @@ export class PackageService {
         action: 'restore',
         changes: ownership(restored!),
       })
+      await this.tellVisibility(tx, {
+        before: existing,
+        after: restored!,
+        trigger: 'restore',
+        actor,
+      })
 
       return restored!
     })
@@ -1206,7 +1243,7 @@ export class PackageService {
    * failure) — the sync writes only what is marked.
    */
   async publish(nameOrId: string, actor: AuditActor, authorize?: PackageAuthorize) {
-    return await this.db.transaction(async (tx) => {
+    return await this.transaction(async (tx) => {
       const existing = await this.getByNameOrId(nameOrId, ['draft', 'active'], {
         tx,
         forUpdate: true,
@@ -1266,6 +1303,12 @@ export class PackageService {
         entityId: published.id,
         action: 'publish',
         changes: ownership(published),
+      })
+      await this.tellVisibility(tx, {
+        before: existing,
+        after: published,
+        trigger: 'publish',
+        actor,
       })
 
       return published

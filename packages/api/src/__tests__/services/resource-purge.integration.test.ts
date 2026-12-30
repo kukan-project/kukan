@@ -24,6 +24,7 @@ import {
   ensureTestUser,
   TEST_USER_ID,
 } from '../test-helpers/test-db'
+import { TEST_WEBHOOK } from '../test-helpers/fixtures'
 
 const db = getTestDb()
 const queue = new PostgresJobQueue({ db })
@@ -80,7 +81,7 @@ beforeEach(async () => {
   const org = await db.execute(sql`
     INSERT INTO organization (name, state) VALUES ('test-org-resource-purge', 'active') RETURNING id
   `)
-  const pkg = await new PackageService(db).create(
+  const pkg = await new PackageService(db, TEST_WEBHOOK).create(
     {
       name: 'resource-purge',
       ownerOrg: (org.rows[0] as { id: string }).id,

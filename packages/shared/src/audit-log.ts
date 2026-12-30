@@ -10,6 +10,7 @@ export const AUDIT_ENTITY_TYPES = [
   'user',
   'api_token',
   'sso_provider',
+  'webhook_endpoint',
   'system_setting',
   'catalog',
 ] as const
@@ -29,6 +30,7 @@ export const AUDIT_ACTIONS = [
   'member_update',
   'member_remove',
   'revoke',
+  'regenerate-secret',
   'set-password',
   'change-password',
   'sso-link',

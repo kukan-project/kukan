@@ -393,7 +393,7 @@ packagesRouter.post('/', zValidator('json', createPackageSchema), async (c) => {
   const db = c.get('db')
   await checkOrgRole(db, user, input.ownerOrg, 'editor')
 
-  const service = new PackageService(db)
+  const service = new PackageService(db, c.var)
   const pkg = await service.create(input, user)
   await settleAfterCreate(c, pkg)
   // The detail shape, as every other read returns it — with the pipeline
@@ -531,7 +531,7 @@ packagesRouter.put('/:nameOrId', zValidator('json', updatePackageSchema), async 
   const db = c.get('db')
   const nameOrId = c.req.param('nameOrId')
   const input = c.req.valid('json')
-  const service = new PackageService(db)
+  const service = new PackageService(db, c.var)
   // Resolved as a read first, on every write here: a package the caller cannot
   // see is a 404 like one that does not exist, rather than a 403 that confirms
   // the name — 403 is left for the role a visible package requires
@@ -565,7 +565,7 @@ packagesRouter.delete('/:nameOrId', async (c) => {
 
   const db = c.get('db')
   const nameOrId = c.req.param('nameOrId')
-  const service = new PackageService(db)
+  const service = new PackageService(db, c.var)
 
   const existing = await service.getByNameOrIdWithAccessCheck(nameOrId, user, [
     'active',
@@ -658,7 +658,7 @@ packagesRouter.post('/:nameOrId/publish', async (c) => {
 
   const db = c.get('db')
   const nameOrId = c.req.param('nameOrId')
-  const service = new PackageService(db)
+  const service = new PackageService(db, c.var)
   await service.getByNameOrIdWithAccessCheck(nameOrId, user, ['draft', 'active'])
 
   const pkg = await service.publish(nameOrId, user, makePublishAuthorize(user))
@@ -746,7 +746,7 @@ packagesRouter.post('/:nameOrId/restore', zValidator('json', restorePackageSchem
 
   const db = c.get('db')
   const nameOrId = c.req.param('nameOrId')
-  const service = new PackageService(db)
+  const service = new PackageService(db, c.var)
   await service.getByNameOrIdWithAccessCheck(nameOrId, user, ['deleted', 'active'])
 
   const pkg = await service.restore(

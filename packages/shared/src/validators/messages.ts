@@ -1,3 +1,5 @@
+import type { UrlSafetyProblem } from '../url'
+
 /**
  * The messages the shared schemas attach to their own refinements.
  *
@@ -11,6 +13,7 @@ export const VALIDATION_MESSAGES = {
   invalidUrl: 'Invalid URL',
   httpOnly: 'Only http and https URLs are allowed',
   privateAddress: 'URL points to a private or reserved address',
+  urlCredentials: 'URL must not include a user name or password',
   printableAscii: 'Must contain only printable ASCII characters',
   keyColumnEmpty: 'A key column name cannot be empty',
   keyColumnRepeated: 'Key columns must not repeat',
@@ -23,6 +26,13 @@ export const VALIDATION_MESSAGES = {
   tagTooLong: 'A tag name is too long',
   tooManyTags: 'Too many tags',
 } as const
+
+/** What to say of a URL `checkUrlSafety` refused: its own wording is for logs */
+export function urlProblemMessage({ reason }: UrlSafetyProblem): string {
+  if (reason === 'invalid') return VALIDATION_MESSAGES.invalidUrl
+  if (reason === 'protocol') return VALIDATION_MESSAGES.httpOnly
+  return VALIDATION_MESSAGES.privateAddress
+}
 
 const KEY_BY_MESSAGE = new Map(
   Object.entries(VALIDATION_MESSAGES).map(([key, message]) => [

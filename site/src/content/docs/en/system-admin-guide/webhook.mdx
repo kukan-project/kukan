@@ -1,0 +1,138 @@
+---
+title: Webhook for published and withdrawn datasets
+description: Setting up a webhook that tells an outside system when a dataset becomes public or stops being public, and building the receiver
+sidebar:
+  order: 9
+---
+
+KUKAN can send JSON to a URL of yours when a dataset becomes public, or stops being public. You can set
+several endpoints. Use it to send an email or a chat message, or to register the dataset in another system of yours.
+
+KUKAN sends only what happened. Who is told, in what words and by what means is up to the receiver, which
+you set up separately. The design is in `docs/adr/en/089-dataset-event-webhook.md` (ADR-089) in the repository.
+
+## When it is sent
+
+| Event                 | Sent when                                                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataset.published`   | A dataset is created public, a draft is published, a private dataset is made public, or one is restored from the trash as a public one |
+| `dataset.unpublished` | A public dataset is made private, or deleted (put in the trash)                                                                        |
+| `webhook.test`        | "Send a test" is pressed on the settings screen                                                                                        |
+
+Editing the title or description, adding or replacing a file, and purging from the trash send nothing. Neither does
+anything done to a private dataset, nor a data reset (deleting all data).
+
+## Setting up KUKAN
+
+A sysadmin sets it under "Webhook" in **Site Management** (`/dashboard/admin/site`). You can add several endpoints, each with its own name, URL, events, signing secret and on/off switch.
+
+1. Press "Add an endpoint", enter its URL, choose the events, and save. The name tells endpoints apart in the list; it can be left empty, and is not sent to the receiver
+2. The signing secret, which starts with `whsec_`, is shown. **It is shown only this once**, so set it at the receiver now
+3. Press "Send a test" and check that it was taken. A test is sent even while sending is off. The screen shows how the last delivery went, so a notice sent at that moment can be the one it shows
+
+If you lose the secret, or it may have leaked, press "Make a new secret". The old one stops being used at once.
+
+About the URL:
+
+- **On AWS** (`FETCH_DENY_PRIVATE_NETWORKS=true`), KUKAN sends only to an `https` URL reachable on the internet
+- **On premises**, it can also send to a receiver on your internal network. `http` works too, but neither the content nor the URL is encrypted
+- Redirects are not followed
+- A URL with a user name and password (`https://user:password@…`) is refused
+
+:::note[When upgrading]
+When you upgrade to the version that brings this feature, set the endpoint after the deployment has finished. Set during it,
+a worker not yet replaced can discard an event that should have been sent.
+:::
+
+## What is sent
+
+A `POST` with this JSON:
+
+```json
+{
+  "type": "dataset.published",
+  "timestamp": "2027-01-15T01:23:45.000Z",
+  "data": {
+    "trigger": "publish",
+    "via": "session",
+    "dataset": {
+      "id": "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90",
+      "name": "population-2026",
+      "title": "Population 2026",
+      "url": "https://catalog.example.jp/dataset/3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"
+    },
+    "organization": {
+      "id": "7b1d3c52-0c9e-4f0a-8f55-1f2e3d4c5b6a",
+      "name": "statistics",
+      "title": "Statistics Division"
+    }
+  }
+}
+```
+
+| Field               | What it is                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `timestamp`         | When it was done, not when it was sent                                                                        |
+| `data.trigger`      | What was done: `create`, `publish`, `restore`, `update` or `delete`                                           |
+| `data.via`          | `session` from the dashboard, `token` with an API token                                                       |
+| `data.dataset`      | The dataset. `title` is `null` where it has none. For `unpublished`, as it was before it stopped being public |
+| `data.organization` | The organization it belongs to                                                                                |
+
+Nothing says who did it. The `data` of `webhook.test` is empty.
+
+The order of the fields is not fixed, and more may be added, so ignore the ones you do not know.
+
+## Building the receiver
+
+The format and signature follow [Standard Webhooks](https://www.standardwebhooks.com/), which has libraries that check the signature in many languages.
+
+1. **Check the signature.** These headers come with it. Refuse what does not match.
+
+   | Header              | What it is                                                                                           |
+   | ------------------- | ---------------------------------------------------------------------------------------------------- |
+   | `webhook-id`        | The event's ID, the same when it is sent again                                                       |
+   | `webhook-timestamp` | When it was sent (UNIX time in seconds). Refuse one far from the current time                        |
+   | `webhook-signature` | `v1,` and the Base64 of the HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}` with the secret |
+
+2. **Answer 2xx within 10 seconds.** Do slow work, such as sending mail, after answering.
+3. **Handle each `webhook-id` once.** On rare occasions the same event arrives twice.
+4. **Do not rely on the order.** After several changes in a row, events in between may not arrive, or may arrive out of order. Go by the newer `timestamp`.
+
+Checking it in Node.js without a library:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+/** body is the string as received, before it is read as JSON */
+export function verify(secret, headers, body) {
+  const id = headers['webhook-id']
+  const timestamp = headers['webhook-timestamp']
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) < 300)) return false
+
+  const key = Buffer.from(secret.replace('whsec_', ''), 'base64')
+  const expected = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest()
+  return (headers['webhook-signature'] ?? '').split(' ').some((signature) => {
+    const [version, value = ''] = signature.split(',')
+    const given = Buffer.from(value, 'base64')
+    return version === 'v1' && given.length === expected.length && timingSafeEqual(given, expected)
+  })
+}
+```
+
+To tell different people for each organization, look at `data.organization.name`; to leave out bulk registration through the API, look at `data.via`.
+
+:::caution[The files may not be there yet]
+When `dataset.published` arrives, the files may not have been registered or processed yet. That is always so where the API creates a
+public dataset and then adds its resources. A receiver that reads the files should wait a little and check through the API.
+:::
+
+## When it cannot be sent
+
+- It is sent up to three times in all, five minutes apart. What was done to the dataset stands either way
+- One that failed three times stays for 30 days under Dead in [Background Job Status](/en/system-admin-guide/#background-job-status). Fix the receiver, then press Retry to send it again
+- Sending again uses the URL and secret as they are set now. If the URL was wrong, correct it first
+- Just before sending, KUKAN checks that the dataset is still public (for `unpublished`, that it still is not), and sends nothing if that has changed
+
+The settings screen shows when it last sent and how that went. Where there was no response, the worker's log has the reason.
+
+If the receiver will be down for long, turn sending off. What happens while it is off is not sent later either.

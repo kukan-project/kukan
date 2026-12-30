@@ -84,6 +84,7 @@ import { classifyCompletionError } from '../services/suggest/diagnose'
 import { resolveEffectiveModel } from '../services/suggest/availability'
 import type { AppContext } from '../context'
 import { ssoAdminRouter } from './admin-sso'
+import { webhookAdminRouter } from './admin-webhook'
 
 export const adminRouter = new Hono<{ Variables: AppContext }>()
 
@@ -107,6 +108,9 @@ adminRouter.use('*', async (c, next) => {
 
 // The site's IdP (ADR-076): its own file, behind the sysadmin check above
 adminRouter.route('/sso', ssoAdminRouter)
+
+// The site's webhook endpoints (ADR-089)
+adminRouter.route('/webhooks', webhookAdminRouter)
 
 const DEFAULT_PAGE_LIMIT = 20
 const MAX_PAGE_LIMIT = 100

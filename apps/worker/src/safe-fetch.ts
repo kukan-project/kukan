@@ -642,7 +642,8 @@ export interface SafeFetchHooks {
  * Fetch a URL with SSRF protection.
  * - Validates URL hostname and protocol (string-level)
  * - Uses undici Agent with DNS-pinning to block private IP resolution
- * - Manually follows redirects with safety checks at each hop
+ * - Manually follows redirects with safety checks at each hop, or returns the
+ *   first one as it is where `init.redirect` is `manual`
  *
  * @throws NoResponseError when a host in the chain gives no response
  */
@@ -676,7 +677,7 @@ export async function safeFetch(
       throw new NoResponseError(err)
     })) as unknown as Response
 
-    if (!REDIRECT_STATUSES.has(response.status)) {
+    if (!REDIRECT_STATUSES.has(response.status) || init?.redirect === 'manual') {
       return response
     }
 

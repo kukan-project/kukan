@@ -1,7 +1,9 @@
 import { Readable } from 'node:stream'
 import { vi } from 'vitest'
 import type { LakeConfig } from '@kukan/lake'
+import type { JobQueue } from '@kukan/queue'
 import { randomUUID } from 'crypto'
+import type { WebhookDeps } from '../../services/webhook-service'
 
 export function createPackageFixture(overrides?: Record<string, unknown>) {
   return {
@@ -151,4 +153,10 @@ export function mapStorage(objects: Map<string, Buffer>, overrides: Record<strin
 export const TEST_ACTOR = {
   id: '00000000-0000-0000-0000-000000000001',
   authMethod: 'session' as const,
+}
+
+/** For a `PackageService` that writes where no endpoint is set: nothing is queued */
+export const TEST_WEBHOOK: WebhookDeps = {
+  queue: { transaction: (db, fn) => db.transaction(fn) } as JobQueue,
+  env: { BETTER_AUTH_URL: 'http://localhost:3000' },
 }

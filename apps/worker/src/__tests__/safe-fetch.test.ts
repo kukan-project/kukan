@@ -540,6 +540,13 @@ describe('safeFetch', () => {
       new Response('a body nobody reads', { status, headers: { location } })
     const ok = () => new Response('ok', { status: 200 })
 
+    it('hands a redirect back unfollowed where the caller asks for it', async () => {
+      mockUndiciFetch.mockResolvedValue(redirect(302, 'https://elsewhere.example/'))
+      const response = await safeFetch('https://example.com/', { redirect: 'manual' })
+      expect(response.status).toBe(302)
+      expect(mockUndiciFetch).toHaveBeenCalledOnce()
+    })
+
     it('names itself on every hop, across origins too', async () => {
       setUserAgent('KUKAN (+https://catalog.example)')
       mockUndiciFetch

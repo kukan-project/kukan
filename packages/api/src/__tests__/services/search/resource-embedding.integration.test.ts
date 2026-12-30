@@ -18,7 +18,7 @@ import {
   markAllResourceEmbeddings,
 } from '../../../services/search/resource-embedding'
 import { getTestDb, cleanDatabase, ensureTestUser, closeTestDb } from '../../test-helpers/test-db'
-import { TEST_ACTOR } from '../../test-helpers/fixtures'
+import { TEST_ACTOR, TEST_WEBHOOK } from '../../test-helpers/fixtures'
 
 const db = getTestDb()
 const logger = createLogger({ name: 'test', level: 'silent' })
@@ -124,7 +124,7 @@ describe('dataset writes', () => {
     s: Awaited<ReturnType<typeof seed>>,
     input: { title?: string; notes?: string; tags?: { name: string }[] }
   ) =>
-    new PackageService(db).update(
+    new PackageService(db, TEST_WEBHOOK).update(
       s.packageId,
       {
         name: s.name,
@@ -166,8 +166,16 @@ describe('dataset writes', () => {
   })
 
   it.each([
-    ['publishes', 'draft', (id: string) => new PackageService(db).publish(id, TEST_ACTOR)],
-    ['restores', 'deleted', (id: string) => new PackageService(db).restore(id, {}, TEST_ACTOR)],
+    [
+      'publishes',
+      'draft',
+      (id: string) => new PackageService(db, TEST_WEBHOOK).publish(id, TEST_ACTOR),
+    ],
+    [
+      'restores',
+      'deleted',
+      (id: string) => new PackageService(db, TEST_WEBHOOK).restore(id, {}, TEST_ACTOR),
+    ],
   ] as const)(
     'marks the resources in the transaction that %s the dataset',
     async (_, state, go) => {

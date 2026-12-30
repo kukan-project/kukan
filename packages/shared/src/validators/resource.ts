@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod'
-import { VALIDATION_MESSAGES } from './messages'
+import { VALIDATION_MESSAGES, urlProblemMessage } from './messages'
 import {
   METADATA_LINE_MAX_CHARS,
   METADATA_URL_MAX_CHARS,
@@ -44,16 +44,7 @@ function refineUrl(data: { url?: string | null; urlType?: string | null }, ctx: 
   // One list, two checks — the policy, and why it is shared, live in `../url`.
   const unsafe = checkUrlSafety(data.url)
   if (unsafe) {
-    ctx.addIssue({
-      code: 'custom',
-      // Branching on `reason` rather than the message: the wording is the
-      // shared module's to change, and this side has its own to keep.
-      message:
-        unsafe.reason === 'protocol'
-          ? VALIDATION_MESSAGES.httpOnly
-          : VALIDATION_MESSAGES.privateAddress,
-      path: ['url'],
-    })
+    ctx.addIssue({ code: 'custom', message: urlProblemMessage(unsafe), path: ['url'] })
   }
 }
 

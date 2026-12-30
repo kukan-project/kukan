@@ -5,6 +5,7 @@
 ## Status
 
 **Proposed** — 2026-12-26. Only the adapter and the SES setup are implemented; no feature sends mail yet. Supplements ADR-005 (adds Mail to the adapters).
+The publication notices (decisions 6–11) are replaced by [ADR-089](089-dataset-event-webhook.md), which tells the outside by webhook.
 
 ## Context
 
@@ -66,6 +67,9 @@ relay. Some closed networks cannot send anywhere.
    production and does not leave the machine
 
 ### Publication notices
+
+> Replaced by ADR-089. The same goes for the first use in
+> the context, and the consequences about notices.
 
 6. **A notice is sent when a dataset becomes visible to anonymous users**
 

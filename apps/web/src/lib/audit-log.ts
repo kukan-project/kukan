@@ -53,6 +53,8 @@ export function auditTarget(entry: AuditLogItem): { id: string | null; name: str
       return { id: entry.entityId, name: text('name') }
     case 'sso_provider':
       return { id: entry.entityId, name: text('label') }
+    case 'webhook_endpoint':
+      return { id: entry.entityId, name: text('label') ?? text('host') }
     default:
       return { id: entry.entityId, name: entry.names[entry.entityId] ?? text('purgedName') }
   }

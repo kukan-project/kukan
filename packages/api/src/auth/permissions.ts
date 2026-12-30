@@ -465,6 +465,11 @@ export function publicPackageSql(): SQL {
   return and(eq(packageTable.state, 'active'), eq(packageTable.private, false))!
 }
 
+/** {@link publicPackageSql}, of a row in hand */
+export function isPublicPackage(pkg: { state: string | null; private: boolean }): boolean {
+  return pkg.state === 'active' && !pkg.private
+}
+
 /**
  * The same visibility rule as a SQL predicate over `packageTable`, for the
  * direct-DB dataset counts on the group/organization routes. Renders

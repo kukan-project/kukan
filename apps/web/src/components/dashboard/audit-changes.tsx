@@ -14,6 +14,7 @@ const NOT_LISTED = new Set([
   'key',
   'sso',
   'name',
+  'host',
 ])
 
 const DATE_KEYS = new Set(['publishedAt', 'expiresAt', 'expires'])
@@ -40,7 +41,7 @@ export function AuditChanges({ entry }: { entry: AuditLogItem }) {
   const show = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return t('none')
     if (typeof value === 'boolean') return t(value ? 'yes' : 'no')
-    if (key === 'fields' && Array.isArray(value)) {
+    if ((key === 'fields' || key === 'events') && Array.isArray(value)) {
       return new Intl.ListFormat(locale, { type: 'unit' }).format(
         value.map((field) => (t.has(`field.${field}`) ? t(`field.${field}`) : String(field)))
       )

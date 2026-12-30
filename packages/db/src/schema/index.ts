@@ -44,5 +44,8 @@ export * from './announcement'
 // Runtime-adjustable settings
 export * from './system-setting'
 
+// Where the site sends its events
+export * from './webhook-endpoint'
+
 // AI usage (what calls consumed and cost)
 export * from './ai-usage'

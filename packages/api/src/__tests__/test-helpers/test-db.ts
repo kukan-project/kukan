@@ -81,6 +81,7 @@ export async function cleanDatabase() {
     'verification',
     'session',
     'job',
+    'webhook_endpoint',
     'orphaned_object',
     'resource_pipeline_step',
     'resource_pipeline',

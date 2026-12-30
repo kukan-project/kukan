@@ -3,7 +3,7 @@ import type { JobQueue } from '@kukan/queue'
 import { DRAFT_NAME_PLACEHOLDER_RE } from '@kukan/shared'
 import { PackageService, generateDraftPackageName } from '../../services/package-service'
 import { createMockDb } from '../test-helpers/mock-db'
-import { createPackageFixture, TEST_ACTOR } from '../test-helpers/fixtures'
+import { createPackageFixture, TEST_ACTOR, TEST_WEBHOOK } from '../test-helpers/fixtures'
 
 describe('PackageService', () => {
   let service: PackageService
@@ -11,7 +11,7 @@ describe('PackageService', () => {
 
   beforeEach(() => {
     mock = createMockDb()
-    service = new PackageService(mock.db)
+    service = new PackageService(mock.db, TEST_WEBHOOK)
   })
 
   describe('list', () => {

@@ -21,6 +21,8 @@ import {
   CONVERT_SET_ASIDE_JOB_TYPE,
   LAKE_INGEST_JOB_TYPE,
   LAKE_REBUILD_JOB_TYPE,
+  DELIVER_WEBHOOK_JOB_TYPE,
+  deliverWebhookJobSchema,
   DROP_LAKE_TABLES_JOB_TYPE,
   EMBED_JOB_TYPE,
   SUMMARIZE_ALL_JOB_TYPE,
@@ -69,6 +71,7 @@ import {
   queueStrandedResourcePurges,
 } from '@kukan/api/services/resource-purge'
 import { purgeExpiredTrash } from '@kukan/api/services/trash-expiry'
+import { WebhookService } from '@kukan/api/services/webhook-service'
 import { deleteResourceLakes } from '@kukan/api/services/lake/lake-catalog'
 import {
   LAKE_INGEST_SWEEP_LIMIT,
@@ -131,6 +134,7 @@ import { setLocalRefusals, setUserAgent } from './safe-fetch'
 import { buildUserAgent } from './user-agent'
 import { WAITING_METRIC_INTERVAL_MS, waitingMetricLine } from './queue/waiting-metric'
 import { stopHeavyProcess } from './heavy'
+import { deliverWebhook } from './webhook/deliver'
 
 // Skip dotenv in production (env vars injected by container/ECS)
 if (process.env.NODE_ENV !== 'production') {
@@ -797,6 +801,16 @@ await queue.process({
       { jobId: job.id, type: job.type, resources: data.resourceIds.length, deleted, elapsed },
       'Delete purged resources layer 2 job completed'
     )
+  },
+  // Tell one of the site's webhook endpoints one thing that happened (ADR-089)
+  [DELIVER_WEBHOOK_JOB_TYPE]: async (job: Job) => {
+    const delivery = parseJobPayload(job, deliverWebhookJobSchema)
+    if (!delivery) return
+    await deliverWebhook(job.id, delivery, {
+      webhooks: new WebhookService(db),
+      httpsOnly: env.FETCH_DENY_PRIVATE_NETWORKS,
+      log: log.child({ jobId: job.id, type: job.type }),
+    })
   },
   // One-time migration: name every unversioned resource's live file as v1
   // (ADR-043). Nothing is fetched, re-indexed or copied — the object is

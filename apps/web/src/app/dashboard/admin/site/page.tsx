@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/dashboard/page-header'
 import { DataResetCard } from '@/components/dashboard/site/data-reset-card'
 import { SiteSettingCards } from '@/components/dashboard/site/site-setting-cards'
 import { SystemInfoCard } from '@/components/dashboard/site/system-info-card'
+import { WebhookCard } from '@/components/dashboard/site/webhook-card'
 import { buildInfo } from '@/lib/build-info'
 import { getCurrentUser } from '@/lib/server-api'
 
@@ -29,6 +30,9 @@ export default async function AdminSitePage() {
       <SystemInfoCard build={build} />
 
       <SiteSettingCards />
+
+      {/* Where the site's events go (ADR-089) */}
+      <WebhookCard />
 
       <DataResetCard />
     </div>

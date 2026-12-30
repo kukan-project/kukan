@@ -832,6 +832,9 @@ export const SUMMARIZE_PACKAGE_JOB_TYPE = 'summarize-package' as const
  */
 export const SYNC_SEARCH_DOCS_JOB_TYPE = 'sync-search-docs' as const
 
+/** Send one event to one of the site's webhook endpoints (ADR-089) */
+export const DELIVER_WEBHOOK_JOB_TYPE = 'deliver-webhook' as const
+
 /**
  * Where a job stands (ADR-058), in the order a job moves through them: due
  * later, due and taken by nobody yet, held by a worker, or given up on.

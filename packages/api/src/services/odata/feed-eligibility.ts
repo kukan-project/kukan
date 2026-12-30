@@ -20,6 +20,7 @@ import type {
   ResourceSchema,
 } from '@kukan/shared'
 import type { Database } from '@kukan/db'
+import { isPublicPackage } from '../../auth/permissions'
 import { isQueryable, type QueryTarget } from '../pipeline/pipeline-service'
 import { ResourceVersionService } from '../resource-version-service'
 import {
@@ -65,7 +66,7 @@ export function feedRefusal(
   target: QueryTarget | null
 ): OdataRefusal | null {
   if (!isQueryable(target)) return { reason: 'not-queryable', columns: [] }
-  if (pkg.private || pkg.state !== 'active') return { reason: 'not-public', columns: [] }
+  if (!isPublicPackage(pkg)) return { reason: 'not-public', columns: [] }
   return edmRefusal(target.schema)
 }
 

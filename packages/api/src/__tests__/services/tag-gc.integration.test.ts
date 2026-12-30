@@ -22,6 +22,7 @@ import {
   TEST_USER_ID,
   waitForBlocked,
 } from '../test-helpers/test-db'
+import { TEST_WEBHOOK } from '../test-helpers/fixtures'
 import { mockQueue, mockStorage } from '../test-helpers/test-app'
 
 const db = getTestDb()
@@ -68,7 +69,7 @@ afterAll(async () => {
 describe('orphan free-tag GC', () => {
   describe('PackageService.update', () => {
     it('deletes tags that lost their last link', async () => {
-      const service = new PackageService(db)
+      const service = new PackageService(db, TEST_WEBHOOK)
       const pkg = await service.create(createInput('pkg-a', ['keep', 'drop']), actor)
 
       await service.update(pkg.id, packageInput('pkg-a', ['keep']), actor)
@@ -77,7 +78,7 @@ describe('orphan free-tag GC', () => {
     })
 
     it('keeps tags still linked to another package', async () => {
-      const service = new PackageService(db)
+      const service = new PackageService(db, TEST_WEBHOOK)
       await service.create(createInput('pkg-a', ['shared']), actor)
       const pkg = await service.create(createInput('pkg-b', ['shared']), actor)
 
@@ -87,7 +88,7 @@ describe('orphan free-tag GC', () => {
     })
 
     it('never collects vocabulary tags', async () => {
-      const service = new PackageService(db)
+      const service = new PackageService(db, TEST_WEBHOOK)
       const pkg = await service.create(createInput('pkg-a', []), actor)
 
       const vocabResult = await db.execute(sql`
@@ -111,7 +112,7 @@ describe('orphan free-tag GC', () => {
 
   describe('PackageService.purge', () => {
     it('deletes tags orphaned by the purged package', async () => {
-      const service = new PackageService(db)
+      const service = new PackageService(db, TEST_WEBHOOK)
       await service.create(createInput('pkg-a', ['shared']), actor)
       const pkg = await service.create(createInput('pkg-b', ['shared', 'solo']), actor)
 
@@ -132,7 +133,7 @@ describe('orphan free-tag GC', () => {
     }
 
     it('keeps a tag whose new link is not committed yet', async () => {
-      const service = new PackageService(db)
+      const service = new PackageService(db, TEST_WEBHOOK)
       const last = await service.create(createInput('pkg-a', ['shared']), actor)
       const other = await service.create(createInput('pkg-b', []), actor)
 
@@ -149,7 +150,7 @@ describe('orphan free-tag GC', () => {
     })
 
     it('makes the tag anew when the one it found is being deleted', async () => {
-      const service = new PackageService(db)
+      const service = new PackageService(db, TEST_WEBHOOK)
       const last = await service.create(createInput('pkg-a', ['shared']), actor)
       const other = await service.create(createInput('pkg-b', []), actor)
 
@@ -175,7 +176,7 @@ describe('orphan free-tag GC', () => {
 
   describe('OrganizationService.purgeDeletedOrg', () => {
     it('deletes tags orphaned by the purged packages', async () => {
-      const pkgService = new PackageService(db)
+      const pkgService = new PackageService(db, TEST_WEBHOOK)
       await pkgService.create(createInput('pkg-a', ['org-tag-1']), actor)
       await pkgService.create(createInput('pkg-b', ['org-tag-2']), actor)
 

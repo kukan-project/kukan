@@ -512,6 +512,13 @@
       "when": 1798361436299,
       "tag": "0072_audit_log_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798592715788,
+      "tag": "0073_webhook_endpoint",
+      "breakpoints": true
     }
   ]
 }
