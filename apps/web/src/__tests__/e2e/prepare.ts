@@ -50,9 +50,10 @@ if (res.ok) {
   }
 }
 
-// The same one-shot service that makes the development bucket
-execFileSync('docker', ['compose', 'run', '--rm', 'minio-init'], {
-  env: { ...process.env, S3_BUCKET: E2E_ENV.S3_BUCKET },
+// Not `docker compose run minio-init`: from a worktree without its
+// compose.override.yml, that recreates the running MinIO with no port
+execFileSync('pnpm', ['--filter', '@kukan/storage-adapter', 'create-bucket'], {
+  env,
   stdio: 'inherit',
 })
 

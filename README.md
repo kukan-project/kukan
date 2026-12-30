@@ -47,6 +47,9 @@ CKAN 互換の読み取り API を備え、既存の CKAN クライアントを�
 
 ## Getting Started / 開発環境セットアップ
 
+Instead of installing Node.js and the tools, you can work in the [dev container](docs/dev-container.md) (in Japanese); it starts the services of step 3 and uses them /
+Node.js や道具を入れる代わりに、[開発コンテナ](docs/dev-container.md)も使えます。手順 3 のサービスは、開くと起動します。
+
 ### 1. Install dependencies / 依存関係インストール
 
 ```bash

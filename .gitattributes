@@ -1,0 +1,3 @@
+# LF also in a clone made on Windows: the shell scripts run in Linux containers,
+# and Prettier writes LF
+* text=auto eol=lf

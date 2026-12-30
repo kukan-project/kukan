@@ -1,0 +1,28 @@
+{
+  "name": "KUKAN",
+  "dockerComposeFile": "compose.yml",
+  "service": "dev",
+  // The path the checkout has on the host: git worktrees record absolute paths,
+  // so those made on either side work on both.
+  "workspaceFolder": "${localWorkspaceFolder}",
+  "mounts": ["type=bind,source=${localWorkspaceFolder},target=${localWorkspaceFolder}"],
+  "remoteUser": "node",
+  "features": {
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/aws-cli:1": {}
+  },
+  // On the host, at each opening. --no-recreate: whatever this checkout's settings
+  // are, services that already run are left as they are.
+  "initializeCommand": "docker compose up -d --no-recreate",
+  "postCreateCommand": "sh .devcontainer/post-create.sh",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "KUKAN", "requireLocalPort": true }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["anthropic.claude-code", "oxc.oxc-vscode", "esbenp.prettier-vscode"]
+    }
+  }
+}

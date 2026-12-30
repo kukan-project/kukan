@@ -19,7 +19,8 @@
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/__tests__",
     "lint": "oxlint src",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "create-bucket": "node scripts/create-bucket.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

@@ -51,14 +51,20 @@ updates:
           - minor
           - patch
 
-  # Base images: the multi-target Dockerfile (/) and the OpenSearch image (/docker).
+  # Base images: the multi-target Dockerfile (/), the OpenSearch image (/docker)
+  # and the dev container.
   - package-ecosystem: docker
     directories:
       - /
       - /docker
+      - /.devcontainer
     target-branch: develop
     schedule:
       interval: weekly
+    ignore:
+      # Moves with .node-version (docs/node-version.md)
+      - dependency-name: 'devcontainers/javascript-node'
+        update-types: ['version-update:semver-major']
 
   # The images the Compose files run; those a deployment runs are pinned by digest.
   - package-ecosystem: docker-compose

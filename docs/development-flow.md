@@ -9,6 +9,7 @@
   PR に記録する
 - コーディングの規約とレビューの基準は `AGENTS.md`（`CLAUDE.md` と同じもの）、貢献の手続きは
   `CONTRIBUTING.md` にある
+- 道具をまとめて用意したいときは、[開発コンテナ](dev-container.md)を使える
 
 ## 1. 全体像
 

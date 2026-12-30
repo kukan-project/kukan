@@ -1,0 +1,45 @@
+# The dev container (docs/dev-container.md). It joins the network of the root
+# compose.yml and uses the services running there, but is a Compose project of
+# its own, so rebuilding or closing it never touches them. devcontainer.json
+# starts those that are not running.
+services:
+  dev:
+    build:
+      context: .
+    # Remote Control lists the container by it; a random one changes at each rebuild
+    hostname: kukan-dev-container
+    command: sh /usr/local/bin/forward-ports.sh
+    init: true
+    volumes:
+      # The checkout itself is mounted by devcontainer.json
+      - ./forward-ports.sh:/usr/local/bin/forward-ports.sh:ro
+      # Sign-ins, kept when the container is rebuilt
+      - claude-config:/home/node/.claude
+      - codex-config:/home/node/.codex
+      - gh-config:/home/node/.config/gh
+      # Not the host's ~/.aws, whose profiles may reach every account the user has
+      - aws-config:/home/node/.aws
+    environment:
+      CLAUDE_CONFIG_DIR: /home/node/.claude
+      # Outside the workspace, where it would show up as an untracked directory
+      npm_config_store_dir: /home/node/.local/share/pnpm/store
+    # Leaves localhost as 127.0.0.1 alone. With ::1 beside it and no IPv6
+    # network, Node listens on ::1 but connects to 127.0.0.1.
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+    # Docker's default profiles refuse the namespaces and mounts of the sandbox
+    # Codex runs its commands in
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+
+networks:
+  default:
+    name: kukan_default
+    external: true
+
+volumes:
+  claude-config:
+  codex-config:
+  gh-config:
+  aws-config:

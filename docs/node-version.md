@@ -12,6 +12,7 @@ Docker イメージに合わせて手で上げる（Dependabot はこのレジ�
 | ----------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------- |
 | `Dockerfile` の `FROM`（`base` と `build-base` の 2 か所）        | タグ + ダイジェスト、コメントに版 | 毎回                                                    |
 | `Dockerfile` の `web-function-files`（`node:XX-bookworm-slim`）   | タグ + ダイジェスト               | メジャー（Web Functions の対応を待つ、ADR-068 §決定 9） |
+| `.devcontainer/Dockerfile`（`javascript-node:XX-bookworm`）       | タグ + ダイジェスト               | メジャー                                                |
 | `infra/lib/constructs/web-function.ts` の `WebFunctionRuntime`    | `NODEJS_XX_X`                     | メジャー（同上）                                        |
 | `.node-version`                                                   | 完全な版（Dockerfile と同じ）     | 毎回                                                    |
 | `.github/workflows/ci.yml`、`deploy-site.yml` の `setup-node`     | メジャー                          | メジャー                                                |
