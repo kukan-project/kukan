@@ -147,7 +147,9 @@ The adversarial check and `/simplify` can be skipped for a minor change such
 as a typo. An ADR or a specification is not minor. On some plans Fable is
 billed on top of the plan's own limits. [AGENTS.md](AGENTS.md) points agents to this
 flow, so Claude Code follows it by itself; the details are in
-[docs/development-flow.md](docs/development-flow.md) (in Japanese).
+[docs/development-flow.md](docs/development-flow.md), and known pitfalls of
+the local environment and the tests in
+[docs/development-notes.md](docs/development-notes.md) (both in Japanese).
 
 KUKAN は [Claude Code](https://code.claude.com/docs/)（Opus）で開発し、別の
 モデル（Codex、使えなければ Fable）で検証しています。コントリビューターの方にも
@@ -156,7 +158,8 @@ KUKAN は [Claude Code](https://code.claude.com/docs/)（Opus）で開発し、�
 かまいません。Fable は、プランによっては利用枠と別に課金されます。手順は
 [docs/development-flow.md](docs/development-flow.md) に
 あります。[AGENTS.md](AGENTS.md) がエージェントに案内するので、Claude Code は
-自動でこのとおりに進めます。
+自動でこのとおりに進めます。手元の環境やテストの落とし穴は
+[docs/development-notes.md](docs/development-notes.md) にまとめています。
 
 ## Tests / テスト
 

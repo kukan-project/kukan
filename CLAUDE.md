@@ -14,6 +14,8 @@ CKANの後継として設計されたTypeScriptフルスタックのデータカ
 設計書全文: `docs/design-v4.md`
 パイプラインの実行時挙動（書き込みと条件の対応、オブジェクトの一生）: `docs/pipeline.md`
 ジョブの依存関係（誰が何を積むか、全件と個別、claim の有無）: `docs/jobs.md`
+開発の落とし穴: `docs/development-notes.md`。DuckLake のクエリ・イメージの依存・画面の通知・検索の計測に触る前と、思い当たらない失敗に当たったときに見る
+日本語の用語と出典の書き方: `docs/writing-style.md`
 
 ## 開発フロー
 
@@ -45,6 +47,7 @@ PR を出すことになる作業は、**始める前に `docs/development-flow.
   subject). Allowed types (`@commitlint/config-conventional`): `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
 - Commit messages: follow Conventional Commits format where practical.
+- メンテナーが立てる Issue のタイトルは、接頭辞に日本語を続ける
 
 ### コミット前チェック
 
@@ -129,7 +132,7 @@ pnpm format        # Prettier フォーマット
   false / 0 を返す**。型検査も、期待値が 0 のアサーションも素通りする。
   WHERE 句と JOIN のある select では修飾は保たれるので、危険なのは投影だけ。
   この種のクエリは `packages/api/src/__tests__/services/sql-shape.integration.test.ts`
-  で発行 SQL を pin してから書き換える。oxlint の
+  で発行 SQL を pin してから書き換え、差分を 1 件ずつ見る（値が `$1` になるのは同じ意味）。機能の変更とは PR を分ける。oxlint の
   `kukan/no-raw-subquery-in-projection` が機械的に落とす。
   上流未修正（drizzle-team/drizzle-orm#5734、修正 PR drizzle-team/drizzle-orm#5795 も取りこぼしあり）
 - `exists()` / `notExists()` の副問い合わせは `db.select({})` と書く。空の投影は
@@ -193,6 +196,7 @@ pnpm format        # Prettier フォーマット
 既存ADRの判断を覆す場合は、新ADRで「ADR-XXX を置換する」と明記し、
 旧ADRのステータスを「置換済み」に更新する。
 詳細の補足や誤記修正は既存ADRを直接編集してよい。
+実装仕様書をいつ書くか、スパイクの成果物をどう残すかも `docs/adr/README.md` にある。
 
 ## 現在のフェーズ
 

@@ -5,6 +5,11 @@ Node.js の版はリポジトリのあちこちに書かれている。上げる
 
 方針: 偶数の版だけを使い、LTS に入ってから上げる（毎年 10 月）。マイナー・パッチは
 Docker イメージに合わせて手で上げる（Dependabot はこのレジストリのダイジェストを上げない）。
+古いままでも脆弱性の検査には出ないので、リリースの準備のときに、次のダイジェストを `Dockerfile` の `FROM` と比べる。
+
+```bash
+docker buildx imagetools inspect public.ecr.aws/docker/library/node:26-alpine | grep Digest
+```
 
 ## 一覧
 

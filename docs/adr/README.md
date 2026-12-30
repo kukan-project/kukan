@@ -29,6 +29,14 @@ Each ADR follows a consistent structure:
 4. **Decision** — What was decided and why
 5. **Consequences** — Trade-offs, risks, and follow-up actions
 
+## Specs and spikes
+
+- 実装仕様書（`docs/specs/`）を書くのは、決定がパッケージや PR をまたぐときだけ。1 つの PR で閉じる細部（閾値、列名の
+  一覧など）は PR の本文とテストに書く
+- 仕様書は ADR ごとに 1 本にし、段階が増えたら節を足す。同じ細部を ADR と仕様書の両方に書かない
+- 技術を確かめるスパイクの数値と判定は ADR に書く。計測の生データはコミットしない。計測用のコードを
+  `spike/adr-<番号>/` に残すかは、コミットの前に人に確かめる
+
 ## Index
 
 When you add an ADR, add a line here too. Each entry links the authoritative Japanese version in `jp/`; the English version has the same file name in `en/`.
