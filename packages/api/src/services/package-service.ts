@@ -10,6 +10,7 @@ import {
   or,
   sql,
   count,
+  countDistinct,
   getTableColumns,
   inArray,
   asc,
@@ -192,6 +193,8 @@ export interface PackageFilterParams {
   name?: string
   /** Organization names (OR) */
   organizations?: string[]
+  /** Group names (AND, as the search adapters read them) */
+  groups?: string[]
   isPrivate?: boolean
   sortBy?: 'updated' | 'created' | 'name'
   sortOrder?: 'asc' | 'desc'
@@ -286,6 +289,22 @@ export class PackageService {
     if (params.organizations && params.organizations.length > 0) {
       // organization is left-joined in list(); org-less packages never match
       conditions.push(inArray(organization.name, params.organizations))
+    }
+    // One subquery however many names are asked for: a join each takes seconds to plan
+    const groupNames = [...new Set(params.groups)]
+    if (groupNames.length > 0) {
+      conditions.push(
+        inArray(
+          packageTable.id,
+          this.db
+            .select({ id: packageGroup.packageId })
+            .from(packageGroup)
+            .innerJoin(group, and(eq(group.id, packageGroup.groupId), eq(group.state, 'active')))
+            .where(inArray(group.name, groupNames))
+            .groupBy(packageGroup.packageId)
+            .having(eq(countDistinct(group.name), groupNames.length))
+        )
+      )
     }
     if (params.isPrivate !== undefined) {
       conditions.push(eq(packageTable.private, params.isPrivate))

@@ -2303,6 +2303,30 @@ describe('Packages API Routes', () => {
       ])
     })
 
+    it('narrows the draft listing to the drafts in every category asked for', async () => {
+      for (const name of ['grp-draft-a', 'grp-draft-b'])
+        await app.request('/api/v1/groups', json({ name, title: name }))
+      const [a, b] = [{ name: 'grp-draft-a' }, { name: 'grp-draft-b' }]
+      await createDraft({ name: 'draft-none' })
+      await createDraft({ name: 'draft-a', groups: [a] })
+      await createDraft({ name: 'draft-ab', groups: [a, b] })
+      await createDraft({ name: 'draft-outsider', groups: [a] }, outsiderApp)
+
+      const names = async (query: string, requestApp = app) => {
+        const res = await requestApp.request(`/api/v1/packages?state=draft&sort_by=name&${query}`)
+        const { items, total } = await res.json()
+        expect(total).toBe(items.length)
+        return items.map((i: { name: string }) => i.name).sort()
+      }
+      expect(await names('groups=grp-draft-a')).toEqual(['draft-a', 'draft-ab', 'draft-outsider'])
+      expect(await names('groups=grp-draft-a&groups=grp-draft-b')).toEqual(['draft-ab'])
+      expect(await names('groups=grp-draft-b&groups=grp-draft-b')).toEqual(['draft-ab'])
+      expect(await names('groups=grp-draft-a', outsiderApp)).toEqual(['draft-outsider'])
+
+      expect((await app.request('/api/v1/groups/grp-draft-b', { method: 'DELETE' })).ok).toBe(true)
+      expect(await names('groups=grp-draft-b')).toEqual([])
+    })
+
     it('should reject unsupported filters on the draft listing', async () => {
       const res = await app.request('/api/v1/packages?state=draft&tags=env&my_org=true')
       expect(res.status).toBe(400)

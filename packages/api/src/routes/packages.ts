@@ -167,7 +167,6 @@ packagesRouter.get(
       // path — reject them rather than silently ignore
       const unsupported = Object.entries({
         tags: tags?.length,
-        groups: rest.groups?.length,
         res_format: res_format?.length,
         license_id: rest.license_id?.length,
         area: rest.area?.length,
@@ -195,6 +194,7 @@ packagesRouter.get(
         q: rest.q,
         name: rest.name,
         organizations: rest.organization,
+        groups: rest.groups,
         isPrivate: rest.private,
         sortBy: sort_by,
         sortOrder: sort_order,

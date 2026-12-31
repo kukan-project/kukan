@@ -36,6 +36,7 @@ import { PurgeDate } from '@/components/dashboard/purge-date'
 import { DraftsTable } from '@/components/dashboard/dataset/drafts-table'
 import { FormatBadges } from '@/components/format-badges'
 import { PrivateBadge } from '@/components/private-badge'
+import { useFetch } from '@/hooks/use-fetch'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useSiteSettings } from '@/hooks/use-site-settings'
@@ -69,17 +70,21 @@ interface OptionItem {
 
 const ALL = '__all__'
 
-type CategoryFilter = 'public' | 'private' | 'drafts' | 'deleted'
-const CATEGORIES: readonly CategoryFilter[] = ['public', 'private', 'drafts', 'deleted']
+type CategoryFilter = 'registered' | 'drafts' | 'deleted'
+const CATEGORIES: readonly CategoryFilter[] = ['registered', 'drafts', 'deleted']
+type Visibility = 'public' | 'private'
+const VISIBILITIES: readonly Visibility[] = ['public', 'private']
 const PAGE_SIZE = 20
 
 /**
  * Where the list was, as its address says it (ADR-072): the editor's
  * "← All datasets" and the browser's Back both come back to this page of
- * this view, not the first page of public datasets.
+ * this view, not the first page of the registered ones.
  */
 interface ListState {
   category: CategoryFilter
+  /** Of the registered datasets only; both when empty */
+  visibility: Visibility | ''
   name: string
   q: string
   org: string
@@ -89,11 +94,14 @@ interface ListState {
 
 function readListState(params: { get(key: string): string | null }): ListState {
   const category = params.get('category')
+  // Public and private were views of their own: an address kept from then still opens one
+  const visibility = params.get('visibility') ?? category
   const page = Number(params.get('page'))
   return {
     category: CATEGORIES.includes(category as CategoryFilter)
       ? (category as CategoryFilter)
-      : 'public',
+      : 'registered',
+    visibility: VISIBILITIES.includes(visibility as Visibility) ? (visibility as Visibility) : '',
     name: params.get('name') ?? '',
     q: params.get('q') ?? '',
     org: params.get('org') ?? '',
@@ -105,16 +113,20 @@ function readListState(params: { get(key: string): string | null }): ListState {
 /** The other half of {@link readListState}: defaults are left out of the address */
 function writeListState(pathname: string, state: ListState): string {
   const params = new URLSearchParams()
-  if (state.category !== 'public') params.set('category', state.category)
+  if (state.category !== 'registered') params.set('category', state.category)
+  else if (state.visibility) params.set('visibility', state.visibility)
   if (state.name) params.set('name', state.name)
   if (state.q) params.set('q', state.q)
   if (state.org) params.set('org', state.org)
-  // Drafts are listed without the search index, which groups need (ADR-039)
-  if (state.group && state.category !== 'drafts') params.set('group', state.group)
+  if (state.group) params.set('group', state.group)
   const page = Math.floor(state.offset / PAGE_SIZE) + 1
   if (page > 1) params.set('page', String(page))
   const query = params.toString()
   return query ? `${pathname}?${query}` : pathname
+}
+
+function withVisibility(url: string, visibility: Visibility): string {
+  return `${url}&private=${visibility === 'private'}`
 }
 
 /**
@@ -145,6 +157,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
   const debouncedKeyword = useDebouncedValue(keyword)
   const [orgFilter, setOrgFilter] = useState(initial.org)
   const [groupFilter, setGroupFilter] = useState(initial.group)
+  const [visibilityFilter, setVisibilityFilter] = useState(initial.visibility)
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>(initial.category)
 
   // Stats (inactive categories fetched separately; active category uses pagination.total)
@@ -153,10 +166,8 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
   const fetchInactiveStats = useCallback(async (active: CategoryFilter) => {
     try {
       const calls: { key: CategoryFilter; url: string }[] = []
-      if (active !== 'public')
-        calls.push({ key: 'public', url: '/api/v1/packages?my_org=true&private=false&limit=1' })
-      if (active !== 'private')
-        calls.push({ key: 'private', url: '/api/v1/packages?my_org=true&private=true&limit=1' })
+      if (active !== 'registered')
+        calls.push({ key: 'registered', url: '/api/v1/packages?my_org=true&limit=1' })
       if (active !== 'drafts')
         calls.push({ key: 'drafts', url: '/api/v1/packages?state=draft&limit=1' })
       if (active !== 'deleted')
@@ -201,23 +212,29 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
     fetchInactiveStats(activeCategory)
   }, [fetchInactiveStats, activeCategory])
 
-  // Build dynamic URL
-  const filterUrl = useMemo(() => {
-    // Drafts use the direct-DB listing (state=draft, no my_org) which rejects
-    // search-index-backed filters like groups (ADR-039)
-    const isDrafts = activeCategory === 'drafts'
-    const params = new URLSearchParams(isDrafts ? { state: 'draft' } : { my_org: 'true' })
+  // Build dynamic URL, without the visibility: its options are counted under the others
+  const baseUrl = useMemo(() => {
+    // Drafts have a listing of their own, which my_org does not apply to (ADR-039)
+    const params = new URLSearchParams(
+      activeCategory === 'drafts' ? { state: 'draft' } : { my_org: 'true' }
+    )
     if (debouncedName) params.set('name', debouncedName)
     if (debouncedKeyword) params.set('q', debouncedKeyword)
     if (orgFilter) params.set('organization', orgFilter)
-    if (!isDrafts) {
-      if (groupFilter) params.set('groups', groupFilter)
-      if (activeCategory === 'public') params.set('private', 'false')
-      else if (activeCategory === 'private') params.set('private', 'true')
-      else if (activeCategory === 'deleted') params.set('state', 'deleted')
-    }
+    if (groupFilter) params.set('groups', groupFilter)
+    if (activeCategory === 'deleted') params.set('state', 'deleted')
     return `/api/v1/packages?${params}`
   }, [debouncedName, debouncedKeyword, orgFilter, groupFilter, activeCategory])
+  const isRegisteredView = activeCategory === 'registered'
+  const filterUrl =
+    isRegisteredView && visibilityFilter ? withVisibility(baseUrl, visibilityFilter) : baseUrl
+
+  const countUrl = (visibility: Visibility) =>
+    isRegisteredView ? `${withVisibility(baseUrl, visibility)}&limit=1` : null
+  const visibilityCounts: Record<Visibility, number | undefined> = {
+    public: useFetch<{ total: number }>(countUrl('public')).data?.total,
+    private: useFetch<{ total: number }>(countUrl('private')).data?.total,
+  }
 
   const { items, loading, error, ...pagination } = usePaginatedFetch<PkgItem>(
     filterUrl,
@@ -236,6 +253,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
     () =>
       writeListState(pathname, {
         category: activeCategory,
+        visibility: visibilityFilter,
         name: debouncedName,
         q: debouncedKeyword,
         org: orgFilter,
@@ -245,6 +263,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
     [
       pathname,
       activeCategory,
+      visibilityFilter,
       debouncedName,
       debouncedKeyword,
       orgFilter,
@@ -304,35 +323,33 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
         value={activeCategory}
         onValueChange={setActiveCategory}
         tabs={[
-          { value: 'public', label: t('tabPublic'), count: stats.public },
-          { value: 'private', label: t('tabPrivate'), count: stats.private },
+          { value: 'registered', label: t('tabRegistered'), count: stats.registered },
           { value: 'drafts', label: t('tabDrafts'), count: stats.drafts },
           { value: 'deleted', label: t('tabDeleted'), count: stats.deleted },
         ]}
       />
 
       {/* Filter bar */}
-      <div className="flex flex-wrap items-end gap-2">
-        <Field className="w-fit gap-1">
-          <FieldLabel className="text-xs text-muted-foreground">{tc('organizations')}</FieldLabel>
-          <Select value={orgFilter || ALL} onValueChange={handleSelect(setOrgFilter)}>
-            <FieldControl>
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-            </FieldControl>
-            <SelectContent>
-              <SelectItem value={ALL}>{tc('showAll')}</SelectItem>
-              {organizations.map((org) => (
-                <SelectItem key={org.id} value={org.name}>
-                  {org.title || org.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        {/* Group filter is not supported by the draft listing (ADR-039) */}
-        {activeCategory !== 'drafts' && (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Field className="w-fit gap-1">
+            <FieldLabel className="text-xs text-muted-foreground">{tc('organizations')}</FieldLabel>
+            <Select value={orgFilter || ALL} onValueChange={handleSelect(setOrgFilter)}>
+              <FieldControl>
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+              </FieldControl>
+              <SelectContent>
+                <SelectItem value={ALL}>{tc('showAll')}</SelectItem>
+                {organizations.map((org) => (
+                  <SelectItem key={org.id} value={org.name}>
+                    {org.title || org.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field className="w-fit gap-1">
             <FieldLabel className="text-xs text-muted-foreground">{tc('categories')}</FieldLabel>
             <Select value={groupFilter || ALL} onValueChange={handleSelect(setGroupFilter)}>
@@ -351,27 +368,53 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
               </SelectContent>
             </Select>
           </Field>
-        )}
-        <Field className="min-w-0 flex-1 gap-1">
-          <FieldLabel className="text-xs text-muted-foreground">{tc('urlIdentifier')}</FieldLabel>
-          <FieldControl>
-            <Input
-              value={nameFilter}
-              onChange={(e) => setNameFilter(e.target.value)}
-              className="font-mono text-sm"
-            />
-          </FieldControl>
-        </Field>
-        <Field className="min-w-0 flex-1 gap-1">
-          <FieldLabel className="text-xs text-muted-foreground">{tc('title')}</FieldLabel>
-          <FieldControl>
-            <Input
-              value={keyword}
-              maxLength={SEARCH_QUERY_MAX_CHARS}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
-          </FieldControl>
-        </Field>
+          {isRegisteredView && (
+            <Field className="w-fit gap-1">
+              <FieldLabel className="text-xs text-muted-foreground">{t('visibility')}</FieldLabel>
+              <Select
+                value={visibilityFilter || ALL}
+                onValueChange={(v) => setVisibilityFilter(v === ALL ? '' : (v as Visibility))}
+              >
+                <FieldControl>
+                  <SelectTrigger className="w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                </FieldControl>
+                <SelectContent>
+                  <SelectItem value={ALL}>{tc('showAll')}</SelectItem>
+                  {VISIBILITIES.map((v) => (
+                    <SelectItem key={v} value={v}>
+                      {tc(v)}
+                      {visibilityCounts[v] !== undefined && ` (${visibilityCounts[v]})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Field className="min-w-0 flex-1 gap-1">
+            <FieldLabel className="text-xs text-muted-foreground">{tc('urlIdentifier')}</FieldLabel>
+            <FieldControl>
+              <Input
+                value={nameFilter}
+                onChange={(e) => setNameFilter(e.target.value)}
+                className="font-mono text-sm"
+              />
+            </FieldControl>
+          </Field>
+          <Field className="min-w-0 flex-1 gap-1">
+            <FieldLabel className="text-xs text-muted-foreground">{tc('title')}</FieldLabel>
+            <FieldControl>
+              <Input
+                value={keyword}
+                maxLength={SEARCH_QUERY_MAX_CHARS}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            </FieldControl>
+          </Field>
+        </div>
       </div>
 
       {loading ? (

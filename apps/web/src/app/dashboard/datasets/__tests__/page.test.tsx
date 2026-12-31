@@ -80,7 +80,7 @@ describe('DatasetsManagePage', () => {
   describe('the list as its address names it (ADR-072)', () => {
     it('opens on the view and page the address names', async () => {
       // Back from the editor, or the browser's Back, lands where the list was left
-      nav.search = 'category=private&page=3'
+      nav.search = 'visibility=private&page=3'
       setupDefaultMocks()
       render(<DatasetsManagePage />)
       await waitFor(() =>
@@ -91,7 +91,7 @@ describe('DatasetsManagePage', () => {
     })
 
     it('keeps the page it was asked for through a failed first read, and retries it', async () => {
-      nav.search = 'category=private&page=3'
+      nav.search = 'visibility=private&page=3'
       vi.mocked(clientFetch).mockImplementation(async (path: string) =>
         path.includes('/api/v1/packages?') &&
         path.includes('private=true') &&
@@ -102,7 +102,7 @@ describe('DatasetsManagePage', () => {
       render(<DatasetsManagePage />)
       const retry = await screen.findByRole('button', { name: 'Retry' })
       for (const [href] of nav.replace.mock.calls)
-        expect(href).not.toBe('/dashboard/datasets?category=private')
+        expect(href).not.toBe('/dashboard/datasets?visibility=private')
 
       setupDefaultMocks()
       vi.mocked(clientFetch).mockClear()
@@ -146,7 +146,7 @@ describe('DatasetsManagePage', () => {
     it('keeps the page it opened on when effects run twice, as in development', async () => {
       // React runs each effect twice for one mount in development; the second
       // run used to start the list over at the first page and drop `page`
-      nav.search = 'category=private&page=3'
+      nav.search = 'visibility=private&page=3'
       setupDefaultMocks()
       render(
         <StrictMode>
@@ -162,7 +162,7 @@ describe('DatasetsManagePage', () => {
       expect(offsets).not.toContain('0')
       // Nothing is written to the address while the asked-for page is loading
       for (const [href] of nav.replace.mock.calls)
-        expect(href).not.toBe('/dashboard/datasets?category=private')
+        expect(href).not.toBe('/dashboard/datasets?visibility=private')
     })
 
     it('follows a link to the plain list rather than writing its own view back', async () => {
@@ -182,7 +182,9 @@ describe('DatasetsManagePage', () => {
       nav.search = ''
       rerender(<DatasetsManagePage />)
       await waitFor(() =>
-        expect(clientFetch).toHaveBeenCalledWith(expect.stringContaining('private=false'))
+        expect(clientFetch).toHaveBeenCalledWith(
+          expect.stringMatching(/^(?!.*state=).*my_org=true.*offset=/)
+        )
       )
       expect(nav.replace).not.toHaveBeenCalledWith('/dashboard/datasets?category=deleted', {
         scroll: false,
@@ -199,11 +201,11 @@ describe('DatasetsManagePage', () => {
       )
       vi.mocked(clientFetch).mockClear()
 
-      nav.search = 'category=private&page=3'
+      nav.search = 'visibility=private&page=3'
       rerender(<DatasetsManagePage />)
       await waitFor(() =>
         expect(sessionStorage.getItem('kukan:dashboard-dataset-list')).toBe(
-          '/dashboard/datasets?category=private&page=3'
+          '/dashboard/datasets?visibility=private&page=3'
         )
       )
       const listed = vi
@@ -257,10 +259,106 @@ describe('DatasetsManagePage', () => {
     await waitFor(() => {
       expect(screen.getByText('population-data')).toBeInTheDocument()
     })
-    // Default tab is "public", so all badges show "Public"
-    // "Public" text appears in both the tab trigger and the badge(s)
-    const publicElements = screen.getAllByText('Public')
-    expect(publicElements.length).toBeGreaterThanOrEqual(2) // tab + badge(s)
+    const row = (name: string) => within(screen.getByText(name).closest('tr')!)
+    expect(row('population-data').getByText('Public')).toBeInTheDocument()
+    expect(row('budget-report').getByText('Private')).toBeInTheDocument()
+  })
+
+  describe('the visibility filter', () => {
+    const listed = () =>
+      vi
+        .mocked(clientFetch)
+        .mock.calls.map(([url]) => String(url))
+        .filter((url) => url.includes('/api/v1/packages?') && url.includes('offset='))
+
+    it('lists public and private datasets together until one is chosen', async () => {
+      setupDefaultMocks()
+      render(<DatasetsManagePage />)
+      await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
+      expect(listed().at(-1)).not.toContain('private=')
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Visibility' }))
+      fireEvent.click(await screen.findByRole('option', { name: /^Private/ }))
+      await waitFor(() => expect(listed().at(-1)).toContain('private=true'))
+      await waitFor(() =>
+        expect(nav.replace).toHaveBeenCalledWith('/dashboard/datasets?visibility=private', {
+          scroll: false,
+        })
+      )
+    })
+
+    it('counts each choice under the other filters', async () => {
+      nav.search = 'org=tokyo'
+      setupDefaultMocks()
+      const base = vi.mocked(clientFetch).getMockImplementation()!
+      vi.mocked(clientFetch).mockImplementation(async (path, init) => {
+        const { searchParams } = new URL(String(path), 'http://x')
+        if (searchParams.get('organization') !== 'tokyo' || !searchParams.has('private'))
+          return base(path, init)
+        return mockFetchResponse({
+          items: [],
+          total: searchParams.get('private') === 'true' ? 3 : 7,
+        })
+      })
+      render(<DatasetsManagePage />)
+      await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('combobox', { name: 'Visibility' }))
+      expect(await screen.findByRole('option', { name: 'Public (7)' })).toBeInTheDocument()
+      expect(await screen.findByRole('option', { name: 'Private (3)' })).toBeInTheDocument()
+    })
+
+    it('drops a count that arrives after the filters it was asked under have changed', async () => {
+      nav.search = 'org=tokyo'
+      setupDefaultMocks()
+      const base = vi.mocked(clientFetch).getMockImplementation()!
+      let answerLate = () => {}
+      vi.mocked(clientFetch).mockImplementation(async (path, init) => {
+        const { searchParams } = new URL(String(path), 'http://x')
+        if (searchParams.get('private') !== 'true') return base(path, init)
+        if (!searchParams.has('organization')) return mockFetchResponse({ items: [], total: 5 })
+        return new Promise((resolve) => {
+          answerLate = () => resolve(mockFetchResponse({ items: [], total: 3 }))
+        })
+      })
+      render(<DatasetsManagePage />)
+      await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('combobox', { name: 'Organizations' }))
+      fireEvent.click(await screen.findByRole('option', { name: 'Show all' }))
+      await waitFor(() => expect(listed().at(-1)).not.toContain('organization='))
+      await act(async () => answerLate())
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Visibility' }))
+      expect(await screen.findByRole('option', { name: 'Private (5)' })).toBeInTheDocument()
+    })
+
+    it('applies to the registered datasets alone', async () => {
+      nav.search = 'visibility=private'
+      setupDefaultMocks()
+      render(<DatasetsManagePage />)
+      await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Deleted/ }))
+      await waitFor(() => expect(listed().at(-1)).toContain('state=deleted'))
+      expect(listed().at(-1)).not.toContain('private=')
+      expect(screen.queryByRole('combobox', { name: 'Visibility' })).not.toBeInTheDocument()
+      await waitFor(() =>
+        expect(nav.replace).toHaveBeenLastCalledWith('/dashboard/datasets?category=deleted', {
+          scroll: false,
+        })
+      )
+    })
+
+    it('opens an address kept from when private was a view of its own', async () => {
+      nav.search = 'category=private&page=3'
+      setupDefaultMocks(sampleItems, 100)
+      render(<DatasetsManagePage />)
+      await waitFor(() =>
+        expect(nav.replace).toHaveBeenCalledWith('/dashboard/datasets?visibility=private&page=3', {
+          scroll: false,
+        })
+      )
+      expect(listed().at(-1)).toMatch(/private=true.*offset=40/)
+    })
   })
 
   it('should show organization and tags in metadata row', async () => {
@@ -315,7 +413,7 @@ describe('DatasetsManagePage', () => {
     const textboxes = screen.getAllByRole('textbox')
     expect(textboxes.length).toBe(2)
     const comboboxes = screen.getAllByRole('combobox')
-    expect(comboboxes.length).toBe(2)
+    expect(comboboxes.length).toBe(3)
   })
 
   it('navigates to the edit page on row click', async () => {
@@ -468,8 +566,22 @@ describe('DatasetsManagePage', () => {
       expect(draftCalls.length).toBeGreaterThan(0)
       for (const url of draftCalls) {
         expect(url).not.toContain('my_org')
-        expect(url).not.toContain('groups')
       }
+    })
+
+    it('keeps the category filter on the drafts', async () => {
+      nav.search = 'category=drafts&group=demo'
+      setupDraftMocks()
+      render(<DatasetsManagePage />)
+      await waitFor(() => expect(screen.getByText('My Draft')).toBeInTheDocument())
+      expect(clientFetch).toHaveBeenCalledWith(
+        expect.stringMatching(/state=draft&groups=demo.*offset=0/)
+      )
+      await waitFor(() =>
+        expect(sessionStorage.getItem('kukan:dashboard-dataset-list')).toBe(
+          '/dashboard/datasets?category=drafts&group=demo'
+        )
+      )
     })
 
     it('navigates to the draft edit page on row click', async () => {

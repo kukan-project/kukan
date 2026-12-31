@@ -158,7 +158,7 @@ areas themselves. The index needs them.
   folds the values links from the earlier screen carry to their concept before sending them. The
   search widens it, so the index is
   not rebuilt
-- Draft listings (`my_org` and other DB-search paths) refuse them, like the other filters
+- Draft listings (`my_org` and other DB-search paths) refuse these filters
 
 ### 5.2 Counts (facets)
 
