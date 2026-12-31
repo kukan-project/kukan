@@ -1,12 +1,13 @@
 ---
-title: Webhook for published and withdrawn datasets
-description: Setting up a webhook that tells an outside system when a dataset becomes public or stops being public, and building the receiver
+title: Webhook
+description: Setting up a webhook that tells an outside system what happens on the site, such as a dataset becoming public, and building the receiver
 sidebar:
   order: 9
 ---
 
-KUKAN can send JSON to a URL of yours when a dataset becomes public, or stops being public. You can set
-several endpoints. Use it to send an email or a chat message, or to register the dataset in another system of yours.
+KUKAN can send JSON to a URL of yours when something happens on the site, such as a dataset becoming public. The table
+under "When it is sent" lists the events. You can set several endpoints, and choose the events each one gets.
+Use it to send an email or a chat message, or to register the dataset in another system of yours.
 
 KUKAN sends only what happened. Who is told, in what words and by what means is up to the receiver, which
 you set up separately. The design is in `docs/adr/en/089-dataset-event-webhook.md` (ADR-089) in the repository.
