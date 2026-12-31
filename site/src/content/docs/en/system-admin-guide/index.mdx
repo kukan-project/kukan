@@ -235,11 +235,12 @@ Uploaded files are stored in S3 and automatically replicated across multiple ava
 Objects in storage are separated by prefix according to how they are written. They all live in
 the same bucket, so one backup configuration covers them.
 
-| Prefix       | What gets written there                                           |
-| ------------ | ----------------------------------------------------------------- |
-| `resources/` | A resource's canonical bytes; a new object on every replacement   |
-| `previews/`  | Preview Parquet and the text used by the search index             |
-| `lake/`      | Catalogs and data files behind row diffs (DuckLake, per resource) |
+| Prefix       | What gets written there                                                   |
+| ------------ | ------------------------------------------------------------------------- |
+| `resources/` | A resource's canonical bytes; a new object on every replacement           |
+| `uploads/`   | Uploads sent straight to storage (from a browser, say), not yet completed |
+| `previews/`  | Preview Parquet and the text used by the search index                     |
+| `lake/`      | Catalogs and data files behind row diffs (DuckLake, per resource)         |
 
 **The prefix does not decide an object's role.** Which object is the current content and which
 is a past version is decided by the database pointers (`resource.storage_key` /
@@ -248,7 +249,9 @@ it will become a version at all — content fetched unchanged produces none.
 
 - **The current file and every past version's file are all under `resources/`.** That is where
   storage grows, by one object per replacement
-- `resources/` also holds uploads that never completed, and objects awaiting reclamation
+- `resources/` also holds objects awaiting reclamation
+- Files under `uploads/` are never served. Completing an upload copies the file to `resources/`,
+  and the original is reclaimed later
 
 The catalogs behind row diffs are SQLite files, one per resource, under `lake/<resource ID>/` (no
 additional environment variables).
@@ -1081,7 +1084,7 @@ pnpm --filter @kukan/worker reconcile-orphans -- --commit
 - **Objects written in the last 24 hours are out of scope.** A write still in flight is
   indistinguishable from a leak in a listing, so these are reported as `tooRecent` instead
 - **Repeat until both `nominated` and `tooRecent` report zero.** One pass may not be enough
-- It covers `resources/`, `previews/` and `lake/`. In `lake/`, **only a `lake/<resource ID>/`
+- It covers `resources/`, `uploads/`, `previews/` and `lake/`. In `lake/`, **only a `lake/<resource ID>/`
   whose resource no longer exists** (the clean-up job of a dataset purge, lost before it ran).
   Inside a resource that exists, every write clears up after itself, and `lake/main/` (the
   previous format) is left alone

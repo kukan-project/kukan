@@ -24,8 +24,7 @@ import {
   SUMMARIZE_ALL_JOB_TYPE,
   BACKFILL_VERSIONS_JOB_TYPE,
   CONVERT_SET_ASIDE_JOB_TYPE,
-  RESOURCE_PREFIX,
-  PREVIEW_PREFIX,
+  PACKAGE_OBJECT_PREFIXES,
   generationKey,
   generateSummariesSchema,
   enqueueAllSchema,
@@ -836,13 +835,11 @@ adminRouter.delete('/data', sessionOnly, async (c) => {
   // 3. Clear storage files (best-effort)
   let storageObjects = 0
   try {
-    const [r, p, l] = await Promise.all([
-      storage.deleteByPrefix(RESOURCE_PREFIX),
-      storage.deleteByPrefix(PREVIEW_PREFIX),
-      // DuckLake data files belong to the deleted rows too.
-      storage.deleteByPrefix(LAKE_DATA_PREFIX),
-    ])
-    storageObjects = r + p + l
+    // DuckLake data files belong to the deleted rows too.
+    const deleted = await Promise.all(
+      [...PACKAGE_OBJECT_PREFIXES, LAKE_DATA_PREFIX].map((p) => storage.deleteByPrefix(p))
+    )
+    storageObjects = deleted.reduce((sum, n) => sum + n, 0)
   } catch {
     // Storage cleanup is best-effort
   }

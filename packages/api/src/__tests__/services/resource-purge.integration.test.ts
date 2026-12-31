@@ -59,7 +59,7 @@ async function addResource() {
     name: 'r',
     urlType: 'upload',
     storageKey: `resources/${packageId}/${id}.live`,
-    pendingStorageKey: `resources/${packageId}/${id}.pending`,
+    pendingStorageKey: `uploads/${packageId}/${id}.pending`,
   })
   await db.insert(resourcePipeline).values({ resourceId: id })
   return id
@@ -68,6 +68,7 @@ async function addResource() {
 const keysOf = (id: string) => [
   `resources/${packageId}/${id}.live`,
   `resources/${packageId}/${id}.v1`,
+  `uploads/${packageId}/${id}.pending`,
   `previews/${packageId}/${id}.run.parquet`,
   `lake/${id}/g1/catalog.sqlite`,
   // Uploaded through a request that spelled the id in capitals
@@ -232,7 +233,7 @@ describe('purgeDeletedResource', () => {
       (await db.select({ key: orphanedObject.key }).from(orphanedObject)).map((r) => r.key).sort()
     ).toEqual([
       `resources/${packageId}/${resourceId}.live`,
-      `resources/${packageId}/${resourceId}.pending`,
+      `uploads/${packageId}/${resourceId}.pending`,
     ])
     // Run again, it finds nothing to do
     expect(await purgeDeletedResource(db, resourceId, { search, storage })).toEqual({
@@ -245,7 +246,7 @@ describe('purgeDeletedResource', () => {
     const { storage, objects } = bucket(keysOf(resourceId))
 
     expect(await purgeDeletedResource(db, resourceId, { storage })).toEqual({ purged: false })
-    expect(objects.size).toBe(5)
+    expect(objects.size).toBe(6)
     expect(await rowOf(resourceId)).toHaveLength(1)
   })
 
@@ -257,7 +258,7 @@ describe('purgeDeletedResource', () => {
     await expect(purgeDeletedResource(db, resourceId, { storage })).rejects.toThrow(
       /being processed/
     )
-    expect(objects.size).toBe(5)
+    expect(objects.size).toBe(6)
   })
 
   it('keeps the row for the retry when the storage fails', async () => {

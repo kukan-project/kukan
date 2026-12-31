@@ -15,6 +15,7 @@ describe('purgePackageExternals', () => {
 
     expect(search.deletePackage).toHaveBeenCalledWith('pkg-1')
     expect(storage.deleteByPrefix).toHaveBeenCalledWith('resources/pkg-1/')
+    expect(storage.deleteByPrefix).toHaveBeenCalledWith('uploads/pkg-1/')
     expect(storage.deleteByPrefix).toHaveBeenCalledWith('previews/pkg-1/')
   })
 
@@ -23,6 +24,6 @@ describe('purgePackageExternals', () => {
 
     await purgePackageExternals(db, 'pkg-1', { storage: storage as never })
 
-    expect(storage.deleteByPrefix).toHaveBeenCalledTimes(2)
+    expect(storage.deleteByPrefix).toHaveBeenCalledTimes(3)
   })
 })

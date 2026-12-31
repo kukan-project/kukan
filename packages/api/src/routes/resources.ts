@@ -1166,7 +1166,12 @@ resourcesRouter.post('/:id/upload-url', zValidator('json', uploadUrlSchema), asy
 
   const pendingKey = await resourceService.prepareForUpload(
     id,
-    { filename: input.filename, contentType: input.contentType, format: input.format },
+    {
+      filename: input.filename,
+      contentType: input.contentType,
+      format: input.format,
+      presigned: true,
+    },
     existing
   )
 

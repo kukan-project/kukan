@@ -31,6 +31,19 @@ describe('ResourceService upload methods', () => {
       )
     })
 
+    it('puts a presigned upload under a prefix nothing is served from', async () => {
+      const existing = createResourceFixture()
+      mock.addResult([{ updated: 1 }])
+
+      const pendingKey = await service.prepareForUpload(
+        existing.id as string,
+        { filename: 'data.csv', contentType: 'text/csv', presigned: true },
+        existing as Awaited<ReturnType<ResourceService['getById']>>
+      )
+
+      expect(pendingKey).toMatch(new RegExp(`^uploads/${existing.packageId}/${existing.id}\\..+$`))
+    })
+
     it('reads the resource when the caller did not', async () => {
       const existing = createResourceFixture()
       mock.addResult([existing]) // getById

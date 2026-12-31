@@ -2089,6 +2089,12 @@ describe('Resources API Routes', () => {
       expect(body.urlType).toBe('upload')
       expect(body.url).toBe('data.csv')
       expect(body.size).toBe(content.length)
+      // Served as it was written, so never under the prefix of unconfirmed uploads
+      const [row] = await db
+        .select({ key: resourceTable.storageKey })
+        .from(resourceTable)
+        .where(eq(resourceTable.id, resource.id))
+      expect(row.key).toMatch(/^resources\//)
     })
 
     it('records a filename that is not ASCII as it was sent', async () => {
@@ -2425,7 +2431,8 @@ describe('Resources API Routes', () => {
       expect((await completeUpload(copyingApp, resource.id)).status).toBe(200)
 
       const key = await liveKey(resource.id)
-      expect(key).not.toBe(pendingKey)
+      expect(pendingKey).toMatch(/^uploads\//)
+      expect(key).toMatch(/^resources\//)
       expect(objects.has(key!)).toBe(true)
       const parked = await db
         .select({ key: orphanedObject.key })

@@ -10,7 +10,7 @@ import { orphanedObject, resource } from '@kukan/db'
 import { readyJobsMatching, requeueStranded, type JobQueue } from '@kukan/queue'
 import type { SearchAdapter } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
-import { PREVIEW_PREFIX, PURGE_RESOURCE_JOB_TYPE, RESOURCE_PREFIX } from '@kukan/shared'
+import { PACKAGE_OBJECT_PREFIXES, PURGE_RESOURCE_JOB_TYPE } from '@kukan/shared'
 import { SEARCH_DOC_SYNC_LOCK, withGlobalAdvisoryLock } from './concurrency/advisory-lock'
 import { deleteAllLakeKeys, deleteResourceLakes, listLakeKeys } from './lake/lake-catalog'
 import { withResourceClaimsOrConflict } from './pipeline/pipeline-claim'
@@ -72,10 +72,11 @@ export async function purgeDeletedResource(
       )
       await search.deleteContent(resourceId)
     }
-    await Promise.all([
-      deleteResourceKeys(storage, `${RESOURCE_PREFIX}${target.packageId}/`, resourceId),
-      deleteResourceKeys(storage, `${PREVIEW_PREFIX}${target.packageId}/`, resourceId),
-    ])
+    await Promise.all(
+      PACKAGE_OBJECT_PREFIXES.map((prefix) =>
+        deleteResourceKeys(storage, `${prefix}${target.packageId}/`, resourceId)
+      )
+    )
     await deleteResourceLakes(storage, [resourceId])
 
     await db.transaction(async (tx) => {

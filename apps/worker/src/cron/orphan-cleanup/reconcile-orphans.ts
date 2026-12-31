@@ -32,7 +32,7 @@ import { inArray } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
 import { orphanedObject, resource } from '@kukan/db'
 import { LAKE_DATA_PREFIX, lakeResourceOfKey } from '@kukan/lake'
-import { RESOURCE_PREFIX, PREVIEW_PREFIX } from '@kukan/shared'
+import { PACKAGE_OBJECT_PREFIXES } from '@kukan/shared'
 import type { Logger } from '@kukan/shared'
 import { RESERVED_UNTIL } from '@kukan/api/services/pipeline/storage-pointer'
 import type { ListedObject, StorageAdapter } from '@kukan/storage-adapter'
@@ -71,8 +71,7 @@ const ownedByResource: LiveKeys = async (db, keys) => {
 
 /** Where a leaked object can be, and how a key there is told to be live. */
 const SOURCES: { prefix: string; live: LiveKeys }[] = [
-  { prefix: RESOURCE_PREFIX, live: pointedAt },
-  { prefix: PREVIEW_PREFIX, live: pointedAt },
+  ...PACKAGE_OBJECT_PREFIXES.map((prefix) => ({ prefix, live: pointedAt })),
   { prefix: LAKE_DATA_PREFIX, live: ownedByResource },
 ]
 

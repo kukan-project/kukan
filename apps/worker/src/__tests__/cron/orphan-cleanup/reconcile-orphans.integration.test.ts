@@ -99,7 +99,7 @@ describe('reconcileOrphanedObjects', () => {
     // the path where getting it wrong costs a file nobody parked.
     const live = {
       storageKey: 'resources/live-current',
-      pendingStorageKey: 'resources/live-pending',
+      pendingStorageKey: 'uploads/live-pending',
       versionKey: 'resources/live-version',
       previewKey: 'previews/live-preview',
       textHeadKey: 'previews/live-text-head',
@@ -126,6 +126,7 @@ describe('reconcileOrphanedObjects', () => {
     const { storage, asked } = fakeBucket([
       ...Object.values(live).map((k) => obj(k)),
       obj('resources/leaked'),
+      obj('uploads/leaked'),
       obj('previews/leaked'),
     ])
 
@@ -134,10 +135,10 @@ describe('reconcileOrphanedObjects', () => {
       dryRun: false,
     })
 
-    expect(result).toMatchObject({ listed: 7, referenced: 5, nominated: 2, tooRecent: 0 })
-    expect(await tracked()).toEqual(['previews/leaked', 'resources/leaked'])
+    expect(result).toMatchObject({ listed: 8, referenced: 5, nominated: 3, tooRecent: 0 })
+    expect(await tracked()).toEqual(['previews/leaked', 'resources/leaked', 'uploads/leaked'])
     // `lake/` too, though by whether a key's resource exists (below)
-    expect(asked).toEqual(['resources/', 'previews/', 'lake/'])
+    expect(asked).toEqual(['resources/', 'uploads/', 'previews/', 'lake/'])
   })
 
   it('writes nothing in a dry run, but reports what it would do', async () => {

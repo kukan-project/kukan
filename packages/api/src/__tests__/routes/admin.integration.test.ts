@@ -10,7 +10,12 @@ import {
   tag,
   packageTag,
 } from '@kukan/db'
-import { createTestApp, defaultTestUser, mockCompletionAi } from '../test-helpers/test-app'
+import {
+  createTestApp,
+  defaultTestUser,
+  mockCompletionAi,
+  mockStorage,
+} from '../test-helpers/test-app'
 import { getTestDb, cleanDatabase, closeTestDb, ensureTestUser } from '../test-helpers/test-db'
 import { pagedField, rankedId } from '../test-helpers/paging'
 import type { SearchAdapter } from '@kukan/search-adapter'
@@ -2337,6 +2342,23 @@ describe('Admin API Routes', () => {
       expect(search.deleteAllPackages).toHaveBeenCalledOnce()
       expect(search.deleteAllResources).toHaveBeenCalledOnce()
       expect(search.deleteAllContents).toHaveBeenCalledOnce()
+    })
+
+    it('clears the files under every prefix and counts them', async () => {
+      const deleteByPrefix = vi.fn().mockResolvedValue(2)
+
+      const res = await createTestApp(db, { storage: { ...mockStorage, deleteByPrefix } }).request(
+        '/api/v1/admin/data',
+        { method: 'DELETE' }
+      )
+
+      expect(deleteByPrefix.mock.calls.flat().sort()).toEqual([
+        'lake/',
+        'previews/',
+        'resources/',
+        'uploads/',
+      ])
+      expect((await res.json()).deleted.storageObjects).toBe(8)
     })
 
     it('says so when the data is gone but the search index was not cleared', async () => {

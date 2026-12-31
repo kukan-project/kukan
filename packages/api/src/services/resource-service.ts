@@ -27,6 +27,7 @@ import {
   splitSection,
   detectFormat,
   getStorageKey,
+  getUploadKey,
   isUuid,
   PURGE_RESOURCE_JOB_TYPE,
 } from '@kukan/shared'
@@ -937,10 +938,14 @@ export class ResourceService {
    * read under the row lock in the same statement — a value read beforehand can
    * be stale by the time the update lands, which would leave a concurrent
    * caller's key referenced by nothing and parked by no one.
+   *
+   * `presigned`: the key goes out in an upload URL, so it is one nothing is
+   * served from ({@link completeUpload} copies the object off). Otherwise the
+   * server writes the object and publishes it as it lies.
    */
   async prepareForUpload(
     id: string,
-    input: { filename: string; contentType: string; format?: string },
+    input: { filename: string; contentType: string; format?: string; presigned?: boolean },
     existing?: Awaited<ReturnType<ResourceService['getById']>>
   ) {
     existing ??= await this.getById(id)
@@ -948,7 +953,8 @@ export class ResourceService {
       (input.format ? normalizeFormat(input.format) : undefined) ||
       detectFormat(input.filename) ||
       existing.format
-    const pendingKey = getStorageKey(existing.packageId, existing.id, randomUUID())
+    const newKey = input.presigned ? getUploadKey : getStorageKey
+    const pendingKey = newKey(existing.packageId, existing.id, randomUUID())
     const pendingMetadata: PendingResourceMetadata = {
       url: input.filename,
       urlType: 'upload',

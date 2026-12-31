@@ -19,7 +19,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Database } from '@kukan/db'
 import { packageTable, resource } from '@kukan/db'
-import { ConflictError, RESOURCE_PREFIX, PREVIEW_PREFIX } from '@kukan/shared'
+import { ConflictError, PACKAGE_OBJECT_PREFIXES } from '@kukan/shared'
 import type { SearchAdapter } from '@kukan/search-adapter'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { SEARCH_DOC_SYNC_LOCK, withGlobalAdvisoryLock } from './concurrency/advisory-lock'
@@ -94,8 +94,7 @@ export async function purgePackageStorage(
   packageId: string,
   storage: StorageAdapter
 ): Promise<void> {
-  await Promise.all([
-    storage.deleteByPrefix(`${RESOURCE_PREFIX}${packageId}/`),
-    storage.deleteByPrefix(`${PREVIEW_PREFIX}${packageId}/`),
-  ])
+  await Promise.all(
+    PACKAGE_OBJECT_PREFIXES.map((prefix) => storage.deleteByPrefix(`${prefix}${packageId}/`))
+  )
 }

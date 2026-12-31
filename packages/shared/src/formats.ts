@@ -411,12 +411,24 @@ export const OFFICE_PREVIEW_LIMIT = OFFICE_PREVIEW_LIMIT_MB * 1024 * 1024
 /** Storage key prefix for resource raw files */
 export const RESOURCE_PREFIX = 'resources/'
 
+/**
+ * Storage key prefix for the objects presigned upload URLs write. Never served:
+ * the upload's completion copies them under {@link RESOURCE_PREFIX}. Apart from
+ * it so that a scan of what lands there covers an upload once, not twice
+ * (ADR-088).
+ */
+export const UPLOAD_PREFIX = 'uploads/'
+
 /** Storage key prefix for preview files */
 export const PREVIEW_PREFIX = 'previews/'
 
+/** Every prefix that holds a package's files, at `{prefix}{packageId}/` */
+export const PACKAGE_OBJECT_PREFIXES = [RESOURCE_PREFIX, UPLOAD_PREFIX, PREVIEW_PREFIX] as const
+
 /**
  * Compute storage key for a resource's canonical bytes — the object a fetch or
- * an upload lands in, and the object a version copy is written to.
+ * a server-side upload lands in, and the object a version or a completed
+ * presigned upload is copied to.
  *
  * One shape for all of them, because nothing reads the key to learn what an
  * object is: every reader follows a pointer, and what an object is only becomes
@@ -433,6 +445,11 @@ export const PREVIEW_PREFIX = 'previews/'
  */
 export function getStorageKey(packageId: string, resourceId: string, writeToken: string): string {
   return `${RESOURCE_PREFIX}${packageId}/${resourceId}.${writeToken}`
+}
+
+/** Compute storage key for the object a presigned upload URL writes. */
+export function getUploadKey(packageId: string, resourceId: string, writeToken: string): string {
+  return `${UPLOAD_PREFIX}${packageId}/${resourceId}.${writeToken}`
 }
 
 /**

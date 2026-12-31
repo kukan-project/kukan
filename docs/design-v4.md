@@ -886,7 +886,9 @@ class NoOpAIAdapter implements AIAdapter {
 ```
 bucket/
   ├── resources/                    # 原本ファイル（アップロード or 外部 URL から取得）
-  │   └── {packageId}/{resourceId}
+  │   └── {packageId}/{resourceId}.{token}
+  ├── uploads/                      # 署名付き URL で送られた、確定前のファイル（ADR-088）
+  │   └── {packageId}/{resourceId}.{token}
   ├── previews/                     # プレビュー Parquet（ADR-014）
   │   └── {packageId}/{resourceId}.parquet
   ├── thumbnails/                   # サムネイル・ページ画像（Phase 5+）
