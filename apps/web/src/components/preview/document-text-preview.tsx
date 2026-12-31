@@ -15,6 +15,8 @@ import { PreviewSkeleton, PreviewError } from './resource-preview'
 
 interface DocumentTextPreviewProps {
   resourceId: string
+  /** The original is not served now (ADR-088), so its pages are not linked to */
+  withoutOriginal?: boolean
 }
 
 /** The blocks of one page, slide or sheet, or of a document with none. */
@@ -37,7 +39,7 @@ interface OutlineEntry {
  * the file, beside the original. The outline lists the headings where the file
  * has any, and the pages where it has none.
  */
-export function DocumentTextPreview({ resourceId }: DocumentTextPreviewProps) {
+export function DocumentTextPreview({ resourceId, withoutOriginal }: DocumentTextPreviewProps) {
   const t = useTranslations('resource')
   const [state, setState] = useState<
     | { kind: 'loading' }
@@ -148,7 +150,7 @@ export function DocumentTextPreview({ resourceId }: DocumentTextPreviewProps) {
                 {unit.label && (
                   <h3 className="sticky top-0 flex items-baseline gap-2 border-b bg-background py-1 text-sm font-semibold">
                     {unit.label}
-                    {unit.loc.page !== undefined && (
+                    {unit.loc.page !== undefined && !withoutOriginal && (
                       <a
                         className="text-xs font-normal text-muted-foreground hover:underline"
                         href={`/api/v1/resources/${encodeURIComponent(resourceId)}/preview#page=${unit.loc.page}`}

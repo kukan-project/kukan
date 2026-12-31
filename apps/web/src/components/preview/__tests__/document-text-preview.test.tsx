@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import type { DocumentText } from '@kukan/shared'
 import { ResourcePreview } from '../resource-preview'
 
@@ -56,6 +56,20 @@ describe('extracted text preview', () => {
     expect(screen.getByText('This page has no text (images only, or a scan)')).toBeInTheDocument()
     // With no headings in the file, the pages are the outline
     expect(screen.getByRole('navigation', { name: 'Pages' })).toBeInTheDocument()
+  })
+
+  it('links each page to the original, but for one that is not served', async () => {
+    serve({ blocks: [{ loc: { page: 1 }, text: 'body' }], truncated: false })
+    await showText()
+    expect(
+      await screen.findByRole('link', { name: 'Open this page of the PDF' })
+    ).toBeInTheDocument()
+    cleanup()
+
+    render(<ResourcePreview resourceId="r1" format="PDF" fileScan="pending" />)
+    fireEvent.click(screen.getByText('Extracted text'))
+    expect(await screen.findByText('body')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open this page of the PDF' })).toBeNull()
   })
 
   it('says a page in fonts it cannot be read from is so, once a page, with what it has', async () => {

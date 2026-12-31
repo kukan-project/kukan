@@ -67,6 +67,17 @@ AI_COMPLETION_MODELS=gemma4:e4b
 AI による説明（ADR-053）はサイト単位の設定で、サイト env の `AI_SUMMARY_MODEL` に
 共有側で取得済みのモデルを書いたサイトだけが生成する。
 
+登録したファイルのウイルス検査（ADR-088）を使う場合は、共有スタックを `--profile clamav` 付きで
+起動し、使うサイトの env に `MALWARE_SCANNER=clamav` を書く。ClamAV は全サイトで 1 つを共有する:
+
+```bash
+docker compose -f docker/multi-site/compose.shared.yml --profile clamav up -d
+```
+
+検査を使うサイトでは、共有の ClamAV を外部 URL の取得先から自動で除く。**使わないサイトの env には
+`FETCH_DENY_HOSTS=clamav` を書く**（ほかのホストもあればカンマで区切る）。ClamAV を起動していないときは書かない。
+名前を引けないホストがあると、社内のアドレスをすべて断るため。
+
 ### 2. サイト DB とロールの作成(サイトごとに 1 回)
 
 パスワードは URL セーフな `openssl rand -hex 24` を推奨(`DATABASE_URL` は

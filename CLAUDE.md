@@ -119,7 +119,7 @@ pnpm format        # Prettier フォーマット
 ### データベース
 
 - カタログの実体の表は `id` (UUID), `created` (TIMESTAMPTZ), `updated` (TIMESTAMPTZ) を持つ。`updated` は自動更新しない（書く側が更新する）。
-  例外: Better Auth の表（`createdAt` / `updatedAt`。id は `verification` だけ UUID で他は text）、自然キーの表（`fetch_rate_limit`、`orphaned_object`）、
+  例外: Better Auth の表（`createdAt` / `updatedAt`。id は `verification` だけ UUID で他は text）、自然キーの表（`fetch_rate_limit`、`orphaned_object`、`malware_scan_hold`、`resource_malware_scan`）、
   追記だけの記録（`audit_log`、`activity`）、時刻列を持たない `vocabulary`・`tag` と結合表。一覧は `docs/design-v4.md` §6
 - 論理削除は使わない（`state` カラムで管理: package は `draft` / `active` / `deleted`、organization / group / resource は `active` / `deleted`。
   package・organization・resource は purge 遷移中に一時値 `purging` を取る — ADR-028 / ADR-039 / ADR-082。

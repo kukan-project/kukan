@@ -43,6 +43,8 @@ import {
   summarizeAllJobSchema,
   summarizePackageJobSchema,
   syncSearchDocsJobSchema,
+  SCAN_RESOURCE_FILE_JOB_TYPE,
+  scanResourceFileJobSchema,
   REANALYSE_INDEX_JOB_TYPE,
   reanalyseIndexJobSchema,
 } from '@kukan/shared'
@@ -85,6 +87,8 @@ import {
 } from '@kukan/api/services/system-setting'
 import { requestVocabularyRefresh } from '@kukan/api/services/pipeline/vocabulary-refresh'
 import { registryFor } from '@kukan/vocabulary'
+import { createMalwareScanner } from './malware/scanner'
+import { scanResourceFile } from './malware/scan-resource-file'
 import { reanalyseSearchIndex } from './search/reanalyse-index'
 import type { SummaryDeps } from './pipeline/steps/summarize'
 import { enqueueSummarizePackages, summarizeNextInPackage } from './summary/backfill'
@@ -154,7 +158,11 @@ setLocalRefusals({
     env.OPENAI_BASE_URL,
     env.WORKER_WAKE_URL,
   ],
-  hosts: env.FETCH_DENY_HOSTS?.split(',').map((host) => host.trim()) ?? [],
+  hosts: [
+    // Only where it is there: a name that cannot be looked up refuses every private address
+    ...(env.MALWARE_SCANNER === 'clamav' ? [env.CLAMAV_HOST] : []),
+    ...(env.FETCH_DENY_HOSTS?.split(',').map((host) => host.trim()) ?? []),
+  ],
 })
 
 // Sized with the jobs it runs at once in mind (see ./concurrency)
@@ -535,7 +543,15 @@ const syncSearchDocsJob = async (job: Job) => {
 }
 
 // --- Job handlers ---
-const ctx = buildPipelineContext(db, storage, search, lake && { config: lake, queue }, summaryDeps)
+const scanner = createMalwareScanner(env, storage)
+const ctx = buildPipelineContext(
+  db,
+  storage,
+  search,
+  lake && { config: lake, queue },
+  summaryDeps,
+  scanner && queue
+)
 await queue.process({
   // Pipeline (data-plane): process one resource.
   [PIPELINE_JOB_TYPE]: async (job: Job) => {
@@ -554,6 +570,19 @@ await queue.process({
     ])
     const elapsed = Math.round(performance.now() - start)
     log.info({ jobId: job.id, type: job.type, resourceId, elapsed }, 'Completed job')
+  },
+
+  // Scan one stored file for malware, and let it be served or not (ADR-088)
+  [SCAN_RESOURCE_FILE_JOB_TYPE]: async (job: Job) => {
+    const data = parseJobPayload(job, scanResourceFileJobSchema)
+    if (!data) return
+    await scanResourceFile(data, {
+      db,
+      storage,
+      queue,
+      scanner,
+      log: log.child({ jobId: job.id, type: job.type }),
+    })
   },
 
   // Maintenance (control-plane): re-analyse the index in place. The documents

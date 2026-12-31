@@ -723,7 +723,8 @@
         "purge-organization": "Purge (organizations)",
         "backfill-resource-versions": "Version backfill (resources)",
         "convert-set-aside-versions": "Set-aside version conversion (resources)",
-        "record-preview-row-groups": "Preview row-group recording (resources)"
+        "record-preview-row-groups": "Preview row-group recording (resources)",
+        "scan-resource-file": "Malware scan of a file"
       },
       "sections": {
         "routine": "Routine",
@@ -963,7 +964,8 @@
         "sso-reserve": "SSO link reserved",
         "sso-reserve-cancel": "SSO reservation cancelled",
         "sso-unlink": "SSO unlinked",
-        "delete_all": "Delete all data"
+        "delete_all": "Delete all data",
+        "scan_release": "Serve again after malware scan"
       },
       "change": {
         "fields": "Changed",
@@ -1753,7 +1755,22 @@
     "zipTooLarge": "The files total more than {max} MB, too much for one download. Choose files and download them in parts.",
     "zipTooMany": "You can choose up to {max} files at a time.",
     "zipExternalMark": "External site",
-    "zipExternal": "For files on external sites ({count}), the ZIP has their URLs in datapackage.json instead."
+    "zipExternal": "For files on external sites ({count}), the ZIP has their URLs in datapackage.json instead.",
+    "fileScan": {
+      "pending": "This file is being scanned for malware. It can be downloaded and viewed once the scan ends.",
+      "pendingBadge": "Scanning for malware",
+      "infected": "The malware scan found a problem in this file, so it is not being served.",
+      "infectedBadge": "Not served",
+      "found": "Found: {threat}",
+      "unnamedThreat": "unnamed",
+      "infectedEditor": "Replace it with a clean file. If you think the detection is wrong, contact a system administrator.",
+      "infectedSysadmin": "Replace it with a clean file. Serve it again only if you have confirmed that the detection is wrong.",
+      "release": "Serve again",
+      "releaseWarning": "Have you confirmed that the detection is wrong? Anyone who can view the dataset will be able to download the file.",
+      "releaseConfirm": "Confirmed, serve it",
+      "releaseError": "The file could not be served again. Please try again."
+    },
+    "zipScanning": "Some files are still being scanned for malware, so the ZIP is not available yet. Please wait until the scan ends."
   },
   "apiToken": {
     "title": "API Tokens",
@@ -1900,7 +1917,9 @@
     "entityName": {
       "organization": "organization",
       "group": "category"
-    }
+    },
+    "fileScanPending": "The file is being scanned for malware. Please wait a while and try again",
+    "fileInfected": "The malware scan found a problem in this file, so it is not served"
   },
   "datasetEditor": {
     "contents": "Dataset contents",

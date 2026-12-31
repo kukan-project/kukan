@@ -77,6 +77,9 @@ export * from './licenses'
 // Logger factory
 export * from './logger'
 
+// Malware scanning (ADR-088)
+export * from './malware-scan'
+
 // Audit log (ADR-085)
 export * from './audit-log'
 

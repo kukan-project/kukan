@@ -9,6 +9,7 @@ import {
   isTableSourceFormat,
   mayHoldTable,
   showsAsTable,
+  type FileScanBlock,
   type OfficePreviewViewer,
   type NoTableReason,
   type ResourceSchema,
@@ -21,6 +22,7 @@ import {
   resourcePath,
 } from '@/lib/paths'
 import { useFetch } from '@/hooks/use-fetch'
+import { useFileScan } from '@/hooks/use-file-scan'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
 import { TableSettings } from '@/components/dashboard/dataset/table-settings'
@@ -33,12 +35,13 @@ import {
 } from '@/components/dashboard/dataset/resource-edit-form'
 import { ResourceFileMetadata } from '@/components/dashboard/dataset/resource-file-metadata'
 import { ResourceInfo, type ResourceInfoFields } from '@/components/dashboard/dataset/resource-info'
+import { FileScanAlert } from '@/components/dashboard/dataset/file-scan-alert'
 import { ResourceDeleteCard } from '@/components/dashboard/dataset/resource-delete-card'
 import { PipelineStatusDetail } from '@/components/resource/pipeline-status-detail'
 import { ResourcePipelinePreview } from '@/components/resource/resource-pipeline-preview'
 
 /** What the Basic tab's form and the information under it read */
-type ResourceDetail = EditableResource & ResourceInfoFields
+type ResourceDetail = EditableResource & ResourceInfoFields & { fileScan?: FileScanBlock | null }
 
 /**
  * One resource in the dataset editor, split into tabs (ADR-072 decision 4):
@@ -109,6 +112,11 @@ export function ResourceEditor({
     `/api/v1/resources/${encodeURIComponent(resourceId)}`,
     settled
   )
+  const [released, setReleased] = useState(0)
+  // As a run starts too: a replaced file is another one from the moment it is queued
+  const scan = useFileScan(resourceId, `${settled}:${released}:${isRunActive(runStatus)}`)
+  // Until it has answered, what came with the resource
+  const fileScan = scan ? scan.block : resource?.fileScan
   // Read once for the tabs and the information under the form. The format is
   // taken from the list where it has loaded, so this goes out beside the read
   // of the resource rather than after it.
@@ -238,6 +246,7 @@ export function ResourceEditor({
         officePreviewViewer={officePreviewViewer}
         latestVersion={listed?.latestVersion}
         hasTable={table}
+        fileScan={fileScan}
       />
       {/* Answered only where the version served made no table, and only to
           its editors */}
@@ -261,6 +270,12 @@ export function ResourceEditor({
       <PageHeader title={resource.name || resource.id}>
         {publicHref && <ViewPublicLink href={publicHref} variant="outline" size="default" />}
       </PageHeader>
+
+      <FileScanAlert
+        resourceId={resource.id}
+        scan={scan}
+        onReleased={() => setReleased((n) => n + 1)}
+      />
 
       <Tabs
         value={tab}
@@ -380,7 +395,7 @@ export function ResourceEditor({
         <TabsContent value="versions" className="pt-4">
           <ResourceVersionHistory
             resourceId={resource.id}
-            reloadKey={reloadKey}
+            reloadKey={`${reloadKey}:${fileScan ?? ''}`}
             // The list reads the review back, and its dot follows
             onReviewed={readOnly ? undefined : () => editor?.reload()}
           />

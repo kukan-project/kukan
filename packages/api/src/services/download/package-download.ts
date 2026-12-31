@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm'
 import { ZipFile } from 'yazl'
 import { resource, resourcePipeline, type Database } from '@kukan/db'
 import {
+  FileScanPendingError,
   isUnderHeading,
   NotFoundError,
   PACKAGE_DOWNLOAD_MAX_BYTES,
@@ -19,6 +20,7 @@ import {
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { PACKAGE_DOWNLOAD_HEAD_CONCURRENCY } from '../../config'
 import { mapWithConcurrency } from '../concurrency/map-with-concurrency'
+import { scanBlocksOfFiles } from '../malware-scan-service'
 import type { PackageService } from '../package-service'
 import { queryTargetFields, toQueryTarget } from '../pipeline/pipeline-service'
 import { publicResourceColumns } from '../resource-service'
@@ -86,10 +88,24 @@ export async function planPackageDownload(
     .leftJoin(resourcePipeline, eq(resourcePipeline.resourceId, resource.id))
     .where(and(eq(resource.packageId, pkg.id), eq(resource.state, 'active')))
     .orderBy(resource.position)
-  const selected = rows.filter((row) => isSelected(row, selection))
+  const picked = rows.filter((row) => isSelected(row, selection))
 
-  const missing = selection.resourceIds?.find((id) => !selected.some((row) => row.id === id))
+  const missing = selection.resourceIds?.find((id) => !picked.some((row) => row.id === id))
   if (missing) throw new NotFoundError('Resource', missing)
+
+  // Refused whole while one is being scanned, so that no file goes missing
+  // unsaid; one with malware in it is left out, a link to it too (ADR-088)
+  const blocks = await scanBlocksOfFiles(
+    db,
+    picked.flatMap(({ id, storageKey, hash }) =>
+      storageKey ? [{ resourceId: id, storageKey, hash }] : []
+    )
+  )
+  const blockOf = (row: (typeof picked)[number]) => row.storageKey && blocks.get(row.storageKey)
+  if (picked.some((row) => blockOf(row) === 'pending')) {
+    throw new FileScanPendingError()
+  }
+  const selected = picked.filter((row) => blockOf(row) !== 'infected')
 
   const found = await mapWithConcurrency(
     selected,

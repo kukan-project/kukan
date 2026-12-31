@@ -303,7 +303,8 @@ describe('promoteUpload', () => {
       resourceId,
       pending,
       { size: 42, key: pending },
-      TEST_ACTOR
+      TEST_ACTOR,
+      null
     )
 
     expect(promoted).toBe(true)
@@ -327,11 +328,12 @@ describe('promoteUpload', () => {
       resourceId,
       pending,
       { size: 42, key: pending },
-      TEST_ACTOR
+      TEST_ACTOR,
+      null
     )
 
     expect(
-      await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR)
+      await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR, null)
     ).toBe(false)
     // The second call must not park the object the first one just published.
     expect(await parkedKeys()).toEqual([])
@@ -414,7 +416,7 @@ describe('promoteUpload', () => {
       filename: 'data.csv',
       contentType: 'text/csv',
     })
-    await service.promoteUpload(resourceId, first, { size: 42, key: first }, TEST_ACTOR)
+    await service.promoteUpload(resourceId, first, { size: 42, key: first }, TEST_ACTOR, null)
     await ageOutResource()
 
     expect(await markUploadsThatNeverArrived(db, 60_000)).toBe(0)
@@ -430,7 +432,7 @@ describe('promoteUpload', () => {
       filename: 'data.csv',
       contentType: 'text/csv',
     })
-    await service.promoteUpload(resourceId, key, { size: 42, key: key }, TEST_ACTOR)
+    await service.promoteUpload(resourceId, key, { size: 42, key: key }, TEST_ACTOR, null)
     await db.insert(resourceVersion).values({
       resourceId,
       version: 1,
@@ -531,7 +533,7 @@ describe('promoteUpload', () => {
 
     expect((await row()).pendingStorageKeyAt).toBeInstanceOf(Date)
 
-    await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR)
+    await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR, null)
     expect((await row()).pendingStorageKeyAt).toBeNull()
   })
 
@@ -551,7 +553,7 @@ describe('promoteUpload', () => {
     })
 
     expect(
-      await service.promoteUpload(resourceId, first, { size: 42, key: first }, TEST_ACTOR)
+      await service.promoteUpload(resourceId, first, { size: 42, key: first }, TEST_ACTOR, null)
     ).toBe(false)
 
     const r = await row()
@@ -582,7 +584,7 @@ describe('promoteUpload', () => {
     expect(held.format).toBe(before.format)
     expect(held.mimetype).toBe(before.mimetype)
 
-    await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR)
+    await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR, null)
 
     // Format resolution is explicit > filename > whatever the resource had.
     const after = await row()
@@ -599,7 +601,7 @@ describe('promoteUpload', () => {
       filename: 'report.xlsx',
       contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
-    await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR)
+    await service.promoteUpload(resourceId, pending, { size: 42, key: pending }, TEST_ACTOR, null)
 
     expect((await row()).format).toBe('XLSX')
   })

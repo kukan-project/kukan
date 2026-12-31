@@ -29,9 +29,10 @@ const isUpload = (r: Resource) => r.urlType === 'upload'
 
 /**
  * What a ZIP can carry, as a file or as a URL. The size is written with the stored
- * file, so an upload without one never finished.
+ * file, so an upload without one never finished. One malware was found in is left out.
  */
-const isListed = (r: Resource) => isLinkedInPackage(r) || (isUpload(r) && r.size != null)
+const isListed = (r: Resource) =>
+  r.fileScan !== 'infected' && (isLinkedInPackage(r) || (isUpload(r) && r.size != null))
 
 /** Files and URLs apart: only files have a size to add up, and count as downloaded */
 function summarize(listed: readonly Resource[]) {
@@ -40,9 +41,22 @@ function summarize(listed: readonly Resource[]) {
   return {
     size,
     tooLarge: size > PACKAGE_DOWNLOAD_MAX_BYTES,
+    /** The server refuses the whole ZIP while one of its files is being scanned */
+    scanning: listed.some((r) => r.fileScan === 'pending'),
     fileCount: files.length,
     externalCount: listed.length - files.length,
   }
+}
+
+/** Why the server would refuse the ZIP, in the reader's words, or null */
+function refusalOf(
+  t: ReturnType<typeof useTranslations<'resource'>>,
+  { tooLarge, scanning }: ReturnType<typeof summarize>,
+  tooMany = false
+): string | null {
+  if (tooLarge) return t('zipTooLarge', { max: PACKAGE_DOWNLOAD_MAX_MB })
+  if (tooMany) return t('zipTooMany', { max: PACKAGE_DOWNLOAD_MAX_SELECTED })
+  return scanning ? t('zipScanning') : null
 }
 
 /** What is being chosen from: what is under a heading, or the whole list without one */
@@ -110,7 +124,9 @@ export function ZipMenu({
   // One is enough, file or URL: the ZIP adds a datapackage.json, which names them all
   if (listed.length === 0) return null
 
-  const { size, tooLarge, fileCount, externalCount } = summarize(listed)
+  const summary = summarize(listed)
+  const { size, fileCount, externalCount } = summary
+  const refusal = refusalOf(t, summary)
   const href = datasetZipPath(packageName, { section: heading })
   const name = section ? t('zipMenuSection', { section: section.label }) : t('zipMenu')
   const label = (
@@ -131,7 +147,7 @@ export function ZipMenu({
         <FolderDown className="h-4 w-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-w-80">
-        {tooLarge ? (
+        {refusal ? (
           <DropdownMenuItem disabled>{label}</DropdownMenuItem>
         ) : (
           <DropdownMenuItem asChild>
@@ -146,9 +162,9 @@ export function ZipMenu({
             {t('zipSelect')}
           </DropdownMenuItem>
         )}
-        {(tooLarge || externalCount > 0) && (
+        {(refusal || externalCount > 0) && (
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-            {tooLarge && <p>{t('zipTooLarge', { max: PACKAGE_DOWNLOAD_MAX_MB })}</p>}
+            {refusal && <p>{refusal}</p>}
             {externalCount > 0 && <p>{t('zipExternal', { count: externalCount })}</p>}
           </DropdownMenuLabel>
         )}
@@ -175,12 +191,9 @@ export function ZipSelectionBar({
   const listed = resources.filter((r) => inScope(r, heading) && isListed(r))
   const picked = listed.filter((r) => ids.has(r.id))
   const all = picked.length === listed.length
-  const { size, tooLarge, fileCount, externalCount } = summarize(picked)
-  const refusal = tooLarge
-    ? t('zipTooLarge', { max: PACKAGE_DOWNLOAD_MAX_MB })
-    : !all && picked.length > PACKAGE_DOWNLOAD_MAX_SELECTED
-      ? t('zipTooMany', { max: PACKAGE_DOWNLOAD_MAX_SELECTED })
-      : null
+  const summary = summarize(picked)
+  const { size, fileCount, externalCount } = summary
+  const refusal = refusalOf(t, summary, !all && picked.length > PACKAGE_DOWNLOAD_MAX_SELECTED)
   const href = datasetZipPath(
     packageName,
     all ? { section: heading } : { resourceIds: picked.map((r) => r.id) }

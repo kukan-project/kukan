@@ -15,7 +15,8 @@ import {
 } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
 import { clientFetch } from '@/lib/client-api'
-import type { VersionView } from '@kukan/shared'
+import type { FileScanBlock, VersionView } from '@kukan/shared'
+import { VersionDownload } from './version-download'
 import { formatBytes } from '@/lib/format-utils'
 import { DateTime } from '@/components/date-time'
 import { VersionDiffRow } from './version-diff-panel'
@@ -27,6 +28,8 @@ const INITIAL_ROWS = 10
 
 interface Props {
   resourceId: string
+  /** Why the served file is not served now (ADR-088) */
+  fileScan?: FileScanBlock | null
 }
 
 /**
@@ -38,7 +41,7 @@ interface Props {
  * Rendered collapsed and fetched on first open, so resource views that never
  * look at history cost nothing.
  */
-export function VersionHistory({ resourceId }: Props) {
+export function VersionHistory({ resourceId, fileScan }: Props) {
   const t = useTranslations('resource.versions')
   const tc = useTranslations('common')
   const [versions, setVersions] = useState<VersionView[] | null>(null)
@@ -66,6 +69,11 @@ export function VersionHistory({ resourceId }: Props) {
       setError(true)
     }
   }, [resourceId])
+
+  // A list opened while the file was being scanned says so until read again
+  useEffect(() => {
+    if (requestedRef.current) void load()
+  }, [load, fileScan])
 
   const onToggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
     if (e.currentTarget.open && !requestedRef.current) {
@@ -155,13 +163,7 @@ export function VersionHistory({ resourceId }: Props) {
                                     {diffOpen ? t('diffHide') : t('diff')}
                                   </Button>
                                 )}
-                                <Button variant="ghost" size="sm" asChild>
-                                  <a
-                                    href={`/api/v1/resources/${resourceId}/versions/${v.version}/download`}
-                                  >
-                                    {t('download')}
-                                  </a>
-                                </Button>
+                                <VersionDownload resourceId={resourceId} version={v} />
                               </>
                             )}
                           </div>

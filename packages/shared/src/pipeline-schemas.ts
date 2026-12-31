@@ -418,6 +418,13 @@ export const reanalyseIndexJobSchema = z.object({})
 export const purgeOrgJobSchema = z.object({ organizationId: z.uuid() })
 export const embedJobSchema = z.object({})
 export const syncSearchDocsJobSchema = z.object({})
+export const scanResourceFileJobSchema = z.object({
+  resourceId: z.uuid(),
+  storageKey: z.string().min(1),
+  /** When the scan was first asked for: the job queued again carries it on */
+  since: z.iso.datetime(),
+})
+export type ScanResourceFileJobPayload = z.infer<typeof scanResourceFileJobSchema>
 export const purgeResourceJobSchema = z.object({ resourceId: z.uuid() })
 export const purgeVersionJobSchema = z.object({
   resourceId: z.uuid(),

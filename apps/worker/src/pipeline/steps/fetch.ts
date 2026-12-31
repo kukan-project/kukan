@@ -40,6 +40,8 @@ interface FetchResultData {
   packageId: string
   hash: string
   size: number
+  /** Whether the bytes came in with this run, rather than being the ones stored */
+  arrived: boolean
 }
 
 export type FetchResult =
@@ -93,12 +95,13 @@ export async function executeFetch(
   let key: string
   let measured: { hash: string; size: number }
   let framable: boolean | undefined
+  const arrived = res.urlType !== 'upload' && !rebuildOnly
 
   // A rebuild reads the object the resource already holds, whatever its type.
   // Re-fetching an external URL would publish whatever it serves now — and a
   // resource reverted *because* that URL served the wrong thing would have the
   // retraction undone by the run queued to finish it (ADR-044 §4).
-  if (res.urlType === 'upload' || rebuildOnly) {
+  if (!arrived) {
     // `upload-complete` moved the pointer; this measures what actually landed
     // rather than trusting the value the call carried. Version create records
     // this hash against the bytes it copies (ADR-043), so a client-supplied one
@@ -205,6 +208,7 @@ export async function executeFetch(
     format: res.format,
     packageId: res.packageId,
     ...measured,
+    arrived,
     status: 'fetched',
   }
 }

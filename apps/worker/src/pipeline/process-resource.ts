@@ -155,6 +155,12 @@ async function runPipeline(
       return
     }
 
+    await ctx.requestFileScan({
+      resourceId,
+      storageKey: fetchResult.storageKey,
+      hash: fetchResult.hash,
+      arrived: fetchResult.arrived,
+    })
     await tracker.completeStep(fetchStepId)
 
     // Step 2: Version — record the canonical file as a version, which usually

@@ -17,6 +17,7 @@
  * place to settle that is where the view is built.
  */
 import type { TypeChange } from './type-changes'
+import type { FileScanBlock } from './malware-scan'
 import type { VersionOrigin } from './formats'
 import type {
   ColumnProfile,
@@ -163,6 +164,8 @@ export interface VersionView {
   /** When the version was retracted — the whole of what a tombstone says about it,
    *  since the reason is not exposed (see above). ISO 8601. */
   purgedAt: string | null
+  /** Why its file is not served now (ADR-088); said by the list */
+  fileScan?: FileScanBlock | null
   /** What this version's reading needs a person to look at (ii-c §8.4); null for nothing, or a
    *  tombstone. A type's `from` is null once the version it was read in is one. */
   typeChanges: TypeChange[] | null

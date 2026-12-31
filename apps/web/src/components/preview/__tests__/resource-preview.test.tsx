@@ -451,3 +451,66 @@ describe('ResourcePreview', () => {
     })
   })
 })
+
+describe('a file its malware scan keeps from being served', () => {
+  const columns = [{ name: 'a', type: 'string' as const, nullable: true }]
+  const notice = () => screen.queryByText(/being scanned for malware/)
+
+  it.each(['PNG', 'MP4', 'TXT', 'HTML', 'JSON'])('says so in place of a %s', (format) => {
+    render(<ResourcePreview resourceId="r1" format={format} fileScan="pending" />)
+    expect(notice()).toBeInTheDocument()
+    expect(mockClientFetch).not.toHaveBeenCalled()
+  })
+
+  it('still shows the table made of it', () => {
+    render(
+      <ResourcePreview
+        resourceId="r1"
+        format="CSV"
+        fileScan="pending"
+        schema={{ columns, rowCount: 1 } as never}
+      />
+    )
+    expect(screen.getByTestId('data-explorer')).toBeInTheDocument()
+    screen.getByRole('button', { name: /CSV/ }).click()
+    expect(mockClientFetch).not.toHaveBeenCalled()
+  })
+
+  it.each(['CSV', 'JSON'])(
+    'keeps the table of a %s being worked with as the scan ends',
+    (format) => {
+      const preview = (fileScan: 'pending' | null) => (
+        <ResourcePreview
+          resourceId="r1"
+          format={format}
+          fileScan={fileScan}
+          schema={{ columns, rowCount: 1 } as never}
+        />
+      )
+      const { rerender } = render(preview('pending'))
+      const table = screen.getByTestId('data-explorer')
+      rerender(preview(null))
+      expect(screen.getByTestId('data-explorer')).toBe(table)
+    }
+  )
+
+  it('opens a GeoJSON on the notice, its map being drawn from the file', () => {
+    render(
+      <ResourcePreview
+        resourceId="r1"
+        format="GEOJSON"
+        fileScan="infected"
+        schema={{ columns, rowCount: 1 } as never}
+      />
+    )
+    expect(screen.getByText(/found a problem/)).toBeInTheDocument()
+    expect(screen.queryByTestId('geojson-preview')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Table' })).toBeInTheDocument()
+  })
+
+  it('offers the extracted text of a document', () => {
+    render(<ResourcePreview resourceId="r1" format="PDF" fileScan="pending" />)
+    expect(notice()).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /text/i })).toBeInTheDocument()
+  })
+})

@@ -21,6 +21,7 @@ export function createPipelineContextMock(): PipelineContextMock {
   // rather than in whichever test happens to touch it.
   const ctx = {
     storage: { download: vi.fn(), head: vi.fn().mockResolvedValue({ size: 1024 }) },
+    requestFileScan: vi.fn(),
     getResource: vi.fn(),
     getPackageState: vi.fn(),
     publishContent: vi.fn().mockResolvedValue(true),

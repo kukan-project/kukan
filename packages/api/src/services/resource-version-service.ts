@@ -90,6 +90,7 @@ import {
   type LakeVersionReader,
 } from './lake/lake-rebuild'
 import { SERVING_STATES, servedVersions } from './served-version'
+import { assertOriginalServed, copyScanHold } from './malware-scan-service'
 import { copyVersionFileMetadata, deleteVersionFileMetadata } from './version-file-metadata'
 import { clearLakeLeftovers } from './lake/lake-catalog'
 import { embeddingDueIf } from './search/resource-embedding'
@@ -1768,7 +1769,8 @@ export class ResourceVersionService {
   /**
    * Resolve the storage key for downloading a version's content.
    * Throws NotFoundError when the version is missing, purged, or claimed for
-   * purge: what is left until the worker runs is not to be handed out.
+   * purge: what is left until the worker runs is not to be handed out. Refuses
+   * one its malware scan does not let be served (ADR-088).
    */
   async getDownloadTarget(
     resourceId: string,
@@ -1778,7 +1780,9 @@ export class ResourceVersionService {
     if (row.state === 'purged' || row.state === 'purging') {
       throw new NotFoundError('Resource version', `${resourceId}/v${version}`)
     }
-    return { storageKey: row.storageKey, size: row.size }
+    const { storageKey, size, hash } = row
+    await assertOriginalServed(this.db, { resourceId, storageKey, hash })
+    return { storageKey, size }
   }
 
   /**
@@ -3637,6 +3641,7 @@ export class ResourceVersionService {
       }
 
       await copyVersionFileMetadata(tx, resourceId, destination.version, version)
+      await copyScanHold(tx, destination.storageKey, versionKey)
 
       if (retracting) {
         await this.adoptVersionInterpretation(tx, resourceId, row)

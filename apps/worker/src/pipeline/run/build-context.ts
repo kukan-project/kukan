@@ -31,6 +31,11 @@ import {
   versionHasFileMetadata,
 } from '@kukan/api/services/version-file-metadata'
 import {
+  copyScanHold,
+  enqueueFileScan,
+  needsFirstScan,
+} from '@kukan/api/services/malware-scan-service'
+import {
   copyObject,
   publishLiveContent,
   reserveObject,
@@ -67,9 +72,15 @@ export function buildPipelineContext(
    */
   lake?: { config: LakeConfig; queue: Pick<JobQueue, 'enqueue'> },
   /** Omit where no abstracts are written — the step is then never started. */
-  summary?: SummaryDeps | null
+  summary?: SummaryDeps | null,
+  /** Where files' scans are queued; omit where none are scanned (ADR-088) */
+  scanQueue?: Pick<JobQueue, 'enqueue'> | null
 ): PipelineContext {
   return {
+    async requestFileScan({ arrived, ...file }) {
+      if (!scanQueue) return
+      if (arrived || (await needsFirstScan(db, file))) await enqueueFileScan(scanQueue, file)
+    },
     storage,
     summary: summary ?? null,
     // Read fresh on every call, past the service's cache: the run a refresh
@@ -363,6 +374,7 @@ export function buildPipelineContext(
             claim,
           })
           if (!published) throw new LostTheClaim()
+          await copyScanHold(tx, currentStorageKey, versionKey)
         })
       } catch (err) {
         if (err instanceof LostTheClaim) return { created: false }

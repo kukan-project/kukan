@@ -723,7 +723,8 @@
         "purge-organization": "完全削除（組織）",
         "backfill-resource-versions": "版の補完（リソース）",
         "convert-set-aside-versions": "退避された版の変換（リソース）",
-        "record-preview-row-groups": "プレビューの行グループ記録（リソース）"
+        "record-preview-row-groups": "プレビューの行グループ記録（リソース）",
+        "scan-resource-file": "ファイルのウイルス検査"
       },
       "sections": {
         "routine": "日常の処理",
@@ -963,7 +964,8 @@
         "sso-reserve": "SSO の紐づけの予約",
         "sso-reserve-cancel": "SSO の予約の取り消し",
         "sso-unlink": "SSO の紐づけの解除",
-        "delete_all": "データの一括削除"
+        "delete_all": "データの一括削除",
+        "scan_release": "ウイルス検査で止めた配信の再開"
       },
       "change": {
         "fields": "変わった項目",
@@ -1753,7 +1755,22 @@
     "zipTooLarge": "合計が {max} MB を超えるため、ZIP でダウンロードできません。ファイルを選んで、分けてダウンロードしてください。",
     "zipTooMany": "一度に選べるのは {max} 件までです。",
     "zipExternalMark": "外部サイト",
-    "zipExternal": "外部サイトにある {count} 件は、ファイルの代わりに URL が datapackage.json に載ります。"
+    "zipExternal": "外部サイトにある {count} 件は、ファイルの代わりに URL が datapackage.json に載ります。",
+    "fileScan": {
+      "pending": "ウイルス検査中です。検査が終わると、ダウンロードと表示ができるようになります。",
+      "pendingBadge": "ウイルス検査中",
+      "infected": "ウイルス検査で問題が見つかったため、このファイルの配信を停止しています。",
+      "infectedBadge": "配信停止中",
+      "found": "検出されたもの: {threat}",
+      "unnamedThreat": "名前なし",
+      "infectedEditor": "問題のないファイルに差し替えてください。誤検知と思われる場合は、システム管理者に連絡してください。",
+      "infectedSysadmin": "問題のないファイルに差し替えてください。誤検知と確かめた場合だけ、配信を再開できます。",
+      "release": "配信を再開",
+      "releaseWarning": "誤検知と確かめましたか？ 再開すると、このデータセットを閲覧できる人がダウンロードできるようになります。",
+      "releaseConfirm": "確かめたので再開する",
+      "releaseError": "配信を再開できませんでした。もう一度お試しください。"
+    },
+    "zipScanning": "ウイルス検査中のファイルがあるため、まだ ZIP でダウンロードできません。検査が終わるまでお待ちください。"
   },
   "apiToken": {
     "title": "APIトークン",
@@ -1915,7 +1932,9 @@
     "entityName": {
       "organization": "組織",
       "group": "カテゴリー"
-    }
+    },
+    "fileScanPending": "ファイルはウイルス検査中です。しばらく待ってから再度お試しください",
+    "fileInfected": "ウイルス検査で問題が見つかったため、このファイルは配信していません"
   },
   "datasetEditor": {
     "contents": "データセットの中身",

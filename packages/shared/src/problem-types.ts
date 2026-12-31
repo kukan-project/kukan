@@ -27,6 +27,8 @@ export const PROBLEM_TYPES = [
   'section-duplicated',
   'too-many-resources',
   'suggest-limit-reached',
+  'file-scan-pending',
+  'file-infected',
 ] as const
 
 export type ProblemType = (typeof PROBLEM_TYPES)[number]

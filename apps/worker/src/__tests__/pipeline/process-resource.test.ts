@@ -187,6 +187,7 @@ describe('processResource', () => {
         packageId: 'pkg-1',
         hash: 'sha256:abc',
         size: 42,
+        arrived: true,
         status: 'fetched',
       })
       vi.mocked(executeInterpret).mockResolvedValue({
@@ -234,6 +235,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockResolvedValue({
@@ -292,6 +294,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     // The version stays on the fixture's CSV; only the label moved.
@@ -337,6 +340,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockResolvedValue({
@@ -386,6 +390,7 @@ describe('processResource', () => {
         packageId: 'pkg-1',
         hash: 'sha256:abc',
         size: 42,
+        arrived: true,
         status: 'fetched',
       })
       ctx.versionForContent.mockResolvedValue({
@@ -479,6 +484,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     const documentText = {
@@ -521,6 +527,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     ctx.versionForContent.mockResolvedValue(null)
@@ -544,6 +551,7 @@ describe('processResource', () => {
         packageId: 'pkg-1',
         hash: 'sha256:abc',
         size: 42,
+        arrived: true,
         status: 'fetched',
       })
       ctx.createVersion.mockResolvedValue({ created: false })
@@ -692,6 +700,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockResolvedValue(null)
@@ -715,6 +724,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockResolvedValue(null)
@@ -737,6 +747,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockRejectedValue(new Error('Parse error'))
@@ -755,6 +766,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockRejectedValue(new WorkerStoppingError())
@@ -776,6 +788,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockRejectedValue(new HeavyShortOfMemoryError())
@@ -796,6 +809,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockRejectedValue(new HeavyTimedOutError())
@@ -837,6 +851,7 @@ describe('processResource', () => {
         packageId: 'pkg-1',
         hash: 'sha256:abc',
         size: 42,
+        arrived: true,
         status: 'fetched',
       })
       vi.mocked(executeInterpret).mockResolvedValue(null)
@@ -963,6 +978,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockRejectedValue(new Error('Parse error'))
@@ -1256,6 +1272,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
 
@@ -1274,6 +1291,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     const { RunCancelledError } = await import('../../pipeline/run/step-tracker')
@@ -1309,6 +1327,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     interpretProducesTable()
@@ -1337,6 +1356,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 42,
+      arrived: true,
       status: 'fetched',
     })
     vi.mocked(executeInterpret).mockResolvedValue(null)
@@ -1357,6 +1377,7 @@ describe('processResource', () => {
       packageId: 'pkg-1',
       hash: 'sha256:abc',
       size: 10,
+      arrived: true,
       status: 'fetched',
     })
     interpretProducesTable()

@@ -38,5 +38,6 @@ export const AUDIT_ACTIONS = [
   'sso-reserve-cancel',
   'sso-unlink',
   'delete_all',
+  'scan_release',
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

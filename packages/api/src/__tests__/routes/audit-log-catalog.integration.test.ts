@@ -213,9 +213,9 @@ describe('resources', () => {
 
     const service = new ResourceService(db)
     const key = await service.prepareForUpload(a.id, { filename: 'x.csv', contentType: 'text/csv' })
-    expect(await service.promoteUpload(a.id, key, { size: 1, key }, TEST_ACTOR)).toBe(true)
+    expect(await service.promoteUpload(a.id, key, { size: 1, key }, TEST_ACTOR, null)).toBe(true)
     // No longer the pending one, so not published twice
-    expect(await service.promoteUpload(a.id, key, { size: 1, key }, TEST_ACTOR)).toBe(false)
+    expect(await service.promoteUpload(a.id, key, { size: 1, key }, TEST_ACTOR, null)).toBe(false)
 
     const reorder = (ids: string[], section: string | null) =>
       send('PUT', `/packages/${pkg.id}/resources/reorder`, {

@@ -56,6 +56,8 @@ export function publicCache(maxAge = 60, swr = 300): MiddlewareHandler {
     // their own mutations immediately, so let them fall through to the default
     // `private, no-cache` instead of a cacheable shared response.
     if (c.get('user')) return
+    // A handler that said otherwise of this answer knows it is about to change
+    if (c.res.headers.has('Cache-Control')) return
     // Only cache successful responses — avoid caching transient errors (500, 404, etc.)
     if (c.res.status < 400) {
       c.header('Cache-Control', value)

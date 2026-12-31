@@ -15,6 +15,7 @@ done <<PORTS
 11435 ollama:11434
 1025 mailpit:1025
 8180 keycloak:8080
+3310 clamav:3310
 PORTS
 
 wait

@@ -930,6 +930,7 @@ bucket/
 |                     | `resource_pipeline`、`resource_pipeline_step`                   | `resource-pipeline.ts`              | パイプラインの実行記録                                                                |
 |                     | `resource_version`                                              | `resource-version.ts`               | 正本の版（ADR-043 層 1）                                                              |
 |                     | `resource_version_file_metadata`                                | `resource-version-file-metadata.ts` | 版のファイルに埋め込まれたメタデータ（ADR-081）                                       |
+|                     | `resource_malware_scan`、`malware_scan_hold`                    | `malware-scan.ts`                   | ウイルス検査の結果と、検査が終わるまでの配信の保留（ADR-088）                         |
 |                     | `orphaned_object`                                               | `orphaned-object.ts`                | ストレージオブジェクトの回収予約（ADR-045）                                           |
 |                     | `fetch_rate_limit`                                              | `fetch-rate-limit.ts`               | 外部 URL 取得のホストごとの間隔                                                       |
 | 記録                | `audit_log`                                                     | `audit.ts`                          | 監査ログ（`*_revision` の代替）                                                       |
@@ -953,19 +954,21 @@ DuckLake のカタログ（ADR-043 層 2）は PostgreSQL ではなく、リソ�
 
 次は形が違う。理由があって違う。
 
-| 表                                                  | 形                                         | 理由                              |
-| --------------------------------------------------- | ------------------------------------------ | --------------------------------- |
-| `user`・`session`・`account`                        | text の id、`createdAt` / `updatedAt`      | Better Auth の表の形に合わせる    |
-| `verification`                                      | UUID の id、`createdAt` / `updatedAt`      | 同上（id だけ UUID）              |
-| `rate_limit`                                        | text の id、時刻列なし                     | Better Auth が期限切れを消す      |
-| `sso_provider`                                      | text の id、`created` / `updated`          | SSO プラグインの表の形（ADR-076） |
-| `fetch_rate_limit`、`orphaned_object`               | 自然キー（FQDN、オブジェクトキー）が主キー | 1 キー 1 行                       |
-| `resource_version_file_metadata`                    | 版の id（`version_id`）が主キー            | 版ごとに 1 行                     |
-| `sso_link_refusal`                                  | `user_id` が主キー、`refused` のみ         | 利用者ごとに最後の 1 件だけ       |
-| `audit_log`                                         | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録。期限で消す        |
-| `sign_in_log`                                       | `BIGSERIAL`、`created_at` のみ             | 追記だけの記録。期限で消す        |
-| `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ              | 更新しない                        |
-| `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                 | 更新しない                        |
+| 表                                                  | 形                                                                         | 理由                              |
+| --------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------- |
+| `user`・`session`・`account`                        | text の id、`createdAt` / `updatedAt`                                      | Better Auth の表の形に合わせる    |
+| `verification`                                      | UUID の id、`createdAt` / `updatedAt`                                      | 同上（id だけ UUID）              |
+| `rate_limit`                                        | text の id、時刻列なし                                                     | Better Auth が期限切れを消す      |
+| `sso_provider`                                      | text の id、`created` / `updated`                                          | SSO プラグインの表の形（ADR-076） |
+| `fetch_rate_limit`、`orphaned_object`               | 自然キー（FQDN、オブジェクトキー）が主キー                                 | 1 キー 1 行                       |
+| `resource_version_file_metadata`                    | 版の id（`version_id`）が主キー                                            | 版ごとに 1 行                     |
+| `resource_malware_scan`                             | リソースの id と内容のハッシュが主キー、時刻は `scanned_at`・`released_at` | 同じ内容の版は結果を共有する      |
+| `malware_scan_hold`                                 | 自然キー（オブジェクトキー）が主キー、時刻は `expires_at` のみ             | 1 キー 1 行。検査が終われば消す   |
+| `sso_link_refusal`                                  | `user_id` が主キー、`refused` のみ                                         | 利用者ごとに最後の 1 件だけ       |
+| `audit_log`                                         | `BIGSERIAL`、`created_at` のみ                                             | 追記だけの記録。期限で消す        |
+| `sign_in_log`                                       | `BIGSERIAL`、`created_at` のみ                                             | 追記だけの記録。期限で消す        |
+| `activity`、`api_token`、メンバーシップ             | `created`（`created_at`）のみ                                              | 更新しない                        |
+| `vocabulary`、`tag`、`package_tag`、`package_group` | 時刻列なし                                                                 | 更新しない                        |
 
 **`state` の値**（`varchar`。enum や CHECK 制約は使わない。値の型は `package` が `packages/shared/src/types.ts`、`resource_version` が `packages/shared/src/version-views.ts`、`job` が `packages/db/src/schema/job.ts` にあり、ほかは書き込むサービスのリテラル）:
 
@@ -1021,6 +1024,7 @@ worker が書く `resource_version` の `purge` の行には無く、`purge_requ
 | `webhook_endpoint`       | `create` / `update` / `regenerate-secret` / `delete` | 送信先の id         | `label`、`host`（URL のホスト名だけ）。`create`・`update` は `events`・`enabled`、`update` は `urlChanged` も                                                                              |
 | `resource`               | `create` / `update` / `delete` / `restore` / `purge` | リソースの id       | `packageId`。`purge` は `purgedName`（名前）も。`update` は `fields`（ファイルの差し替えは `file`、表の設定は `primaryKey`・`columnRoles`・`columnTypes`、抄録の非表示は `summaryHidden`） |
 | `resource`               | `revert`                                             | リソースの id       | `packageId`、`restoredFrom`（戻した版。空にしたときは null）、`version`（作った版）                                                                                                        |
+| `resource`               | `scan_release`                                       | リソースの id       | `packageId`、`hash`、`threat`（ウイルス検査で止めたファイルの配信の再開）                                                                                                                  |
 | `package`                | `create` / `publish` / `delete` / `restore`          | データセットの id   | `ownerOrg`、`private`。`create` は `state` と、一緒に登録した `resourceIds` も                                                                                                             |
 | `package`                | `update`                                             | データセットの id   | `fields`（並べ替えは `resourceOrder`、区切りは `resourceSections`）。`private`・`ownerOrg` は変わったときだけ、前の値（`previousPrivate`・`previousOwnerOrg`）と                           |
 | `package`                | `purge`                                              | データセットの id   | `ownerOrg`、`purgedName`（名前）。下書きは `draft: true`                                                                                                                                   |

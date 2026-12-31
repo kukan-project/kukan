@@ -124,6 +124,28 @@ services:
           ollama pull "$$model"
         done
 
+  clamav:
+    # Scans registered files for malware (ADR-088): start it with
+    # `--profile clamav` and MALWARE_SCANNER=clamav. It needs about 4 GB of
+    # memory while it loads new definitions. They are downloaded on the first
+    # start and then daily; see .env.example for a closed network.
+    profiles: [clamav]
+    image: clamav/clamav-debian:1.5.5@sha256:e5e9d956ed5e67841bb82c082f65ffd0057b15d70cbcf3a4524ce2f2ce8fd72e
+    container_name: kukan-shared-clamav
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_FRESHCLAMD: ${CLAMAV_NO_FRESHCLAMD:-false}
+      # Room for the 100 MB KUKAN accepts, and for what an archive that size unpacks to
+      CLAMD_CONF_StreamMaxLength: 200M
+      CLAMD_CONF_MaxFileSize: 2000M
+      CLAMD_CONF_MaxScanSize: 4000M
+      CLAMD_CONF_MaxScanTime: '600000'
+      # Without these a file clamd did not look into passes as clean
+      CLAMD_CONF_AlertExceedsMax: 'yes'
+      CLAMD_CONF_AlertEncrypted: 'yes'
+    volumes:
+      - clamav-definitions:/var/lib/clamav
+
   caddy:
     # Single edge for every site — per-site virtual hosts in ./Caddyfile.
     # No depends_on: the site web containers live in their own compose
@@ -145,5 +167,6 @@ volumes:
   miniodata:
   opensearch-data:
   ollama-models:
+  clamav-definitions:
   caddy-data:
   caddy-config:

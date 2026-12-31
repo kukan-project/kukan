@@ -981,6 +981,28 @@ A deleted dataset or resource is **purged automatically 30 days after it went to
 - **After upgrading from a version without this**, what is already in the trash has its days counted from when the upgraded worker first finds it. Restore what you want to keep before they run out, or set `0`. Resources deleted earlier are included
 - **Going from `0` to a number of days** purges, on the next pass, whatever is already past them
 
+## Malware scanning
+
+Registered files can be scanned with [ClamAV](https://www.clamav.net/). It is available in the Docker Compose setup and off by default; the AWS setup does not have it yet.
+
+To turn it on, set `MALWARE_SCANNER=clamav` in `.env.prod` and add `--profile clamav` to the start command.
+
+```bash
+docker compose --env-file .env --env-file .env.prod --profile prod --profile clamav up -d --build
+```
+
+Allow the ClamAV container 4 GB of memory and at least one CPU. The first start takes a few minutes, while it fetches the virus definitions.
+
+- **An uploaded file cannot be downloaded until its scan ends**: seconds as a rule, one or two minutes for a large ZIP. Registering does not wait, and table previews and search are not held. The download becomes available by itself
+- **A file found to be infected is no longer served.** It is not deleted. Replace it with a clean file, or restore an earlier version
+- **After a false positive**, a system administrator can serve the file again with "Serve again" on the resource's edit page. The audit log records who did
+- **Without a result after an hour, the file is served unscanned**, so that a stopped ClamAV does not block publishing for good
+- **A file that cannot be looked into, such as a password-protected ZIP, is still served.** A single file inside a ZIP that is close to 2 GB or larger is skipped, and the ZIP is reported as clean
+- **Files registered before this was turned on** are scanned when their resource is reprocessed
+- **Files at external URLs** are scanned after they are fetched. KUKAN stops offering an infected one, but anyone who knows the original URL can still get it there
+
+**On a closed network** the definitions cannot update themselves. Set `CLAMAV_NO_FRESHCLAMD=true` in `.env.prod`, and put `main.cvd`, `daily.cvd` and `bytecode.cvd`, fetched where there is a connection, into the `clamav-definitions` volume. Replace them regularly, or new viruses go unnoticed.
+
 ## Reclaiming storage
 
 Objects that nothing points at any more — a file that was replaced, for instance — are recorded
@@ -1102,6 +1124,9 @@ Key environment variables are listed below. See `.env.example` for the full list
 | `LOG_LEVEL`                                   | Log level (`trace`–`fatal`)                                                                                                                                                                                                                                                                                                                                                                          | `info`                                                                                                 |
 | `TIME_ZONE`                                   | IANA zone times are prerendered in; the browser then shows the viewer's                                                                                                                                                                                                                                                                                                                              | `Asia/Tokyo`                                                                                           |
 | `TRASH_RETENTION_DAYS`                        | Days a deleted dataset or resource stays in the trash (default 30) before it is purged automatically. `0` never purges ([Automatic purge of the trash](#automatic-purge-of-the-trash))                                                                                                                                                                                                               |
+| `MALWARE_SCANNER`                             | Malware scan of registered files (`none` / `clamav`). Set it on both the web and the worker ([Malware scanning](#malware-scanning))                                                                                                                                                                                                                                                                  | `none`                                                                                                 |
+| `CLAMAV_HOST`                                 | Host name of ClamAV                                                                                                                                                                                                                                                                                                                                                                                  | `localhost` (`clamav` in Compose)                                                                      |
+| `CLAMAV_PORT`                                 | Port of ClamAV                                                                                                                                                                                                                                                                                                                                                                                       | `3310`                                                                                                 |
 | `SIGN_IN_LOG_RETENTION_DAYS`                  | Days the record of sign-ins, failed ones and sign-outs is kept (default 365) before it is deleted automatically. `0` never deletes ([Sign-in log](#sign-in-log))                                                                                                                                                                                                                                     |
 | `AUDIT_LOG_RETENTION_DAYS`                    | Days the audit log (who changed what) is kept (default 1095, three years) before it is deleted automatically. `0` never deletes ([Audit log](#audit-log))                                                                                                                                                                                                                                            |
 | `USER_AGENT_URL`                              | Contact the worker names to servers; public sites only (AWS: site's `nameSiteInUserAgent`)                                                                                                                                                                                                                                                                                                           | -                                                                                                      |

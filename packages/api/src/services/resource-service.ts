@@ -46,6 +46,7 @@ import { lockedInIdOrder } from './search/doc-marks'
 import { embeddingDueIf } from './search/resource-embedding'
 import type { StorageAdapter } from '@kukan/storage-adapter'
 import { isGone } from './document-text'
+import { holdForScan } from './malware-scan-service'
 import {
   PARKED_UNTIL,
   UPLOAD_PARKED_UNTIL,
@@ -1021,6 +1022,9 @@ export class ResourceService {
    * and the published key's write-ahead record is released once the row names
    * it (ADR-045).
    *
+   * With `scanQueue`, null where uploads are not scanned for malware, the file is
+   * held back and its scan queued with the move (ADR-088).
+   *
    * @returns whether the move applied — false when that key is no longer the
    *   pending one: a duplicate `upload-complete`, or an upload a newer one
    *   replaced. Either way the live object must not be re-parked.
@@ -1029,7 +1033,8 @@ export class ResourceService {
     id: string,
     expectedPendingKey: string,
     input: { size: number; key: string },
-    actor: AuditActor
+    actor: AuditActor,
+    scanQueue: JobQueue | null
   ): Promise<boolean> {
     const { key } = input
     const copied = key !== expectedPendingKey
@@ -1097,12 +1102,14 @@ export class ResourceService {
       SELECT package_id AS "packageId" FROM promoted
     `
 
-    return this.db.transaction(async (tx) => {
+    const promote = async (tx: Transaction) => {
       const { rows } = await tx.execute<{ packageId: string }>(promotion)
       if (rows.length === 0) return false
       await this.audit(tx, actor, 'update', { id, ...rows[0] }, { fields: ['file'] })
+      if (scanQueue) await holdForScan(tx, scanQueue, { resourceId: id, storageKey: key })
       return true
-    })
+    }
+    return scanQueue ? scanQueue.transaction(this.db, promote) : this.db.transaction(promote)
   }
 
   /**
@@ -1128,9 +1135,9 @@ export class ResourceService {
     id: string,
     storage: Pick<StorageAdapter, 'head' | 'copy' | 'delete' | 'deleteMany'>,
     actor: AuditActor,
-    existing?: Awaited<ReturnType<ResourceService['getById']>>
+    existing: Awaited<ReturnType<ResourceService['getById']>>,
+    scanQueue: JobQueue | null
   ): Promise<boolean> {
-    existing ??= await this.getById(id)
     const pendingKey = existing.pendingStorageKey
     if (!pendingKey) {
       throw new ValidationError(
@@ -1160,6 +1167,6 @@ export class ResourceService {
       await storage.deleteMany([key, pendingKey])
       throw new PayloadTooLargeError(UPLOAD_TOO_LARGE)
     }
-    return this.promoteUpload(id, pendingKey, { size: copied.size, key }, actor)
+    return this.promoteUpload(id, pendingKey, { size: copied.size, key }, actor, scanQueue)
   }
 }

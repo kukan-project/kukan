@@ -32,6 +32,13 @@ import {
   textVersions,
   type DocumentSectionPart,
 } from '../services/document-text'
+import {
+  assertOriginalServed,
+  fileScanView,
+  releaseInfected,
+  scanBlocksOfServed,
+  scanBlocksOfVersions,
+} from '../services/malware-scan-service'
 import { withDocumentRead } from '../services/document-read-slot'
 import { describeFeed } from '../services/odata/feed-eligibility'
 import { cancelResourceRun } from '../services/pipeline/pipeline-claim'
@@ -169,14 +176,28 @@ async function enqueuePipeline(c: Context<{ Variables: AppContext }>, resourceId
   return { pipeline_status: 'queued' as const, job_id: jobId }
 }
 
+type StoredResource = { id: string; storageKey: string | null; hash: string | null }
+
+/** Refuse the file a resource serves while it may not be served (ADR-088) */
+function assertServed(db: Database, { id, storageKey, hash }: StoredResource): Promise<void> {
+  return assertOriginalServed(db, { resourceId: id, storageKey, hash })
+}
+
 /**
  * The object holding the resource's content, or a 404 when none is stored
  * (ADR-043): a link-type resource never fetched, an upload never completed, or
- * content a purge removed with no version to fall back to.
+ * content a purge removed with no version to fall back to. The one way to the
+ * key here, so that none is read without asking whether it may be served.
  */
-function liveKey(res: { id: string; storageKey: string | null }): string {
+async function servedKey(db: Database, res: StoredResource): Promise<string> {
   if (!res.storageKey) throw new NotFoundError('Resource file', res.id)
+  await assertServed(db, res)
   return res.storageKey
+}
+
+/** Where an upload's scan is queued, or null where the site scans nothing */
+function scanQueue(c: Context<{ Variables: AppContext }>) {
+  return (c.get('env').MALWARE_SCANNER ?? 'none') === 'none' ? null : c.get('queue')
 }
 
 type ByteRange =
@@ -233,7 +254,7 @@ function isRangeNotSatisfiable(err: unknown): boolean {
 /** Resolve preview storage key and content type for a resource */
 async function resolvePreviewTarget(
   db: Database,
-  resource: { id: string; packageId: string; format: string | null; storageKey: string | null },
+  resource: StoredResource & { format: string | null },
   table = false
 ): Promise<{ storageKey: string; contentType: string } | null> {
   // A workbook is drawn from its own bytes and read as a table from the
@@ -248,7 +269,7 @@ async function resolvePreviewTarget(
       isVideoFormat(resource.format))
   ) {
     return {
-      storageKey: liveKey(resource),
+      storageKey: await servedKey(db, resource),
       contentType: getMimeType(resource.format!)!,
     }
   }
@@ -329,8 +350,11 @@ resourcesRouter.get('/:id', async (c) => {
   const id = c.req.param('id')
   const user = c.get('user')
   const service = new ResourceService(c.get('db'))
-  const res = await service.getByIdWithAccessCheck(id, user)
-  return c.json(omitStoragePointers(res))
+  const [res, blocks] = await Promise.all([
+    service.getByIdWithAccessCheck(id, user),
+    scanBlocksOfServed(c.get('db'), { resourceIds: [id] }),
+  ])
+  return c.json({ ...omitStoragePointers(res), fileScan: blocks.get(res.id) ?? null })
 })
 
 // GET /api/v1/resources/:id/text - Stream raw bytes with charset header
@@ -349,10 +373,11 @@ resourcesRouter.get('/:id/text', async (c) => {
       string | undefined) ?? 'UNKNOWN'
 
   const charset = toCharset(encoding)
+  const key = await servedKey(db, resource)
   const storage = c.get('storage')
   let result
   try {
-    result = await storage.downloadRange(liveKey(resource), 0, TEXT_PREVIEW_LIMIT - 1)
+    result = await storage.downloadRange(key, 0, TEXT_PREVIEW_LIMIT - 1)
   } catch (err) {
     throwIfNotFound(err, id)
   }
@@ -505,12 +530,13 @@ resourcesRouter.get('/:id/json', async (c) => {
     throw jsonTooLarge()
   }
 
+  const key = await servedKey(db, resource)
   const storage = c.get('storage')
 
   // Single storage call: fetch up to limit bytes and check actual size
   let rangeResult
   try {
-    rangeResult = await storage.downloadRange(liveKey(resource), 0, JSON_PREVIEW_LIMIT - 1)
+    rangeResult = await storage.downloadRange(key, 0, JSON_PREVIEW_LIMIT - 1)
   } catch (err) {
     throwIfNotFound(err, id)
   }
@@ -545,9 +571,11 @@ resourcesRouter.get('/:id/download', async (c) => {
     if (!/^https?:\/\//i.test(resource.url)) {
       throw new ValidationError('Resource URL has an unsupported scheme')
     }
+    await assertServed(c.get('db'), resource)
     return c.redirect(resource.url, 302)
   }
 
+  const key = await servedKey(c.get('db'), resource)
   // Built before the read is opened: a stored value no header can carry throws here
   const filename = resource.url || resource.id
   const headers = downloadHeaders(
@@ -560,7 +588,7 @@ resourcesRouter.get('/:id/download', async (c) => {
   const storage = c.get('storage')
   let nodeStream
   try {
-    nodeStream = await storage.download(liveKey(resource))
+    nodeStream = await storage.download(key)
   } catch (err) {
     throwIfNotFound(err, id)
   }
@@ -705,11 +733,12 @@ const ORIGINAL_PAGE_SANDBOX =
 // and answers no frame but one a page of ours opened.
 resourcesRouter.get('/:id/original-page', async (c) => {
   const id = c.req.param('id')
-  const { framedUrl } = await new ResourceService(c.get('db')).getByIdWithOwnership(
+  const { framedUrl, resource } = await new ResourceService(c.get('db')).getByIdWithOwnership(
     id,
     c.get('user')
   )
   if (!framedUrl) throw new NotFoundError('Original page', id)
+  await assertServed(c.get('db'), resource)
   c.header('Cache-Control', 'private, no-store')
   // Any other way in goes to the site itself. Opened as a page, this would show it under our
   // address. A document's sandboxed frame that navigated itself here is of another origin,
@@ -763,6 +792,46 @@ resourcesRouter.get('/:id/file-metadata', async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json({ reading: await getServedFileMetadata(db, id) })
 })
+
+// GET /api/v1/resources/:id/file-scan - Whether the malware scan holds the original back
+// (ADR-088). What was found is for those who may edit the dataset.
+resourcesRouter.get('/:id/file-scan', async (c) => {
+  const user = c.get('user')
+  const db = c.get('db')
+  const { resource, pkg } = await new ResourceService(db).getByIdWithOwnership(
+    c.req.param('id'),
+    user
+  )
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(
+    await fileScanView(
+      db,
+      resource.id,
+      async () => !!user && (await canWritePackage(db, user, pkg, 'editor'))
+    )
+  )
+})
+
+// POST /api/v1/resources/:id/file-scan/release - Serve a file again whose find was false.
+// Sysadmin only. By its hash, so that a file replaced meanwhile is not the one let go.
+resourcesRouter.post(
+  '/:id/file-scan/release',
+  zValidator('json', z.object({ hash: z.string().min(1).max(200) })),
+  async (c) => {
+    const user = c.get('user')
+    if (!user) throw new UnauthorizedError()
+    if (!user.sysadmin) throw new SysadminRequiredError('Only sysadmin can release a scanned file')
+
+    const db = c.get('db')
+    const res = await new ResourceService(db).getById(c.req.param('id'))
+    await releaseInfected(
+      db,
+      { resourceId: res.id, packageId: res.packageId, hash: c.req.valid('json').hash },
+      user
+    )
+    return c.json(await fileScanView(db, res.id, async () => true))
+  }
+)
 
 // GET /api/v1/resources/:id/pipeline-status - Check pipeline progress
 resourcesRouter.get('/:id/pipeline-status', async (c) => {
@@ -907,8 +976,16 @@ resourcesRouter.get('/:id/versions', publicCache(), async (c) => {
   const id = c.req.param('id')
   const db = c.get('db')
   await new ResourceService(db).getByIdWithAccessCheck(id, c.get('user'))
-  const versions = await new ResourceVersionService(db).listByResource(id)
-  return c.json({ id, versions })
+  const [versions, blocks] = await Promise.all([
+    new ResourceVersionService(db).listByResource(id),
+    scanBlocksOfVersions(db, id),
+  ])
+  // Over in seconds as a rule, and the page reads the list again when it is
+  if ([...blocks.values()].includes('pending')) c.header('Cache-Control', 'private, no-store')
+  return c.json({
+    id,
+    versions: versions.map((v) => ({ ...v, fileScan: blocks.get(String(v.version)) ?? null })),
+  })
 })
 
 // GET /api/v1/resources/:id/versions/:v - Single version metadata. Cached on
@@ -1141,7 +1218,15 @@ resourcesRouter.post('/:id/upload', async (c) => {
   // request may have replaced it, and promoting that one would point the
   // resource at an object nobody has uploaded yet. Published as it lies: the
   // server wrote it, so nothing can write it again (contrast `completeUpload`).
-  if (!(await resourceService.promoteUpload(id, pendingKey, { size, key: pendingKey }, user))) {
+  if (
+    !(await resourceService.promoteUpload(
+      id,
+      pendingKey,
+      { size, key: pendingKey },
+      user,
+      scanQueue(c)
+    ))
+  ) {
     throw new ValidationError(
       'A newer upload replaced this one before it completed',
       undefined,
@@ -1173,7 +1258,9 @@ resourcesRouter.post(
     // The precondition is that an upload is pending, which the service states
     // exactly. `url_type` no longer says so: it describes the content being
     // served, and only becomes 'upload' once this call publishes the new object.
-    if (!(await resourceService.completeUpload(id, c.get('storage'), user, existing))) {
+    if (
+      !(await resourceService.completeUpload(id, c.get('storage'), user, existing, scanQueue(c)))
+    ) {
       throw new ValidationError(
         'No upload is pending for this resource',
         undefined,

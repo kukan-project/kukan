@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { passwordMinScoreSchema } from './password-strength'
 import { AI_PROVIDERS } from './ai-usage'
 import { CLIENT_IP_HEADERS } from './client-ip'
+import { MALWARE_SCANNERS } from './malware-scan'
 import { trimTrailing } from './utils'
 
 const booleanString = z.preprocess(
@@ -278,6 +279,15 @@ const envObject = z.object({
   SMTP_USER: z.preprocess(emptyAsUndefined, z.string().optional()),
   SMTP_PASSWORD: z.preprocess(emptyAsUndefined, z.string().optional()),
   SES_REGION: z.preprocess(emptyAsUndefined, z.string().default('ap-northeast-1')),
+
+  // Scanning registered files for malware (ADR-088); read by the web, which
+  // holds an upload back, and the worker, which scans it
+  MALWARE_SCANNER: z.preprocess(emptyAsUndefined, z.enum(MALWARE_SCANNERS).default('none')),
+  CLAMAV_HOST: z.preprocess(emptyAsUndefined, z.string().default('localhost')),
+  CLAMAV_PORT: z.preprocess(
+    emptyAsUndefined,
+    z.coerce.number().int().min(1).max(65535).default(3310)
+  ),
 
   // Auth
   BETTER_AUTH_SECRET: z.string().min(32),

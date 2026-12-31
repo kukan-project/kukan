@@ -70,7 +70,8 @@ describe('ResourceService upload methods', () => {
             size: 2048,
             key: 'resources/pkg-1/res-1.tok',
           },
-          TEST_ACTOR
+          TEST_ACTOR,
+          null
         )
       ).toBe(true)
     })
@@ -88,7 +89,8 @@ describe('ResourceService upload methods', () => {
             size: 2048,
             key: 'resources/pkg-1/res-1.copy',
           },
-          TEST_ACTOR
+          TEST_ACTOR,
+          null
         )
       ).toBe(false)
     })

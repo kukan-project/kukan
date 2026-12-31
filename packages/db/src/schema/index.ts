@@ -20,6 +20,7 @@ export * from './resource'
 export * from './resource-pipeline'
 export * from './resource-version'
 export * from './resource-version-file-metadata'
+export * from './malware-scan'
 
 // Tags
 export * from './tag'

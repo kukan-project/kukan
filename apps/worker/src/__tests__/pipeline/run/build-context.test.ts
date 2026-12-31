@@ -7,6 +7,11 @@ import {
   setVersionSchemaIfHeld,
 } from '@kukan/api/services/resource-version-service'
 import { copyObject, publishLiveContent } from '@kukan/api/services/pipeline/storage-pointer'
+import {
+  copyScanHold,
+  enqueueFileScan,
+  needsFirstScan,
+} from '@kukan/api/services/malware-scan-service'
 import { buildPipelineContext } from '../../../pipeline/run/build-context'
 
 // Mock @kukan/db schema
@@ -52,6 +57,11 @@ vi.mock('@kukan/api/services/resource-version-service', () => ({
   objectAlreadyVersioned: vi.fn(),
   objectOwnerIsPurging: vi.fn(),
   pendingLakeVersionSource: vi.fn(),
+}))
+vi.mock('@kukan/api/services/malware-scan-service', () => ({
+  copyScanHold: vi.fn(),
+  enqueueFileScan: vi.fn(),
+  needsFirstScan: vi.fn(),
 }))
 vi.mock('@kukan/api/services/pipeline/storage-pointer', () => ({
   copyObject: vi.fn(),
@@ -121,6 +131,28 @@ const mockStorage = {
   deleteMany: vi.fn(),
   head: vi.fn(),
 }
+
+describe('buildPipelineContext — requestFileScan', () => {
+  const file = { resourceId: 'r1', storageKey: 'k', hash: 'h' }
+  const queue = { enqueue: vi.fn() }
+  const contextWith = (scanQueue: typeof queue | null) =>
+    buildPipelineContext(createMockDb().db, mockStorage, undefined, undefined, undefined, scanQueue)
+
+  it.each([
+    ['one that came in with the run', true, false, 1],
+    ['a stored one nothing is known of', false, true, 1],
+    ['a stored one already scanned', false, false, 0],
+  ])('has a file scanned: %s', async (_name, arrived, first, times) => {
+    vi.mocked(needsFirstScan).mockResolvedValue(first)
+    await contextWith(queue).requestFileScan({ ...file, arrived })
+    expect(enqueueFileScan).toHaveBeenCalledTimes(times)
+  })
+
+  it('has nothing scanned where the site scans nothing', async () => {
+    await contextWith(null).requestFileScan({ ...file, arrived: true })
+    expect(enqueueFileScan).not.toHaveBeenCalled()
+  })
+})
 
 describe('buildPipelineContext', () => {
   it('getResource should return resource data for active resource', async () => {
@@ -589,6 +621,8 @@ describe('buildPipelineContext — createVersion', () => {
         previousHash: 'sha256:new',
         claim,
       })
+      // The copy is as unscanned as what it was copied from
+      expect(copyScanHold).toHaveBeenCalledWith(db, request.currentStorageKey, versionKey)
     })
 
     it('creates nothing where the owner was claimed for purging after the gate', async () => {

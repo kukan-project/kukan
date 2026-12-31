@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { Card, CardContent, Skeleton, Badge, badgeVariants, cn } from '@kukan/ui'
 import { useTranslations } from 'next-intl'
-import type { CsvDialect, OfficePreviewViewer, ResourceSchema } from '@kukan/shared'
+import type { CsvDialect, FileScanBlock, OfficePreviewViewer, ResourceSchema } from '@kukan/shared'
 import {
   csvRecordLabels,
   dialectOf,
@@ -33,6 +33,7 @@ import { useNoneKept } from '@/hooks/use-kept-while-hidden'
 import { useSight } from '@/hooks/use-shown'
 import { safeExternalHref } from '@/lib/safe-url'
 import { DataExplorer } from '@/components/data-explorer/data-explorer'
+import { FileScanCard } from '@/components/resource/file-scan-notice'
 import { GeoJsonPreview } from './geojson-preview'
 import { TableMap, locationColumn } from './table-map'
 import { JsonPreview } from './json-preview'
@@ -78,6 +79,8 @@ interface ResourcePreviewProps {
    * waiting for `schema`. Absent, a workbook is drawn as its original.
    */
   hasTable?: boolean
+  /** Why the file itself is not served now (ADR-088): what was made of it still is */
+  fileScan?: FileScanBlock | null
   /**
    * Open on the table wherever there is one: where the table is what is being
    * set up (the dashboard's table settings), not what a reader looks at first.
@@ -199,6 +202,7 @@ function PreviewOf({
   version,
   schema,
   hasTable,
+  fileScan,
   primaryKey,
   view,
   onViewChange,
@@ -207,6 +211,34 @@ function PreviewOf({
   const doc = docOf({ resourceId, version })
   const table = { resourceId, schema, primaryKey, view, onViewChange }
 
+  // A ZIP's listing is read from it beforehand, and shows nothing of the file
+  if (fileScan && !isZipFormat(f)) {
+    const notice = <FileScanCard block={fileScan} />
+    const text = isDocumentFormat(f) || isIchitaroFormat(f)
+    if (isCsvFormat(f) || schema?.columns.length)
+      return (
+        <TablePreview
+          key={resourceId}
+          {...table}
+          // A GeoJSON's map is drawn from the file, and is not among these views
+          view={isGeoJsonFormat(f) && view === 'map' ? 'original' : view}
+          format={f!}
+          original={notice}
+          withText={text}
+        />
+      )
+    return text ? (
+      <DocumentPreview
+        key={resourceId}
+        resourceId={resourceId}
+        format={f!}
+        original={notice}
+        withoutOriginal
+      />
+    ) : (
+      notice
+    )
+  }
   if (isImageFormat(f)) return <ImagePreview resourceId={resourceId} />
   if (isAudioFormat(f)) return <MediaPreview resourceId={resourceId} kind="audio" />
   if (isVideoFormat(f)) return <MediaPreview resourceId={resourceId} kind="video" />
@@ -339,12 +371,14 @@ function DocumentPreview({
   format,
   original,
   initial = 'original',
+  withoutOriginal,
 }: {
   resourceId: string
   /** Named on the original's badge, as every preview names its original */
   format: string
   original: ReactNode
   initial?: 'original' | 'text'
+  withoutOriginal?: boolean
 }) {
   const t = useTranslations('resource')
   return (
@@ -359,7 +393,7 @@ function DocumentPreview({
         {
           key: 'text',
           label: t('previewSourceExtractedText'),
-          node: <DocumentTextPreview resourceId={resourceId} />,
+          node: <DocumentTextPreview resourceId={resourceId} withoutOriginal={withoutOriginal} />,
         },
       ]}
     />

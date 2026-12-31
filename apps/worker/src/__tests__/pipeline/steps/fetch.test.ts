@@ -119,6 +119,7 @@ describe('executeFetch', () => {
       packageId: 'pkg-1',
       hash: expectedHash,
       size: content.length,
+      arrived: false,
       status: 'fetched',
     })
     expect(ctx.putObject).not.toHaveBeenCalled()

@@ -832,6 +832,9 @@ export const SUMMARIZE_PACKAGE_JOB_TYPE = 'summarize-package' as const
  */
 export const SYNC_SEARCH_DOCS_JOB_TYPE = 'sync-search-docs' as const
 
+/** Scan one stored file for malware, and let it be served or not (ADR-088). */
+export const SCAN_RESOURCE_FILE_JOB_TYPE = 'scan-resource-file' as const
+
 /** Send one event to one of the site's webhook endpoints (ADR-089) */
 export const DELIVER_WEBHOOK_JOB_TYPE = 'deliver-webhook' as const
 

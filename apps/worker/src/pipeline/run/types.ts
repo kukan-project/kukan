@@ -69,6 +69,17 @@ export interface PipelineContext {
     /** The object's size as storage holds it, or null when there is none. */
     head(key: string): Promise<{ size: number } | null>
   }
+  /**
+   * Have the file scanned for malware, where the site scans (ADR-088): always
+   * where it `arrived` in this run, from a URL; one stored before it only where
+   * nothing is known of it. An upload's scan is queued as it completes.
+   */
+  requestFileScan(file: {
+    resourceId: string
+    storageKey: string
+    hash: string
+    arrived: boolean
+  }): Promise<void>
   /** Get an active resource by ID */
   getResource(id: string): Promise<ResourceForPipeline | null>
   /** Get a package's state (null when the package doesn't exist) */

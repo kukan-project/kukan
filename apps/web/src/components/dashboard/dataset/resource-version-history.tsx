@@ -24,6 +24,7 @@ import {
 import { useTranslations } from 'next-intl'
 import { clientFetch } from '@/lib/client-api'
 import type { VersionView } from '@kukan/shared'
+import { VersionDownload } from '@/components/resource/version-download'
 import { formatBytes } from '@/lib/format-utils'
 import { useUser } from '@/components/dashboard/user-provider'
 import { VersionDiffRow } from '@/components/resource/version-diff-panel'
@@ -296,13 +297,7 @@ export function ResourceVersionHistory({ resourceId, reloadKey, onReviewed }: Pr
                               {diffOpen ? t('diffHide') : t('diff')}
                             </Button>
                           )}
-                          <Button variant="ghost" size="sm" asChild>
-                            <a
-                              href={`/api/v1/resources/${resourceId}/versions/${v.version}/download`}
-                            >
-                              {t('download')}
-                            </a>
-                          </Button>
+                          <VersionDownload resourceId={resourceId} version={v} />
                           {sysadmin && (
                             <Button
                               variant="ghost"

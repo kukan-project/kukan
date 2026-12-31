@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl'
 import {
   mayHoldTable,
   showsAsTable,
+  type FileScanBlock,
   type OdataKey,
   type OdataRenamedColumn,
   type OfficePreviewViewer,
@@ -41,6 +42,8 @@ interface ResourcePipelinePreviewProps {
   latestVersion?: number | null
   /** Whether the live version was read as a table, as the server reported it with the page */
   hasTable?: boolean
+  /** Why the file itself is not served now (ADR-088) */
+  fileScan?: FileScanBlock | null
   /** Open on the table wherever there is one (the dashboard's table settings) */
   opensOnTable?: boolean
   /**
@@ -71,6 +74,7 @@ export function ResourcePipelinePreview({
   officePreviewViewer,
   latestVersion,
   hasTable,
+  fileScan,
   opensOnTable,
   primaryKey: keyShown,
   belowTable,
@@ -184,6 +188,7 @@ export function ResourcePipelinePreview({
       <ResourcePreview
         key={`${resourceId}-${previewKey}`}
         {...opening}
+        fileScan={fileScan}
         url={url}
         size={size}
         hasOriginalPage={pipelineFailed ? false : pipelineData?.has_original_page}

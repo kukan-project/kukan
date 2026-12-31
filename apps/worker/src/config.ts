@@ -674,6 +674,16 @@ export const FILE_METADATA_MAX_PART_BYTES = 1024 * 1024
  *  Office file's custom properties. */
 export const HEAVY_PROPERTIES_TIMEOUT_MS = 60_000
 
+/** The gaps between asking a scanner for an answer it does not have yet (ADR-088): doubling, within these */
+export const SCAN_RECHECK_MIN_S = 3
+export const SCAN_RECHECK_MAX_S = 5 * 60
+
+/** How long connecting to clamd may take; a host that drops the packets never refuses. */
+export const CLAMAV_CONNECT_TIMEOUT_MS = 10_000
+
+/** How long clamd may be silent. Past its own MaxScanTime (10 minutes in compose.yml). */
+export const CLAMAV_TIMEOUT_MS = 11 * 60_000
+
 // ── Webhook (ADR-089) ──
 
 /** For the receiver to answer in; it is told to take the event and work later */

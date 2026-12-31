@@ -1,13 +1,16 @@
 'use client'
 
 import { Fragment, useState, useCallback, useEffect, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Calendar, ExternalLink } from 'lucide-react'
 import { Card, CardContent, cn } from '@kukan/ui'
 import { FormatBadge, TableBadge } from '@/components/format-badge'
 import { formatBytes } from '@/lib/format-utils'
 import { renderSimpleMarkdown } from '@/lib/render-markdown'
+import { useFileScan } from '@/hooks/use-file-scan'
 import { DownloadButton } from './download-button'
+import { FileScanBadge } from './file-scan-notice'
 import {
   useZipSelection,
   ZipCheckbox,
@@ -24,6 +27,7 @@ import { LinkHealthWarning } from './link-health-warning'
 import {
   sectionLayout,
   sectionPath,
+  type FileScanBlock,
   type OfficePreviewViewer,
   type ResourceSummaryMeta,
 } from '@kukan/shared'
@@ -57,6 +61,8 @@ export interface Resource {
   latestVersion?: number | null
   /** Whether that version was read as a table (ADR-057 decision 9) */
   hasTable?: boolean
+  /** Why the file is not served now (ADR-088) */
+  fileScan?: FileScanBlock | null
 }
 
 interface ResourceExplorerProps {
@@ -108,6 +114,16 @@ export function ResourceExplorer({
   // Headings and depths depend only on the list, so they are settled once per list
   const layout = useMemo(() => sectionLayout(resources), [resources])
   const zip = useZipSelection(resources)
+  // Followed only while the page has a file as being scanned, the selected one
+  // first — the ZIP waits for them all; the page is read again as each is done
+  const isScanned = (r: Resource | undefined) => r?.fileScan === 'pending'
+  const followed = isScanned(selected) ? selected : resources.find(isScanned)
+  const scan = useFileScan(followed?.id ?? null)
+  const scanned = scan !== null && scan.block !== 'pending'
+  const router = useRouter()
+  useEffect(() => {
+    if (scanned) router.refresh()
+  }, [scanned, router])
   const source = externalHttpUrl(externalUrl(selected))
   // Only the verdict is public — what went wrong is the sysadmin health
   // screen's to show, so this says the link may be gone and when that was last
@@ -258,15 +274,20 @@ export function ResourceExplorer({
               )}
             </div>
             <div className="ml-auto flex min-w-0 flex-col items-end gap-1">
-              <DownloadButton
-                datasetNameOrId={packageName}
-                resourceId={selected.id}
-                filename={selected.url || selected.id}
-                format={selected.format}
-                label={t('download')}
-                size={selected.size}
-              />
-              {source && (
+              {selected.fileScan ? (
+                <FileScanBadge block={selected.fileScan} />
+              ) : (
+                <DownloadButton
+                  datasetNameOrId={packageName}
+                  resourceId={selected.id}
+                  filename={selected.url || selected.id}
+                  format={selected.format}
+                  label={t('download')}
+                  size={selected.size}
+                />
+              )}
+              {/* Not sent to its own site for a file malware was found in */}
+              {source && selected.fileScan !== 'infected' && (
                 <span className="flex max-w-full flex-wrap items-center justify-end gap-x-1 text-sm text-muted-foreground">
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="shrink-0">{t('externalSource')}</span>
@@ -335,8 +356,9 @@ export function ResourceExplorer({
                   officePreviewViewer={officePreviewViewer}
                   latestVersion={r.latestVersion}
                   hasTable={r.hasTable}
+                  fileScan={r.fileScan}
                 />
-                <VersionHistory resourceId={r.id} />
+                <VersionHistory resourceId={r.id} fileScan={r.fileScan} />
               </div>
             ))}
 

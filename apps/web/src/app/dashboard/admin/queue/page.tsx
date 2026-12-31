@@ -43,6 +43,7 @@ import {
   REINDEX_JOB_TYPE,
   SUMMARIZE_ALL_JOB_TYPE,
   SUMMARIZE_PACKAGE_JOB_TYPE,
+  SCAN_RESOURCE_FILE_JOB_TYPE,
   SYNC_SEARCH_DOCS_JOB_TYPE,
   type JobPriority,
   type JobStatus,
@@ -65,6 +66,7 @@ const JOB_SECTIONS: { key: string; types: string[] }[] = [
     // In the order the data moves after a write: each feeds the next
     key: 'routine',
     types: [
+      SCAN_RESOURCE_FILE_JOB_TYPE,
       PIPELINE_JOB_TYPE,
       LAKE_INGEST_JOB_TYPE,
       LAKE_REBUILD_JOB_TYPE,

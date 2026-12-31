@@ -70,6 +70,7 @@ import {
 import { changedFields, purgedName, writeAudit, type AuditActor } from './audit'
 import { queueVisibilityEvent, type VisibilityChange, type WebhookDeps } from './webhook-service'
 import { deleteOrphanFreeTags } from './tag-service'
+import { scanBlocksOfServed } from './malware-scan-service'
 import {
   latestLiveVersionAgg,
   markPackageResourceDocs,
@@ -617,8 +618,15 @@ export class PackageService {
     state: PackageState | PackageState[] = 'active'
   ) {
     const pkg = await this.getByNameOrIdWithAccessCheck(nameOrId, viewer, state)
-    const [detail] = await this.withDetails([pkg])
-    return detail
+    const [[detail], scanBlocks] = await Promise.all([
+      this.withDetails([pkg]),
+      scanBlocksOfServed(this.db, { packageId: pkg.id }),
+    ])
+    const resources = detail!.resources.map((r) => ({
+      ...r,
+      fileScan: scanBlocks.get(r.id) ?? null,
+    }))
+    return { ...detail!, resources }
   }
 
   /**
