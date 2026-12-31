@@ -445,11 +445,16 @@ const sbd: Checklist = {
       id: 'AT-2-1',
       group: '侵害対策',
       requirement: '不正プログラムの感染防止',
-      status: 'none',
+      status: 'config',
       answer:
-        '登録されたファイルのウイルス検査機能はありません。サーバーで、登録されたファイルをプログラムとして実行することはありません。',
+        '登録されたファイルをウイルス検査し、見つかったファイルの配信を止める設定にできます（既定はオフ）。アップロードされたファイルは、検査が終わるまで配信しません。1 時間たっても結果が出ないときと、中を検査できないファイルは配信します。AWS では GuardDuty、Docker Compose では ClamAV を使います。サーバーで、登録されたファイルをプログラムとして実行することはありません。',
       remaining:
-        '登録前に端末で検査するか、オブジェクトストレージを検査するサービスを組み合わせます。',
+        'ウイルス検査をオンにします。閉域網では、ClamAV の定義ファイルを定期的に更新します。',
+      evidence: [
+        'packages/api/src/services/malware-scan-service.ts',
+        'apps/worker/src/malware/scanner.ts',
+        'infra/lib/constructs/malware-scan.ts',
+      ],
     },
     {
       id: 'AT-2-2',

@@ -684,6 +684,12 @@ export const CLAMAV_CONNECT_TIMEOUT_MS = 10_000
 /** How long clamd may be silent. Past its own MaxScanTime (10 minutes in compose.yml). */
 export const CLAMAV_TIMEOUT_MS = 11 * 60_000
 
+/** How long a file may go without a result from GuardDuty before a scan is asked for */
+export const GUARDDUTY_ASK_AFTER_S = 60
+
+/** For GuardDuty to take that request in; it answers before it scans */
+export const GUARDDUTY_REQUEST_TIMEOUT_MS = 30_000
+
 // ── Webhook (ADR-089) ──
 
 /** For the receiver to answer in; it is told to take the event and work later */

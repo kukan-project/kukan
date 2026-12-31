@@ -282,7 +282,9 @@ const envObject = z.object({
 
   // Scanning registered files for malware (ADR-088); read by the web, which
   // holds an upload back, and the worker, which scans it
-  MALWARE_SCANNER: z.preprocess(emptyAsUndefined, z.enum(MALWARE_SCANNERS).default('none')),
+  MALWARE_SCAN: z.preprocess(emptyAsUndefined, booleanString.default(false)),
+  // Set by the deployment, not by who runs it
+  MALWARE_SCANNER: z.preprocess(emptyAsUndefined, z.enum(MALWARE_SCANNERS).default('clamav')),
   CLAMAV_HOST: z.preprocess(emptyAsUndefined, z.string().default('localhost')),
   CLAMAV_PORT: z.preprocess(
     emptyAsUndefined,

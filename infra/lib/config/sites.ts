@@ -56,12 +56,18 @@ const SITE_BACKUP_KEYS = Object.keys({
  * and resolveSiteConfig (copy them from the site). The `satisfies` makes a new
  * site-scoped field fail to compile until both consumers pick it up.
  * `name`/`brand`/`albPriority` have no env-level counterpart; `overrides`,
- * `bedrock` and `enableExecuteCommand` deliberately inherit the environment's
- * value instead (shared setting + per-site tweaks).
+ * `bedrock`, `malwareScan` and `enableExecuteCommand` deliberately inherit the
+ * environment's value instead (shared setting + per-site tweaks).
  */
 type SiteScopedKey = Exclude<
   keyof SiteConfig,
-  'name' | 'brand' | 'albPriority' | 'overrides' | 'bedrock' | 'enableExecuteCommand'
+  | 'name'
+  | 'brand'
+  | 'albPriority'
+  | 'overrides'
+  | 'bedrock'
+  | 'malwareScan'
+  | 'enableExecuteCommand'
 >
 
 const SITE_SCOPED_FIELDS = Object.keys({
@@ -547,6 +553,7 @@ export function resolveSiteConfig(
       SiteScopedKey
     >),
     bedrock: resolveSiteBedrock(env.bedrock, site.bedrock),
+    malwareScan: site.malwareScan ?? env.malwareScan,
     enableExecuteCommand: site.enableExecuteCommand ?? env.enableExecuteCommand,
     overrides: deepMerge(env.overrides ?? {}, site.overrides ?? {}),
   }

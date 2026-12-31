@@ -1171,6 +1171,52 @@ describe('enableExecuteCommand', () => {
   })
 })
 
+describe('malwareScan', () => {
+  const template = stackTemplate(
+    synthStage({ enableOpenSearch: false, bedrock: false, malwareScan: true }),
+    'KukanStack'
+  )
+
+  it('scans the files served from the bucket, and tags them with the result', () => {
+    const [bucketId] = Object.keys(
+      template.findResources('AWS::S3::Bucket', {
+        Properties: { CorsConfiguration: Match.anyValue() },
+      })
+    )
+    template.hasResourceProperties('AWS::GuardDuty::MalwareProtectionPlan', {
+      ProtectedResource: {
+        S3Bucket: { BucketName: { Ref: bucketId }, ObjectPrefixes: ['resources/'] },
+      },
+      Actions: { Tagging: { Status: 'ENABLED' } },
+    })
+  })
+
+  it('gives GuardDuty the permissions its documentation asks for', () => {
+    const inScan = (type: string) =>
+      Object.entries(template.findResources(type))
+        .filter(([id]) => id.startsWith('MalwareScan'))
+        .map(([, resource]) => resource.Properties)
+    expect([...inScan('AWS::IAM::Role'), ...inScan('AWS::IAM::Policy')]).toMatchSnapshot()
+  })
+
+  it('makes the plan once its role may reach the bucket', () => {
+    const [plan] = Object.values(
+      template.findResources('AWS::GuardDuty::MalwareProtectionPlan')
+    ) as { DependsOn: string[] }[]
+    expect(plan.DependsOn).toEqual([
+      expect.stringMatching(/^MalwareScanRoleDefaultPolicy/),
+      expect.stringMatching(/^MalwareScanRole/),
+    ])
+  })
+
+  it('lets the worker alone ask for a scan', () => {
+    const grants = Object.entries(template.findResources('AWS::IAM::Policy')).filter(([, policy]) =>
+      JSON.stringify(policy).includes('guardduty:SendObjectMalwareScan')
+    )
+    expect(grants.map(([id]) => id)).toEqual([expect.stringMatching(/^WorkerService/)])
+  })
+})
+
 describe('rdsCaCertificate', () => {
   const synth = (dbEngine: 'rds' | 'aurora', rdsCaCertificate?: 'rds-ca-rsa4096-g1') =>
     stackTemplate(

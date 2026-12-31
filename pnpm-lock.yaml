@@ -230,6 +230,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@aws-sdk/client-guardduty':
+        specifier: ^3.1197.0
+        version: 3.1197.0
       '@cantoo/pdf-lib':
         specifier: ^2.11.1
         version: 2.11.1(html-entities@2.6.0)
@@ -1004,6 +1007,10 @@ packages:
 
   '@aws-sdk/client-codepipeline@3.1197.0':
     resolution: {integrity: sha512-W/jck39DpKgvFrgjBkJbZzluUlGRqsbUFdu18OAE2tlztOn4hcqDcGkcJrgb/DgmgKgMLXTAzrwoPUhoETyshQ==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-guardduty@3.1197.0':
+    resolution: {integrity: sha512-Fqa5WO3rznIgSWObj/4tU78k6B2ZnBXpr+8cNf/DB8UmEilUJpVn6K3XOiEDp2ZwlNhZE+toLajabcauxzAlew==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-s3@3.1197.0':
@@ -7582,6 +7589,17 @@ snapshots:
       tslib: 2.9.1
 
   '@aws-sdk/client-codepipeline@3.1197.0':
+    dependencies:
+      '@aws-sdk/core': 3.982.2
+      '@aws-sdk/credential-provider-node': 3.973.2
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.43.3
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
+  '@aws-sdk/client-guardduty@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2

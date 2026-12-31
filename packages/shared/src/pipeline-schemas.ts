@@ -423,6 +423,8 @@ export const scanResourceFileJobSchema = z.object({
   storageKey: z.string().min(1),
   /** When the scan was first asked for: the job queued again carries it on */
   since: z.iso.datetime(),
+  /** What the file hashes to, once measured: a key is written once, so it holds for the jobs after */
+  hash: z.string().min(1).optional(),
 })
 export type ScanResourceFileJobPayload = z.infer<typeof scanResourceFileJobSchema>
 export const purgeResourceJobSchema = z.object({ resourceId: z.uuid() })

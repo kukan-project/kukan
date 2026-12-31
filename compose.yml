@@ -56,8 +56,8 @@ x-app-environment: &app-environment
   FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}
   # Other hosts to refuse; the services above are refused either way
   FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-}
-  # clamav = registered files are scanned for malware (ADR-088); needs --profile clamav
-  MALWARE_SCANNER: ${MALWARE_SCANNER:-none}
+  # true = registered files are scanned for malware (ADR-088); needs --profile clamav
+  MALWARE_SCAN: ${MALWARE_SCAN:-false}
   CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
   CLAMAV_PORT: ${CLAMAV_PORT:-3310}
   # How the site sends mail: none, smtp or ses (ADR-083)
@@ -208,7 +208,7 @@ services:
 
   clamav:
     # Scans registered files for malware (ADR-088): start it with
-    # `--profile clamav` and MALWARE_SCANNER=clamav. It needs about 4 GB of
+    # `--profile clamav` and MALWARE_SCAN=true. It needs about 4 GB of
     # memory while it loads new definitions. They are downloaded on the first
     # start and then daily; see .env.example for a closed network.
     profiles: [clamav]

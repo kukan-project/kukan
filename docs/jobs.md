@@ -80,7 +80,7 @@ embed-resources ──→ 8 バッチで打ち切ったとき、残りの embed-
 purge-resource-version
   ├ 配信中の版を消したとき ──────────────→ resource-pipeline(rebuildOnly)
   └ その版の抄録を消したとき ──────────────→ sync-search-docs / embed-resources
-scan-resource-file ──→ 結果がまだ無い・ClamAV に届かないとき、自分を遅延つきで積み直す
+scan-resource-file ──→ 結果がまだ無い・検査の仕組みに届かないとき、自分を遅延つきで積み直す
 
 [全件ジョブ: 管理画面から]
   reindex-metadata{includeContent:false}   「検索インデックスの再構築」（何も積まない）
@@ -470,13 +470,15 @@ advisory lock は文書の書き手どうしの排他で、未反映フラグを
 4. 最後にリソースの行を消す（CASCADE で版と `resource_pipeline` も）。途中で失敗すると行が残り、再試行が
    最初からやり直す。アップロード用の URL は行が消えた後も有効なことがあるので、その書き込み先を回収予約に入れる。
 
-**`scan-resource-file`** `{ resourceId, storageKey, since }` — ファイルを 1 つウイルス検査し、配信してよいかを決める
-（ADR-088）。`MALWARE_SCANNER` が `none` のサイトでは積まない。優先度は高。一括登録のパイプラインの後ろに
+**`scan-resource-file`** `{ resourceId, storageKey, since, hash? }` — ファイルを 1 つウイルス検査し、配信してよいかを決める
+（ADR-088）。`MALWARE_SCAN` がオフのサイトでは積まない。優先度は高。一括登録のパイプラインの後ろに
 並ぶと、検査が始まるまで配信を保留し続けるためである。
 
 1. 検査がオフになっていたか、オブジェクトがもう無ければ、保留を消して終わる。
-2. ファイルを読んでハッシュを測り、検査の仕組みに聞く。結果がまだ無いか、どちらかに届かなければ、`since`（最初に頼んだ時刻）からの経過時間と同じだけ待って
-   （3 秒から 5 分まで）自分を積み直す。1 時間を過ぎたら `unscannable`（`timed-out`）とする。
+2. ハッシュがまだ無ければファイルを読んで測り（積み直すジョブに持ち越す）、検査の仕組みに聞く。GuardDuty には、1 分
+   たっても結果が出ていなければ、聞くたびに検査も頼む（`SendObjectMalwareScan`）。結果がまだ無いか、ストレージか
+   検査の仕組みに届かなければ、`since`（最初に頼んだ時刻）からの経過時間と同じだけ待って（3 秒から 5 分まで）
+   自分を積み直す。1 時間を過ぎたら `unscannable`（`timed-out`）とする。
 3. 結果を `resource_malware_scan` に書く。問題が無いか検査できなかったものは
    保留（`malware_scan_hold`）を消し、見つかったものは保留にハッシュを書いて残す。
 

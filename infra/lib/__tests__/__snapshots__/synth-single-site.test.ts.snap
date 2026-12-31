@@ -10204,6 +10204,154 @@ function expandV6(addr) {
 }
 `;
 
+exports[`malwareScan > gives GuardDuty the permissions its documentation asks for 1`] = `
+[
+  {
+    "AssumeRolePolicyDocument": {
+      "Statement": [
+        {
+          "Action": "sts:AssumeRole",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "malware-protection-plan.guardduty.amazonaws.com",
+          },
+        },
+      ],
+      "Version": "2012-10-17",
+    },
+    "Tags": [
+      {
+        "Key": "kukan:component",
+        "Value": "malware-scan",
+      },
+      {
+        "Key": "kukan:env",
+        "Value": "dev",
+      },
+      {
+        "Key": "kukan:site",
+        "Value": "_shared",
+      },
+    ],
+  },
+  {
+    "PolicyDocument": {
+      "Statement": [
+        {
+          "Action": [
+            "events:PutRule",
+            "events:DeleteRule",
+            "events:PutTargets",
+            "events:RemoveTargets",
+          ],
+          "Condition": {
+            "StringLike": {
+              "events:ManagedBy": "malware-protection-plan.guardduty.amazonaws.com",
+            },
+          },
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition",
+                },
+                ":events:ap-northeast-1:123456789012:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*",
+              ],
+            ],
+          },
+        },
+        {
+          "Action": [
+            "events:DescribeRule",
+            "events:ListTargetsByRule",
+          ],
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition",
+                },
+                ":events:ap-northeast-1:123456789012:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*",
+              ],
+            ],
+          },
+        },
+        {
+          "Action": [
+            "s3:PutBucketNotification",
+            "s3:GetBucketNotification",
+            "s3:ListBucket",
+          ],
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::GetAtt": [
+              "StorageResourceBucketD8B2FEFB",
+              "Arn",
+            ],
+          },
+        },
+        {
+          "Action": "s3:PutObject",
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                {
+                  "Fn::GetAtt": [
+                    "StorageResourceBucketD8B2FEFB",
+                    "Arn",
+                  ],
+                },
+                "/malware-protection-resource-validation-object",
+              ],
+            ],
+          },
+        },
+        {
+          "Action": [
+            "s3:GetObject",
+            "s3:GetObjectVersion",
+            "s3:GetObjectTagging",
+            "s3:GetObjectVersionTagging",
+            "s3:PutObjectTagging",
+            "s3:PutObjectVersionTagging",
+          ],
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                {
+                  "Fn::GetAtt": [
+                    "StorageResourceBucketD8B2FEFB",
+                    "Arn",
+                  ],
+                },
+                "/resources/*",
+              ],
+            ],
+          },
+        },
+      ],
+      "Version": "2012-10-17",
+    },
+    "PolicyName": "MalwareScanRoleDefaultPolicy12512EA4",
+    "Roles": [
+      {
+        "Ref": "MalwareScanRole9E6BF1DF",
+      },
+    ],
+  },
+]
+`;
+
 exports[`minimal dev (small / rds / no OpenSearch / no AI) > matches the golden template 1`] = `
 {
   "Outputs": {

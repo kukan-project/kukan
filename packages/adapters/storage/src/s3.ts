@@ -7,6 +7,7 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  GetObjectTaggingCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
   CopyObjectCommand,
@@ -186,6 +187,13 @@ export class S3StorageAdapter implements StorageAdapter {
       }
       throw err
     }
+  }
+
+  async tags(key: string): Promise<Record<string, string>> {
+    const { TagSet } = await this.client.send(
+      new GetObjectTaggingCommand({ Bucket: this.bucket, Key: key })
+    )
+    return Object.fromEntries((TagSet ?? []).map(({ Key, Value }) => [Key!, Value!]))
   }
 
   async downloadRange(

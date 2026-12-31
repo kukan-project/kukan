@@ -14,6 +14,9 @@ vi.mock('@aws-sdk/client-s3', () => ({
   GetObjectCommand: vi.fn().mockImplementation(function (input: unknown) {
     return { input, _type: 'GetObject' }
   }),
+  GetObjectTaggingCommand: vi.fn().mockImplementation(function (input: unknown) {
+    return { input, _type: 'GetObjectTagging' }
+  }),
   DeleteObjectCommand: vi.fn().mockImplementation(function (input: unknown) {
     return { input, _type: 'DeleteObject' }
   }),
@@ -55,6 +58,16 @@ describe('S3StorageAdapter', () => {
       endpoint: 'http://localhost:9000',
       accessKeyId: 'minioadmin',
       secretAccessKey: 'minioadmin',
+    })
+  })
+
+  it('reads the tags of an object as a record', async () => {
+    mockSend.mockResolvedValue({ TagSet: [{ Key: 'a', Value: '1' }] })
+
+    expect(await storage.tags('test/key.txt')).toEqual({ a: '1' })
+    expect(mockSend.mock.calls[0][0]).toEqual({
+      input: { Bucket: 'test-bucket', Key: 'test/key.txt' },
+      _type: 'GetObjectTagging',
     })
   })
 

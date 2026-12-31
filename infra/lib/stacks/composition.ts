@@ -36,6 +36,7 @@ import { NetworkConstruct } from '../constructs/network.js'
 import { EcrAssetRetentionConstruct } from '../constructs/ecr-asset-retention.js'
 import { DatabaseConstruct, type DbAccess } from '../constructs/database.js'
 import { grantSendMail, MailDomainsConstruct, mailEnvironment } from '../constructs/mail.js'
+import { grantAskForScan, MalwareScanConstruct } from '../constructs/malware-scan.js'
 import { StorageConstruct } from '../constructs/storage.js'
 import { SearchConstruct, type SearchDomainRef, type SearchTenant } from '../constructs/search.js'
 import { BedrockProfilesConstruct } from '../constructs/ai.js'
@@ -324,6 +325,15 @@ export function composeSite(
     web.addEnvironment('OFFICE_PREVIEW_VIEWER', config.officePreviewViewer)
   }
   if (config.cspMode !== DEFAULT_CSP_MODE) web.addEnvironment('CSP_MODE', config.cspMode)
+  if (config.malwareScan) {
+    new MalwareScanConstruct(scope, 'MalwareScan', storage.bucket)
+    grantAskForScan(workerService.service.taskDefinition.taskRole)
+    // The web holds an upload back, the worker reads the result
+    for (const service of [web, workerService]) {
+      service.addEnvironment('MALWARE_SCAN', 'true')
+      service.addEnvironment('MALWARE_SCANNER', 'guardduty')
+    }
+  }
   if (config.trashRetentionDays !== DEFAULT_TRASH_RETENTION_DAYS) {
     // The worker purges, the web says when
     for (const service of [web, workerService]) {

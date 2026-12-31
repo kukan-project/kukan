@@ -420,6 +420,39 @@ describe('multi-site (medium / aurora / OpenSearch / 2 sites)', () => {
     })
   })
 
+  describe('malwareScan', () => {
+    /** The sites whose bucket is scanned, with what tells their web and worker so. */
+    const scanned = (config: Pick<EnvironmentConfig, 'malwareScan' | 'sites'>) => {
+      const synthesized = synthStage({ ...MULTI_SITE, ...config })
+      return ['Citya', 'Cityb'].filter((site) => {
+        const template = stackTemplate(synthesized, `KukanSiteStack${site}`)
+        const plans = Object.keys(template.findResources('AWS::GuardDuty::MalwareProtectionPlan'))
+        const { Web, Worker } = containerEnvs(template)
+        for (const env of [Web, Worker]) {
+          expect([env.MALWARE_SCAN, env.MALWARE_SCANNER]).toEqual(
+            plans.length ? ['true', 'guardduty'] : [undefined, undefined]
+          )
+        }
+        return plans.length > 0
+      })
+    }
+    const [citya, cityb] = MULTI_SITE.sites!
+
+    it('scans no site by default', () => {
+      expect(scanned({})).toEqual([])
+    })
+
+    it('scans only the site that asks for it', () => {
+      expect(scanned({ sites: [citya, { ...cityb, malwareScan: true }] })).toEqual(['Cityb'])
+    })
+
+    it('takes the environment value as the default, which a site overrides', () => {
+      expect(
+        scanned({ malwareScan: true, sites: [{ ...citya, malwareScan: false }, cityb] })
+      ).toEqual(['Cityb'])
+    })
+  })
+
   it('deploys sites after the canary in waves of deployConcurrency', () => {
     const sites = ['s1', 's2', 's3', 's4', 's5'].map((name) => ({ name, enableWaf: false }))
     const depsOf = (concurrency: number | undefined) => {

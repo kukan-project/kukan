@@ -103,6 +103,7 @@ prd 専用の CI/CD アカウント)に置きます。パイプラインを別�
 | `cdnLogRetentionDays`        | number                                                           | `90`                                           | CloudFront のアクセスログを残す日数(環境内の全サイトに適用)                                                                                                                                                                                                         |
 | `waf`                        | object                                                           | 止める(429)・ログ有効                          | 共有 WebACL のレートベースルール(`rateLimit.mode` / `limit` / `authLimit` / `exemptIpRanges`)と、数えた・止めた分のログ(`logging`)。下記「WAF のレート制限」                                                                                                        |
 | `enableExecuteCommand`       | boolean                                                          | `false`                                        | 全サイトの既定の ECS Exec。サイトの `enableExecuteCommand` が優先(下記「ECS Exec」)                                                                                                                                                                                 |
+| `malwareScan`                | boolean                                                          | `false`                                        | 全サイトの既定の[ウイルス検査](/ja/system-admin-guide/#ウイルス検査)(GuardDuty)。サイトの `malwareScan` が優先                                                                                                                                                      |
 
 ### `bedrock` のフィールド
 
@@ -175,7 +176,7 @@ waf: {
 ## サイトエントリのフィールド(`sites[]`)
 
 サイト固有の設定です。環境エントリには書けません(synth 時にエラー)。例外は `bedrock` /
-`overrides` / `enableExecuteCommand` で、環境エントリの値が全サイトの既定になり、サイトの値が
+`overrides` / `enableExecuteCommand` / `malwareScan` で、環境エントリの値が全サイトの既定になり、サイトの値が
 その上に重なります。
 
 | フィールド               | 型                       | デフォルト                                       | 説明                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -201,6 +202,7 @@ waf: {
 | `cspMode`                | string                   | `enforce`                                        | ページの Content-Security-Policy の出し方(`CSP_MODE`)。`report-only` は違反をブラウザのコンソールに出すだけで止めない。`enforce` は止める。`frame-src` はどちらでも強制(ADR-071)。ブランドで足すものは [外部のリソースと CSP](/ja/system-admin-guide/brand-customization/#外部のリソースと-cspcsp)                                                                                                    |
 | `hstsIncludeSubDomains`  | boolean                  | `false`                                          | CloudFront が出す `Strict-Transport-Security` に `includeSubDomains` を付ける。ドメイン配下のすべてのホストを HTTPS に縛るので、そうなっているサイトだけ `true` にする(ADR-071)                                                                                                                                                                                                                       |
 | `enableExecuteCommand`   | boolean                  | 環境の設定(なければ `false`)                     | このサイトの web と worker のタスクに ECS Exec で入れるようにする。環境エントリにも書け、そこに書いた値が全サイトの既定になる(下記「ECS Exec」)                                                                                                                                                                                                                                                       |
+| `malwareScan`            | boolean                  | 環境の設定(なければ `false`)                     | このサイトに登録されたファイルを GuardDuty で[ウイルス検査](/ja/system-admin-guide/#ウイルス検査)する。環境エントリにも書け、そこに書いた値が全サイトの既定になる                                                                                                                                                                                                                                     |
 | `timeZone`               | string                   | `Asia/Tokyo`                                     | 日時を事前描画するタイムゾーン(IANA 名)。ブラウザ側で閲覧者のゾーンに置き換わる                                                                                                                                                                                                                                                                                                                       |
 | `trashRetentionDays`     | number                   | `30`                                             | 削除したデータセットとリソースをゴミ箱に置く日数。過ぎると自動で完全に削除する。`0` は自動で削除しない                                                                                                                                                                                                                                                                                                |
 | `signInLogRetentionDays` | number                   | `365`                                            | ログインの成功・失敗とログアウトの記録を残す日数。過ぎると自動で削除する。`0` は削除しない                                                                                                                                                                                                                                                                                                            |
@@ -281,7 +283,7 @@ RETAIN が付くため、一度のデプロイで切り替えられます):
 
 - 新規構築ではこの形状は使わず、サイトが 1 つでも `sites` 1 件で作成してください
 - 両形状の混在(`sites` + env 直下のサイトフィールド)は synth 時に拒否されます
-  (`bedrock` / `overrides` / `enableExecuteCommand` は除く。上記の例外)
+  (`bedrock` / `overrides` / `enableExecuteCommand` / `malwareScan` は除く。上記の例外)
 - デプロイ済みのシングルサイト形状の環境に `sites` を後付けすることはできません
   (リソース置換が発生するため。移行は[マルチサイト運用](/ja/system-admin-guide/multi-site/)
   のブルーグリーン手順を参照)

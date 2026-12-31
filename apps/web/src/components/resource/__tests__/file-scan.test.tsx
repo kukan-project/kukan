@@ -230,6 +230,7 @@ describe('the result of the scan', () => {
     ['confirmed it was a false detection', { released: true }],
     ['password-protected', { status: 'unscannable', reason: 'encrypted' }],
     ['over the scan limits', { status: 'unscannable', reason: 'limits-exceeded' }],
+    ['Could not be scanned', { status: 'unscannable', reason: null }],
     ['Reprocess to scan it again', { status: 'unscannable', reason: 'timed-out' }],
   ])('reads "%s", with when it was', (text, fields) => {
     const shown = line({ block: null, result: { ...RESULT, ...fields } })

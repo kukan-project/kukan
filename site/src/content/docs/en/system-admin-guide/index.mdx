@@ -986,9 +986,13 @@ A deleted dataset or resource is **purged automatically 30 days after it went to
 
 ## Malware scanning
 
-Registered files can be scanned with [ClamAV](https://www.clamav.net/). It is available in the Docker Compose setup and off by default; the AWS setup does not have it yet.
+Registered files can be scanned for malware: with [GuardDuty Malware Protection for S3](https://docs.aws.amazon.com/guardduty/latest/ug/gdu-malware-protection-s3.html) on AWS, and with [ClamAV](https://www.clamav.net/) in the Docker Compose setup. Both are off by default.
 
-To turn it on, set `MALWARE_SCANNER=clamav` in `.env.prod` and add `--profile clamav` to the start command.
+### Turning it on
+
+**On AWS**, set `malwareScan: true` on the site's entry in `environments.ts` and deploy. On the environment entry it becomes every site's default. No other GuardDuty feature needs to be enabled. You pay by the number and size of the files scanned ([pricing](https://aws.amazon.com/guardduty/pricing/)). AWS keeps the definitions up to date.
+
+**With Docker Compose**, set `MALWARE_SCAN=true` in `.env.prod` and add `--profile clamav` to the start command.
 
 ```bash
 docker compose --env-file .env --env-file .env.prod --profile prod --profile clamav up -d --build
@@ -996,11 +1000,13 @@ docker compose --env-file .env --env-file .env.prod --profile prod --profile cla
 
 Allow the ClamAV container 4 GB of memory and at least one CPU. The first start takes a few minutes, while it fetches the virus definitions.
 
-- **An uploaded file cannot be downloaded until its scan ends**: seconds as a rule, one or two minutes for a large ZIP. Registering does not wait, and table previews and search are not held. The download becomes available by itself
+### During and after a scan
+
+- **An uploaded file cannot be downloaded until its scan ends**: seconds as a rule, though ClamAV takes one or two minutes for a large ZIP. Registering does not wait, and table previews and search are not held. The download becomes available by itself
 - **A file found to be infected is no longer served.** It is not deleted. Replace it with a clean file, or restore an earlier version
 - **After a false positive**, a system administrator can serve the file again with "Serve again" on the resource's edit page. The audit log records who did
-- **Without a result after an hour, the file is served unscanned**, so that a stopped ClamAV does not block publishing for good
-- **A file that cannot be looked into, such as a password-protected ZIP, is still served.** A single file inside a ZIP that is close to 2 GB or larger is skipped, and the ZIP is reported as clean
+- **Without a result after an hour, the file is served unscanned**, so that a scanner that is down does not block publishing for good
+- **A file that cannot be looked into, such as a password-protected ZIP, is still served.** ClamAV skips a single file inside a ZIP that is close to 2 GB or larger, and reports the ZIP as clean
 - **Files registered before this was turned on** are scanned when their resource is reprocessed
 - **The result of a scan and when it ran** are on the "Processing" tab of the resource's edit page
 - **Files at external URLs** are scanned after they are fetched. KUKAN stops offering an infected one, but anyone who knows the original URL can still get it there
@@ -1168,7 +1174,7 @@ Key environment variables are listed below. See `.env.example` for the full list
 | `LOG_LEVEL`                                   | Log level (`trace`–`fatal`)                                                                                                                                                                                                                                                                                                                                                                          | `info`                                                                                                 |
 | `TIME_ZONE`                                   | IANA zone times are prerendered in; the browser then shows the viewer's                                                                                                                                                                                                                                                                                                                              | `Asia/Tokyo`                                                                                           |
 | `TRASH_RETENTION_DAYS`                        | Days a deleted dataset or resource stays in the trash (default 30) before it is purged automatically. `0` never purges ([Automatic purge of the trash](#automatic-purge-of-the-trash))                                                                                                                                                                                                               |
-| `MALWARE_SCANNER`                             | Malware scan of registered files (`none` / `clamav`). Set it on both the web and the worker ([Malware scanning](#malware-scanning))                                                                                                                                                                                                                                                                  | `none`                                                                                                 |
+| `MALWARE_SCAN`                                | Malware scan of registered files (`true` / `false`). Set it on both the web and the worker; on AWS, use `malwareScan` ([Malware scanning](#malware-scanning))                                                                                                                                                                                                                                        | `false`                                                                                                |
 | `CLAMAV_HOST`                                 | Host name of ClamAV                                                                                                                                                                                                                                                                                                                                                                                  | `localhost` (`clamav` in Compose)                                                                      |
 | `CLAMAV_PORT`                                 | Port of ClamAV                                                                                                                                                                                                                                                                                                                                                                                       | `3310`                                                                                                 |
 | `SIGN_IN_LOG_RETENTION_DAYS`                  | Days the record of sign-ins, failed ones and sign-outs is kept (default 365) before it is deleted automatically. `0` never deletes ([Sign-in log](#sign-in-log))                                                                                                                                                                                                                                     |

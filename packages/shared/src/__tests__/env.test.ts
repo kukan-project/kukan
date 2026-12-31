@@ -457,3 +457,17 @@ describe('mail settings', () => {
     expect(refused({ ...SMTP, SMTP_TLS: 'none' })).toEqual([])
   })
 })
+
+describe('the malware scan settings', () => {
+  it.each([
+    [{}, false],
+    [{ MALWARE_SCAN: '' }, false],
+    [{ MALWARE_SCAN: 'false' }, false],
+    [{ MALWARE_SCAN: 'true' }, true],
+  ])('reads %o as %s, with ClamAV unless the deployment names another', (vars, on) => {
+    expect(envSchema.parse({ BETTER_AUTH_SECRET: 'x'.repeat(32), ...vars })).toMatchObject({
+      MALWARE_SCAN: on,
+      MALWARE_SCANNER: 'clamav',
+    })
+  })
+})

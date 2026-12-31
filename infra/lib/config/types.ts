@@ -457,6 +457,12 @@ export interface EnvironmentConfig {
    */
   enableExecuteCommand?: boolean
   /**
+   * Scan registered files for malware with GuardDuty (ADR-088), billed by the
+   * file and by the GB. The default for every site, which
+   * `sites[].malwareScan` overrides. Omit → off.
+   */
+  malwareScan?: boolean
+  /**
    * Sites hosted by this environment (ADR-041). Presence (non-empty) opts the
    * environment into the SharedStack/SiteStack split; absence keeps the
    * all-in-one KukanStack with unchanged logical IDs. Existing single-site
@@ -577,6 +583,8 @@ export interface SiteConfig {
    * `enableExecuteCommand` (off unless set there).
    */
   enableExecuteCommand?: boolean
+  /** Omit → the environment's `malwareScan` (off unless set there). */
+  malwareScan?: boolean
   /**
    * Per-site AI on top of the environment's `bedrock`. An object deep-merges
    * onto it (arrays replace, so `completionModels` is given whole or not at
@@ -662,4 +670,6 @@ export interface KukanConfig extends ScaleComputed {
   cdnLogRetentionDays: number
   /** Whether the web and worker services allow ECS Exec. */
   enableExecuteCommand: boolean
+  /** Whether GuardDuty scans the site's files (MALWARE_SCAN). */
+  malwareScan: boolean
 }

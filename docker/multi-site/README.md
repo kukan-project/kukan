@@ -68,7 +68,7 @@ AI による説明（ADR-053）はサイト単位の設定で、サイト env �
 共有側で取得済みのモデルを書いたサイトだけが生成する。
 
 登録したファイルのウイルス検査（ADR-088）を使う場合は、共有スタックを `--profile clamav` 付きで
-起動し、使うサイトの env に `MALWARE_SCANNER=clamav` を書く。ClamAV は全サイトで 1 つを共有する:
+起動し、使うサイトの env に `MALWARE_SCAN=true` を書く。ClamAV は全サイトで 1 つを共有する:
 
 ```bash
 docker compose -f docker/multi-site/compose.shared.yml --profile clamav up -d

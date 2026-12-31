@@ -160,7 +160,7 @@ setLocalRefusals({
   ],
   hosts: [
     // Only where it is there: a name that cannot be looked up refuses every private address
-    ...(env.MALWARE_SCANNER === 'clamav' ? [env.CLAMAV_HOST] : []),
+    ...(env.MALWARE_SCAN && env.MALWARE_SCANNER === 'clamav' ? [env.CLAMAV_HOST] : []),
     ...(env.FETCH_DENY_HOSTS?.split(',').map((host) => host.trim()) ?? []),
   ],
 })

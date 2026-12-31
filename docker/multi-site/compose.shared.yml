@@ -126,7 +126,7 @@ services:
 
   clamav:
     # Scans registered files for malware (ADR-088): start it with
-    # `--profile clamav` and MALWARE_SCANNER=clamav. It needs about 4 GB of
+    # `--profile clamav` and MALWARE_SCAN=true. It needs about 4 GB of
     # memory while it loads new definitions. They are downloaded on the first
     # start and then daily; see .env.example for a closed network.
     profiles: [clamav]

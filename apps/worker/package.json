@@ -16,6 +16,7 @@
     "drop-shared-lake-catalog": "tsx src/drop-shared-lake-catalog.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-guardduty": "^3.1197.0",
     "@cantoo/pdf-lib": "^2.11.1",
     "@duckdb/node-api": "2.0.1-r.2",
     "@hono/node-server": "^2.2.0",

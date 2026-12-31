@@ -112,6 +112,7 @@ export const mockStorage: StorageAdapter = {
   getSignedUrl: async () => 'file:///test',
   getSignedUploadUrl: async () => 'https://minio.test/upload?signed=true',
   head: async () => ({ size: 1024 }),
+  tags: async () => ({}),
   deleteMany: async (keys: string[]) => keys,
 }
 

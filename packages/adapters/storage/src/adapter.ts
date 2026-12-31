@@ -63,6 +63,9 @@ export interface StorageAdapter {
    */
   head(key: string): Promise<{ size: number } | null>
 
+  /** The object's tags. Throws where the object does not exist. */
+  tags(key: string): Promise<Record<string, string>>
+
   /**
    * Get a presigned URL for temporary read access
    */

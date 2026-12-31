@@ -66,8 +66,8 @@ x-app-environment: &app-environment
   FETCH_DENY_PRIVATE_NETWORKS: ${FETCH_DENY_PRIVATE_NETWORKS:-false}
   # Other hosts to refuse; the shared services above are refused either way
   FETCH_DENY_HOSTS: ${FETCH_DENY_HOSTS:-}
-  # clamav = registered files are scanned for malware (ADR-088); needs the shared stack's clamav profile
-  MALWARE_SCANNER: ${MALWARE_SCANNER:-none}
+  # true = registered files are scanned for malware (ADR-088); needs the shared stack's clamav profile
+  MALWARE_SCAN: ${MALWARE_SCAN:-false}
   CLAMAV_HOST: ${CLAMAV_HOST:-kukan-shared-clamav}
   CLAMAV_PORT: ${CLAMAV_PORT:-3310}
   # How the site sends mail: none, smtp or ses (ADR-083)

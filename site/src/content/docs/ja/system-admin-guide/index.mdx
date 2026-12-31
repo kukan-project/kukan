@@ -874,9 +874,13 @@ OData 配信（[利用者ガイド](/ja/user-guide/#bi-ツールで開く)）よ
 
 ## ウイルス検査
 
-登録されたファイルを [ClamAV](https://www.clamav.net/) で検査できます。Docker Compose の構成で使え、既定はオフです。AWS の構成にはまだありません。
+登録されたファイルを、ウイルス検査できます。AWS では [GuardDuty Malware Protection for S3](https://docs.aws.amazon.com/guardduty/latest/ug/gdu-malware-protection-s3.html)、Docker Compose では [ClamAV](https://www.clamav.net/) を使います。既定はどちらもオフです。
 
-オンにするには、`.env.prod` に `MALWARE_SCANNER=clamav` を書き、起動のコマンドに `--profile clamav` を足します。
+### オンにする
+
+**AWS** では、`environments.ts` のサイトのエントリに `malwareScan: true` を書いてデプロイします。環境のエントリに書くと、全サイトの既定になります。GuardDuty のほかの機能を有効にする必要はありません。料金は、検査したファイルの数と大きさに応じてかかります（[料金](https://aws.amazon.com/guardduty/pricing/)）。定義ファイルは AWS が更新します。
+
+**Docker Compose** では、`.env.prod` に `MALWARE_SCAN=true` を書き、起動のコマンドに `--profile clamav` を足します。
 
 ```bash
 docker compose --env-file .env --env-file .env.prod --profile prod --profile clamav up -d --build
@@ -884,11 +888,13 @@ docker compose --env-file .env --env-file .env.prod --profile prod --profile cla
 
 ClamAV のコンテナには、メモリ 4 GB と CPU 1 つ以上を見込んでください。初めて起動したときは、ウイルスの定義ファイルを取り込むまで数分かかります。
 
-- **アップロードしたファイルは、検査が終わるまでダウンロードできません。** 普段は数秒、大きな ZIP で 1〜2 分です。登録の操作は待たされず、表のプレビューと検索も止まりません。検査が終わると自動でダウンロードできるようになります
+### 検査中と検査の後
+
+- **アップロードしたファイルは、検査が終わるまでダウンロードできません。** 普段は数秒です。ClamAV は、大きな ZIP に 1〜2 分かかります。登録の操作は待たされず、表のプレビューと検索も止まりません。検査が終わると自動でダウンロードできるようになります
 - **ウイルスが見つかったファイルは、配信を止めます。** ファイルは消しません。問題の無いファイルに差し替えるか、前の版に巻き戻してください
 - **間違って検出されたとき**は、システム管理者がリソースの編集画面の「配信を再開」で戻せます。だれが再開したかは監査ログに残ります
-- **1 時間たっても結果が出なければ、検査しないまま配信を始めます。** ClamAV が止まっている間も公開が止まり続けないようにするためです
-- **パスワード付きの ZIP など、中を検査できないファイルは配信を続けます。** ZIP の中の 1 つのファイルが 2 GB に近いか、それより大きいときは、そのファイルを検査しないまま「問題なし」になります
+- **1 時間たっても結果が出なければ、検査しないまま配信を始めます。** 検査の仕組みが止まっている間も、公開が止まり続けないようにするためです
+- **パスワード付きの ZIP など、中を検査できないファイルは配信を続けます。** ClamAV では、ZIP の中の 1 つのファイルが 2 GB に近いか、それより大きいときは、そのファイルを検査しないまま「問題なし」になります
 - **オンにする前からあるファイル**は、リソースを再処理すると検査します
 - **検査の結果と日時**は、リソースの編集画面の「処理状況」タブで確認できます
 - **外部 URL のファイル**は、取り込んだ後に検査します。見つかると KUKAN からのダウンロードを止めますが、元のサイトの URL を知る人は、そこから取得できます
@@ -1049,7 +1055,7 @@ Excel・Word・PowerPoint の原本は、既定では [ibisOffice](https://githu
 | `LOG_LEVEL`                                   | ログレベル（`trace`〜`fatal`）                                                                                                                                                                                                                                                                                                                                   | `info`                                                                                            |
 | `TIME_ZONE`                                   | 日時を事前描画するタイムゾーン（IANA 名）。ブラウザ側で閲覧者のゾーンに置き換わる                                                                                                                                                                                                                                                                                | `Asia/Tokyo`                                                                                      |
 | `TRASH_RETENTION_DAYS`                        | 削除したデータセットとリソースをゴミ箱に置く日数（既定 30）。過ぎると自動で完全に削除する。`0` は自動で削除しない（[ゴミ箱の自動削除](#ゴミ箱の自動削除)）                                                                                                                                                                                                       |
-| `MALWARE_SCANNER`                             | 登録されたファイルのウイルス検査（`none` / `clamav`）。web と worker の両方に設定する（[ウイルス検査](#ウイルス検査)）                                                                                                                                                                                                                                           | `none`                                                                                            |
+| `MALWARE_SCAN`                                | 登録されたファイルのウイルス検査（`true` / `false`）。web と worker の両方に設定する。AWS では `malwareScan` を使う（[ウイルス検査](#ウイルス検査)）                                                                                                                                                                                                             | `false`                                                                                           |
 | `CLAMAV_HOST`                                 | ClamAV のホスト名                                                                                                                                                                                                                                                                                                                                                | `localhost`（Compose は `clamav`）                                                                |
 | `CLAMAV_PORT`                                 | ClamAV のポート番号                                                                                                                                                                                                                                                                                                                                              | `3310`                                                                                            |
 | `SIGN_IN_LOG_RETENTION_DAYS`                  | ログインの成功・失敗とログアウトの記録を残す日数（既定 365）。過ぎると自動で削除する。`0` は削除しない（[ログインの記録](#ログインの記録)）                                                                                                                                                                                                                      |

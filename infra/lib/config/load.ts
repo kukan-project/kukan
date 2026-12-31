@@ -639,6 +639,8 @@ export function loadConfig(
   // No ctx: the pipeline never sees a -c, so a shell into the tasks stays
   // visible in the committed entry rather than one deploy's flags
   const enableExecuteCommand = env.enableExecuteCommand ?? false
+  // No ctx: it adds a billed AWS service, so it stays in the committed entry
+  const malwareScan = env.malwareScan ?? false
   // env-only (no ctx): structured value, awkward to pass via -c. Default ON —
   // hybrid search is the flagship behaviour and its costs are usage-based.
   const bedrock = resolveBedrock(env.bedrock ?? {})
@@ -745,6 +747,7 @@ export function loadConfig(
     ecrImageRetention,
     cdnLogRetentionDays,
     enableExecuteCommand,
+    malwareScan,
     ...computed,
   }
 }

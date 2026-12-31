@@ -195,8 +195,7 @@ async function servedKey(db: Database, res: StoredResource): Promise<string> {
   return res.storageKey
 }
 
-const siteScans = (c: Context<{ Variables: AppContext }>) =>
-  (c.get('env').MALWARE_SCANNER ?? 'none') !== 'none'
+const siteScans = (c: Context<{ Variables: AppContext }>) => c.get('env').MALWARE_SCAN
 
 /** Where an upload's scan is queued, or null where the site scans nothing */
 function scanQueue(c: Context<{ Variables: AppContext }>) {
