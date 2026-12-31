@@ -6,6 +6,102 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
+## [0.67.0] - 2027-01-01
+
+**Highlights**
+
+- **Registered files can be scanned for malware.** An uploaded file is held back until its scan ends, and a file in which malware is found is no longer served. It uses Amazon GuardDuty on AWS and ClamAV on Docker Compose, and is off by default (see Upgrade Notes) (#1703, #1716).
+- **KUKAN can tell other systems when a dataset is published or withdrawn.** Register a webhook, and KUKAN sends it an event, so that the receiving side can post a notice or send mail (#1705).
+- **HTML resources are shown as web pages.** An uploaded HTML file is drawn as the page it writes, and a link to an external page shows that page where its site allows it. **Showing an external page connects the viewer's browser to that site without a click** (see Upgrade Notes) (#1683, #1684).
+- **Private datasets are easy to tell apart.** They carry a "Private" mark in lists and on their own pages for the people who can see them (#1722).
+
+**Features**
+
+- Malware scan: registering a file is not held up, and table previews, extracted text, search and the data API keep working during a scan. If there is no result after an hour, the file is served unscanned. Files that cannot be looked into, such as password-protected ZIP files, stay available (#1703).
+- Malware scan: a file in which malware is found is kept, not deleted. A sysadmin can serve it again if the find was false, and this is recorded in the audit log (#1703).
+- Malware scan: files at external URLs are scanned after KUKAN fetches them. A find stops downloads through KUKAN, but not from the original site (#1703).
+- Health Check in the admin dashboard is now split into Broken links and Malware scan. Malware scan lists the files by result, and can scan the files being served that have no result yet, or all of them again. With ClamAV it also shows the date of the virus definitions and warns when they are 7 or more days old (#1717, #1720).
+- The Processing tab of a resource shows its scan result and date to those who can edit the dataset (#1712).
+- Webhooks: a sysadmin sets them under Site Management → Webhook. There can be several, each with its own events and signing secret, and a test can be sent from the screen. The guide explains how to receive them, check the signature, and what happens when one fails: https://kukan.dev/en/system-admin-guide/webhook/ (#1705, #1709).
+- Uploaded HTML: "Web view" shows files of up to 16 MB. Scripts and forms do not run, and images and styles kept outside the file are not loaded. A note is shown when a file has scripts or such images and styles (#1683).
+- External HTML: "Web view" opens first where the linked site lets any site embed its page. A site that allows only certain sites, even this one, is shown as text. It is not offered for `http://` links, or on KUKAN sites served over `http://` (#1684).
+
+**Improvements**
+
+- Dataset management lists public and private datasets together under Active, with a Visibility filter to narrow them. Drafts can now be filtered by category, also through the API (`groups` with `state=draft`) (#1723).
+- Dataset, organization, resource processing and health check screens switch lists with tabs instead of cards. The organization tabs are shown to sysadmins only (#1717, #1718).
+- The Markdown preview now has its tabs in the same order as other formats: Original, Formatted, Extracted text. It still opens on Formatted (#1683).
+- Site metadata entries stay on one line at ordinary window widths (#1719).
+- API: `GET /admin/jobs/stats` and `GET /admin/health/stats` return `0` for a status with nothing in it, instead of leaving it out (#1718).
+
+**Security**
+
+- Next.js is updated to 16.5.3 and Hono to 5.0.6, which include security fixes. DuckDB's Node.js package is updated to a version with memory-safety fixes (#1690, #1694).
+- The bundled Node.js is updated to 26.15.1 (#1724).
+
+**Upgrade Notes** (for system administrators)
+
+- Two migrations are applied automatically. They only add three tables. No setting has to be changed and no reprocessing is needed.
+- **External web pages**: when the preview of an external HTML resource scrolls into view, the viewer's browser connects to the linked site. That site, and any services the page embeds, see the viewer's IP address (the referring address is not sent). No setting turns this off, so if your site's privacy policy lists external connections, add this one.
+- **External pages already registered** get the web view after the periodic link check, within about a day by default, without reprocessing. Where that check is turned off (`HEALTH_CHECK_ENABLED=false`), reprocess them with "Fetch the file from its URL again" selected.
+- **Webhooks**: add them after the deployment has finished. Until then, a worker of the old version may discard the events.
+- **To turn on the malware scan on AWS**, set `malwareScan: true` on the environment or a site in `environments.ts` and deploy. GuardDuty bills by the number and size of the files scanned.
+- **To turn it on with Docker Compose**, set `MALWARE_SCAN=true` in `.env.prod` and add `--profile clamav` to the start command. Allow about 4 GB of memory and at least 1 CPU for ClamAV. On a closed network, the virus definitions also have to be updated regularly. The guide has the steps: https://kukan.dev/en/system-admin-guide/#malware-scanning
+- **Where several sites share one host**, the steps to turn it on differ, and sites that do not use the scan need a setting too: see `docker/multi-site/README.md`.
+- **Turn the scan on after this update has finished**, in a deployment of its own. In the same deployment, a worker of the old version may discard a scan, and that file then cannot be downloaded for up to an hour.
+- **To scan the files you already had**, run "Scan files with no result or timed out" under Health Check → Malware scan once the scan is on. It covers the files being served now, not earlier versions or anything in the trash.
+- **A program that downloads right after uploading has to wait and retry.** Where the scan is on, downloading an uploaded file, or a preview that reads the original such as a PDF or an image, answers `409` with `Retry-After` until the scan ends, and `403` if malware was found. A dataset's ZIP also answers `409` while one of its files is being scanned, and leaves out files in which malware was found.
+- **Known limit**: with ClamAV, a single file inside a ZIP that is close to 2 GB or larger is reported clean without being scanned.
+- **What was tested**: on AWS, a scan of an upload, detection of a test file, and a scan of 654 existing files, which took about 4 minutes. Sending a webhook from AWS and showing web pages in Safari have not been tested.
+
+---
+
+**ハイライト**
+
+- **登録されたファイルを、ウイルス検査できるようになりました。** アップロードしたファイルは、検査が終わるまで配信を保留します。ウイルスが見つかったファイルは、配信を止めます。AWS では Amazon GuardDuty、Docker Compose では ClamAV を使います。既定はオフです（「更新時の注意」を参照）（#1703、#1716）。
+- **データセットの公開や取り下げを、外のシステムへ知らせられるようになりました。** webhook の送信先を登録すると、KUKAN がイベントを送ります。受け取る側で、お知らせの投稿やメールの送信に使えます（#1705）。
+- **HTML のリソースを、ウェブページとして表示するようになりました。** アップロードした HTML はページの形で描きます。外部のページへのリンクは、相手のサイトが許可していれば、そのページを表示します。**外部のページの表示では、閲覧者のブラウザが、クリックしなくても相手のサイトへ接続します**（「更新時の注意」を参照）（#1683、#1684）。
+- **非公開のデータセットを、見分けやすくしました。** 見る権限のある人の画面で、一覧とデータセットのページに「非公開」の印が付きます（#1722）。
+
+**新機能**
+
+- ウイルス検査：検査中もファイルの登録は待たされず、表のプレビュー、抽出テキスト、検索、データ API は使えます。1 時間たっても結果が出なければ、検査しないまま配信します。パスワード付きの ZIP など、中を検査できないファイルは配信を続けます（#1703）。
+- ウイルス検査：ウイルスが見つかったファイルは、消さずに残します。誤検知のときはシステム管理者が配信を再開でき、監査ログに残ります（#1703）。
+- ウイルス検査：外部 URL のファイルは、KUKAN が取り込んだ後に検査します。見つかると KUKAN からのダウンロードを止めますが、元のサイトからの取得は止められません（#1703）。
+- 管理画面の「ヘルスチェック」を、「リンク切れ」と「ウイルス検査」に分けました。「ウイルス検査」では、検査の結果ごとにファイルを一覧でき、いま配信しているファイルのうち未検査のもの、またはすべてを、まとめて検査できます。ClamAV では、ウイルスの定義の日付も表示し、7 日以上古いと警告します（#1717、#1720）。
+- リソースの「処理状況」タブに、ウイルス検査の結果と日時を表示します。見られるのは、データセットを編集できる人だけです（#1712）。
+- webhook：システム管理者が「サイト管理」の「Webhook」で設定します。送信先は複数登録でき、送るイベントと署名の鍵を送信先ごとに持ちます。画面からテスト送信もできます。受け取り方、署名の確かめ方、送り直しの決まりはガイドにあります：https://kukan.dev/ja/system-admin-guide/webhook/ （#1705、#1709）
+- アップロードした HTML：「ウェブ表示」で、16 MB までのファイルを表示します。スクリプトとフォームは動かず、ファイルの外にある画像やスタイルは読み込みません。スクリプトや外部の画像・スタイルがあるファイルでは、その旨を表示します（#1683）。
+- 外部の HTML：相手のサイトが埋め込みを制限していなければ、「ウェブ表示」を最初に開きます。特定のサイトにだけ許可しているページは、KUKAN のサイトが含まれていてもテキストで表示します。`http://` のリンクと、`http://` で公開している KUKAN のサイトでは使えません（#1684）。
+
+**改善**
+
+- データセット管理の「登録済」タブに、公開と非公開のデータセットをまとめて並べ、「公開状態」で絞り込めるようにしました。下書きもカテゴリーで絞り込めます。API でも同じです（`state=draft` での `groups`）（#1723）。
+- データセット管理、組織管理、リソース処理状況、ヘルスチェックの一覧を、カードではなくタブで切り替えるようにしました。組織管理のタブは、システム管理者にだけ表示します（#1717、#1718）。
+- Markdown のプレビューのタブを、ほかの形式と同じ「原本、整形表示、抽出テキスト」の順にしました。最初に開くのは、これまでどおり「整形表示」です（#1683）。
+- 「サイトのメタデータ」を、ふつうのウィンドウ幅で 1 件 1 行に収まるようにしました（#1719）。
+- API：`GET /admin/jobs/stats` と `GET /admin/health/stats` は、該当が無い状態も省かずに `0` で返します（#1718）。
+
+**セキュリティ**
+
+- セキュリティの修正を含む Next.js 16.5.3 と Hono 5.0.6 に更新しました。DuckDB の Node.js 用パッケージも、メモリの扱いの不具合を直した版に更新しました（#1690、#1694）。
+- 同梱する Node.js を 26.15.1 に更新しました（#1724）。
+
+**更新時の注意**（システム管理者向け）
+
+- マイグレーションが 2 件あり、自動で適用されます。テーブルを 3 つ足すだけです。変えなければならない設定はなく、再処理も要りません。
+- **外部のページの表示**：外部の HTML のリソースのプレビューが画面に入ると、閲覧者のブラウザがリンク先のサイトへ接続します。リンク先と、そのページが埋め込んでいるサービスには、閲覧者の IP アドレスが伝わります（参照元の URL は送りません）。止める設定はないので、プライバシーポリシーに外部への接続を書いているサイトは、これも書き足してください。
+- **登録済みの外部のページ**は、定期的なリンクの確認の後（既定では 1 日ほど）に表示できるようになり、再処理は要りません。リンクの確認を止めているサイト（`HEALTH_CHECK_ENABLED=false`）では、「URL からファイルを取得し直す」を選んで再処理すると使えます。
+- **webhook**：送信先は、デプロイが終わってから設定してください。それまでは、前の版の worker がイベントを捨てることがあります。
+- **AWS でウイルス検査をオンにするには**、`environments.ts` の環境かサイトのエントリに `malwareScan: true` を書いてデプロイします。GuardDuty の料金が、検査したファイルの数と大きさに応じてかかります。
+- **Docker Compose でオンにするには**、`.env.prod` に `MALWARE_SCAN=true` を書き、起動のコマンドに `--profile clamav` を足します。ClamAV には、メモリ約 4 GB と CPU 1 つ以上を見込んでください。閉域網では、ウイルスの定義ファイルの定期的な更新も要ります。手順はガイドにあります：https://kukan.dev/ja/system-admin-guide/#ウイルス検査
+- **1 台に複数のサイトを置く構成**では、オンにする手順が違い、検査を使わないサイトにも設定が要ります。`docker/multi-site/README.md` を参照してください。
+- **ウイルス検査は、この版への更新が終わってから、別のデプロイでオンにしてください。** 同じデプロイでオンにすると、前の版の worker が検査を捨て、そのファイルを最長 1 時間ダウンロードできなくなることがあります。
+- **前からあるファイルを検査するには**、オンにした後に「ヘルスチェック」の「ウイルス検査」で「未検査・時間切れのファイルを検査」を実行します。対象は、いま配信しているファイルです。過去の版と、ゴミ箱にあるデータセットやリソースのファイルは含みません。
+- **アップロードの直後にダウンロードするプログラムは、待ってからやり直す必要があります。** ウイルス検査がオンのサイトでは、アップロードしたファイルのダウンロードと、PDF や画像など原本を使うプレビューが、検査が終わるまで `409`（`Retry-After` 付き）、ウイルスが見つかると `403` を返します。データセットの ZIP も、検査中のファイルがあると `409` になり、ウイルスが見つかったファイルは除きます。
+- **既知の限界**：ClamAV では、ZIP の中の 1 つのファイルが 2 GB に近いか、それより大きいと、検査しないまま「問題なし」になります。
+- **試した範囲**：AWS で、アップロードしたファイルの検査、テスト用ファイルの検出、登録済みの 654 ファイルの一括検査（約 4 分）を確かめました。AWS からの webhook の送信と、Safari でのウェブページの表示は試していません。
+
 ## [0.66.1] - 2026-12-28
 
 **Highlights**

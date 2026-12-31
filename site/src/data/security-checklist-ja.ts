@@ -7,7 +7,7 @@
  * checked the answers again.
  */
 
-export const REVIEW = { version: '0.66.1', date: '2026-12-28', edition: '第 2 版' }
+export const REVIEW = { version: '0.67.0', date: '2026-12-31', edition: '第 3 版' }
 
 export const STATUSES = {
   done: '対応',
@@ -242,8 +242,9 @@ const ipa: Checklist = {
       group: 'クロスサイト・スクリプティング',
       requirement: 'スタイルシートを任意のサイトから取り込めるようにしない',
       status: 'done',
-      answer: '利用者がスタイルシートを指定する機能はありません。',
-      evidence: ['apps/web/src/lib/csp.ts'],
+      answer:
+        '利用者がサイトのスタイルシートを指定する機能はありません。アップロードされた HTML ファイルの中のスタイルは、KUKAN のサイトから切り離した枠の中でだけ使い、ファイルの外のスタイルシートは読み込みません。',
+      evidence: ['apps/web/src/lib/csp.ts', 'apps/web/src/lib/html-frame.ts'],
     },
     {
       id: '5-(v)',
@@ -259,8 +260,8 @@ const ipa: Checklist = {
       requirement: 'HTML の入力を許可する場合の対策',
       status: 'na',
       answer:
-        'HTML の入力を許可していません。説明文では Markdown の一部の書き方を使えますが、中に書かれた HTML は文字として表示します。',
-      evidence: ['apps/web/src/lib/render-markdown.tsx'],
+        'HTML の入力を許可していません。説明文では Markdown の一部の書き方を使えますが、中に書かれた HTML は文字として表示します。リソースとしてアップロードされた HTML ファイルは、スクリプトとフォームを動かさず、KUKAN のサイトから切り離した枠の中に表示します。',
+      evidence: ['apps/web/src/lib/render-markdown.tsx', 'apps/web/src/lib/html-frame.ts'],
     },
     {
       id: '5-(viii)',
@@ -460,9 +461,14 @@ const sbd: Checklist = {
       id: 'AT-2-2',
       group: '侵害対策',
       requirement: '不正プログラム対策の管理',
-      status: 'operator',
-      answer: 'KUKAN には、対策の状況を管理する機能はありません。',
-      remaining: '採用した対策ソフトウェアやサービスの側で管理します。',
+      status: 'partial',
+      answer:
+        'ウイルス検査をオンにしたサイトでは、登録されたファイルごとの検査の結果を、管理画面で一覧できます。ClamAV では、使用中の定義ファイルの日付も出し、7 日以上古いときに警告します。サーバーや端末の対策の状況を管理する機能はありません。',
+      remaining: 'サーバーと端末の対策は、採用した対策ソフトウェアやサービスの側で管理します。',
+      evidence: [
+        'packages/api/src/routes/admin-malware-scan.ts',
+        'packages/api/src/services/clamd.ts',
+      ],
     },
     {
       id: 'AT-3-1',
@@ -579,9 +585,13 @@ const sbd: Checklist = {
       requirement: '管理者権限の保護',
       status: 'partial',
       answer:
-        'システム管理者だけが、全体の設定と利用者の管理をできます。API トークンでは、利用者の作成・変更・削除、本人のパスワードの変更、トークンの一覧・発行・取り消し、SSO の設定の変更、データの一括削除、ログインの記録と監査ログの閲覧はできません。そのほかの操作は、発行した人の権限の範囲でできます。複数人の承認を必要とする機能はありません。',
+        'システム管理者だけが、全体の設定と利用者の管理をできます。API トークンでは、利用者の作成・変更・削除、本人のパスワードの変更、トークンの一覧・発行・取り消し、SSO の設定の変更、webhook の送信先の閲覧と変更、データの一括削除、ログインの記録と監査ログの閲覧はできません。そのほかの操作は、発行した人の権限の範囲でできます。複数人の承認を必要とする機能はありません。',
       remaining: 'システム管理者の人数を絞り、パスワードを厳重に管理します。',
-      evidence: ['packages/api/src/middleware/auth.ts', 'packages/api/src/routes/admin.ts'],
+      evidence: [
+        'packages/api/src/middleware/auth.ts',
+        'packages/api/src/routes/admin.ts',
+        'packages/api/src/routes/admin-webhook.ts',
+      ],
     },
     {
       id: 'PR-1-1',
@@ -599,12 +609,13 @@ const sbd: Checklist = {
       requirement: '保存情報の機密性確保',
       status: 'config',
       answer:
-        'AWS の標準構成では、データベース・オブジェクトストレージ・検索エンジンの保存データを暗号化します。パスワードと API トークンは、元に戻せない形で保存します。SSO のクライアントシークレットと、ログインの状態を保つための情報は、アプリケーションでの追加の暗号化をせずにデータベースへ保存します。',
+        'AWS の標準構成では、データベース・オブジェクトストレージ・検索エンジンの保存データを暗号化します。パスワードと API トークンは、元に戻せない形で保存します。SSO のクライアントシークレット、webhook の署名の鍵、ログインの状態を保つための情報は、アプリケーションでの追加の暗号化をせずにデータベースへ保存します。',
       remaining: 'オンプレミスでは、ディスクとバックアップの暗号化を運用者が用意します。',
       evidence: [
         'infra/lib/constructs/database.ts',
         'infra/lib/constructs/storage.ts',
         'packages/api/src/services/api-token-service.ts',
+        'packages/db/src/schema/webhook-endpoint.ts',
       ],
     },
     {
@@ -689,12 +700,13 @@ const sbd: Checklist = {
       requirement: 'プライバシー保護',
       status: 'partial',
       answer:
-        'アクセス解析（Google アナリティクス）は、サイトが設定したときだけ動きます。地図の表示では、閲覧者のブラウザが地図の提供元から画像を読み込みます。これを止める設定はありません。組織・カテゴリーの画像に外部の URL を登録したときと、Microsoft の Office 表示サービスを使う設定にしたときも、閲覧者のブラウザが外部へ接続します。',
+        'アクセス解析（Google アナリティクス）は、サイトが設定したときだけ動きます。地図の表示では、閲覧者のブラウザが地図の提供元から画像を読み込みます。これを止める設定はありません。組織・カテゴリーの画像に外部の URL を登録したときと、Microsoft の Office 表示サービスを使う設定にしたときも、閲覧者のブラウザが外部へ接続します。外部のウェブページを登録したリソースでは、相手のサイトが埋め込みを制限していないと、プレビューが画面に入ったときに閲覧者のブラウザがそのサイトへ接続します。これを止める設定はありません。',
       remaining: '利用する外部サービスを、サイトのプライバシーポリシーに書きます。',
       evidence: [
         'apps/web/src/lib/csp.ts',
         'apps/web/src/components/preview/geojson-map.tsx',
         'apps/web/src/components/entity-image.tsx',
+        'packages/api/src/routes/resources.ts',
       ],
     },
   ],
