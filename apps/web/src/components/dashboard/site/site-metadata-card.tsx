@@ -36,7 +36,7 @@ const SETTING_KEY = 'site-metadata'
  * screen leaves the value column nothing after the fixed ones.
  */
 const ROW_GRID =
-  'grid gap-2 @3xl/metadata:grid-cols-[12rem_10rem_minmax(0,1fr)_auto] @3xl/metadata:items-start'
+  'grid gap-2 @2xl/metadata:grid-cols-[11rem_11rem_minmax(0,1fr)_auto] @2xl/metadata:items-start'
 
 /** What the admin picks; a per-locale text is stored as a `text` entry with a map */
 const ROW_KINDS = ['number', 'text', 'localized', 'date'] as const
@@ -194,7 +194,7 @@ export function SiteMetadataCard({ settings }: { settings: Record<string, unknow
                 placeholder. A narrow card stacks the fields under their own labels */}
               <div
                 aria-hidden
-                className={`${ROW_GRID} hidden border border-transparent px-2 text-sm font-medium @3xl/metadata:grid`}
+                className={`${ROW_GRID} hidden border border-transparent px-2 text-sm font-medium @2xl/metadata:grid`}
               >
                 <span>{t('metadataKey')}</span>
                 <span>{t('metadataType')}</span>
@@ -306,7 +306,7 @@ function ValueInput({ row, onChange }: { row: Row; onChange: (patch: Partial<Row
           value={row.date}
           onChange={(e) => onChange({ date: e.target.value })}
           aria-label={label}
-          className="w-48"
+          className="max-w-48"
         />
       )
     case 'text':
@@ -343,7 +343,7 @@ function ValueInput({ row, onChange }: { row: Row; onChange: (patch: Partial<Row
 function StackedLabel({ children }: { children: React.ReactNode }) {
   // Hidden from assistive tech: each field carries the same name as its aria-label
   return (
-    <span aria-hidden className="text-xs font-medium text-muted-foreground @3xl/metadata:hidden">
+    <span aria-hidden className="text-xs font-medium text-muted-foreground @2xl/metadata:hidden">
       {children}
     </span>
   )
