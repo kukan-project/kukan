@@ -138,9 +138,10 @@ request says what was checked.
    for the cases where the change is wrong or breaks.
 3. **Simplify**: run `/simplify`.
 4. **Review by another model**, before opening the pull request:
-   `codex review --base upstream/main` (`upstream` being this repository,
-   freshly fetched), or Fable. Repeat until it finds nothing, or
-   say why you did not accept a finding.
+   Codex, with the model and the command given in stage 5 of
+   [the flow](docs/development-flow.md) (the base is `upstream/main`,
+   `upstream` being this repository, freshly fetched), or Fable. Repeat until
+   it finds nothing, or say why you did not accept a finding.
 5. Open the pull request and fill in its "Verification record".
 
 The adversarial check and `/simplify` can be skipped for a minor change such
