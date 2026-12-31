@@ -36,6 +36,7 @@ import {
 import { ResourceFileMetadata } from '@/components/dashboard/dataset/resource-file-metadata'
 import { ResourceInfo, type ResourceInfoFields } from '@/components/dashboard/dataset/resource-info'
 import { FileScanAlert } from '@/components/dashboard/dataset/file-scan-alert'
+import { FileScanResultLine } from '@/components/dashboard/dataset/file-scan-result'
 import { ResourceDeleteCard } from '@/components/dashboard/dataset/resource-delete-card'
 import { PipelineStatusDetail } from '@/components/resource/pipeline-status-detail'
 import { ResourcePipelinePreview } from '@/components/resource/resource-pipeline-preview'
@@ -114,7 +115,11 @@ export function ResourceEditor({
   )
   const [released, setReleased] = useState(0)
   // As a run starts too: a replaced file is another one from the moment it is queued
-  const scan = useFileScan(resourceId, `${settled}:${released}:${isRunActive(runStatus)}`)
+  const scan = useFileScan(
+    resourceId,
+    `${settled}:${released}:${isRunActive(runStatus)}`,
+    settled > 0
+  )
   // Until it has answered, what came with the resource
   const fileScan = scan ? scan.block : resource?.fileScan
   // Read once for the tabs and the information under the form. The format is
@@ -402,7 +407,7 @@ export function ResourceEditor({
         </TabsContent>
 
         {!readOnly && (
-          <TabsContent value="processing" className="pt-4">
+          <TabsContent value="processing" className="flex flex-col gap-4 pt-4">
             {/* The list reads the run back as it starts and as it settles: its
                 dot, the preview's notes and the panels here all follow that */}
             <PipelineStatusDetail
@@ -411,6 +416,7 @@ export function ResourceEditor({
               onStarted={() => editor?.reload()}
               onSettled={() => editor?.reload()}
             />
+            <FileScanResultLine scan={scan} />
           </TabsContent>
         )}
       </Tabs>

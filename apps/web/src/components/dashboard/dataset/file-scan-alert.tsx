@@ -34,9 +34,9 @@ export function FileScanAlert({
   return (
     <InfectedAlert
       // A confirmation is of the file it was asked for
-      key={scan.infection?.hash}
+      key={scan.result?.hash}
       resourceId={resourceId}
-      infection={scan.infection}
+      result={scan.result}
       onReleased={onReleased}
     />
   )
@@ -44,11 +44,11 @@ export function FileScanAlert({
 
 function InfectedAlert({
   resourceId,
-  infection,
+  result,
   onReleased,
 }: {
   resourceId: string
-  infection: FileScanView['infection']
+  result: FileScanView['result']
   onReleased: () => void
 }) {
   const t = useTranslations('resource.fileScan')
@@ -63,7 +63,7 @@ function InfectedAlert({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ hash: infection!.hash }),
+          body: JSON.stringify({ hash: result!.hash }),
         }
       )
       if (!res.ok) throw new Error()
@@ -78,14 +78,14 @@ function InfectedAlert({
     <Alert variant="destructive">
       <AlertDescription className="flex flex-col items-start gap-2">
         <p>{t('infected')}</p>
-        {infection && (
+        {result && (
           <p>
-            {t('found', { threat: infection.threat ?? t('unnamedThreat') })} (
-            <DateTime value={infection.scannedAt} />)
+            {t('found', { threat: result.threat ?? t('unnamedThreat') })} (
+            <DateTime value={result.scannedAt} />)
           </p>
         )}
         <p>{t(sysadmin ? 'infectedSysadmin' : 'infectedEditor')}</p>
-        {sysadmin && infection && (
+        {sysadmin && result && (
           <>
             <Button variant="outline" size="sm" onClick={() => setState('confirming')}>
               {t('release')}

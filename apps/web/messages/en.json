@@ -1768,7 +1768,17 @@
       "release": "Serve again",
       "releaseWarning": "Have you confirmed that the detection is wrong? Anyone who can view the dataset will be able to download the file.",
       "releaseConfirm": "Confirmed, serve it",
-      "releaseError": "The file could not be served again. Please try again."
+      "releaseError": "The file could not be served again. Please try again.",
+      "result": "Malware scan: {result}",
+      "resultPending": "In progress",
+      "resultClean": "No problem found",
+      "resultInfected": "A problem was found",
+      "resultReleased": "A problem was found, but a system administrator confirmed it was a false detection and resumed serving the file",
+      "resultEncrypted": "Could not be scanned (password-protected)",
+      "resultLimitsExceeded": "Could not be scanned (over the scan limits)",
+      "resultTimedOut": "Could not be scanned (timed out). Reprocess to scan it again",
+      "resultUnscannable": "Could not be scanned",
+      "resultNone": "Not scanned yet. Reprocess to scan it"
     },
     "zipScanning": "Some files are still being scanned for malware, so the ZIP is not available yet. Please wait until the scan ends."
   },

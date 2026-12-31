@@ -999,6 +999,7 @@ Allow the ClamAV container 4 GB of memory and at least one CPU. The first start 
 - **Without a result after an hour, the file is served unscanned**, so that a stopped ClamAV does not block publishing for good
 - **A file that cannot be looked into, such as a password-protected ZIP, is still served.** A single file inside a ZIP that is close to 2 GB or larger is skipped, and the ZIP is reported as clean
 - **Files registered before this was turned on** are scanned when their resource is reprocessed
+- **The result of a scan and when it ran** are on the "Processing" tab of the resource's edit page
 - **Files at external URLs** are scanned after they are fetched. KUKAN stops offering an infected one, but anyone who knows the original URL can still get it there
 
 **On a closed network** the definitions cannot update themselves. Set `CLAMAV_NO_FRESHCLAMD=true` in `.env.prod`, and put `main.cvd`, `daily.cvd` and `bytecode.cvd`, fetched where there is a connection, into the `clamav-definitions` volume. Replace them regularly, or new viruses go unnoticed.

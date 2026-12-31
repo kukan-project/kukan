@@ -195,9 +195,12 @@ async function servedKey(db: Database, res: StoredResource): Promise<string> {
   return res.storageKey
 }
 
+const siteScans = (c: Context<{ Variables: AppContext }>) =>
+  (c.get('env').MALWARE_SCANNER ?? 'none') !== 'none'
+
 /** Where an upload's scan is queued, or null where the site scans nothing */
 function scanQueue(c: Context<{ Variables: AppContext }>) {
-  return (c.get('env').MALWARE_SCANNER ?? 'none') === 'none' ? null : c.get('queue')
+  return siteScans(c) ? c.get('queue') : null
 }
 
 type ByteRange =
@@ -794,7 +797,7 @@ resourcesRouter.get('/:id/file-metadata', async (c) => {
 })
 
 // GET /api/v1/resources/:id/file-scan - Whether the malware scan holds the original back
-// (ADR-088). What was found is for those who may edit the dataset.
+// (ADR-088). What the scan came to is for those who may edit the dataset.
 resourcesRouter.get('/:id/file-scan', async (c) => {
   const user = c.get('user')
   const db = c.get('db')
@@ -804,11 +807,10 @@ resourcesRouter.get('/:id/file-scan', async (c) => {
   )
   c.header('Cache-Control', 'private, no-store')
   return c.json(
-    await fileScanView(
-      db,
-      resource.id,
-      async () => !!user && (await canWritePackage(db, user, pkg, 'editor'))
-    )
+    await fileScanView(db, resource.id, {
+      scans: siteScans(c),
+      isEditor: async () => !!user && (await canWritePackage(db, user, pkg, 'editor')),
+    })
   )
 })
 
@@ -829,7 +831,9 @@ resourcesRouter.post(
       { resourceId: res.id, packageId: res.packageId, hash: c.req.valid('json').hash },
       user
     )
-    return c.json(await fileScanView(db, res.id, async () => true))
+    return c.json(
+      await fileScanView(db, res.id, { scans: siteScans(c), isEditor: async () => true })
+    )
   }
 )
 

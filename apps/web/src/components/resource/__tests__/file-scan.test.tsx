@@ -1,10 +1,12 @@
 /** What a page shows of a file its malware scan holds back or stopped (ADR-088) */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { FileScanView, VersionView } from '@kukan/shared'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import type { FileScanResult, FileScanView, VersionView } from '@kukan/shared'
 import { clientFetch } from '@/lib/client-api'
 import { UserProvider } from '@/components/dashboard/user-provider'
 import { FileScanAlert } from '@/components/dashboard/dataset/file-scan-alert'
+import { FileScanResultLine } from '@/components/dashboard/dataset/file-scan-result'
+import { useFileScan } from '@/hooks/use-file-scan'
 import { ResourceExplorer, type Resource } from '../resource-explorer'
 import { VersionHistory } from '../version-history'
 
@@ -152,10 +154,19 @@ describe('the version history', () => {
   })
 })
 
+const RESULT: FileScanResult = {
+  hash: 'h',
+  status: 'infected',
+  threat: 'Eicar-Test-Signature',
+  reason: null,
+  scannedAt: '2026-01-01T00:00:00Z',
+  released: false,
+}
+
 describe('the editor', () => {
   const infected: FileScanView = {
     block: 'infected',
-    infection: { hash: 'h', threat: 'Eicar-Test-Signature', scannedAt: '2026-01-01T00:00:00Z' },
+    result: RESULT,
   }
   const showAlert = (sysadmin: boolean, onReleased = vi.fn()) => {
     render(
@@ -177,7 +188,7 @@ describe('the editor', () => {
       <UserProvider user={{ id: 'u', name: 'u', email: 'u@example.com', sysadmin: true } as never}>
         <FileScanAlert
           resourceId="a"
-          scan={{ ...infected, infection: { ...infected.infection!, hash } }}
+          scan={{ ...infected, result: { ...RESULT, hash } }}
           onReleased={vi.fn()}
         />
       </UserProvider>
@@ -206,5 +217,50 @@ describe('the editor', () => {
       '/api/v1/resources/a/file-scan/release',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ hash: 'h' }) })
     )
+  })
+})
+
+describe('the result of the scan', () => {
+  const line = (scan: FileScanView | null) =>
+    render(<FileScanResultLine scan={scan} />).container.textContent
+
+  it.each<[string, Partial<FileScanResult>]>([
+    ['No problem found', { status: 'clean', threat: null }],
+    ['A problem was found', {}],
+    ['confirmed it was a false detection', { released: true }],
+    ['password-protected', { status: 'unscannable', reason: 'encrypted' }],
+    ['over the scan limits', { status: 'unscannable', reason: 'limits-exceeded' }],
+    ['Reprocess to scan it again', { status: 'unscannable', reason: 'timed-out' }],
+  ])('reads "%s", with when it was', (text, fields) => {
+    const shown = line({ block: null, result: { ...RESULT, ...fields } })
+    expect(shown).toContain(text)
+    expect(shown).toContain('2026')
+  })
+
+  it('tells a scan under way from none, and is silent where nothing is known', () => {
+    expect(line({ block: 'pending' })).toBe('Malware scan: In progress')
+    expect(line({ block: null, result: null })).toMatch(/^Malware scan: Not scanned yet/)
+    expect(line({ block: null })).toBe('')
+    expect(line(null)).toBe('')
+  })
+
+  it.each<[string, FileScanView, number]>([
+    ['there is no result', { block: null, result: null }, 7],
+    ['an earlier one may be replaced', { block: null, result: RESULT }, 7],
+    ['the site scans nothing', { block: null }, 1],
+  ])('is asked for after a run where %s, but not for ever', async (_, view, times) => {
+    vi.useFakeTimers()
+    mockFetch.mockResolvedValue({ ok: true, json: async () => view } as Response)
+    const wait = async () => {
+      for (let i = 0; i < 20; i++) await act(() => vi.advanceTimersByTimeAsync(30_000))
+    }
+    const { rerender } = renderHook((run: number) => useFileScan('a', run, run > 0), {
+      initialProps: 0,
+    })
+    await wait()
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    rerender(1)
+    await wait()
+    expect(mockFetch).toHaveBeenCalledTimes(1 + times)
   })
 })

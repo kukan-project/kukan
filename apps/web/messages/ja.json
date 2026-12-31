@@ -1768,7 +1768,17 @@
       "release": "配信を再開",
       "releaseWarning": "誤検知と確かめましたか？ 再開すると、このデータセットを閲覧できる人がダウンロードできるようになります。",
       "releaseConfirm": "確かめたので再開する",
-      "releaseError": "配信を再開できませんでした。もう一度お試しください。"
+      "releaseError": "配信を再開できませんでした。もう一度お試しください。",
+      "result": "ウイルス検査: {result}",
+      "resultPending": "検査中",
+      "resultClean": "問題なし",
+      "resultInfected": "問題が見つかりました",
+      "resultReleased": "問題が見つかりましたが、システム管理者が誤検知と確かめて配信を再開しました",
+      "resultEncrypted": "検査できませんでした（パスワード付きのため）",
+      "resultLimitsExceeded": "検査できませんでした（検査の上限を超えたため）",
+      "resultTimedOut": "検査できませんでした（時間切れのため）。再処理すると検査し直します",
+      "resultUnscannable": "検査できませんでした",
+      "resultNone": "まだ検査していません。再処理すると検査します"
     },
     "zipScanning": "ウイルス検査中のファイルがあるため、まだ ZIP でダウンロードできません。検査が終わるまでお待ちください。"
   },
