@@ -189,6 +189,7 @@
     "tabPrivate": "Private",
     "tabDeleted": "Deleted",
     "manageTitle": "Dataset Management",
+    "privateNote": "Only members of its organization and system administrators can see this dataset.",
     "manageDataset": "Manage this dataset",
     "tabDrafts": "Drafts",
     "untitled": "Untitled",

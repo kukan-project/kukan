@@ -8,6 +8,7 @@ import { FormatBadge, TableBadge } from '@/components/format-badge'
 import { FormatBadges } from '@/components/format-badges'
 import { CompactDate } from '@/components/date-time'
 import { LinkPendingIndicator } from '@/components/link-pending-indicator'
+import { PrivateBadge } from '@/components/private-badge'
 import { tagPath } from '@/lib/paths'
 import { parseGroups } from '@/lib/parse-groups'
 import { foldMatched } from '@/lib/matched-resources'
@@ -42,6 +43,7 @@ export interface DatasetCardItem {
   name: string
   title?: string | null
   notes?: string | null
+  private: boolean
   formats?: string
   resourceCount?: number
   orgName?: string | null
@@ -73,6 +75,9 @@ export function DatasetCard({ pkg }: { pkg: DatasetCardItem }) {
         <CardHeader className="gap-3 sm:gap-2">
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-2">
             <CardTitle className="min-w-0 text-lg sm:flex-1">
+              {/* Raised: align-middle centers on the x-height, which sits below the middle of
+                  Japanese text and of capitals */}
+              {pkg.private && <PrivateBadge className="relative -top-0.5 mr-2 align-middle" />}
               <Link href={datasetHref} className="after:absolute after:inset-0 after:content-['']">
                 {pkg.highlightedTitle ? (
                   <span

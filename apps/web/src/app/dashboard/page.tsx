@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Button, Card, CardContent, CardHeader, CardTitle, Badge } from '@kukan/ui'
+import { Button, Card, CardContent, CardHeader, CardTitle } from '@kukan/ui'
 import { clientFetch } from '@/lib/client-api'
 import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { StatCard } from '@/components/dashboard/stat-card'
 import { FormatBadges } from '@/components/format-badges'
+import { PrivateBadge } from '@/components/private-badge'
 import { VersionBackfillNotice } from '@/components/dashboard/maintenance/version-backfill-notice'
 import { RowGroupBackfillNotice } from '@/components/dashboard/maintenance/row-group-backfill-notice'
 import { SearchAnalysisNotice } from '@/components/dashboard/maintenance/search-analysis-notice'
@@ -98,7 +99,7 @@ export default function DashboardPage() {
                     >
                       {pkg.title || pkg.name}
                     </DashboardLink>
-                    {pkg.private && <Badge variant="secondary">{tc('private')}</Badge>}
+                    {pkg.private && <PrivateBadge />}
                   </div>
                   <FormatBadges formats={pkg.formats} />
                 </div>

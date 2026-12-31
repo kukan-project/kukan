@@ -82,6 +82,17 @@ describe('DatasetDetailLayout', () => {
     expect(screen.getAllByText('population-data')).toHaveLength(2)
   })
 
+  it('says that a private dataset is private, and who sees it', async () => {
+    await renderLayout({ private: true })
+    expect(screen.getByText('Private')).toBeInTheDocument()
+    expect(screen.getByText(/^Only members of its organization/)).toBeInTheDocument()
+  })
+
+  it('says nothing of it on a public one', async () => {
+    await renderLayout()
+    expect(screen.queryByText('Private')).not.toBeInTheDocument()
+  })
+
   it('links the organization, groups and tags, and names the license', async () => {
     await renderLayout({
       organization: { id: 'org-1', name: 'tokyo', title: 'Tokyo' },

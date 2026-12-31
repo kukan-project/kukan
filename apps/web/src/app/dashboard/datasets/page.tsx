@@ -35,6 +35,7 @@ import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
 import { PurgeDate } from '@/components/dashboard/purge-date'
 import { DraftsTable } from '@/components/dashboard/dataset/drafts-table'
 import { FormatBadges } from '@/components/format-badges'
+import { PrivateBadge } from '@/components/private-badge'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useSiteSettings } from '@/hooks/use-site-settings'
@@ -455,7 +456,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
                       {isDeletedView ? (
                         <Badge variant="destructive">{t('tabDeleted')}</Badge>
                       ) : pkg.private ? (
-                        <Badge variant="secondary">{tc('private')}</Badge>
+                        <PrivateBadge />
                       ) : (
                         <Badge>{tc('public')}</Badge>
                       )}

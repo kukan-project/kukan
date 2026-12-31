@@ -11,6 +11,7 @@ import { ResourceExplorer, type Resource } from '@/components/resource/resource-
 import { LinkPendingIndicator } from '@/components/link-pending-indicator'
 import { datasetEditPath, keepsFilesPrivate, tagPath } from '@/lib/paths'
 import { ManageLink } from '@/components/manage-link'
+import { PrivateBadge } from '@/components/private-badge'
 import { canEditPackage } from '@/lib/roles'
 
 interface Organization {
@@ -95,6 +96,12 @@ export async function DatasetDetailLayout({ pkg, initialResourceId }: DatasetDet
           </div>
           {pkg.title && (
             <p className="mt-1 break-all font-mono text-sm text-muted-foreground">{pkg.name}</p>
+          )}
+          {pkg.private && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <PrivateBadge />
+              {t('privateNote')}
+            </div>
           )}
         </div>
 

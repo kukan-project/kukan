@@ -23,12 +23,24 @@ describe('DatasetCard', () => {
     name: 'test-dataset',
     title: 'Test Dataset Title',
     notes: 'A description of the dataset.',
+    private: false,
   }
 
   it('should render dataset title as link', () => {
     render(<DatasetCard pkg={basePkg} />)
     const link = screen.getByRole('link', { name: 'Test Dataset Title' })
     expect(link).toHaveAttribute('href', '/dataset/test-dataset')
+  })
+
+  it('should mark a private dataset, outside the link so its name stays the title', () => {
+    render(<DatasetCard pkg={{ ...basePkg, private: true }} />)
+    expect(screen.getByText('Private')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Test Dataset Title' })).toBeInTheDocument()
+  })
+
+  it('should not mark a public dataset', () => {
+    render(<DatasetCard pkg={basePkg} />)
+    expect(screen.queryByText('Private')).not.toBeInTheDocument()
   })
 
   it('should render name when no title', () => {

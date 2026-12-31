@@ -189,6 +189,7 @@
     "tabPrivate": "非公開",
     "tabDeleted": "削除済",
     "manageTitle": "データセット管理",
+    "privateNote": "所有する組織のメンバーとシステム管理者だけが見られます。",
     "manageDataset": "このデータセットを管理",
     "tabDrafts": "下書き",
     "untitled": "無題",
