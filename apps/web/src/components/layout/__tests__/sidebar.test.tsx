@@ -131,6 +131,23 @@ describe('Sidebar', () => {
     nav.pathname = '/'
   })
 
+  it('lists what the health check is made of, marking the one open', () => {
+    mockUseUser.mockReturnValue({ sysadmin: true })
+    nav.pathname = '/dashboard/admin/health/malware'
+    render(<Sidebar />)
+
+    expect(screen.getByRole('link', { name: 'Malware scan' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(screen.getByRole('link', { name: 'Broken links' })).toHaveAttribute(
+      'href',
+      '/dashboard/admin/health/urls'
+    )
+    expect(screen.getByRole('link', { name: 'Health Check' })).not.toHaveAttribute('aria-current')
+    nav.pathname = '/'
+  })
+
   it('lists the pages under one only while it is open', () => {
     mockUseUser.mockReturnValue({ sysadmin: true })
     nav.pathname = '/dashboard/admin/health'

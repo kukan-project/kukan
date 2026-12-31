@@ -66,6 +66,9 @@ export interface StorageAdapter {
   /** The object's tags. Throws where the object does not exist. */
   tags(key: string): Promise<Record<string, string>>
 
+  /** Take one tag off the object, leaving its others. */
+  removeTag(key: string, tag: string): Promise<void>
+
   /**
    * Get a presigned URL for temporary read access
    */

@@ -23,6 +23,8 @@ interface DeleteConfirmDialogProps {
   /** Custom label for the confirm button (defaults to "Delete" / "Deleting...") */
   confirmLabel?: string
   confirmingLabel?: string
+  /** For a step that takes nothing away */
+  confirmVariant?: 'default'
 }
 
 export function DeleteConfirmDialog({
@@ -35,6 +37,7 @@ export function DeleteConfirmDialog({
   isDeleting,
   confirmLabel,
   confirmingLabel,
+  confirmVariant,
 }: DeleteConfirmDialogProps) {
   const tc = useTranslations('common')
 
@@ -50,7 +53,11 @@ export function DeleteConfirmDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isDeleting}>
             {tc('cancel')}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={isDeleting}>
+          <Button
+            variant={confirmVariant ?? 'destructive'}
+            onClick={onConfirm}
+            disabled={isDeleting}
+          >
             {isDeleting ? (confirmingLabel ?? tc('deleting')) : (confirmLabel ?? tc('delete'))}
           </Button>
         </DialogFooter>

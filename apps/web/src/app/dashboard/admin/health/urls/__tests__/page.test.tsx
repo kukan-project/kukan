@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { clientFetch } from '@/lib/client-api'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import AdminHealthPage from '../page'
@@ -52,19 +52,21 @@ describe('AdminHealthPage', () => {
 
   it('renders the page title', () => {
     render(<AdminHealthPage />)
-    expect(screen.getByText('Health Check')).toBeInTheDocument()
+    expect(screen.getByText('Broken links')).toBeInTheDocument()
   })
 
-  it('displays stats cards when data loads', async () => {
+  it('counts each view on its tab, and narrows the list to the one chosen', async () => {
     mockClientFetch.mockResolvedValue(mockFetchResponse({ ok: 10, error: 2 }))
     render(<AdminHealthPage />)
 
-    await waitFor(() => {
-      // "All" stat = sum of ok + error = 12
-      expect(screen.getByText('12')).toBeInTheDocument()
-    })
-    expect(screen.getByText('10')).toBeInTheDocument()
-    expect(screen.getByText('2')).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'All (12)' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /\(10\)/ })).toBeInTheDocument()
+    // Opens on the errors
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('(2)')
+    expect(mockUsePaginatedFetch).toHaveBeenLastCalledWith('/api/v1/admin/health?status=error')
+    // Radix chooses a tab on mouse down
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'All (12)' }))
+    expect(mockUsePaginatedFetch).toHaveBeenLastCalledWith('/api/v1/admin/health')
   })
 
   it('displays table items when data loads', () => {
@@ -128,6 +130,6 @@ describe('AdminHealthPage', () => {
 
     render(<AdminHealthPage />)
 
-    expect(screen.getByText('No URL resources')).toBeInTheDocument()
+    expect(screen.getByText('No URLs match')).toBeInTheDocument()
   })
 })

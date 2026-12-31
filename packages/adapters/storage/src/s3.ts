@@ -8,6 +8,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   GetObjectTaggingCommand,
+  PutObjectTaggingCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
   CopyObjectCommand,
@@ -194,6 +195,19 @@ export class S3StorageAdapter implements StorageAdapter {
       new GetObjectTaggingCommand({ Bucket: this.bucket, Key: key })
     )
     return Object.fromEntries((TagSet ?? []).map(({ Key, Value }) => [Key!, Value!]))
+  }
+
+  async removeTag(key: string, tag: string): Promise<void> {
+    const { [tag]: removed, ...rest } = await this.tags(key)
+    if (removed === undefined) return
+    // S3 has no call for one tag: the set is written whole
+    await this.client.send(
+      new PutObjectTaggingCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Tagging: { TagSet: Object.entries(rest).map(([Key, Value]) => ({ Key, Value })) },
+      })
+    )
   }
 
   async downloadRange(

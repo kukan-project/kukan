@@ -11,12 +11,14 @@ import {
   HeartPulse,
   KeyRound,
   LayoutDashboard,
+  Link2,
   ListTodo,
   LogIn,
   Megaphone,
   ScanSearch,
   ScrollText,
   Settings,
+  ShieldCheck,
   Sparkles,
   Tags,
   Users,
@@ -26,6 +28,7 @@ import {
 import { cn, Separator } from '@kukan/ui'
 import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
+import { HEALTH_PATH, MALWARE_SCAN_PATH, URL_HEALTH_PATH } from '@/lib/admin-health'
 import { AUDIT_CHANGES_PATH, AUDIT_LOG_PATH, SIGN_IN_LOG_PATH } from '@/lib/audit-log'
 
 /**
@@ -77,7 +80,15 @@ export function Sidebar() {
         { href: AUDIT_CHANGES_PATH, label: t('adminAuditChanges'), icon: FilePen },
       ],
     },
-    { href: '/dashboard/admin/health', label: t('adminHealth'), icon: HeartPulse },
+    {
+      href: HEALTH_PATH,
+      label: t('adminHealth'),
+      icon: HeartPulse,
+      children: [
+        { href: URL_HEALTH_PATH, label: t('adminHealthUrls'), icon: Link2 },
+        { href: MALWARE_SCAN_PATH, label: t('adminMalwareScan'), icon: ShieldCheck },
+      ],
+    },
     { href: '/dashboard/admin/jobs', label: t('adminJobs'), icon: Workflow },
     { href: '/dashboard/admin/queue', label: t('adminQueue'), icon: ListTodo },
     { href: '/dashboard/admin/analytics', label: t('adminAnalytics'), icon: ChartColumn },

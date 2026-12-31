@@ -971,7 +971,7 @@ it has to.
 KUKAN automatically monitors the health of external URL resources.
 
 - Periodic automated checks via scheduler (by default every 5 minutes, a HEAD request to each external URL not checked in the last 24 hours; changed ones are fetched again, and ones whose changes cannot be told are fetched again every 168 hours)
-- View health check results from the admin dashboard (Health Check)
+- View health check results from the admin dashboard (Health Check → Broken links)
 - Identify and address failing resources
 
 The intervals are set by `HEALTH_CHECK_CRON` / `HEALTH_CHECK_STALENESS_HOURS` / `HEALTH_CHECK_FULL_FETCH_INTERVAL_HOURS` (see "Environment variables" below).
@@ -1007,9 +1007,22 @@ Allow the ClamAV container 4 GB of memory and at least one CPU. The first start 
 - **After a false positive**, a system administrator can serve the file again with "Serve again" on the resource's edit page. The audit log records who did
 - **Without a result after an hour, the file is served unscanned**, so that a scanner that is down does not block publishing for good
 - **A file that cannot be looked into, such as a password-protected ZIP, is still served.** ClamAV skips a single file inside a ZIP that is close to 2 GB or larger, and reports the ZIP as clean
-- **Files registered before this was turned on** are scanned when their resource is reprocessed
+- **Files registered before this was turned on** can be scanned together from the admin dashboard (next section)
 - **The result of a scan and when it ran** are on the "Processing" tab of the resource's edit page
 - **Files at external URLs** are scanned after they are fetched. KUKAN stops offering an infected one, but anyone who knows the original URL can still get it there
+
+### The list of results, and scanning registered files
+
+**Health Check → Malware scan** in the admin dashboard lists the registered files on one tab per outcome of the scan, with a count. It opens on the files that are not being served. The other tabs hold those that could not be scanned, those served again as false positives, those with no result yet, those with no threats, and every file. The top of the page names the scan engine in use, ClamAV or Amazon GuardDuty. Replace a file, or serve it again, from "Edit" in the list. Finds in earlier versions are not listed.
+
+On a site where the scan is off, the page describes the feature and says whom to contact instead. If the scan was on before, its results are still listed.
+
+The same page scans registered files together:
+
+- **Scan files with no result or timed out**: those registered before the scan was turned on, any other without a result, and those whose scan timed out
+- **Scan everything again**: files already scanned too. This finds malware whose definition was added after the last scan
+
+The files are scanned one by one when there is nothing else to do, so that other processing does not wait. They stay available meanwhile. On AWS, GuardDuty charges by the number and size of the files scanned, and "Scan everything again" costs the whole catalog each time.
 
 ### Updating the virus definitions
 

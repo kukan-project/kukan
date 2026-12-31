@@ -17,6 +17,9 @@ vi.mock('@aws-sdk/client-s3', () => ({
   GetObjectTaggingCommand: vi.fn().mockImplementation(function (input: unknown) {
     return { input, _type: 'GetObjectTagging' }
   }),
+  PutObjectTaggingCommand: vi.fn().mockImplementation(function (input: unknown) {
+    return { input, _type: 'PutObjectTagging' }
+  }),
   DeleteObjectCommand: vi.fn().mockImplementation(function (input: unknown) {
     return { input, _type: 'DeleteObject' }
   }),
@@ -69,6 +72,28 @@ describe('S3StorageAdapter', () => {
       input: { Bucket: 'test-bucket', Key: 'test/key.txt' },
       _type: 'GetObjectTagging',
     })
+  })
+
+  it('takes one tag off an object, writing the others back', async () => {
+    mockSend.mockResolvedValue({
+      TagSet: [
+        { Key: 'a', Value: '1' },
+        { Key: 'b', Value: '2' },
+      ],
+    })
+    await storage.removeTag('test/key.txt', 'a')
+    expect(mockSend.mock.calls[1][0]).toEqual({
+      input: {
+        Bucket: 'test-bucket',
+        Key: 'test/key.txt',
+        Tagging: { TagSet: [{ Key: 'b', Value: '2' }] },
+      },
+      _type: 'PutObjectTagging',
+    })
+
+    mockSend.mockClear()
+    await storage.removeTag('test/key.txt', 'none')
+    expect(mockSend).toHaveBeenCalledOnce()
   })
 
   describe('upload', () => {

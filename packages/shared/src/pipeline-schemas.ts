@@ -421,10 +421,14 @@ export const syncSearchDocsJobSchema = z.object({})
 export const scanResourceFileJobSchema = z.object({
   resourceId: z.uuid(),
   storageKey: z.string().min(1),
-  /** When the scan was first asked for: the job queued again carries it on */
-  since: z.iso.datetime(),
+  /** When the scan was first asked for: the job queued again carries it on. Unset: now, as it first runs */
+  since: z.iso.datetime().optional(),
   /** What the file hashes to, once measured: a key is written once, so it holds for the jobs after */
   hash: z.string().min(1).optional(),
+  /** One of those a sysadmin asked for of the whole catalog */
+  scanAll: z.boolean().optional(),
+  /** Have the file looked at anew, whatever an earlier scan left */
+  rescan: z.boolean().optional(),
 })
 export type ScanResourceFileJobPayload = z.infer<typeof scanResourceFileJobSchema>
 export const purgeResourceJobSchema = z.object({ resourceId: z.uuid() })

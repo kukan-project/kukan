@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { eq, ne, and, count, exists, inArray, isNotNull, isNull, or, sql, desc } from 'drizzle-orm'
 import { packageTable, resource, resourcePipeline, tag, packageTag, type Database } from '@kukan/db'
 import { embeddingKey } from '@kukan/ai-adapter'
+import { SCAN_ALL_FILES } from '../services/malware-scan-service'
 import { leasePassed } from '../services/concurrency/lease'
 import {
   EMBED_NOTICE_GRACE_MS,
@@ -83,6 +84,7 @@ import { classifyCompletionError } from '../services/suggest/diagnose'
 import { resolveEffectiveModel } from '../services/suggest/availability'
 import type { AppContext } from '../context'
 import { ssoAdminRouter } from './admin-sso'
+import { malwareScanAdminRouter } from './admin-malware-scan'
 import { webhookAdminRouter } from './admin-webhook'
 
 export const adminRouter = new Hono<{ Variables: AppContext }>()
@@ -110,6 +112,9 @@ adminRouter.route('/sso', ssoAdminRouter)
 
 // The site's webhook endpoints (ADR-089)
 adminRouter.route('/webhooks', webhookAdminRouter)
+
+// What the malware scan came to (ADR-088)
+adminRouter.route('/malware-scans', malwareScanAdminRouter)
 
 const DEFAULT_PAGE_LIMIT = 20
 const MAX_PAGE_LIMIT = 100
@@ -778,15 +783,16 @@ const jobListQuery = z.object({
   type: z.string().max(100).optional(),
 })
 
-/** The pipeline runs a button fanned out, counted and listed apart from the rest */
-const PIPELINE_KINDS: JobKind[] = [
+/** The jobs a button fanned out, counted and listed apart from the rest of their type */
+const BULK_KINDS: JobKind[] = [
   { kind: PIPELINE_REPROCESS_ALL_KIND, type: PIPELINE_JOB_TYPE, payload: { reprocessAll: true } },
   { kind: PIPELINE_INDEX_ONLY_KIND, type: PIPELINE_JOB_TYPE, payload: { indexOnly: true } },
+  SCAN_ALL_FILES,
 ]
 
 // GET /api/v1/admin/queue/counts — Job counts by type and status
 adminRouter.get('/queue/counts', async (c) => {
-  return c.json({ items: await c.get('queue').countJobs(PIPELINE_KINDS) })
+  return c.json({ items: await c.get('queue').countJobs(BULK_KINDS) })
 })
 
 // GET /api/v1/admin/queue/jobs — Paginated jobs, newest change first
@@ -795,7 +801,7 @@ adminRouter.get('/queue/jobs', zValidator('query', jobListQuery), async (c) => {
   const { status, type } = c.req.valid('query')
   const { items, total } = await c
     .get('queue')
-    .listJobs({ status, type, kinds: PIPELINE_KINDS, limit, offset })
+    .listJobs({ status, type, kinds: BULK_KINDS, limit, offset })
   return c.json({ items, total, offset, limit })
 })
 

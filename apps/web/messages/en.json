@@ -358,6 +358,8 @@
       "adminJobs": "Resource Processing",
       "adminQueue": "Background Job Status",
       "adminHealth": "Health Check",
+      "adminHealthUrls": "Broken links",
+      "adminMalwareScan": "Malware scan",
       "adminSearch": "Index Management",
       "adminAi": "AI Management",
       "adminUsers": "Users",
@@ -724,7 +726,8 @@
         "backfill-resource-versions": "Version backfill (resources)",
         "convert-set-aside-versions": "Set-aside version conversion (resources)",
         "record-preview-row-groups": "Preview row-group recording (resources)",
-        "scan-resource-file": "Malware scan of a file"
+        "scan-resource-file": "Malware scan of a file",
+        "scan-resource-file-all": "Malware scan of existing files (files)"
       },
       "sections": {
         "routine": "Routine",
@@ -1047,7 +1050,7 @@
       }
     },
     "adminHealth": {
-      "title": "Health Check",
+      "title": "Broken links",
       "statsAll": "All",
       "statsOk": "OK",
       "statsError": "Errors",
@@ -1057,10 +1060,47 @@
       "colUrl": "URL",
       "colCheckedAt": "Checked",
       "colError": "Error",
-      "noItems": "No URL resources",
+      "noItems": "No URLs match",
       "ok": "OK",
       "error": "Error",
       "unknown": "Unknown"
+    },
+    "malwareScan": {
+      "title": "Malware scan",
+      "offTitle": "This site does not use the malware scan",
+      "offDescription": "It scans registered files automatically and stops serving any file found to contain malware. Files already registered can be scanned in one go too.",
+      "offContact": "To start using it, contact the provider that runs this site or your server administrator.",
+      "offResults": "Any results listed below are from when the scan was in use. No new scans are run.",
+      "engine": "Scan engine: {name}",
+      "scanAllDescription": "Scans the files that have no result yet, such as those registered before the scan was turned on, and those whose scan timed out. Scanning everything again also checks scanned files against newer definitions. Files stay available while they are scanned.",
+      "scanDue": "Scan files with no result or timed out ({count, number})",
+      "scanDueTitle": "Scan files with no result or timed out",
+      "rescanAll": "Scan everything again",
+      "confirmGuardduty": "Files to scan: {count, number} ({size}). GuardDuty charges by the number and size of the files.",
+      "confirmClamav": "Files to scan: {count, number} ({size}). This can take a while if there are many large files.",
+      "start": "Start scanning",
+      "scanning": "Scanning. Files left: {count, number}",
+      "statsAll": "All",
+      "status": {
+        "infected": "Not served",
+        "unscannable": "Could not be scanned",
+        "released": "False detection, served",
+        "unscanned": "No result yet",
+        "clean": "No threats found"
+      },
+      "colStatus": "Status",
+      "colDataset": "Dataset",
+      "colResource": "Resource",
+      "colDetail": "Found, or why not scanned",
+      "colScannedAt": "Scanned",
+      "unnamedThreat": "unnamed",
+      "reason": {
+        "encrypted": "Password-protected",
+        "limits-exceeded": "Over the scan limits",
+        "timed-out": "Timed out",
+        "unknown": "Reason unknown"
+      },
+      "noItems": "No files match"
     },
     "versionBackfill": {
       "backfillTitle": "Backfill versions",

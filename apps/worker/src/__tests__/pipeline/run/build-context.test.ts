@@ -131,6 +131,7 @@ const mockStorage = {
   deleteMany: vi.fn(),
   head: vi.fn(),
   tags: vi.fn(),
+  removeTag: vi.fn(),
 }
 
 describe('buildPipelineContext — requestFileScan', () => {

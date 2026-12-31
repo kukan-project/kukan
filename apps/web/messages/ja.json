@@ -358,6 +358,8 @@
       "adminJobs": "リソース処理状況",
       "adminQueue": "バックグラウンド処理状況",
       "adminHealth": "ヘルスチェック",
+      "adminHealthUrls": "リンク切れ",
+      "adminMalwareScan": "ウイルス検査",
       "adminSearch": "インデックス管理",
       "adminAi": "生成AI管理",
       "adminUsers": "ユーザー管理",
@@ -724,7 +726,8 @@
         "backfill-resource-versions": "版の補完（リソース）",
         "convert-set-aside-versions": "退避された版の変換（リソース）",
         "record-preview-row-groups": "プレビューの行グループ記録（リソース）",
-        "scan-resource-file": "ファイルのウイルス検査"
+        "scan-resource-file": "ファイルのウイルス検査",
+        "scan-resource-file-all": "既存ファイルのウイルス検査（ファイル）"
       },
       "sections": {
         "routine": "日常の処理",
@@ -1047,7 +1050,7 @@
       }
     },
     "adminHealth": {
-      "title": "ヘルスチェック",
+      "title": "リンク切れの確認",
       "statsAll": "すべて",
       "statsOk": "正常",
       "statsError": "エラー",
@@ -1057,10 +1060,47 @@
       "colUrl": "URL",
       "colCheckedAt": "確認日時",
       "colError": "エラー詳細",
-      "noItems": "URL リソースがありません",
+      "noItems": "該当する URL はありません",
       "ok": "正常",
       "error": "エラー",
       "unknown": "未確認"
+    },
+    "malwareScan": {
+      "title": "ウイルス検査",
+      "offTitle": "ウイルス検査は、このサイトでは利用していません",
+      "offDescription": "登録されたファイルを自動で検査し、ウイルスが見つかったファイルの配信を止める機能です。登録済みのファイルも、まとめて検査できます。",
+      "offContact": "利用をご希望の場合は、このサイトを運用している事業者またはサーバーの管理者にお問い合わせください。",
+      "offResults": "下の一覧に出る検査の結果は、以前に利用していたときのものです。新たな検査は行われません。",
+      "engine": "検査エンジン: {name}",
+      "scanAllDescription": "検査をオンにする前からあるファイルなど、まだ結果の無いファイルと、時間切れで終わったファイルを検査します。すべて検査し直すと、新しくなった定義で、検査済みのファイルも調べ直します。検査中もファイルの配信は続きます。",
+      "scanDue": "未検査・時間切れのファイルを検査（{count, number} 件）",
+      "scanDueTitle": "未検査・時間切れのファイルを検査",
+      "rescanAll": "すべて検査し直す",
+      "confirmGuardduty": "{count, number} 件（{size}）を検査します。GuardDuty の料金が、件数と大きさに応じてかかります。",
+      "confirmClamav": "{count, number} 件（{size}）を検査します。大きなファイルが多いと、時間がかかります。",
+      "start": "検査を始める",
+      "scanning": "検査しています。残り {count, number} 件",
+      "statsAll": "すべて",
+      "status": {
+        "infected": "配信停止中",
+        "unscannable": "検査できず",
+        "released": "誤検知として再開",
+        "unscanned": "未検査",
+        "clean": "問題なし"
+      },
+      "colStatus": "状態",
+      "colDataset": "データセット",
+      "colResource": "リソース",
+      "colDetail": "検出されたもの・理由",
+      "colScannedAt": "検査日時",
+      "unnamedThreat": "名前なし",
+      "reason": {
+        "encrypted": "パスワード付きのため",
+        "limits-exceeded": "検査の上限を超えたため",
+        "timed-out": "時間切れのため",
+        "unknown": "理由は不明"
+      },
+      "noItems": "該当するファイルはありません"
     },
     "versionBackfill": {
       "backfillTitle": "バージョンの補完",

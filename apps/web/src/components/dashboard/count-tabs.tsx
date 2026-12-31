@@ -29,14 +29,17 @@ export function CountTabs<T extends string>({
 }: CountTabsProps<T>) {
   return (
     <Tabs value={value} onValueChange={(v) => onValueChange(v as T)}>
-      <TabsList aria-label={label}>
-        {tabs.map((tab) => (
-          <TabsTrigger key={tab.value} value={tab.value} className="px-3">
-            {tab.label}
-            <span className="tabular-nums text-muted-foreground">({tab.count ?? '–'})</span>
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      {/* y hidden: the triggers' underline reaches past the list, and would bring a scrollbar */}
+      <div className="overflow-x-auto overflow-y-hidden">
+        <TabsList aria-label={label}>
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} className="px-3">
+              {tab.label}
+              <span className="tabular-nums text-muted-foreground">({tab.count ?? '–'})</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
     </Tabs>
   )
 }
