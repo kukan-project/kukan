@@ -1028,11 +1028,7 @@ The files are scanned one by one when there is nothing else to do, so that other
 
 The ClamAV container fetches the definitions from the internet when it starts and once a day after that. Where it can reach the internet there is nothing to do. Old versions of ClamAV [lose access to the definitions](https://docs.clamav.net/faq/faq-eol.html), so update KUKAN regularly.
 
-This shows the number and date of the definitions in use:
-
-```bash
-docker exec kukan-clamav clamdscan --version
-```
+The number and date of the definitions in use are on **Health Check → Malware scan** in the admin dashboard, which also warns when they are 7 days old or more, and when ClamAV cannot be reached. "Reload definitions" loads the definition files in the container again; it does not fetch new ones.
 
 **On a closed network**, update them in one of two ways. Without regular updates, new viruses go unnoticed.
 
@@ -1061,10 +1057,9 @@ Use this where there can be no web server. Set `CLAMAV_NO_FRESHCLAMD=true` in `.
 
 ```bash
 for f in main daily bytecode; do docker cp $f.cvd kukan-clamav:/var/lib/clamav/; done
-docker exec kukan-clamav clamdscan --reload
 ```
 
-Wait about 10 seconds, then check with `clamdscan --version` that the number is the new one.
+Then press "Reload definitions" in the admin dashboard. The number on the page changes to the new one in about 15 seconds.
 
 ## Reclaiming storage
 
@@ -1188,8 +1183,8 @@ Key environment variables are listed below. See `.env.example` for the full list
 | `TIME_ZONE`                                   | IANA zone times are prerendered in; the browser then shows the viewer's                                                                                                                                                                                                                                                                                                                              | `Asia/Tokyo`                                                                                           |
 | `TRASH_RETENTION_DAYS`                        | Days a deleted dataset or resource stays in the trash (default 30) before it is purged automatically. `0` never purges ([Automatic purge of the trash](#automatic-purge-of-the-trash))                                                                                                                                                                                                               |
 | `MALWARE_SCAN`                                | Malware scan of registered files (`true` / `false`). Set it on both the web and the worker; on AWS, use `malwareScan` ([Malware scanning](#malware-scanning))                                                                                                                                                                                                                                        | `false`                                                                                                |
-| `CLAMAV_HOST`                                 | Host name of ClamAV                                                                                                                                                                                                                                                                                                                                                                                  | `localhost` (`clamav` in Compose)                                                                      |
-| `CLAMAV_PORT`                                 | Port of ClamAV                                                                                                                                                                                                                                                                                                                                                                                       | `3310`                                                                                                 |
+| `CLAMAV_HOST`                                 | Host name of ClamAV. Set it for both the web and the worker                                                                                                                                                                                                                                                                                                                                          | `localhost` (`clamav` in Compose)                                                                      |
+| `CLAMAV_PORT`                                 | Port of ClamAV. Set it for both the web and the worker                                                                                                                                                                                                                                                                                                                                               | `3310`                                                                                                 |
 | `SIGN_IN_LOG_RETENTION_DAYS`                  | Days the record of sign-ins, failed ones and sign-outs is kept (default 365) before it is deleted automatically. `0` never deletes ([Sign-in log](#sign-in-log))                                                                                                                                                                                                                                     |
 | `AUDIT_LOG_RETENTION_DAYS`                    | Days the audit log (who changed what) is kept (default 1095, three years) before it is deleted automatically. `0` never deletes ([Audit log](#audit-log))                                                                                                                                                                                                                                            |
 | `USER_AGENT_URL`                              | Contact the worker names to servers; public sites only (AWS: site's `nameSiteInUserAgent`)                                                                                                                                                                                                                                                                                                           | -                                                                                                      |

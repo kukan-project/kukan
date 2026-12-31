@@ -31,6 +31,7 @@
     "./services/organization-service": "./dist/services/organization-service.js",
     "./services/resource-purge": "./dist/services/resource-purge.js",
     "./services/resource-version-service": "./dist/services/resource-version-service.js",
+    "./services/clamd": "./dist/services/clamd.js",
     "./services/malware-scan-service": "./dist/services/malware-scan-service.js",
     "./services/version-file-metadata": "./dist/services/version-file-metadata.js",
     "./services/webhook-service": "./dist/services/webhook-service.js",

@@ -916,11 +916,7 @@ ClamAV のコンテナには、メモリ 4 GB と CPU 1 つ以上を見込んで
 
 ClamAV のコンテナは、起動したときと、その後 1 日 1 回、定義ファイルをインターネットから取り込みます。外部につながる環境では、作業は要りません。古い版の ClamAV は[定義ファイルを取得できなくなる](https://docs.clamav.net/faq/faq-eol.html)ので、KUKAN を定期的に更新してください。
 
-使用中の定義の番号と日付は、次のコマンドで確かめられます。
-
-```bash
-docker exec kukan-clamav clamdscan --version
-```
+使用中の定義の番号と日付は、管理画面の「ヘルスチェック」→「ウイルス検査」に出ます。7 日以上古いときと、ClamAV に接続できないときは、同じ所に警告が出ます。「定義を読み込み直す」は、コンテナの中にある定義ファイルを読み込み直す操作です。新しいファイルの取り込みは行いません。
 
 **閉域網**では、次のどちらかで更新します。新しいウイルスを見つけるには、定期的な更新が要ります。
 
@@ -949,10 +945,9 @@ Web サーバーを置けないときの方法です。`.env.prod` に `CLAMAV_N
 
 ```bash
 for f in main daily bytecode; do docker cp $f.cvd kukan-clamav:/var/lib/clamav/; done
-docker exec kukan-clamav clamdscan --reload
 ```
 
-10 秒ほど待ち、`clamdscan --version` で番号が新しくなったことを確かめてください。
+続けて、管理画面の「定義を読み込み直す」を押します。15 秒ほどで、画面の番号が新しくなります。
 
 ## ストレージの回収
 
@@ -1069,8 +1064,8 @@ Excel・Word・PowerPoint の原本は、既定では [ibisOffice](https://githu
 | `TIME_ZONE`                                   | 日時を事前描画するタイムゾーン（IANA 名）。ブラウザ側で閲覧者のゾーンに置き換わる                                                                                                                                                                                                                                                                                | `Asia/Tokyo`                                                                                      |
 | `TRASH_RETENTION_DAYS`                        | 削除したデータセットとリソースをゴミ箱に置く日数（既定 30）。過ぎると自動で完全に削除する。`0` は自動で削除しない（[ゴミ箱の自動削除](#ゴミ箱の自動削除)）                                                                                                                                                                                                       |
 | `MALWARE_SCAN`                                | 登録されたファイルのウイルス検査（`true` / `false`）。web と worker の両方に設定する。AWS では `malwareScan` を使う（[ウイルス検査](#ウイルス検査)）                                                                                                                                                                                                             | `false`                                                                                           |
-| `CLAMAV_HOST`                                 | ClamAV のホスト名                                                                                                                                                                                                                                                                                                                                                | `localhost`（Compose は `clamav`）                                                                |
-| `CLAMAV_PORT`                                 | ClamAV のポート番号                                                                                                                                                                                                                                                                                                                                              | `3310`                                                                                            |
+| `CLAMAV_HOST`                                 | ClamAV のホスト名。web と worker の両方に設定する                                                                                                                                                                                                                                                                                                                | `localhost`（Compose は `clamav`）                                                                |
+| `CLAMAV_PORT`                                 | ClamAV のポート番号。web と worker の両方に設定する                                                                                                                                                                                                                                                                                                              | `3310`                                                                                            |
 | `SIGN_IN_LOG_RETENTION_DAYS`                  | ログインの成功・失敗とログアウトの記録を残す日数（既定 365）。過ぎると自動で削除する。`0` は削除しない（[ログインの記録](#ログインの記録)）                                                                                                                                                                                                                      |
 | `AUDIT_LOG_RETENTION_DAYS`                    | 監査ログ（だれが何を変えたか）を残す日数（既定 1095、3 年）。過ぎると自動で削除する。`0` は削除しない（[監査ログ](#監査ログ)）                                                                                                                                                                                                                                   |
 | `USER_AGENT_URL`                              | 外部へ名乗る連絡先。公開サイトのみ（AWS はサイトの `nameSiteInUserAgent`）                                                                                                                                                                                                                                                                                       | -                                                                                                 |
