@@ -891,7 +891,47 @@ ClamAV のコンテナには、メモリ 4 GB と CPU 1 つ以上を見込んで
 - **検査の結果と日時**は、リソースの編集画面の「処理状況」タブで確認できます
 - **外部 URL のファイル**は、取り込んだ後に検査します。見つかると KUKAN からのダウンロードを止めますが、元のサイトの URL を知る人は、そこから取得できます
 
-**閉域網**では、定義ファイルを自動で更新できません。`.env.prod` に `CLAMAV_NO_FRESHCLAMD=true` を書き、外部につながる場所で取得した `main.cvd`・`daily.cvd`・`bytecode.cvd` を、`clamav-definitions` ボリュームに入れてください。新しいウイルスを見つけるには、定期的な入れ替えが要ります。
+### ウイルスの定義ファイルの更新
+
+ClamAV のコンテナは、起動したときと、その後 1 日 1 回、定義ファイルをインターネットから取り込みます。外部につながる環境では、作業は要りません。古い版の ClamAV は[定義ファイルを取得できなくなる](https://docs.clamav.net/faq/faq-eol.html)ので、KUKAN を定期的に更新してください。
+
+使用中の定義の番号と日付は、次のコマンドで確かめられます。
+
+```bash
+docker exec kukan-clamav clamdscan --version
+```
+
+**閉域網**では、次のどちらかで更新します。新しいウイルスを見つけるには、定期的な更新が要ります。
+
+#### 網内の Web サーバーから自動で取り込む（推奨）
+
+外部につながる場所で、ClamAV の公式のツール [cvdupdate](https://pypi.org/project/cvdupdate/)（Python が必要）を使って定義ファイルを取得します。2 回目からは、最後の行だけを実行します。
+
+```bash
+python3 -m venv ~/cvdupdate
+~/cvdupdate/bin/pip install cvdupdate
+~/cvdupdate/bin/cvd config set --dbdir ~/clamav-definitions
+~/cvdupdate/bin/cvd update
+```
+
+できたフォルダの中身を、網内の Web サーバー（nginx など）で公開します。KUKAN の `.env.prod` にその URL を書き、ClamAV のコンテナを作り直すと、起動したときと 1 日 1 回、そこから取り込みます。
+
+```bash
+FRESHCLAM_CONF_PrivateMirror=http://clamav-mirror.example.lan
+```
+
+`.env.prod` に `CLAMAV_NO_FRESHCLAMD=true` があれば、消してください。その後は、Web サーバーのファイルを新しくするだけです。
+
+#### 手作業で入れ替える
+
+Web サーバーを置けないときの方法です。`.env.prod` に `CLAMAV_NO_FRESHCLAMD=true` を書き、ClamAV のコンテナを作り直して自動の取り込みを止めます。その後は、上と同じ方法で定義ファイルを取得し、そのフォルダで次のコマンドを実行します。ClamAV は動かしたままでかまいません。
+
+```bash
+for f in main daily bytecode; do docker cp $f.cvd kukan-clamav:/var/lib/clamav/; done
+docker exec kukan-clamav clamdscan --reload
+```
+
+10 秒ほど待ち、`clamdscan --version` で番号が新しくなったことを確かめてください。
 
 ## ストレージの回収
 

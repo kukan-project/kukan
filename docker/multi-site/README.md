@@ -78,6 +78,9 @@ docker compose -f docker/multi-site/compose.shared.yml --profile clamav up -d
 `FETCH_DENY_HOSTS=clamav` を書く**（ほかのホストもあればカンマで区切る）。ClamAV を起動していないときは書かない。
 名前を引けないホストがあると、社内のアドレスをすべて断るため。
 
+閉域網での定義ファイルの更新は、システム管理者ガイドの「ウイルスの定義ファイルの更新」と同じ手順で行う。設定は
+`docker/multi-site/.env` に書き、コンテナの名前は `kukan-shared-clamav` に読み替える。
+
 ### 2. サイト DB とロールの作成(サイトごとに 1 回)
 
 パスワードは URL セーフな `openssl rand -hex 24` を推奨(`DATABASE_URL` は

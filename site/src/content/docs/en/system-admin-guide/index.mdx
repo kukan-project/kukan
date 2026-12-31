@@ -1002,7 +1002,47 @@ Allow the ClamAV container 4 GB of memory and at least one CPU. The first start 
 - **The result of a scan and when it ran** are on the "Processing" tab of the resource's edit page
 - **Files at external URLs** are scanned after they are fetched. KUKAN stops offering an infected one, but anyone who knows the original URL can still get it there
 
-**On a closed network** the definitions cannot update themselves. Set `CLAMAV_NO_FRESHCLAMD=true` in `.env.prod`, and put `main.cvd`, `daily.cvd` and `bytecode.cvd`, fetched where there is a connection, into the `clamav-definitions` volume. Replace them regularly, or new viruses go unnoticed.
+### Updating the virus definitions
+
+The ClamAV container fetches the definitions from the internet when it starts and once a day after that. Where it can reach the internet there is nothing to do. Old versions of ClamAV [lose access to the definitions](https://docs.clamav.net/faq/faq-eol.html), so update KUKAN regularly.
+
+This shows the number and date of the definitions in use:
+
+```bash
+docker exec kukan-clamav clamdscan --version
+```
+
+**On a closed network**, update them in one of two ways. Without regular updates, new viruses go unnoticed.
+
+#### Fetch them from a web server inside the network (recommended)
+
+Where there is a connection, get the definitions with ClamAV's own tool [cvdupdate](https://pypi.org/project/cvdupdate/) (needs Python). From the second time on, run only the last line.
+
+```bash
+python3 -m venv ~/cvdupdate
+~/cvdupdate/bin/pip install cvdupdate
+~/cvdupdate/bin/cvd config set --dbdir ~/clamav-definitions
+~/cvdupdate/bin/cvd update
+```
+
+Serve what is in that folder from a web server inside the network, such as nginx. Put its URL in KUKAN's `.env.prod` and recreate the ClamAV container. It then fetches from there when it starts and once a day.
+
+```bash
+FRESHCLAM_CONF_PrivateMirror=http://clamav-mirror.example.lan
+```
+
+If `.env.prod` has `CLAMAV_NO_FRESHCLAMD=true`, remove it. After that, just keep the files on the web server up to date.
+
+#### Replace them by hand
+
+Use this where there can be no web server. Set `CLAMAV_NO_FRESHCLAMD=true` in `.env.prod` and recreate the ClamAV container, which stops the automatic updates. Then get the files as above and run this in their folder. ClamAV can keep running.
+
+```bash
+for f in main daily bytecode; do docker cp $f.cvd kukan-clamav:/var/lib/clamav/; done
+docker exec kukan-clamav clamdscan --reload
+```
+
+Wait about 10 seconds, then check with `clamdscan --version` that the number is the new one.
 
 ## Reclaiming storage
 

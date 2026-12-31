@@ -217,6 +217,11 @@ services:
     restart: unless-stopped
     environment:
       CLAMAV_NO_FRESHCLAMD: ${CLAMAV_NO_FRESHCLAMD:-false}
+      # Where to get the definitions on a closed network. Keep it bare: an empty
+      # value, as ${VAR:-} gives, stops the updates
+      FRESHCLAM_CONF_PrivateMirror:
+      # clamd misses an update that lands while it is starting: reload once it is up
+      FRESHCLAM_CONF_OnUpdateExecute: 'clamdscan --ping 120:1; clamdscan --reload'
       # Room for the 100 MB KUKAN accepts, and for what an archive that size unpacks to
       CLAMD_CONF_StreamMaxLength: 200M
       CLAMD_CONF_MaxFileSize: 2000M
