@@ -20,7 +20,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@duckdb/duckdb-wasm": "1.33.1-dev136.0",
-    "@hookform/resolvers": "^7.0.29",
+    "@hookform/resolvers": "^7.0.34",
     "@kukan/api": "workspace:*",
     "@kukan/search-adapter": "workspace:*",
     "@kukan/shared": "workspace:*",
