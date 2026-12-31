@@ -11,7 +11,7 @@ import { DashboardLink } from '@/components/dashboard-link'
 import { useUser } from '@/components/dashboard/user-provider'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
-import { StatCard } from '@/components/dashboard/stat-card'
+import { CountTabs } from '@/components/dashboard/count-tabs'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
 import { useMyRoles } from '@/hooks/use-my-roles'
 
@@ -52,7 +52,7 @@ export default function OrganizationsManagePage() {
         if (res.ok) next.deleted = (await res.json()).total
       }
     } catch {
-      // Silently ignore — stat cards will show stale or missing values
+      // Silently ignore — the tab counts will show stale or missing values
     }
     setInactiveStats(next)
   }, [])
@@ -68,9 +68,9 @@ export default function OrganizationsManagePage() {
   const { can } = useMyRoles('organizations')
 
   // Merge active category total from pagination with inactive stats
-  const stats: Record<CategoryFilter, number | undefined> = {
-    public: activeCategory === 'public' ? pagination.total : inactiveStats.public,
-    deleted: activeCategory === 'deleted' ? pagination.total : inactiveStats.deleted,
+  const stats: Partial<Record<CategoryFilter, number>> = {
+    ...inactiveStats,
+    [activeCategory]: pagination.total,
   }
 
   return (
@@ -83,24 +83,17 @@ export default function OrganizationsManagePage() {
         )}
       </PageHeader>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label={t('tabPublic')}
-          value={stats.public}
-          active={activeCategory === 'public'}
-          onClick={() => setActiveCategory('public')}
+      {user.sysadmin && (
+        <CountTabs
+          label={t('viewsLabel')}
+          value={activeCategory}
+          onValueChange={setActiveCategory}
+          tabs={[
+            { value: 'public', label: t('tabPublic'), count: stats.public },
+            { value: 'deleted', label: t('tabDeleted'), count: stats.deleted },
+          ]}
         />
-        {user.sysadmin && (
-          <StatCard
-            label={t('tabDeleted')}
-            value={stats.deleted}
-            variant="destructive"
-            active={activeCategory === 'deleted'}
-            onClick={() => setActiveCategory('deleted')}
-          />
-        )}
-      </div>
+      )}
 
       {loading ? (
         <p className="py-12 text-center text-muted-foreground">{tc('loading')}</p>

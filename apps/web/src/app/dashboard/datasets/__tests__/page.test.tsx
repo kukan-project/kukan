@@ -126,7 +126,7 @@ describe('DatasetsManagePage', () => {
           ? ({ ok: false, json: async () => ({}) } as Response)
           : mockFetchResponse({ items: sampleItems, total: 100 })
       )
-      fireEvent.click(screen.getByText('Drafts'))
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Drafts/ }))
       const retry = await screen.findByRole('button', { name: 'Retry' })
       // Remembered at the page asked for, not the old view's
       expect(sessionStorage.getItem('kukan:dashboard-dataset-list')).toBe(
@@ -217,7 +217,7 @@ describe('DatasetsManagePage', () => {
       setupDefaultMocks()
       render(<DatasetsManagePage />)
       await waitFor(() => expect(screen.getByText('Drafts')).toBeInTheDocument())
-      fireEvent.click(screen.getByText('Drafts'))
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Drafts/ }))
       await waitFor(() =>
         expect(nav.replace).toHaveBeenCalledWith('/dashboard/datasets?category=drafts', {
           scroll: false,
@@ -345,7 +345,7 @@ describe('DatasetsManagePage', () => {
     render(<DatasetsManagePage />)
 
     await waitFor(() => expect(screen.getByText('Deleted')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('Deleted'))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Deleted/ }))
 
     await waitFor(() => expect(screen.getByText('population-data')).toBeInTheDocument())
     expect(screen.queryByRole('link', { name: 'View' })).not.toBeInTheDocument()
@@ -432,7 +432,7 @@ describe('DatasetsManagePage', () => {
       await waitFor(() => {
         expect(screen.getByText('Drafts')).toBeInTheDocument()
       })
-      fireEvent.click(screen.getByText('Drafts'))
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /^Drafts/ }))
       await waitFor(() => {
         expect(screen.getByText('My Draft')).toBeInTheDocument()
       })

@@ -1889,7 +1889,15 @@ describe('Admin API Routes', () => {
       const body = await res.json()
 
       // Numbers, not bigint strings — the count no longer carries an ::int cast.
-      expect(body.jobs).toEqual({ complete: 2, error: 1 })
+      // A status with no run counts as zero
+      expect(body.jobs).toEqual({
+        pending: 0,
+        queued: 0,
+        processing: 0,
+        complete: 2,
+        error: 1,
+        cancelled: 0,
+      })
     })
 
     it('lists the formats a reprocess reaches, lowercased, with how many of each', async () => {

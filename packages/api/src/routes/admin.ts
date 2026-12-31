@@ -48,6 +48,7 @@ import {
   ServiceUnavailableError,
   KukanError,
   ValidationError,
+  type PipelineStatus,
 } from '@kukan/shared'
 import type { JobKind } from '@kukan/queue'
 import { PipelineService, reprocessAllPending } from '../services/pipeline/pipeline-service'
@@ -718,9 +719,17 @@ adminRouter.get('/jobs/stats', async (c) => {
     new PipelineService(db).formatCounts(),
   ])
 
-  const statusMap: Record<string, number> = {}
+  // GROUP BY leaves out a status no run is in: its count is zero, not unknown
+  const statusMap: Record<PipelineStatus, number> = {
+    pending: 0,
+    queued: 0,
+    processing: 0,
+    complete: 0,
+    error: 0,
+    cancelled: 0,
+  }
   for (const row of statusCounts) {
-    statusMap[row.status] = row.count
+    statusMap[row.status as PipelineStatus] = row.count
   }
 
   return c.json({
@@ -880,7 +889,7 @@ adminRouter.get('/health/stats', async (c) => {
     .where(and(...externalUrlConditions))
     .groupBy(resource.healthStatus)
 
-  const statusMap: Record<string, number> = {}
+  const statusMap: Record<string, number> = { unknown: 0, ok: 0, error: 0 }
   for (const row of rows) {
     statusMap[row.status ?? 'unknown'] = row.count
   }

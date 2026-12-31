@@ -23,7 +23,7 @@ import { ResourceLinks } from '@/components/dashboard/resource-links'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { RefreshButton } from '@/components/dashboard/refresh-button'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
-import { StatCard } from '@/components/dashboard/stat-card'
+import { CountTabs } from '@/components/dashboard/count-tabs'
 import { clientFetch } from '@/lib/client-api'
 import { requestReindex } from '@/lib/request-reindex'
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch'
@@ -280,40 +280,22 @@ export default function AdminJobsPage() {
         </CardContent>
       </Card>
 
-      {/* Stats Cards (DB-based) */}
-      <div className="grid gap-4 sm:grid-cols-5">
-        <StatCard
-          label={t('statsAll')}
-          value={stats ? Object.values(stats.jobs).reduce((sum, n) => sum + n, 0) : undefined}
-          active={statusFilter === 'all'}
-          onClick={() => setStatusFilter('all')}
-        />
-        <StatCard
-          label={t('statsQueued')}
-          value={stats?.jobs.queued}
-          active={statusFilter === 'queued'}
-          onClick={() => setStatusFilter('queued')}
-        />
-        <StatCard
-          label={t('statsProcessing')}
-          value={stats?.jobs.processing}
-          active={statusFilter === 'processing'}
-          onClick={() => setStatusFilter('processing')}
-        />
-        <StatCard
-          label={t('statsComplete')}
-          value={stats?.jobs.complete}
-          active={statusFilter === 'complete'}
-          onClick={() => setStatusFilter('complete')}
-        />
-        <StatCard
-          label={t('statsError')}
-          value={stats?.jobs.error}
-          variant="destructive"
-          active={statusFilter === 'error'}
-          onClick={() => setStatusFilter('error')}
-        />
-      </div>
+      <CountTabs
+        label={t('colStatus')}
+        value={statusFilter}
+        onValueChange={setStatusFilter}
+        tabs={[
+          {
+            value: 'all',
+            label: t('statsAll'),
+            count: stats ? Object.values(stats.jobs).reduce((sum, n) => sum + n, 0) : undefined,
+          },
+          { value: 'queued', label: t('statsQueued'), count: stats?.jobs.queued },
+          { value: 'processing', label: t('statsProcessing'), count: stats?.jobs.processing },
+          { value: 'complete', label: t('statsComplete'), count: stats?.jobs.complete },
+          { value: 'error', label: t('statsError'), count: stats?.jobs.error },
+        ]}
+      />
 
       {reprocessFailed && (
         <p role="alert" className="text-sm text-destructive">

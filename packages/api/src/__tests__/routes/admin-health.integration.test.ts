@@ -79,11 +79,11 @@ describe('Admin Health API Routes', () => {
       expect(res.status).toBe(403)
     })
 
-    it('should return empty stats when no URL resources', async () => {
+    it('should count zero for every status when no URL resources', async () => {
       const res = await app.request('/api/v1/admin/health/stats')
       expect(res.status).toBe(200)
       const body = await res.json()
-      expect(body).toEqual({})
+      expect(body).toEqual({ unknown: 0, ok: 0, error: 0 })
     })
 
     it('should return status counts grouped by healthStatus', async () => {

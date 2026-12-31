@@ -33,7 +33,13 @@ export function CountTabs<T extends string>({
       <div className="overflow-x-auto overflow-y-hidden">
         <TabsList aria-label={label}>
           {tabs.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value} className="px-3">
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="px-3"
+              // The list is no TabsContent, so the panel id Radix would name does not exist
+              aria-controls={undefined}
+            >
               {tab.label}
               <span className="tabular-nums text-muted-foreground">({tab.count ?? '–'})</span>
             </TabsTrigger>

@@ -84,7 +84,7 @@ describe('OrganizationsManagePage', () => {
     expect(screen.getByText('(0 deleted)')).toBeInTheDocument()
   })
 
-  it('should show stat cards for public and deleted', async () => {
+  it('should show tabs for public and deleted', async () => {
     mockFetch(mockFetchResponse({ items: sampleOrgs, total: 2 }))
     render(<OrganizationsManagePage />)
 
@@ -92,21 +92,23 @@ describe('OrganizationsManagePage', () => {
       expect(screen.getByText('Public')).toBeInTheDocument()
     })
     expect(screen.getByText('Deleted')).toBeInTheDocument()
+    // The list is not a tab panel, so no tab may name one
+    expect(screen.getByRole('tab', { name: /^Deleted/ })).not.toHaveAttribute('aria-controls')
   })
 
-  it('should not show deleted card for non-sysadmin', async () => {
+  it('should show no tabs for non-sysadmin', async () => {
     mockUser.sysadmin = false
     mockFetch(mockFetchResponse({ items: sampleOrgs, total: 2 }))
     render(<OrganizationsManagePage />)
 
     await waitFor(() => {
-      expect(screen.getByText('Public')).toBeInTheDocument()
+      expect(screen.getByText('tokyo')).toBeInTheDocument()
     })
-    expect(screen.queryByText('Deleted')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(screen.queryByText('New')).not.toBeInTheDocument()
   })
 
-  it('should switch to deleted list when deleted card is clicked', async () => {
+  it('should switch to deleted list when the deleted tab is chosen', async () => {
     mockFetch(mockFetchResponse({ items: sampleOrgs, total: 2 }))
     render(<OrganizationsManagePage />)
 
@@ -114,7 +116,7 @@ describe('OrganizationsManagePage', () => {
       expect(screen.getByText('Deleted')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByText('Deleted'))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /^Deleted/ }))
 
     await waitFor(() => {
       expect(

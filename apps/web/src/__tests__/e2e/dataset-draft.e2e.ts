@@ -65,10 +65,7 @@ test.describe('Dataset draft lifecycle', () => {
 
   test('draft appears in the dashboard drafts tab', async ({ page }) => {
     await page.goto('/dashboard/datasets')
-    await page
-      .getByText(/^下書き$|^Drafts$/)
-      .first()
-      .click()
+    await page.getByRole('tab', { name: /^(下書き|Drafts)/ }).click()
 
     await expect(page.locator('main')).toContainText('E2E Draft Dataset')
     // The auto-generated placeholder name is never shown

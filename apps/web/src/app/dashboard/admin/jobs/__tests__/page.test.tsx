@@ -81,25 +81,25 @@ describe('AdminJobsPage', () => {
     expect(screen.getByText('Resource Processing')).toBeInTheDocument()
   })
 
-  it('displays stats cards when data loads', async () => {
+  it('shows how many jobs each tab holds', async () => {
     render(<AdminJobsPage />)
 
     await waitFor(() => {
       // All = 3+1+10+2 = 16
-      expect(screen.getByText('16')).toBeInTheDocument()
+      expect(screen.getByText('(16)')).toBeInTheDocument()
     })
-    expect(screen.getByText('3')).toBeInTheDocument() // queued
-    expect(screen.getByText('1')).toBeInTheDocument() // processing
-    expect(screen.getByText('10')).toBeInTheDocument() // complete
-    expect(screen.getByText('2')).toBeInTheDocument() // error
+    expect(screen.getByText('(3)')).toBeInTheDocument() // queued
+    expect(screen.getByText('(1)')).toBeInTheDocument() // processing
+    expect(screen.getByText('(10)')).toBeInTheDocument() // complete
+    expect(screen.getByText('(2)')).toBeInTheDocument() // error
   })
 
-  it('places the reprocess of every resource above the status cards', () => {
+  it('places the reprocess of every resource above the status tabs', () => {
     render(<AdminJobsPage />)
 
     const reprocess = screen.getByText('Reprocess all resources')
-    const cards = screen.getByText('All')
-    expect(reprocess.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const tabs = screen.getByRole('tablist')
+    expect(reprocess.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('reprocesses every resource from the content it holds', async () => {

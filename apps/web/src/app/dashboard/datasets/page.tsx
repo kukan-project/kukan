@@ -30,7 +30,7 @@ import { rowActivateProps } from '@/lib/row-activate'
 import { DashboardLink } from '@/components/dashboard-link'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { PaginationControls } from '@/components/dashboard/pagination-controls'
-import { StatCard } from '@/components/dashboard/stat-card'
+import { CountTabs } from '@/components/dashboard/count-tabs'
 import { ViewPublicLink } from '@/components/dashboard/dataset/view-public-link'
 import { PurgeDate } from '@/components/dashboard/purge-date'
 import { DraftsTable } from '@/components/dashboard/dataset/drafts-table'
@@ -171,7 +171,7 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
       })
       setInactiveStats(newStats)
     } catch {
-      // Silently ignore — stat cards will show stale or missing values
+      // Silently ignore — the tab counts will show stale or missing values
     }
   }, [])
 
@@ -278,11 +278,9 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
   }, [current])
 
   // Merge active category total from pagination with inactive stats
-  const stats: Record<CategoryFilter, number | undefined> = {
-    public: activeCategory === 'public' ? pagination.total : inactiveStats.public,
-    private: activeCategory === 'private' ? pagination.total : inactiveStats.private,
-    drafts: activeCategory === 'drafts' ? pagination.total : inactiveStats.drafts,
-    deleted: activeCategory === 'deleted' ? pagination.total : inactiveStats.deleted,
+  const stats: Partial<Record<CategoryFilter, number>> = {
+    ...inactiveStats,
+    [activeCategory]: pagination.total,
   }
 
   function handleSelect(setter: (v: string) => void) {
@@ -300,34 +298,17 @@ function DatasetsList({ onAddressChanged }: { onAddressChanged: () => void }) {
         </Button>
       </PageHeader>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label={t('tabPublic')}
-          value={stats.public}
-          active={activeCategory === 'public'}
-          onClick={() => setActiveCategory('public')}
-        />
-        <StatCard
-          label={t('tabPrivate')}
-          value={stats.private}
-          active={activeCategory === 'private'}
-          onClick={() => setActiveCategory('private')}
-        />
-        <StatCard
-          label={t('tabDrafts')}
-          value={stats.drafts}
-          active={activeCategory === 'drafts'}
-          onClick={() => setActiveCategory('drafts')}
-        />
-        <StatCard
-          label={t('tabDeleted')}
-          value={stats.deleted}
-          variant="destructive"
-          active={activeCategory === 'deleted'}
-          onClick={() => setActiveCategory('deleted')}
-        />
-      </div>
+      <CountTabs
+        label={t('viewsLabel')}
+        value={activeCategory}
+        onValueChange={setActiveCategory}
+        tabs={[
+          { value: 'public', label: t('tabPublic'), count: stats.public },
+          { value: 'private', label: t('tabPrivate'), count: stats.private },
+          { value: 'drafts', label: t('tabDrafts'), count: stats.drafts },
+          { value: 'deleted', label: t('tabDeleted'), count: stats.deleted },
+        ]}
+      />
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-end gap-2">
