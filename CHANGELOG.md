@@ -6,7 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 The #nnn references are internal change-tracking numbers, not issues or pull requests on this repository.
 本文中の #nnn は開発時の内部管理番号であり、このリポジトリの issue・PR 番号ではありません。
 
-## [0.67.0] - 2027-01-01
+## [0.67.0] - 2026-12-31
 
 **Highlights**
 

@@ -2,10 +2,10 @@
 
 ## Supported Versions / サポート対象バージョン
 
-KUKAN is in beta (pre-1.0). Security fixes ship in the latest release;
+KUKAN is pre-1.0. Security fixes ship in the latest release;
 please upgrade to the most recent release before reporting.
 
-KUKAN はベータ版（1.0 未満）です。セキュリティ修正は最新リリースで
+KUKAN は 1.0 より前の版です。セキュリティ修正は最新リリースで
 提供されます。報告前に最新リリースへの更新をご確認ください。
 
 | Version        | Supported          |

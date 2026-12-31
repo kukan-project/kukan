@@ -2,6 +2,7 @@
 import { version } from '../../../package.json'
 import Wordmark from '../components/Wordmark.astro'
 import changelog from '../../../CHANGELOG.md?raw'
+import { CHECKLISTS } from '../data/security-checklist-ja'
 
 // The release date as CHANGELOG.md records it for this version; absent while
 // the release entry has not landed yet, and the button then shows the version
@@ -15,6 +16,10 @@ const base = rawBase.endsWith('/') ? rawBase : rawBase + '/'
 const brand = 'hsl(214, 81%, 47%)'
 const dark = 'hsl(214, 44%, 18%)'
 
+const releasesUrl = 'https://github.com/kukan-project/kukan/releases'
+const developmentFlowUrl = 'https://github.com/kukan-project/kukan/blob/main/docs/development-flow.md'
+const checklistItems = CHECKLISTS.reduce((n, list) => n + list.items.length, 0)
+
 type Locale = 'ja' | 'en'
 
 const t = {
@@ -23,7 +28,6 @@ const t = {
     description:
       'Knowledge Unified Katalog And Network — 読めて、聞けて、つながる。人と AI のためのオープンソースのデータ基盤',
     tagline: 'みんなが使える、オープンソースのデータカタログ',
-    heroDesc: '読めて、聞けて、つながる。人と AI のためのデータ基盤',
     docs: 'ドキュメント',
     readDocs: 'ドキュメントを読む',
     navDemo: 'デモサイト',
@@ -37,12 +41,12 @@ const t = {
       { name: '人・ブラウザ', desc: '探して、プレビューで中身を見る', via: 'Web 画面', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
       { name: 'LLM・AI エージェント', desc: '検索し、SQL で聞き、文書の該当箇所を読む', via: 'MCP', doc: { guide: 'api/mcp' } },
       { name: 'BI・可視化', desc: 'Tableau・Power BI・Excel でそのまま開く', via: 'OData', doc: { guide: 'user-guide', hash: 'bi-ツールで開く' } },
-      { name: '庁内・社内システム', desc: '業務システムやアプリから読み書きする', via: 'REST API・SQL', doc: { guide: 'api/rest' } },
+      { name: '庁内・社内システム', desc: '読み書きし、公開の知らせも受け取る', via: 'API・Webhook', doc: { guide: 'api/rest' } },
       { name: 'CKAN のツール', desc: 'ckanapi やハーベスターがそのまま動く', via: 'CKAN 互換 API', doc: { guide: 'api/ckan' } },
     ],
     baseCore: ['カタログと権限', '版の管理と差分', '表・文書の読み解き', '列の語彙', '全文・意味検索'],
     baseCoreTips: [
-      'データセットを組織とグループで管理し、誰が見られて誰が編集できるかを決めます',
+      'データセットを組織とグループで整理し、誰が見られて誰が編集できるかを組織ごとに決めます',
       'ファイルを差し替えても前の版が残り、表なら増えた行・減った行を確かめられます',
       'CSV・Excel・JSON は表として、PDF・Office は見出しやページの付いた文書として読みます',
       '列の値を地域コードなどの共通の語彙として読み取り、都道府県や市区町村で横断して探せます（試験的）',
@@ -54,38 +58,61 @@ const t = {
     foundationTitle: '運用の土台',
     plannedTitle: '今後の予定',
     planned: [
-      '読む：込み入った Excel の表も、読み方を指定して取り出す、シェープファイルを地図で見る、スキャンした PDF や図の中身を読む',
-      '分析する：テラバイト級の大きなデータ、表と文書をまたいだ分析、グラフなどの可視化の支援',
-      'つなぐ：列の語彙を増やす（年度・郵便番号・地域メッシュ、組織独自のコード、ほかの国、標準データモデル）、ほかのシステムからの取り込みと変換（ETL）',
-      '整える：値の書き方の揺れを自動で整えるクリーニング、BI ツールで開ける表の拡大',
-      'AI の土台：MCP の機能の充実など、AI のバックエンドとしての足回り',
-      '運用：更新が止まったデータの通知、データの使われ方の分析など、運用を助ける機能',
+      '読む：込み入った Excel の表を、読み方を指定して取り出す。スキャンした PDF や図の中身を読む',
+      '分析する：表と文書をまたいだ分析、グラフなどの可視化の支援',
+      'つなぐ：列の語彙を増やす（年度・郵便番号・組織独自のコードなど）、ほかのシステムからの取り込みと変換',
+      '運用：更新が止まったデータの通知、データの使われ方の分析',
     ],
     learnMore: '詳しく見る',
-    techTitle: '技術スタック',
+    media: '画像・音声・動画',
+    allReleases: 'これまでの更新をすべて見る（リリースノート）',
+    securityTitle: '採用の審査に使える、セキュリティの資料',
+    securityDesc: `対策、運用する側に残る作業、対応していないことを、国や IPA のチェックリストに沿って ${checklistItems} 項目で答えています。`,
+    securityPaper: 'ホワイトペーパー',
+    securityChecklist: 'チェックシート（Excel あり）',
+    devTitle: '開発と保守',
+    dev: [
+      {
+        title: 'つくっているところ',
+        desc: 'オープンデータの普及と利用の促進、自治体の支援やコンサルティングに 15 年以上取り組んできた、インフォ・ラウンジ株式会社が開発しています。',
+        link: '開発記を読む',
+        doc: { guide: 'dev-diary' },
+      },
+      {
+        title: '決め方も、確かめ方も公開',
+        desc: 'なぜこの作りにしたかの記録と、AI と人が変更をどう確かめるかの手順を、ソースコードと一緒に公開しています。取り込みを決めるのは人です。',
+        link: '開発の進め方を見る',
+        href: developmentFlowUrl,
+      },
+      {
+        title: '更新とセキュリティへの対応',
+        desc: 'リリースごとに、変更点と更新時の注意を日本語と英語で公開しています。脆弱性の報告窓口を設け、修正は最新のリリースで提供します。',
+        link: 'リリースノートを見る',
+        href: releasesUrl,
+      },
+    ],
+    techTitle: '使っている技術',
     ctaTitle: 'さっそく始めてみましょう',
-    ctaDesc: '詳細なセットアップ手順はドキュメントをご覧ください。',
+    ctaDesc: 'デモサイトで触ってみて、導入の手順はドキュメントで確かめられます。',
     adoptersTitle: 'KUKAN を使っていますか？',
     adoptersDesc:
       'KUKAN を利用している組織は、GitHub の Issue でぜひお知らせください。<br>今後の開発の参考にするほか、公式サイトへのロゴとリンクの掲載をご相談することもあります。',
     adoptersButton: '利用を知らせる',
-    readDiary: '開発記を読む',
     visualCaption: 'デモサイトの画面：表のプレビューと地図のプレビュー',
-    diary: { guide: 'dev-diary' },
     releaseNotes: 'リリースノート',
     recent: [
+      { title: '登録されたファイルをウイルス検査し、見つかれば配信を止める（設定でオン）', doc: { guide: 'system-admin-guide', hash: 'ウイルス検査' } },
+      { title: 'データセットの公開や取り下げを、webhook で外のシステムへ知らせる', doc: { guide: 'system-admin-guide/webhook' } },
+      { title: 'HTML のリソースを、ウェブページの形で見られる', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
+      { title: 'だれが、いつ、何を変えたかを、監査ログで確かめられる', doc: { guide: 'system-admin-guide', hash: '監査ログ' } },
+      { title: 'ファイルに残った氏名や撮影場所を、公開の前に知らせる', doc: { guide: 'data-admin-guide', hash: 'ファイルに埋め込まれた情報の確認' } },
+      { title: 'データセットのファイルを、1 つの ZIP でまとめてダウンロード', doc: { guide: 'user-guide', hash: 'zip-でダウンロードする' } },
       { title: '組織の ID 基盤（Entra ID・Keycloak など）で SSO ログイン', doc: { guide: 'system-admin-guide/sso' } },
-      { title: 'GeoJSON の図形を表の列に、大きな地図もすぐ表示', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
+      { title: '緯度・経度の列がある表を、地図で見られる（試験的）', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
       { title: 'Excel ファイルからテーブルを自動抽出、CSV と同じように使える', doc: { guide: 'data-admin-guide', hash: 'excel-の表' } },
       { title: '推定された列の型を固定、適用前に読めない値の見込みも分かる', doc: { guide: 'data-admin-guide', hash: '列の型を確定する' } },
-      { title: 'Lambda Web Functions で運用費を抑えられる', doc: { guide: 'system-admin-guide/web-functions' } },
-      { title: '列から地域を読み取り、都道府県・市区町村で探せる（試験的）', doc: { guide: 'system-admin-guide', hash: '列の語彙試験的' } },
       { title: '編集画面を一新、プレビュー・表の設定・版の履歴をタブで', doc: { guide: 'data-admin-guide', hash: '編集画面' } },
       { title: 'Office 文書を、閉域網や非公開のサイトでもプレビューできる', doc: { guide: 'system-admin-guide', hash: 'office-文書の原本' } },
-      { title: 'MCP 経由の RAG で、文書の章・節・ページまで特定して引き出せる', doc: { guide: 'api/mcp', hash: 'search_passages' } },
-      { title: '生成 AI の利用料がわかる、用途別や月末の見込みもわかる', doc: { guide: 'system-admin-guide', hash: 'ai-の使用量と費用' } },
-      { title: '一太郎・Markdown をプレビュー・全文検索、JSON も表で聞ける', doc: { guide: 'user-guide', hash: 'リソースのプレビュー' } },
-      { title: 'Excel・Power BI・Tableau から直接つないで、集計・可視化できる', doc: { guide: 'user-guide', hash: 'bi-ツールで開く' } },
     ],
     pillars: [
       {
@@ -104,7 +131,7 @@ const t = {
           },
           {
             title: 'ダウンロードせずに見る',
-            desc: 'CSV・PDF・Office・一太郎・Markdown などを、ブラウザでそのまま見られます。表は並べ替えや絞り込みができ、GeoJSON は地図で見られます。',
+            desc: 'CSV・PDF・Office・一太郎・HTML などをブラウザでそのまま見られ、音声と動画は再生できます。表は並べ替えや絞り込みができ、GeoJSON は地図で見られます。',
             doc: { guide: 'user-guide', hash: 'リソースのプレビュー' },
           },
         ],
@@ -155,7 +182,7 @@ const t = {
     foundation: [
       {
         title: 'どこにでも置ける',
-        desc: 'コンテナ構成で、AWS には同梱の CDK とデプロイパイプラインで、オンプレミスには Docker Compose で配備できます。閉域網（LGWAN 等）でも動きます。',
+        desc: 'コンテナ構成で、AWS には同梱の CDK とデプロイパイプラインで、オンプレミスには Docker Compose で配備できます。閉域網（LGWAN 等）でも動きます。AWS では、運用費を抑えられる Lambda Web Functions も選べます。',
         doc: { guide: 'system-admin-guide', hash: 'デプロイ方法' },
       },
       {
@@ -164,14 +191,24 @@ const t = {
         doc: { guide: 'system-admin-guide/multi-site' },
       },
       {
-        title: '組織とグループで権限を分ける',
-        desc: '組織とカテゴリー（グループ）ごとにメンバーの役割を決め、データセットを編集できる人を分けられます。非公開にしたデータセットは組織のメンバーだけが見られ、API トークンにも同じ権限が効きます。',
+        title: '組織ごとに権限を分ける',
+        desc: '組織ごとにメンバーの役割を決め、データセットを編集できる人を分けられます。非公開にしたデータセットは組織のメンバーだけが見られ、API トークンにも同じ権限が効きます。',
         doc: { guide: 'data-admin-guide', hash: '組織の管理' },
       },
       {
         title: 'オープンソース、日英対応、デザインカスタマイズ',
         desc: 'AGPL-3.0 でソースを公開しているので、誰でも導入して手を入れられます。画面とドキュメントは日本語と英語を切り替えられ、配色・ロゴ・文言は自組織向けに変えられます。',
         doc: { guide: 'system-admin-guide/brand-customization' },
+      },
+      {
+        title: '公開の前に、見落としを知らせる',
+        desc: 'ファイルに残った作成者の氏名や撮影場所と、公開すると一緒に見えるようになる以前のファイルを、公開の前に知らせます。登録されたファイルのウイルス検査も、設定でオンにできます。',
+        doc: { guide: 'data-admin-guide', hash: 'ファイルに埋め込まれた情報の確認' },
+      },
+      {
+        title: 'SSO でログイン、操作は記録に残す',
+        desc: 'Entra ID や Keycloak など、組織の ID 基盤でログインできます。ログインの成功・失敗と、だれが何を変えたかを記録し、システム管理者が画面で確かめられます。',
+        doc: { guide: 'system-admin-guide/sso' },
       },
     ],
   },
@@ -180,7 +217,6 @@ const t = {
     description:
       'Knowledge Unified Katalog And Network — an open-source data platform for people and AI: read, query, connect',
     tagline: 'An Open-Source Data Catalog for Everyone',
-    heroDesc: 'Read, query, connect. A data platform for people and AI.',
     docs: 'Docs',
     readDocs: 'Read the Docs',
     navDemo: 'Live Demo',
@@ -194,12 +230,12 @@ const t = {
       { name: 'People in a browser', desc: 'Search, then preview what is inside', via: 'Web UI', doc: { guide: 'user-guide', hash: 'resource-preview' } },
       { name: 'LLMs & AI agents', desc: 'Search, ask in SQL, read the matching passage', via: 'MCP', doc: { guide: 'api/mcp' } },
       { name: 'BI & visualization', desc: 'Open directly in Tableau, Power BI and Excel', via: 'OData', doc: { guide: 'user-guide', hash: 'opening-the-table-in-a-bi-tool' } },
-      { name: 'Internal systems', desc: 'Read and write from your apps and services', via: 'REST API · SQL', doc: { guide: 'api/rest' } },
+      { name: 'Internal systems', desc: 'Read and write, and hear when data is published', via: 'API · Webhook', doc: { guide: 'api/rest' } },
       { name: 'CKAN tools', desc: 'ckanapi and harvesters keep working', via: 'CKAN-compatible API', doc: { guide: 'api/ckan' } },
     ],
     baseCore: ['Catalog & permissions', 'Versions & diffs', 'Files into tables & text', 'Column vocabularies', 'Full-text & semantic search'],
     baseCoreTips: [
-      'Manage datasets by organization and group, and decide who can see and who can edit them',
+      'Arrange datasets by organization and group, and decide per organization who can see and who can edit them',
       'Replacing a file keeps the earlier version, and for a table you can see the rows added and removed',
       'CSV, Excel and JSON are read as tables; PDF and Office files as documents with headings and pages',
       'Column values are read as shared vocabularies such as place codes, so you can search across datasets by region (experimental)',
@@ -211,38 +247,61 @@ const t = {
     foundationTitle: 'Built to Run',
     plannedTitle: 'Coming Up',
     planned: [
-      'Read: tables from complex Excel sheets, read the way you specify; shapefiles on a map; text in scanned PDFs and figures',
-      'Analyze: terabyte-scale data, analysis across tables and documents, and help with charts and other visuals',
-      "Connect: more column vocabularies (fiscal years, postal codes, mesh codes, your own codes, other countries, standard data models), and loading and transforming data from other systems (ETL)",
-      'Tidy: automatic cleanup of inconsistently written values, and more tables that open in BI tools',
-      'AI foundation: a richer MCP server and the groundwork for serving as an AI backend',
-      'Run: alerts when data stops being updated, analysis of how data is used, and other help with running a site',
+      'Read: tables from complex Excel sheets, read the way you specify; text in scanned PDFs and figures',
+      'Analyze: analysis across tables and documents, and help with charts and other visuals',
+      'Connect: more column vocabularies (fiscal years, postal codes, your own codes), and loading and transforming data from other systems',
+      'Run: alerts when data stops being updated, and analysis of how data is used',
     ],
     learnMore: 'Learn more',
-    techTitle: 'Tech Stack',
+    media: 'Images, audio & video',
+    allReleases: 'See every update in the release notes',
+    securityTitle: 'Security documents for your review',
+    securityDesc: `What KUKAN protects, what is left to the operator, and what it does not cover, answered in ${checklistItems} items based on Japanese government and IPA checklists. In Japanese only.`,
+    securityPaper: 'White Paper',
+    securityChecklist: 'Checklist (with Excel)',
+    devTitle: 'Development and Maintenance',
+    dev: [
+      {
+        title: 'Who makes it',
+        desc: 'KUKAN is developed by Info Lounge, which has spent more than 15 years promoting open data and its use, and supporting and advising local governments.',
+        link: 'Read the Dev Diary',
+        doc: { guide: 'dev-diary' },
+      },
+      {
+        title: 'How we decide and check, in the open',
+        desc: 'The reasons behind the design, and the steps by which AI and people check each change, are published with the source. A person decides what goes in.',
+        link: 'See how we develop',
+        href: developmentFlowUrl,
+      },
+      {
+        title: 'Updates and security fixes',
+        desc: 'Each release comes with its changes and upgrade notes in Japanese and English. We take vulnerability reports, and fixes ship in the latest release.',
+        link: 'See the release notes',
+        href: releasesUrl,
+      },
+    ],
+    techTitle: 'Built with',
     ctaTitle: 'Get Started',
-    ctaDesc: 'See the documentation for detailed setup instructions.',
+    ctaDesc: 'Try the demo site, then follow the documentation to set up your own.',
     adoptersTitle: 'Using KUKAN?',
     adoptersDesc:
       'If your organization runs KUKAN, let us know in a GitHub issue. It helps us decide what to build next, and we may ask to list your logo and a link on this site.',
     adoptersButton: 'Let Us Know',
-    readDiary: 'Read the Dev Diary',
     visualCaption: 'The demo site: a table preview and a map preview',
-    diary: { guide: 'dev-diary' },
     releaseNotes: 'Release Notes',
     recent: [
+      { title: "Scan Registered Files for Malware and Stop Serving What Is Found (Opt-In)", doc: { guide: 'system-admin-guide', hash: 'malware-scanning' } },
+      { title: "Tell Other Systems by Webhook When a Dataset Is Published or Withdrawn", doc: { guide: 'system-admin-guide/webhook' } },
+      { title: "See HTML Resources as Web Pages", doc: { guide: 'user-guide', hash: 'resource-preview' } },
+      { title: "See Who Changed What, and When, in the Audit Log", doc: { guide: 'system-admin-guide', hash: 'audit-log' } },
+      { title: "Learn of Names and Locations Left in a File Before You Publish It", doc: { guide: 'data-admin-guide', hash: 'checking-what-is-embedded-in-a-file' } },
+      { title: "Download a Dataset's Files Together as One ZIP", doc: { guide: 'user-guide', hash: 'downloading-as-a-zip' } },
       { title: "Sign In with SSO Through Your Organization's IdP (Entra ID, Keycloak and More)", doc: { guide: 'system-admin-guide/sso' } },
-      { title: 'Keep GeoJSON Shapes as a Table Column, and Open Large Maps Fast', doc: { guide: 'user-guide', hash: 'resource-preview' } },
-      { title: 'Extract Tables from Excel Files, Ready to Use Like a CSV', doc: { guide: 'data-admin-guide', hash: 'excel-tables' } },
-      { title: 'Pin Inferred Column Types and Preview Values That Won\'t Convert', doc: { guide: 'data-admin-guide', hash: 'settling-column-types' } },
-      { title: 'Cut Running Costs with Lambda Web Functions', doc: { guide: 'system-admin-guide/web-functions' } },
-      { title: 'Find Tables by the Places in Their Columns (Experimental)', doc: { guide: 'system-admin-guide', hash: 'column-vocabulary-experimental' } },
-      { title: 'A New Editor with Preview, Table Settings and Versions', doc: { guide: 'data-admin-guide', hash: 'the-editor' } },
-      { title: 'Preview Office Documents on Private Sites and Closed Networks', doc: { guide: 'system-admin-guide', hash: 'office-originals' } },
-      { title: 'Find Passages for RAG over MCP, Down to the Section and Page', doc: { guide: 'api/mcp', hash: 'search_passages' } },
-      { title: 'See AI Usage and Cost by Purpose, with a Month-End Projection', doc: { guide: 'system-admin-guide', hash: 'ai-usage-and-cost' } },
-      { title: 'Query JSON as Tables; Full-Text Search Ichitaro and Markdown', doc: { guide: 'user-guide', hash: 'resource-preview' } },
-      { title: 'Analyze in Excel, Power BI or Tableau over a Direct Connection', doc: { guide: 'user-guide', hash: 'opening-the-table-in-a-bi-tool' } },
+      { title: "See Tables with Latitude and Longitude on a Map (Experimental)", doc: { guide: 'user-guide', hash: 'resource-preview' } },
+      { title: "Extract Tables from Excel Files, Ready to Use Like a CSV", doc: { guide: 'data-admin-guide', hash: 'excel-tables' } },
+      { title: "Pin Inferred Column Types and Preview Values That Won't Convert", doc: { guide: 'data-admin-guide', hash: 'settling-column-types' } },
+      { title: "A New Editor with Preview, Table Settings and Versions", doc: { guide: 'data-admin-guide', hash: 'the-editor' } },
+      { title: "Preview Office Documents on Private Sites and Closed Networks", doc: { guide: 'system-admin-guide', hash: 'office-originals' } },
     ],
     pillars: [
       {
@@ -261,7 +320,7 @@ const t = {
           },
           {
             title: 'See it without downloading',
-            desc: 'View CSV, PDF, Office, Ichitaro, Markdown and more right in the browser. Tables sort and filter in place, and GeoJSON shows on a map.',
+            desc: 'View CSV, PDF, Office, Ichitaro, HTML and more right in the browser, and play audio and video. Tables sort and filter in place, and GeoJSON shows on a map.',
             doc: { guide: 'user-guide', hash: 'resource-preview' },
           },
         ],
@@ -312,7 +371,7 @@ const t = {
     foundation: [
       {
         title: 'Runs anywhere',
-        desc: 'Containers deploy to AWS with the bundled CDK and pipeline, or on-premises with Docker Compose. Air-gapped networks such as LGWAN work too.',
+        desc: 'Containers deploy to AWS with the bundled CDK and pipeline, or on-premises with Docker Compose. Air-gapped networks such as LGWAN work too. On AWS, Lambda Web Functions can cut running costs.',
         doc: { guide: 'system-admin-guide', hash: 'deployment' },
       },
       {
@@ -321,8 +380,8 @@ const t = {
         doc: { guide: 'system-admin-guide/multi-site' },
       },
       {
-        title: 'Permissions by organization and group',
-        desc: 'Give members roles per organization and category (group) to decide who edits each dataset. A private dataset is visible only to members of its organization, and API tokens carry the same permissions.',
+        title: 'Permissions by organization',
+        desc: 'Give members roles per organization to decide who edits each dataset. A private dataset is visible only to members of its organization, and API tokens carry the same permissions.',
         doc: { guide: 'data-admin-guide', hash: 'organization-management' },
       },
       {
@@ -330,12 +389,21 @@ const t = {
         desc: 'Licensed under AGPL-3.0 with the full source available, so anyone can deploy it and adapt it. The UI and docs switch between Japanese and English, and colors, logo and wording can be made your own.',
         doc: { guide: 'system-admin-guide/brand-customization' },
       },
+      {
+        title: 'Catch what you missed before publishing',
+        desc: 'Before you publish, KUKAN points out names and locations left inside files, and earlier files that would become visible too. Scanning registered files for malware can be turned on.',
+        doc: { guide: 'data-admin-guide', hash: 'checking-what-is-embedded-in-a-file' },
+      },
+      {
+        title: 'SSO sign-in, with a record of changes',
+        desc: "Sign in through your organization's identity provider, such as Entra ID or Keycloak. Sign-ins, failed ones included, and who changed what are recorded for system administrators to see.",
+        doc: { guide: 'system-admin-guide/sso' },
+      },
     ],
   },
 } as const
 
-// Release and date read the same in both locales; icons too.
-// Lucide line icons (ISC license), by name; drawn by the Icon markup below
+// Lucide line icons (ISC license), by name
 const icons: Record<string, string> = {
   'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
   'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
@@ -344,19 +412,8 @@ const icons: Record<string, string> = {
   'layers': '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
   'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   'globe': '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
-  'sheet': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
-  'hash': '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
-  'zap': '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
-  'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
-  'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
-  'quote': '<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/>',
-  'coins': '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
-  'files': '<path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/>',
-  'plug': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
-  'sparkles': '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
   'log-in': '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
-  'map': '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
 }
 
 // Line icons for the diagram's five consumers (Lucide: users, bot, chart-column, building-2, repeat)
@@ -367,33 +424,30 @@ const baseIcons = [
   '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
   '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
 ]
-const baseFormats = ['CSV', 'Excel', 'PDF', 'Word', 'PowerPoint', 'GeoJSON', 'JSON', 'Markdown', 'ZIP']
+const baseFormats = ['CSV', 'Excel', 'PDF', 'Word', 'PowerPoint', 'GeoJSON', 'JSON', 'Markdown', 'HTML', 'ZIP']
 
+// The month and version of each recent update, in the order of `recent`
 const recentMeta = [
-  { icon: 'log-in', version: 'v0.57.0', date: '2026-12-13' },
-  { icon: 'map', version: 'v0.51.0', date: '2026-11-30' },
-  { icon: 'sheet', version: 'v0.47.0', date: '2026-11-23' },
-  { icon: 'hash', version: 'v0.46.0', date: '2026-11-22' },
-  { icon: 'zap', version: 'v0.44.0', date: '2026-11-18' },
-  { icon: 'map-pin', version: 'v0.43.0', date: '2026-11-17' },
-  { icon: 'pencil', version: 'v0.43.0', date: '2026-11-17' },
-  { icon: 'file-text', version: 'v0.41.0', date: '2026-11-09' },
-  { icon: 'quote', version: 'v0.34.0', date: '2026-10-11' },
-  { icon: 'coins', version: 'v0.34.0', date: '2026-10-11' },
-  { icon: 'files', version: 'v0.34.0', date: '2026-10-11' },
-  { icon: 'plug', version: 'v0.31.0', date: '2026-09-24' },
+  { month: '2026-12', version: 'v0.67.0' },
+  { month: '2026-12', version: 'v0.67.0' },
+  { month: '2026-12', version: 'v0.67.0' },
+  { month: '2026-12', version: 'v0.66.0' },
+  { month: '2026-12', version: 'v0.65.0' },
+  { month: '2026-12', version: 'v0.63.0' },
+  { month: '2026-12', version: 'v0.57.0' },
+  { month: '2026-12', version: 'v0.53.0' },
+  { month: '2026-11', version: 'v0.47.0' },
+  { month: '2026-11', version: 'v0.46.0' },
+  { month: '2026-11', version: 'v0.43.0' },
+  { month: '2026-11', version: 'v0.41.0' },
 ]
-// Cards within 30 days of the newest release (first in the list) are marked NEW.
-// Measured from that release, not the build date, so a rebuild does not change it.
-const NEW_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
-const newestRecentDate = Date.parse(recentMeta[0].date)
-const isNewRecent = (date: string) => newestRecentDate - Date.parse(date) <= NEW_WINDOW_MS
+const months = [...new Set(recentMeta.map((m) => m.month))]
 const pillarMeta = [
   { id: 'read', icon: 'book-open' },
   { id: 'query', icon: 'message-circle' },
   { id: 'connect', icon: 'link' },
 ]
-const foundationIcons = ['cloud', 'layers', 'lock', 'globe']
+const foundationIcons = ['cloud', 'layers', 'lock', 'globe', 'file-text', 'log-in']
 
 // A doc link for the English page; the locale script rewrites it for Japanese.
 const docHref = (doc: { guide: string; hash?: string }) =>
@@ -401,13 +455,9 @@ const docHref = (doc: { guide: string; hash?: string }) =>
 
 const techStack = [
   'TypeScript',
-  'Zod',
   'Next.js 16',
-  'Tailwind CSS 4',
   'Hono',
   'MCP',
-  'Better Auth',
-  'Drizzle ORM',
   'PostgreSQL',
   'pgvector',
   'OpenSearch',
@@ -415,11 +465,9 @@ const techStack = [
   'DuckDB-WASM',
   'Parquet',
   'DuckLake',
-  'Turborepo',
-  'Vitest',
-  'Playwright',
+  'Drizzle ORM',
+  'Better Auth',
   'AWS CDK',
-  'ECS Fargate',
   'Lambda Web Functions',
 ]
 ---
@@ -444,7 +492,7 @@ const techStack = [
     <meta property="og:image" content={new URL(`${base}og-image.png`, Astro.site).href} />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <script is:inline define:vars={{ translations: t, base }}>
+    <script is:inline>
       (function () {
         var stored = localStorage.getItem('kukan-locale')
         var lang = stored || (navigator.language.startsWith('ja') ? 'ja' : 'en')
@@ -479,9 +527,9 @@ const techStack = [
           <a href={`${base}en/`} class="nav-link" data-i18n="docs">{t.en.docs}</a>
           <a href="https://demo.kukan.dev/" target="_blank" rel="noopener" class="nav-link"><span data-i18n="navDemo">{t.en.navDemo}</span><svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></a>
           <a href="https://github.com/kukan-project/kukan" target="_blank" rel="noopener" class="nav-link">GitHub<svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></a>
-          <a href="https://github.com/kukan-project/kukan/releases" target="_blank" rel="noopener" class="nav-link nav-release"><span class="nav-release-top"><span data-i18n="releaseNotes">{t.en.releaseNotes}</span><svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></span><small class="nav-version" title={releasedOn}>v{version}</small></a>
+          <a href={releasesUrl} target="_blank" rel="noopener" class="nav-link nav-release"><span class="nav-release-top"><span data-i18n="releaseNotes">{t.en.releaseNotes}</span><svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></span><small class="nav-version" title={releasedOn}>v{version}</small></a>
           <details class="lang-menu" id="lang-menu">
-            <summary class="lang-trigger" aria-label="Language / 言語">
+            <summary class="lang-trigger" aria-label="Language / 言語" aria-haspopup="menu">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
             </summary>
             <div class="lang-list" role="menu">
@@ -497,7 +545,7 @@ const techStack = [
               <a href={`${base}en/`} class="site-item" data-i18n="docs">{t.en.docs}</a>
           <a href="https://demo.kukan.dev/" target="_blank" rel="noopener" class="site-item"><span data-i18n="navDemo">{t.en.navDemo}</span><svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></a>
           <a href="https://github.com/kukan-project/kukan" target="_blank" rel="noopener" class="site-item">GitHub<svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></a>
-          <a href="https://github.com/kukan-project/kukan/releases" target="_blank" rel="noopener" class="site-item nav-release"><span class="nav-release-top"><span data-i18n="releaseNotes">{t.en.releaseNotes}</span><svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></span><small class="nav-version" title={releasedOn}>v{version}</small></a>
+          <a href={releasesUrl} target="_blank" rel="noopener" class="site-item nav-release"><span class="nav-release-top"><span data-i18n="releaseNotes">{t.en.releaseNotes}</span><svg class="ext-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></span><small class="nav-version" title={releasedOn}>v{version}</small></a>
             </div>
           </details>
         </nav>
@@ -511,12 +559,11 @@ const techStack = [
         <p class="hero-desc" data-i18n-html="baseLead" set:html={t.en.baseLead} />
         <div class="hero-actions">
           <div class="hero-actions-row">
-            <a href={`${base}en/`} class="btn-primary" data-i18n="readDocs" id="docs-link">{t.en.readDocs}</a>
-            <a href="https://demo.kukan.dev/" target="_blank" rel="noopener" class="btn-outline">
+            <a href="https://demo.kukan.dev/" target="_blank" rel="noopener" class="btn-primary">
               <span data-i18n="liveDemo">{t.en.liveDemo}</span>
               <svg class="ext-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
             </a>
-            <a href={docHref(t.en.diary)} class="btn-outline" data-doc="diary" data-i18n="readDiary">{t.en.readDiary}</a>
+            <a href={`${base}en/`} class="btn-outline" data-i18n="readDocs" id="docs-link">{t.en.readDocs}</a>
           </div>
         </div>
       </div>
@@ -556,6 +603,7 @@ const techStack = [
             <ul class="base-formats">
               {baseFormats.map((f) => <li>{f}</li>)}
               <li data-i18n="ichitaro">{t.en.ichitaro}</li>
+              <li data-i18n="media">{t.en.media}</li>
             </ul>
           </div>
         </div>
@@ -640,28 +688,45 @@ const techStack = [
             ))
           }
         </div>
+        <div class="security-band">
+          <div>
+            <h3 class="feature-title" data-i18n="securityTitle">{t.en.securityTitle}</h3>
+            <p class="feature-desc" data-i18n="securityDesc">{t.en.securityDesc}</p>
+          </div>
+          <div class="security-links">
+            <a class="btn-outline" href={`${base}ja/security/`} data-i18n="securityPaper">{t.en.securityPaper}</a>
+            <a class="btn-outline" href={`${base}ja/security/checklist/`} data-i18n="securityChecklist">{t.en.securityChecklist}</a>
+          </div>
+        </div>
       </div>
     </section>
 
     <section class="recent">
       <div class="container">
         <h2 class="recent-heading" data-i18n="recentTitle">{t.en.recentTitle}</h2>
-        <div class="recent-list">
-          {
-            t.en.recent.map((r, i) => (
-              <a href={docHref(r.doc)} class="recent-card" data-doc={`recent.${i}.doc`}>
-                <span class="recent-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={icons[recentMeta[i].icon]} /></span>
-                <span class="recent-body">
-                  <span class="recent-title" data-i18n={`recent.${i}.title`}>{r.title}</span>
-                  <span class="recent-date">
-                    {isNewRecent(recentMeta[i].date) && <span class="recent-new">NEW</span>}
-                    {recentMeta[i].version} · {recentMeta[i].date}
-                  </span>
-                </span>
-              </a>
-            ))
-          }
-        </div>
+        {
+          months.map((month) => (
+            <div class="recent-month">
+              <h3>
+                <time datetime={month}>{month.replace('-', '.')}</time>
+              </h3>
+              <ul>
+                {t.en.recent.map(
+                  (r, i) =>
+                    recentMeta[i].month === month && (
+                      <li>
+                        <a href={docHref(r.doc)} data-doc={`recent.${i}.doc`} data-i18n={`recent.${i}.title`}>{r.title}</a>
+                        <span class="recent-version">{recentMeta[i].version}</span>
+                      </li>
+                    )
+                )}
+              </ul>
+            </div>
+          ))
+        }
+        <p class="recent-all">
+          <a class="card-link" href={releasesUrl} target="_blank" rel="noopener" data-i18n="allReleases">{t.en.allReleases}</a>
+        </p>
         <div class="planned">
           <h2 class="recent-heading" data-i18n="plannedTitle">{t.en.plannedTitle}</h2>
           <ul class="planned-list">
@@ -671,12 +736,25 @@ const techStack = [
       </div>
     </section>
 
-    <section class="tech-section">
+    <section class="dev">
       <div class="container">
-        <h2 class="section-title" data-i18n="techTitle">{t.en.techTitle}</h2>
-        <div class="tech-badges">
-          {techStack.map((tech) => <span class="tech-badge">{tech}</span>)}
+        <h2 class="section-title" data-i18n="devTitle">{t.en.devTitle}</h2>
+        <div class="dev-grid">
+          {
+            t.en.dev.map((d, i) => (
+              <div>
+                <h3 class="feature-title" data-i18n={`dev.${i}.title`}>{d.title}</h3>
+                <p class="feature-desc" data-i18n={`dev.${i}.desc`}>{d.desc}</p>
+                {'doc' in d ? (
+                  <a class="card-link" href={docHref(d.doc)} data-doc={`dev.${i}.doc`} data-i18n={`dev.${i}.link`}>{d.link}</a>
+                ) : (
+                  <a class="card-link" href={d.href} target="_blank" rel="noopener" data-i18n={`dev.${i}.link`}>{d.link}</a>
+                )}
+              </div>
+            ))
+          }
         </div>
+        <p class="tech-line"><span data-i18n="techTitle">{t.en.techTitle}</span>{techStack.join(' · ')}</p>
       </div>
     </section>
 
@@ -697,12 +775,11 @@ const techStack = [
         <p class="cta-desc" data-i18n="ctaDesc">{t.en.ctaDesc}</p>
         <div class="hero-actions">
           <div class="hero-actions-row">
-            <a href={`${base}en/`} class="btn-primary" data-i18n="readDocs" id="cta-link">{t.en.readDocs}</a>
-            <a href="https://demo.kukan.dev/" target="_blank" rel="noopener" class="btn-outline">
+            <a href="https://demo.kukan.dev/" target="_blank" rel="noopener" class="btn-primary">
               <span data-i18n="liveDemo">{t.en.liveDemo}</span>
               <svg class="ext-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
             </a>
-            <a href={docHref(t.en.diary)} class="btn-outline" data-doc="diary" data-i18n="readDiary">{t.en.readDiary}</a>
+            <a href={`${base}en/`} class="btn-outline" data-i18n="readDocs" id="cta-link">{t.en.readDocs}</a>
           </div>
         </div>
       </div>
@@ -784,16 +861,47 @@ const techStack = [
 
         // Language menu: pick a language, then close; a click elsewhere closes it too
         var menu = document.getElementById('lang-menu')
-        document.querySelectorAll('[data-lang]').forEach(function (el) {
+        var items = Array.from(menu.querySelectorAll('[data-lang]'))
+        function closeMenu(m) {
+          m.open = false
+          m.querySelector('summary').focus()
+        }
+        items.forEach(function (el) {
           el.addEventListener('click', function () {
             applyLocale(el.dataset.lang)
-            if (menu) menu.open = false
+            closeMenu(menu)
           })
         })
-        var siteMenu = document.getElementById('site-menu')
+        menu.addEventListener('keydown', function (e) {
+          var at = items.indexOf(document.activeElement)
+          var last = items.length - 1
+          var to = {
+            ArrowDown: at === last ? 0 : at + 1,
+            ArrowUp: at <= 0 ? last : at - 1,
+            Home: 0,
+            End: last,
+          }[e.key]
+          if (to === undefined || (!menu.open && !e.key.startsWith('Arrow'))) return
+          e.preventDefault()
+          menu.open = true
+          items[to].focus()
+        })
+        var menus = [menu, document.getElementById('site-menu')]
+        menus.forEach(function (m) {
+          // Tabbing out closes it. A click has its own handler: Safari gives no relatedTarget for one
+          m.addEventListener('focusout', function (e) {
+            if (e.relatedTarget && !m.contains(e.relatedTarget)) m.open = false
+          })
+        })
         document.addEventListener('click', function (e) {
-          ;[menu, siteMenu].forEach(function (m) {
-            if (m && m.open && !m.contains(e.target)) m.open = false
+          menus.forEach(function (m) {
+            if (m.open && !m.contains(e.target)) m.open = false
+          })
+        })
+        document.addEventListener('keydown', function (e) {
+          if (e.key !== 'Escape') return
+          menus.forEach(function (m) {
+            if (m.open) closeMenu(m)
           })
         })
       })()
@@ -1108,7 +1216,6 @@ const techStack = [
         color: var(--brand);
       }
 
-      /* Recent updates: a compact strip under the hero, one card per release item */
       .base-diagram {
         max-width: 66rem;
         margin: 2rem auto 0;
@@ -1460,87 +1567,7 @@ const techStack = [
         color: #64748b;
         margin-bottom: 0.75rem;
       }
-      .recent-list {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 0.75rem;
-      }
-      @media (min-width: 768px) {
-        .recent-list {
-          grid-template-columns: repeat(2, 1fr);
-          grid-auto-rows: 1fr;
-        }
-      }
-      /* Three across only where a title of two lines still fits in a card */
-      @media (min-width: 1024px) {
-        .recent-list {
-          grid-template-columns: repeat(3, 1fr);
-          /* Every row as tall as the tallest card, so the rows line up
-             whatever their titles wrap to */
-          grid-auto-rows: 1fr;
-        }
-      }
-      .recent-card {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.875rem 1.125rem;
-        border: 1px solid hsl(214 81% 84%);
-        border-radius: 0.75rem;
-        background: hsl(214 81% 97%);
-        color: inherit;
-        text-decoration: none;
-        transition: border-color 0.2s;
-      }
-      .recent-card:hover {
-        border-color: var(--brand);
-      }
-      .recent-icon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        border-radius: 0.5rem;
-        background: linear-gradient(135deg, hsl(214 81% 95%), hsl(214 81% 90%));
-        color: var(--brand);
-        width: 2rem;
-        height: 2rem;
-        background: #fff;
-      }
-      .recent-body {
-        display: flex;
-        flex-direction: column;
-        gap: 0.125rem;
-        min-width: 0;
-      }
-      .recent-title {
-        /* Japanese breaks between phrases rather than inside a word, where supported */
-        word-break: auto-phrase;
-        font-size: 0.9375rem;
-        font-weight: 600;
-        color: var(--dark);
-      }
-      .recent-new {
-        margin-right: 0.375rem;
-        padding: 0 0.375rem;
-        border-radius: 9999px;
-        background: var(--brand);
-        color: #fff;
-        font-size: 0.625rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        /* Kept to the date's line, so a marked card is no taller */
-        line-height: inherit;
-        vertical-align: top;
-      }
-      /* Version and date read the same in both locales, so no data-i18n */
-      .recent-date {
-        font-size: 0.75rem;
-        color: #475569;
-        font-variant-numeric: tabular-nums;
-      }
 
-      /* Features */
       .hero-visual {
         display: block;
         position: relative;
@@ -1629,6 +1656,10 @@ const techStack = [
         .hero-visual {
           margin-top: 2.5rem;
         }
+        /* The windows' title bars do not shrink, so here they reach below the box */
+        .hero-visual-caption {
+          margin-top: 2.25rem;
+        }
       }
       .pillars {
         padding: 2.5rem 0 1rem;
@@ -1709,7 +1740,6 @@ const techStack = [
         gap: 1rem;
         flex: 1;
       }
-      /* The three words read as emphasis, not as links, until hovered */
       .foundation {
         padding: 3rem 0;
       }
@@ -1721,6 +1751,11 @@ const techStack = [
       @media (min-width: 768px) {
         .foundation-grid {
           grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (min-width: 1024px) {
+        .foundation-grid {
+          grid-template-columns: repeat(3, 1fr);
         }
       }
       /* Under the recent updates, with the same heading and the same left edge */
@@ -1787,27 +1822,6 @@ const techStack = [
         text-decoration: underline;
       }
 
-      /* Tech Stack */
-      .tech-section {
-        padding: 3rem 0;
-        background: #f8fafc;
-      }
-      .tech-badges {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        justify-content: center;
-      }
-      .tech-badge {
-        padding: 0.375rem 1rem;
-        border-radius: 9999px;
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        font-size: 0.875rem;
-        color: #475569;
-        font-weight: 500;
-      }
-
       /* Adopters */
       .adopters {
         padding: 3.5rem 0 3rem;
@@ -1851,6 +1865,114 @@ const techStack = [
       }
       .footer a {
         color: #64748b;
+      }
+
+      /* Security documents, under the foundation cards */
+      .security-band {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem 2rem;
+        margin-top: 1.25rem;
+        padding: 1.25rem 1.5rem;
+        border-radius: 0.75rem;
+        background: hsl(214, 81%, 96%);
+      }
+      .security-band > div:first-child {
+        flex: 1 1 26rem;
+      }
+      .security-band .feature-desc {
+        margin: 0.35rem 0 0;
+        color: #475569;
+      }
+      .security-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+      .security-links .btn-outline {
+        background: #fff;
+      }
+
+      /* Recent updates, one row per month */
+      .recent-month {
+        display: grid;
+        gap: 0.25rem 1.5rem;
+        padding: 1rem 0;
+        border-top: 1px solid #e2e8f0;
+      }
+      .recent-month h3 {
+        font-size: 0.9375rem;
+      }
+      .recent-month ul {
+        display: grid;
+        gap: 0.5rem 2rem;
+        list-style: none;
+        font-size: 0.875rem;
+        line-height: 1.6;
+      }
+      .recent-month li {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+      .recent-version {
+        flex-shrink: 0;
+        color: #64748b;
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .recent-month a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .recent-month a:hover {
+        text-decoration: underline;
+      }
+      .recent-all {
+        margin: 0.5rem 0 0;
+      }
+      @media (min-width: 860px) {
+        .recent-month {
+          grid-template-columns: 6rem 1fr;
+        }
+        .recent-month ul {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      /* Development and maintenance */
+      .dev {
+        padding: 3rem 0;
+        background: #f8fafc;
+      }
+      .dev-grid {
+        display: grid;
+        gap: 1.5rem 2rem;
+      }
+      .dev-grid > div {
+        display: flex;
+        flex-direction: column;
+      }
+      @media (min-width: 860px) {
+        .dev-grid {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+      .tech-line {
+        margin: 2rem 0 0;
+        padding-top: 1rem;
+        border-top: 1px solid #e2e8f0;
+        font-size: 0.8125rem;
+        line-height: 1.9;
+        color: #64748b;
+      }
+      .tech-line span {
+        margin-right: 1rem;
+        font-weight: 600;
       }
     </style>
   </body>

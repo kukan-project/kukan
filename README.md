@@ -7,19 +7,19 @@
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/kukan-project/kukan/badge)](https://scorecard.dev/viewer/?uri=github.com/kukan-project/kukan)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15895/badge)](https://www.bestpractices.dev/projects/15895)
 
-> [!WARNING]
-> **Beta** — KUKAN is under active development. APIs, schemas, and configurations may change without notice.
+> [!NOTE]
+> **Before 1.0** — An upgrade may change APIs, schemas or settings. Changes are listed in the [release notes](https://github.com/kukan-project/kukan/releases).
 >
-> **ベータ版** — KUKAN は開発中です。API、スキーマ、設定は予告なく変更される場合があります。
+> **1.0 より前の版です** — 更新で API やスキーマ、設定が変わることがあります。変更点は[リリースノート](https://github.com/kukan-project/kukan/releases)に書いています。
 
 > [!NOTE]
 > **Versioning** — KUKAN follows [Semantic Versioning](https://semver.org/) (`vX.Y.Z` tags; `1.0.0` is reserved
-> for GA). Use the latest [release](https://github.com/kukan-project/kukan/releases) for trial deployments, and check
+> for GA). Use the latest [release](https://github.com/kukan-project/kukan/releases), and check
 > the [CHANGELOG](CHANGELOG.md) for breaking changes before upgrading. After upgrading, a search index rebuild
 > (`POST /api/v1/admin/reindex-metadata`) may be required due to mapping or schema changes.
 >
 > **バージョニング** — KUKAN は[セマンティックバージョニング](https://semver.org/lang/ja/)に従います（`vX.Y.Z`
-> タグ。`1.0.0` は正式リリース時に付与）。試用の際は最新の[リリース](https://github.com/kukan-project/kukan/releases)を
+> タグ。`1.0.0` は正式リリース時に付与）。最新の[リリース](https://github.com/kukan-project/kukan/releases)を
 > ご利用ください。アップグレード前に [CHANGELOG](CHANGELOG.md) で破壊的変更を確認してください。更新後、
 > マッピングやスキーマの変更により検索インデックスの再構築（`POST /api/v1/admin/reindex-metadata`）が
 > 必要になる場合があります。
