@@ -17,13 +17,13 @@ ADD --chmod=644 --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e7
 
 # ---- Base (what the images run on: upgraded OS) ----
 # Pinned by digest for a reproducible, tamper-evident base (Scorecard
-# Pinned-Dependencies). The digest below is node 26.15.0 on alpine 3.24.
+# Pinned-Dependencies). The digest below is node 26.15.1 on alpine 3.25.
 # Dependabot (docker ecosystem) is configured to bump it as the node:26-alpine
 # tag moves, but has not once for this registry: compare `node -v` here with
 # the tag's by hand until it does. `apk upgrade` covers the OS packages
 # meanwhile; nothing covers node itself, which a scan of the image does not see.
 # The other places that name the Node version are listed in docs/node-version.md.
-FROM public.ecr.aws/docker/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS base
+FROM public.ecr.aws/docker/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS base
 RUN apk upgrade --no-cache
 COPY --from=rds-ca /rds-ca.crt /etc/ssl/rds-ca.crt
 WORKDIR /app
@@ -33,7 +33,7 @@ WORKDIR /app
 # natively: an arm64 image built on x86_64 would otherwise do them under QEMU.
 # Only the stages the image is made of run on the target platform. The same
 # image as `base`: bump the two digests together.
-FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build-base
+FROM --platform=$BUILDPLATFORM public.ecr.aws/docker/library/node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build-base
 WORKDIR /app
 
 # ---- Dependencies ----
